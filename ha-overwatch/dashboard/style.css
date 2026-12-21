@@ -2103,6 +2103,26 @@ display: flex;
   display: block;
 }
 
+/* Corner badge on every camera view: green LIVE while video plays, grey SNAPSHOT otherwise */
+.cam-modal-content, .cam-fs-media { position: relative; }
+.cam-live-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 16px;
+  color: rgba(255,255,255,0.75);
+  background: rgba(0,0,0,0.55);
+  pointer-events: none;
+}
+.cam-live-badge.is-live { color: #fff; background: #1f9d4c; }
+.cam-fs-media > .cam-live-badge { top: auto; bottom: 16px; left: 16px; font-size: 12px; }
+
 /* Live camera video (modules/ow-camera-live.js), pop-up and full screen */
 .cam-live-video {
   width: 100%;

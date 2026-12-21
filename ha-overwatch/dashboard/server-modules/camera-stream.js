@@ -34,6 +34,7 @@ const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const https = require("https");
+const zlib = require("zlib");
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
 // Plain relative file paths such as master_playlist.m3u8 or segment/12.m4s; no
@@ -119,9 +120,15 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
         const chunks = [];
         upRes.on("data", c => chunks.push(c));
         upRes.on("end", () => {
-          const buf = Buffer.concat(chunks);
+          let buf = Buffer.concat(chunks);
+          const enc = String(upRes.headers["content-encoding"] || "").toLowerCase();
+          try {
+            if (enc === "gzip") buf = zlib.gunzipSync(buf);
+            else if (enc === "deflate") buf = zlib.inflateSync(buf);
+            else if (enc === "br") buf = zlib.brotliDecompressSync(buf);
+          } catch { /* report the raw bytes */ }
           const isText = /mpegurl|text|json/i.test(upRes.headers["content-type"] || "");
-          resolve({ file, status: upRes.statusCode, ms: Date.now() - t0, bytes: buf.length, contentType: upRes.headers["content-type"] || "", text: isText ? buf.toString("utf8").slice(0, 1500) : undefined });
+          resolve({ file, status: upRes.statusCode, ms: Date.now() - t0, bytes: buf.length, contentEncoding: enc || undefined, contentType: upRes.headers["content-type"] || "", text: isText ? buf.toString("utf8").slice(0, 1500) : undefined });
         });
       });
       if (!r) { resolve({ file, error: "HA address not configured" }); return; }
@@ -175,10 +182,15 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
       // Not fatal on its own: HA answers 404 while a stream is still starting or
       // after it ended, and the player asks again. Logged so failures can be traced.
       if (status >= 400) log.warn(`[LIVE] ${entry.entity}: HA answered HTTP ${status} for ${m[2]}`);
-      res.writeHead(status, {
+      // HA gzips its playlists whatever the request asks for, so the encoding
+      // header must travel with the body or the browser reads gzip bytes as text.
+      const headers = {
         "Content-Type": upRes.headers["content-type"] || "application/octet-stream",
         "Cache-Control": "no-cache",
-      });
+      };
+      if (upRes.headers["content-encoding"]) headers["Content-Encoding"] = upRes.headers["content-encoding"];
+      if (upRes.headers["content-length"]) headers["Content-Length"] = upRes.headers["content-length"];
+      res.writeHead(status, headers);
       upRes.pipe(res);
     });
     if (!upReq) { sendJson(res, 503, { ok: false, reason: "ha_not_configured" }); return; }
