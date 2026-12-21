@@ -147,6 +147,8 @@ let camModalLive   = null;         // live player handle for the pop-up, or null
 const camTileLive  = new Map();    // entityId -> { handle, playing } for grid tiles playing live video
 const camTileLiveFailed = new Map(); // entityId -> time it fell back to snapshots; retried after CAM_TILE_LIVE_RETRY_MS
 const CAM_TILE_LIVE_RETRY_MS = 120000;
+const CAM_TILE_LIVE_STAGGER_MS = 1500;  // gap between starting each tile's stream
+let camTileLiveTimer = null;
 let camStatusBody  = null;
 
 /* ── Wait for OW to be ready ────────────────────────────────── */
@@ -417,15 +419,22 @@ function syncTileLive() {
   const present = new Set(tiles.map(t => t.dataset.entityId));
   [...camTileLive.keys()].forEach(id => { if (!wantLive || !present.has(id)) stopTileLive(id); });
   if (!wantLive) return;
-  tiles.forEach(tile => {
+  // Start one tile at a time, a moment apart, so HA is not asked to open every
+  // camera stream at once and the tablet's connections are not flooded.
+  const pending = tiles.filter(tile => {
     const camId = tile.dataset.entityId;
-    if (camTileLive.has(camId)) return;
-    if (Date.now() - (camTileLiveFailed.get(camId) || 0) < CAM_TILE_LIVE_RETRY_MS) return;
+    return !camTileLive.has(camId) && Date.now() - (camTileLiveFailed.get(camId) || 0) >= CAM_TILE_LIVE_RETRY_MS;
+  });
+  if (pending.length > 1) { clearTimeout(camTileLiveTimer); camTileLiveTimer = setTimeout(syncTileLive, CAM_TILE_LIVE_STAGGER_MS); }
+  pending.slice(0, 1).forEach(tile => {
+    const camId = tile.dataset.entityId;
     const media = tile.querySelector('.cam-tile-media');
     const img = tile.querySelector('.cam-tile-img');
     if (!media) return;
     const entry = { handle: null, playing: false };
     entry.handle = window.OWLive.attach(media, tileEntityFor(camId), {
+      lowLatency: false,
+      startTimeoutMs: 30000,
       onPlaying: () => {
         if (camTileLive.get(camId) !== entry) return;
         entry.playing = true;

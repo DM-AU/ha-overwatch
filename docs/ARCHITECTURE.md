@@ -122,7 +122,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `core/ow-ha-client.js` | Browser HA connection (WebSocket or direct-mode polling) |
 | `features/search/ow-search.js`, `features/status-bar/ow-status-dropdown.js` | Search and status dropdowns |
 | `core/ow-app-init.js` | Bindings, start-up and view mode; loads last of the runtime parts |
-| `cameras.js` | Camera wall: grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles), else snapshots |
+| `cameras.js` | Camera wall: grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles: plain HLS without low latency, started one at a time, because a browser allows only six connections to the add-on port), else snapshots |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
 | `style.css` | All styles |
 | `modules/*.html` | HTML fragments for panels |

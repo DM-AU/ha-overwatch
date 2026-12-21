@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.65] - 2026-12-21
+
+### Fixed
+- On a dashboard opened on the add-on port (a wall tablet or office screen), only one camera went live and the rest stayed on snapshots that sometimes blanked. Each low-latency stream held a connection open while it waited for new video, and a browser allows only six connections to the add-on, so the streams starved each other and the snapshots. Grid tiles now use plain HLS (short requests, a few seconds more delay) and start one at a time, 1.5 seconds apart. The pop-up and full screen keep low latency.
+
 ## [0.05.35.64] - 2026-12-21
 
 ### Changed
