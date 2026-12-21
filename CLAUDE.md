@@ -1,0 +1,57 @@
+# HA Overwatch: rules for every AI session
+
+HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, device and camera dashboard for wall tablets. A general-purpose add-on anyone can install in their own Home Assistant; keep anything specific to one home or person out of the repo (D-024). Read this file first, then `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` before changing code.
+
+## Source of truth
+
+- `main` on GitHub is what runs in Home Assistant. The code wins over any chat summary or old handover.
+- Decisions live in `docs/DECISIONS.md`. Do not reverse one without the owner saying so; when they do, record the change there in the same PR.
+- The plan and phase order live in `docs/ROADMAP.md`. Backlog items are GitHub issues labelled by phase.
+
+## How work is done
+
+1. One bounded task per branch and pull request. Never push to `main`.
+2. Edit only the files the task needs. Make small diffs; never regenerate a whole large file.
+3. Every PR updates, in the same PR:
+   - `CHANGELOG.md` (Keep a Changelog sections, plain English),
+   - `ha-overwatch/config.yaml` `version`, but only when files under `ha-overwatch/` change (a docs-only PR does not bump it, so HA does not offer a pointless update),
+   - `docs/ARCHITECTURE.md` or a feature's README when structure or behaviour changes,
+   - `docs/DECISIONS.md` when a rule is made or changed.
+4. Run `bash scripts/smoke-test.sh` before pushing. CI runs the same.
+5. The owner tests on the live system after merging. HA takes a backup before the update so it can be rolled back. List in the PR which items from `docs/REGRESSION.md` to check.
+6. When the owner's notes are unclear shorthand, ask one specific question rather than guess.
+
+## Versioning
+
+Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for each merged change to the add-on, and the middle segments when a roadmap phase completes. Version numbers are a record, not a promise.
+
+## Terminology (locked, see D-012)
+
+- Alarm states: **Disarmed, Arming** (exit delay), **Armed, Pending** (entry delay), **Triggered**.
+- Zone states: **Armed, Disarmed, Bypassed** (manually taken out of watch from the zones list).
+- **Fault**: a device or zone that is unavailable or erroring.
+- Do not use enabled/disabled or active/inactive for alarms.
+
+## Invariants: never break these
+
+- Alarms are independent. Disarming one alarm never disarms a zone that another Armed alarm covers.
+- A manual zone bypass beats every alarm. Arming an alarm never clears a bypass.
+- The Away alarm covers every zone and its membership is not user-editable.
+- Selecting a floor, group or zone in an alarm or automation stores the scope, so devices added later are included.
+- Renaming an alarm updates its Overwatch-managed HA entities and generated automations.
+- Never modify or delete automations the owner wrote themselves. Identify Overwatch-managed automations by their stored id, never by loose name or description matching.
+- Trigger logic is regression-sensitive: a door or sensor trigger must still raise its zone and show its cameras after any change to filtering or cooldowns.
+- The front end must stay light enough for old wall tablets: plain JavaScript, no heavy frameworks, no render loops driven by every state event.
+- Unavailable devices show as Fault, never as closed or off.
+
+## Code map (short; full detail in docs/ARCHITECTURE.md)
+
+- `ha-overwatch/config.yaml`, `Dockerfile`, `run.sh`, `build.yaml`: add-on packaging.
+- `ha-overwatch/dashboard/server.js`: Node HTTP server, `/ow/*` API, HA WebSocket listener, embedded HA custom integration.
+- `ha-overwatch/dashboard/app.js`: main dashboard runtime. `modules/ow-*.js`: features split out of app.js, loaded as classic scripts before it.
+- `ha-overwatch/dashboard/automations.js`: Automation Editor. `cameras.js`: camera wall.
+- Persistent data lives in `/config/ha-overwatch/config/` on the HA host, not in the repo.
+
+## Security note
+
+Security hardening of the API, the WebSocket proxy and the arm allow-list is Phase 1 work. Do not add new unauthenticated write endpoints, and do not serve secrets as static files.

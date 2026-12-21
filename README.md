@@ -46,6 +46,10 @@ Run **☁ Setup HA** in the Zones editor to create these entities.
 
 Settings are stored in `/config/ha-overwatch/config/ui.yaml` (HA Add-on) or `config/ui.yaml` (standalone). Edit via the Settings panel in the dashboard.
 
+## Development
+
+Start with [CLAUDE.md](CLAUDE.md) for the working rules, then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/ROADMAP.md](docs/ROADMAP.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md). Run `bash scripts/smoke-test.sh` before opening a pull request.
+
 ## Updating
 
 Bump `version` in `ha-overwatch/config.yaml` and push to GitHub. HA will show an update available.

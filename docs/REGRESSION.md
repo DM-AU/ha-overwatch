@@ -1,0 +1,34 @@
+# Regression checklist
+
+Run on the live system after each update. Always run the first three groups; run the others when the PR touches that area. The PR description says which items apply. Automated tests take over items as they are written.
+
+## Alarms and zones
+
+- [ ] Two alarms sharing a zone: disarming one leaves the zone Armed while the other is Armed
+- [ ] Bypassing a zone takes it out of watch; arming an alarm does not clear the bypass; the bypassed count updates
+- [ ] A new device added to an HA area is included in alarms that select its parent, without a restart
+- [ ] Renaming an alarm updates its HA entities and generated automations, and leaves the owner's own automations untouched
+
+## Triggers and cameras
+
+- [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
+- [ ] Cameras and zone clear after cooldown, on every zone
+- [ ] An unavailable door or light shows as Fault, not as closed or off
+- [ ] Invalid helper entities do not raise zone or camera events
+
+## Home Assistant sync
+
+- [ ] Toggling an alarm or zone in HA updates the panel within 2 s, and the reverse
+- [ ] Binary sensors change only on real state changes
+- [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
+
+## Security and access
+
+- [ ] Arm or disarm from a device not on the allow-list is refused by the server
+- [ ] Port 8099 without pairing cannot change config, call services or read tokens
+
+## Panel
+
+- [ ] Clean refresh: sidebar closed, correct floor shown, layout right on the wall tablet
+- [ ] Editing a zone: other zones not clickable, no linked entities removed when aligning
+- [ ] Saved settings persist after an add-on restart
