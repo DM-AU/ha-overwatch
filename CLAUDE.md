@@ -50,7 +50,7 @@ Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for
 - `ha-overwatch/dashboard/server.js`: Node server start-up. The rest of the server is in `server-modules/core/` (shared state on `S`, see its README) and the `/ow/*` routes in `server-modules/routes/<feature>.js`.
 - `ha-overwatch/dashboard/server-modules/`: server-side modules split out of server.js (`ha-connection.js`: the HA WebSocket connection). Server npm dependencies are pinned in `ha-overwatch/package.json`.
 - `ha-overwatch/dashboard/core/` and `features/<name>/`: the dashboard runtime (formerly `app.js`), split by feature, each folder with a README. `modules/ow-*.js`: earlier feature modules, loaded as classic scripts before the runtime.
-- `ha-overwatch/dashboard/features/<name>/`: features split into their own folder, each with a README (so far `automations/`, the Automation Editor). `cameras.js`: camera wall.
+- `ha-overwatch/dashboard/features/<name>/`: features split into their own folder, each with a README (for example `automations/`, the Automation Editor, and `cameras/`, the camera wall).
 - `ha-overwatch/integration/ha_overwatch/`: the HA custom integration (Python), copied into HA by the server.
 - Persistent data lives in `/config/ha-overwatch/config/` on the HA host, not in the repo.
 
