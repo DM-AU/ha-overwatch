@@ -21,11 +21,13 @@ function renderList() {
         <span style="font-size:15px;font-weight:600;">Automation Editor</span>
         <span style="font-size:11px;color:#555;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:2px 8px;">${allAutos.length} automation${allAutos.length!==1?'s':''}</span>
         <span style="font-size:10px;color:#ff9500;background:rgba(255,149,0,0.1);border:1px solid rgba(255,149,0,0.2);border-radius:6px;padding:2px 7px;">Admin only</span>
+        ${AU._refreshing && AU._loadedOnce ? '<span id="owAutoRefreshing" style="font-size:10px;color:#8e8e93;">Refreshing from HA…</span>' : ''}
+        ${!AU._refreshing && AU._loadFailed ? '<span style="font-size:10px;color:#ff9500;background:rgba(255,149,0,0.1);border:1px solid rgba(255,149,0,0.2);border-radius:6px;padding:2px 7px;" title="Showing the list from the last time it loaded">⚠ Could not refresh from HA</span>' : ''}
         ${AU._parseErrors.length ? `<span style="font-size:10px;color:#ff3b30;background:rgba(255,59,48,0.1);border:1px solid rgba(255,59,48,0.25);border-radius:6px;padding:2px 7px;">⚠ ${AU._parseErrors.length} parse error${AU._parseErrors.length>1?'s':''}</span>` : ''}
       </div>
       <div style="display:flex;gap:8px;">
         <button id="owAutoRefreshBtn" title="Import / reload all from HA" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">↻ Import</button>
-        <button id="owAutoExportAllBtn" title="Export / re-save all HA-Overwatch automations to HA" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">⇧ Export all</button>
+        <button id="owAutoExportAllBtn" title="Export / re-save all HA-Overwatch automations to HA" ${AU._refreshing?'disabled':''} style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">⇧ Export all</button>
         <button id="owAutoNewBtn" style="${AU.btnStyle('#0064d2','rgba(0,100,210,0.18)')}">+ New</button>
         <button id="owAutoCloseBtn" style="${AU.btnStyle('rgba(255,255,255,0.08)','rgba(255,255,255,0.05)',true)}">✕ Close</button>
       </div>
@@ -38,7 +40,7 @@ function renderList() {
       </div>
     </div>
     <div style="flex:1;overflow-y:auto;padding:12px 20px 20px;">
-      ${filtered.length===0 ? (AU._listSearch?'<div style="color:#444;padding:20px;text-align:center;">No automations match.</div>':emptyState()) : filtered.map(a=>autoCard(a,AU._parseErrors.find(e=>e.id===a.id),AU.unackAutomationErrorsFor(a))).join('')}
+      ${filtered.length===0 ? (AU._refreshing && !AU._loadedOnce ? loadingState() : AU._listSearch?'<div style="color:#444;padding:20px;text-align:center;">No automations match.</div>':emptyState()) : filtered.map(a=>autoCard(a,AU._parseErrors.find(e=>e.id===a.id),AU.unackAutomationErrorsFor(a))).join('')}
     </div>`;
 
   AU._panelEl.querySelector('#owAutoNewBtn').onclick=()=>{AU._editing='new';AU._draft=AU.newDraft();AU._collapsedSteps={};renderEditor();};
@@ -106,6 +108,9 @@ function autoCard(a, parseErr, runtimeErrors = []) {
   return `<div data-auto-edit="${AU.escH(a.id)}" style="background:rgba(255,255,255,0.03);border:1px solid ${hasIssue?'rgba(255,149,0,0.35)':`rgba(255,255,255,${enabled?'0.08':'0.04'})`};border-radius:10px;padding:13px 15px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:12px;opacity:${enabled?1:0.5};transition:background 0.12s;" onmouseenter="this.style.background='rgba(255,255,255,0.055)'" onmouseleave="this.style.background='rgba(255,255,255,0.03)'"><div style="width:30px;height:30px;border-radius:7px;flex-shrink:0;background:${hasIssue?'rgba(255,149,0,0.16)':enabled?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};display:flex;align-items:center;justify-content:center;">${hasIssue?'<span style="font-size:14px;">⚠</span>':`<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="${enabled?'#4db8ff':'#555'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}</div><div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${AU.escH(a.name||'Unnamed')}</div><div style="font-size:11px;color:${parseErr?'#ff6b6b':runtimeCount?'#ffcc66':'#555'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sub}</div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-auto-tog="${AU.escH(a.id)}" title="${enabled?'Disable in HA':'Enable in HA'}" style="background:${enabled?'rgba(52,199,89,0.18)':'rgba(255,255,255,0.06)'};border:1px solid ${enabled?'rgba(52,199,89,0.45)':'rgba(255,255,255,0.12)'};color:${enabled?'#34c759':'#999'};border-radius:6px;padding:3px 9px;font-size:10px;font-weight:700;cursor:pointer;">${enabled?'ON':'OFF'}</button><button data-auto-del="${AU.escH(a.id)}" style="background:rgba(255,59,48,0.12);border:1px solid rgba(255,59,48,0.25);color:#ff453a;border-radius:6px;padding:3px 7px;font-size:11px;cursor:pointer;">🗑</button></div></div>`;
 }
 
+function loadingState() {
+  return `<div id="owAutoLoading" style="text-align:center;padding:50px 20px;color:rgba(255,255,255,0.35);font-size:13px;">Loading automations from Home Assistant…</div>`;
+}
 function emptyState() {
   return `<div style="text-align:center;padding:50px 20px;"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" style="opacity:0.1;margin-bottom:12px;"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="white" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><div style="color:rgba(255,255,255,0.15);font-size:14px;margin-bottom:6px;">No HA-Overwatch automations found</div><div style="color:rgba(255,255,255,0.08);font-size:12px;">Automations created here will appear in HA with the "HA-Overwatch —" prefix.</div></div>`;
 }

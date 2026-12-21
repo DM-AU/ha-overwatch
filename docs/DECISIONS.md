@@ -79,6 +79,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-033 Live video on the grid too** (2026-12-21, supersedes the "grid tiles stay on snapshots" part of D-032 at the owner's request). One per-device setting, Live (default) or Snapshot, covers grid tiles, the pop-up and full screen. In Live, each grid tile plays its tile camera (the low-res camera where one is mapped) and falls back to snapshots on its own, retrying after two minutes. Snapshot mode exists so old tablets stay useful. All video stops while the screen is hidden.
 
+**D-034 The Automation Editor opens at once and refreshes behind** (2026-12-21). The editor shows its panel immediately, with the list from the last open (or a loading note on the first open after a page load), and refreshes from HA in the background; HA stays the source of truth. A refresh never redraws over an editor the user has opened, and "Export all" waits for it. If HA cannot be reached, the last list stays with a warning. The server reads HA's automations file itself, parsed in full with the `yaml` package (allowed under D-027) and cached until the file changes, instead of one REST call per automation, each of which made HA re-parse the whole file.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.
