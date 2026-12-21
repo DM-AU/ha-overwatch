@@ -1,10 +1,10 @@
-// Tests for the device changes report (ha-overwatch/dashboard/server-modules/core/device-changes.js).
+// Tests for the device changes report (ha-overwatch/overwatch/server-modules/core/device-changes.js).
 // Run: node scripts/test-device-changes.js
 "use strict";
 process.env.OW_NO_TIMERS = "1";
 const path = require("path");
 const assert = require("assert");
-const core = path.join(__dirname, "..", "ha-overwatch", "dashboard", "server-modules", "core");
+const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
 const S = require(path.join(core, "shared"));
 const tmp = require("fs").mkdtempSync(path.join(require("os").tmpdir(), "ow-devchg-"));
 S.safeDataPath = rel => path.join(tmp, rel);

@@ -18,7 +18,7 @@ Each phase is tracked as GitHub issues with a `phase-N` label. Versions in the o
 | --- | --- | --- |
 | 0. Foundation | Repo holds the memory: CLAUDE.md, docs, changelog, CI, issue backlog | A PR goes through CI, merge and live update end to end |
 | 1. Secure and stabilise | Server-side auth and IP checks; no token exposure; reliable HA connection; entities restore after HA reboot; no restart needed for HA changes | Reboot automation off for 30 days; API refuses unauthorised writes; tablets paired once with a code |
-| 2. Split by feature | Feature folders, integration as real files, `dashboard` renamed to `overwatch` | No file over about 800 lines; smoke test passes |
+| 2. Split by feature (done, 0.05.36.00) | Feature folders, integration as real files, `dashboard` renamed to `overwatch` | No file over about 800 lines; smoke test passes |
 | 3. Alarm model | Terminology migration, Arming/Pending/Triggered, bypass, Away covers all, response automations, entry and exit timers, scope session then HA card | Alarm rules in DECISIONS.md all hold; alarms fully controllable from HA |
 | 4. Status bar and floors | Combined status dropdown, alarm boxes with timers, bypassed count | Matches the owner's status bar notes on the wall panel |
 | 5. Cameras | One-day live video retest, then live view or better snapshots; per-zone camera toggle | Live view under 2 s, or a recorded reason why not |

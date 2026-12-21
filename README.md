@@ -26,7 +26,7 @@ A floor plan based alarm and monitoring dashboard for Home Assistant, designed a
 ### Standalone (without HA Add-on)
 
 ```bash
-cd ha-overwatch/dashboard
+cd ha-overwatch/overwatch
 node server.js 8099
 # Open http://localhost:8099
 ```
