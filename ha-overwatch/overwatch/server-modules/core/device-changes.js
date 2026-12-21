@@ -35,7 +35,7 @@ const DEFAULT_SETTINGS = {
   email_service: "",            // e.g. "notify.smtp"; empty = no email
   email_time: "08:00",          // local time (HA's time zone)
   email_subject: "HA Overwatch: device changes for {date}",
-  email_body: "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n",
+  email_body: "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n",
 };
 
 function _read(rel, fallback) { try { return JSON.parse(fs.readFileSync(S.safeDataPath(rel), "utf8")); } catch { return fallback; } }
@@ -45,8 +45,12 @@ function _write(rel, data) {
   fs.writeFileSync(p, JSON.stringify(data, null, 2), "utf8");
 }
 
+// The default body before unavailable devices were added; a saved copy of it is upgraded.
+const OLD_DEFAULT_BODY = "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n";
+
 function loadDeviceChangeSettings() {
   const s = { ...DEFAULT_SETTINGS, ..._read(SETTINGS_REL, {}) };
+  if (s.email_body === OLD_DEFAULT_BODY) s.email_body = DEFAULT_SETTINGS.email_body;
   s.ha_notification = s.ha_notification === true;
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(s.email_time || ""))) s.email_time = DEFAULT_SETTINGS.email_time;
   return s;
@@ -244,7 +248,25 @@ function _localParts(date, tz) {
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
-function renderDeviceChangesTemplate(tpl, changes, date) {
+// Devices the zones use that are unavailable (or missing) in HA right now: each entity once,
+// with the zones that use it. Ghosted entities are left out. Needs HA states to be loaded.
+function unavailableZoneDevices(zones = S.loadZones(), doorPins = S.loadPins("door_pins"), states = S.serverHaStates || {}) {
+  if (!Object.keys(states).length) return [];
+  const byEntity = new Map();
+  for (const zone of zones) {
+    for (const entityId of _zoneEntities(zone, doorPins)) {
+      const st = states[entityId];
+      const state = st ? String(st.state || "").toLowerCase() : "missing";
+      if (st && state !== "unavailable") continue;
+      if (!byEntity.has(entityId)) byEntity.set(entityId, { entity_id: entityId, name: st?.attributes?.friendly_name || entityId, state, zones: [] });
+      byEntity.get(entityId).zones.push(zone.name || zone.id);
+    }
+  }
+  return [...byEntity.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+S.unavailableZoneDevices = unavailableZoneDevices;
+
+function renderDeviceChangesTemplate(tpl, changes, date, unavailable = []) {
   const list = kind => {
     const items = changes.filter(c => c.kind === kind).map(c => `- ${c.text || _describe(c)}`);
     return items.length ? items.join("\n") : "- none";
@@ -253,8 +275,10 @@ function renderDeviceChangesTemplate(tpl, changes, date) {
     date, count: String(changes.length),
     joined: list("joined"), new_zones: list("new_zone"), left: list("left"), needs_decision: list("needs_decision"),
     all: changes.map(c => `- ${c.text || _describe(c)}`).join("\n") || "- none",
+    unavailable_count: String(unavailable.length),
+    unavailable: unavailable.map(u => `- ${u.name}${u.name !== u.entity_id ? ` (${u.entity_id})` : ""}: ${u.state === "missing" ? "not found in Home Assistant" : "unavailable"}, zone ${u.zones.join(", ")}`).join("\n") || "- none",
   };
-  return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all)\}/g, (_, k) => values[k]);
+  return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all|unavailable_count|unavailable)\}/g, (_, k) => values[k]);
 }
 S.renderDeviceChangesTemplate = renderDeviceChangesTemplate;
 
@@ -264,22 +288,24 @@ async function sendDeviceChangesEmail({ test = false } = {}) {
   if (!settings.email_service) throw new Error("No email service chosen");
   const st = loadDeviceChanges();
   const pending = st.changes.filter(c => c.seq > st.last_email_seq);
-  if (!pending.length && !test) return { sent: false, reason: "no changes" };
+  const unavailable = unavailableZoneDevices();
+  // Sent on days with changes, or while any device a zone uses is unavailable.
+  if (!pending.length && !unavailable.length && !test) return { sent: false, reason: "nothing to report" };
   const tz = await _timeZone();
   const date = _localParts(new Date(), tz).date;
   const sample = pending.length ? pending : [];
-  const title = (test ? "[Test] " : "") + renderDeviceChangesTemplate(settings.email_subject, sample, date);
-  const message = renderDeviceChangesTemplate(settings.email_body, sample, date);
+  const title = (test ? "[Test] " : "") + renderDeviceChangesTemplate(settings.email_subject, sample, date, unavailable);
+  const message = renderDeviceChangesTemplate(settings.email_body, sample, date, unavailable);
   const service = settings.email_service.replace(/^notify\./, "");
   const r = await S._haApiRequest("POST", `/api/services/notify/${encodeURIComponent(service)}`, { title, message });
   if (r.status < 200 || r.status >= 300) throw new Error(`HA answered ${r.status}: ${String(r.body || "").slice(0, 200)}`);
   if (!test) {
     const fresh = loadDeviceChanges();
-    fresh.last_email_seq = Math.max(fresh.last_email_seq, ...pending.map(c => c.seq));
+    fresh.last_email_seq = Math.max(fresh.last_email_seq, 0, ...pending.map(c => c.seq));
     fresh.last_email_date = date;
     saveDeviceChanges(fresh);
   }
-  return { sent: true, count: pending.length };
+  return { sent: true, count: pending.length, unavailable: unavailable.length };
 }
 
 async function _emailTick() {
@@ -292,7 +318,7 @@ async function _emailTick() {
     if (st.last_email_date === now.date || now.time < settings.email_time) return;
     const r = await sendDeviceChangesEmail();
     if (!r.sent) { st.last_email_date = now.date; saveDeviceChanges(st); }
-    else console.log(`[HA-Overwatch] Device changes email sent (${r.count} changes) via ${settings.email_service}`);
+    else console.log(`[HA-Overwatch] Device changes email sent (${r.count} changes, ${r.unavailable} unavailable) via ${settings.email_service}`);
   } catch (e) {
     console.warn("[HA-Overwatch] Device changes email failed:", e.message);
   }

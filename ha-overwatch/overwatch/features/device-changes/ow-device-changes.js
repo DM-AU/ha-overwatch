@@ -47,7 +47,7 @@ function settingsDeviceChangesHtml(c) {
           <div class="settings-field">
             <label>Daily email through</label>
             <select id="devChgService"><option value="">Off (no email)</option></select>
-            <div style="font-size:10px;color:#555;margin-top:2px;">Lists Home Assistant's notify services, such as an SMTP or Google Mail integration. Sent only on days with changes.</div>
+            <div style="font-size:10px;color:#555;margin-top:2px;">Lists Home Assistant's notify services, such as an SMTP or Google Mail integration. Sent only on days with changes, or while a zone device is unavailable.</div>
           </div>
           <div class="settings-field">
             <label>Send at</label>
@@ -60,7 +60,7 @@ function settingsDeviceChangesHtml(c) {
           <div class="settings-field">
             <label>Body</label>
             <textarea id="devChgBody" rows="7" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:11px;"></textarea>
-            <div style="font-size:10px;color:#555;margin-top:2px;">Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all}</div>
+            <div style="font-size:10px;color:#555;margin-top:2px;">Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all} {unavailable} {unavailable_count}</div>
           </div>
           <div style="display:flex;gap:6px;">
             <button class="settings-btn" id="devChgSave">Save</button>

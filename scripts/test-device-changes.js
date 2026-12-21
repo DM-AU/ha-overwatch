@@ -72,6 +72,17 @@ const text = S.renderDeviceChangesTemplate("{date} {count}\n{joined}\n{left}\n{n
 ], "2026-12-21");
 assert.ok(text.startsWith("2026-12-21 1\n- New sensor joined HA area Hall (zone Hallway)\n- none\n- none\n- none"), text);
 
+// Unavailable devices: missing or unavailable entities a zone uses, ghosted ones left out.
+const unav = S.unavailableZoneDevices(
+  [{ id: "z1", name: "Hallway", sensors: ["binary_sensor.a", "binary_sensor.b", "binary_sensor.c", "binary_sensor.g"], ha_excluded_entities: ["binary_sensor.g"] }],
+  [{ zone_ids: ["z1"], sensor_entity: "binary_sensor.door" }],
+  { "binary_sensor.a": { state: "off" }, "binary_sensor.b": { state: "unavailable", attributes: { friendly_name: "Bee" } }, "binary_sensor.door": { state: "unavailable" } },
+);
+assert.deepStrictEqual(unav.map(u => `${u.entity_id}:${u.state}`), ["binary_sensor.b:unavailable", "binary_sensor.c:missing", "binary_sensor.door:unavailable"]);
+const unavText = S.renderDeviceChangesTemplate("{unavailable_count}\n{unavailable}", [], "2026-12-21", unav);
+assert.ok(unavText.startsWith("3\n- Bee (binary_sensor.b): unavailable, zone Hallway"), unavText);
+assert.ok(S.loadDeviceChangeSettings().email_body.includes("{unavailable}"));
+
 // Settings validation.
 assert.throws(() => S.saveDeviceChangeSettings({ email_service: "light.kitchen" }));
 assert.throws(() => S.saveDeviceChangeSettings({ email_time: "8am" }));
