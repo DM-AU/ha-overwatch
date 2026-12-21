@@ -9,6 +9,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 - `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md` and `docs/REGRESSION.md`.
 - CI on every pull request: syntax check of all JavaScript and a smoke test that starts the server and checks the main pages and API respond (`scripts/smoke-test.sh`).
 - Pull request template.
+- Decisions D-024 (general-purpose app, no personal data in the repo) and D-025 (LAN only).
 
 ### Removed
 - `ha-overwatch/docs/copilot/`. Its still-valid decisions moved into `docs/DECISIONS.md`.

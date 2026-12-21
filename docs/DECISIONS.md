@@ -17,6 +17,10 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-014 Document as we go** (2026-12-21). Every PR keeps `CHANGELOG.md` (Keep a Changelog format) and the relevant docs current.
 
+**D-024 A general-purpose app** (2026-12-21). HA Overwatch must be installable by anyone in their own Home Assistant. Nothing specific to one home or person goes in the repo: no names, entity ids, addresses, floor plans or tokens. Personal setup lives only in the data folder on the HA host.
+
+**D-025 LAN only** (2026-12-21). Overwatch is not meant to be reachable from the internet; remote use goes through Home Assistant's own access. Security work still assumes any device on the LAN may be untrusted.
+
 **D-015 Split code by feature** (2026-12-21). Each feature gets its own folder with its server routes, UI and README so it can be changed alone (Phase 2).
 
 ## UI

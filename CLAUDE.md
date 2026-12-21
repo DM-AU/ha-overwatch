@@ -1,6 +1,6 @@
 # HA Overwatch: rules for every AI session
 
-HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, device and camera dashboard for wall tablets. Single-home, single-user project. Read this file first, then `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` before changing code.
+HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, device and camera dashboard for wall tablets. A general-purpose add-on anyone can install in their own Home Assistant; keep anything specific to one home or person out of the repo (D-024). Read this file first, then `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` before changing code.
 
 ## Source of truth
 
