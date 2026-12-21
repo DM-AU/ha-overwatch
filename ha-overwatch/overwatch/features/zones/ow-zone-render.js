@@ -596,25 +596,61 @@ function zoneEditorHasActiveControl(container) {
   if (!panel || !activeEl || !panel.contains(activeEl)) return false;
   return activeEl.matches('input, textarea, select, [contenteditable="true"]') || !!activeEl.closest('.entity-search-results, .zone-handle, .ha-device-tabs');
 }
-function renderZonesEditorStable(force = false) {
+// A CSS selector that finds the same control again after a redraw. Most
+// editor inputs have no id (for example a camera's Low res box), so fall back
+// to tag, name and data-* attributes, which the markup sets per entity.
+function zoneEditorControlSelector(el) {
+  if (!el || !el.tagName) return '';
+  if (el.id) return '#' + CSS.escape(el.id);
+  let sel = el.tagName.toLowerCase();
+  const name = el.getAttribute('name');
+  if (name) sel += `[name="${CSS.escape(name)}"]`;
+  const cls = [...el.classList].filter(c => !/^(active|is-|focus)/.test(c));
+  cls.forEach(c => { sel += '.' + CSS.escape(c); });
+  for (const a of el.attributes) if (a.name.startsWith('data-')) sel += `[${a.name}="${CSS.escape(a.value)}"]`;
+  return sel;
+}
+
+/* Redraws the editor and puts back scroll, focus, the text being typed and
+ * the caret. background: a redraw nobody asked for (HA registry sync and the
+ * like). It waits until the user stops typing or scrolling, so a background
+ * update never pulls focus out of a box mid-word. */
+let _zedPendingBackgroundRender = null;
+function renderZonesEditorStable(force = false, background = false) {
   const root = document.getElementById('zonesEditorContainer') || document;
+  if (background && zoneEditorHasActiveControl(document.getElementById('zonesEditorContainer'))) {
+    if (!_zedPendingBackgroundRender) {
+      _zedPendingBackgroundRender = setInterval(() => {
+        if (!editorMode) { clearInterval(_zedPendingBackgroundRender); _zedPendingBackgroundRender = null; return; }
+        if (zoneEditorHasActiveControl(document.getElementById('zonesEditorContainer'))) return;
+        clearInterval(_zedPendingBackgroundRender); _zedPendingBackgroundRender = null;
+        renderZonesEditorStable(true);
+      }, 1000);
+    }
+    return;
+  }
   const state = captureZoneEditorScrollState(root);
   const active = document.activeElement;
-  const activeId = active?.id || '';
-  const activeName = active?.getAttribute?.('name') || '';
-  const activeValue = active && 'value' in active ? active.value : null;
+  const inEditor = !!(active && active !== document.body && root.contains && root.contains(active));
+  const activeSel = inEditor ? zoneEditorControlSelector(active) : '';
+  const activeValue = inEditor && 'value' in active ? active.value : null;
+  let selStart = null, selEnd = null;
+  try { selStart = active.selectionStart; selEnd = active.selectionEnd; } catch {}
   renderZonesEditor(force);
   restoreZoneEditorScrollState(root, state);
-  requestAnimationFrame(() => {
-    if (activeId) document.getElementById(activeId)?.focus?.({ preventScroll:true });
-    else if (activeName) root.querySelector(`[name="${CSS.escape(activeName)}"]`)?.focus?.({ preventScroll:true });
-    if (activeValue !== null) {
-      const next = document.activeElement;
-      if (next && 'value' in next && next.value === activeValue) {
-        try { next.setSelectionRange(active.selectionStart || 0, active.selectionEnd || 0); } catch {}
-      }
+  if (!activeSel) return;
+  const restore = () => {
+    let next = null;
+    try { next = root.querySelector(activeSel); } catch {}
+    if (!next || document.activeElement === next) return;
+    next.focus({ preventScroll: true });
+    if (activeValue !== null && 'value' in next && next.type !== 'checkbox' && next.type !== 'radio' && next.tagName !== 'SELECT') {
+      if (next.value !== activeValue) next.value = activeValue;   // keep text typed but not yet saved
+      try { if (selStart !== null) next.setSelectionRange(selStart, selEnd); } catch {}
     }
-  });
+  };
+  restore();                       // at once, so no keystroke lands outside the box
+  requestAnimationFrame(restore);  // and again if a binder moved focus
 }
 
 /* ─── ZONE EDITOR DRAGGABLE PANEL HELPER moved to modules/ow-zone-editor.js ───────────────────────── */

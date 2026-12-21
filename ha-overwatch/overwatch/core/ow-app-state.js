@@ -230,7 +230,7 @@ async function loadHARegistry(force = false) {
       }
       subscribeHAEntities();
       renderZones();
-      if (editorMode) renderZonesEditorStable(true);
+      if (editorMode) renderZonesEditorStable(true, true);
       if (window._updateFloorBtn) window._updateFloorBtn();
       logEvent('ok', `HA registry sync complete: ${(_haRegistry.areas || []).length} areas, ${(_haRegistry.devices || []).length} devices, ${(_haRegistry.entities || []).length} entities.`, 'ha');
     }
@@ -260,7 +260,7 @@ async function onHARegistryChanged() {
     if (zones.length !== beforeZones) scheduleHAReload();
     subscribeHAEntities();
     renderZones();
-    if (editorMode) renderZonesEditorStable(true);
+    if (editorMode) renderZonesEditorStable(true, true);
     if (window._updateFloorBtn) window._updateFloorBtn();
     logEvent('info', `HA registry changed — re-read ${(_haRegistry.areas || []).length} areas${added ? `, added ${added} new device entities to zones` : ''}.`, 'ha');
   } catch (e) {
