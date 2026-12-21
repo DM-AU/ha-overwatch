@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.71] - 2026-12-21
+
+### Changed
+- The Settings panel (`modules/ow-settings.js`, one 990-line function) is split into `dashboard/features/settings/`: one function builds the panel, one per tab returns its markup, and the event wiring is in two functions, per device and admin only (#10). The floor config panel moves to `features/floors/` and the panel drag helper to `core/ow-draggable.js`. Settings looks and behaves the same: in both admin and paired-panel mode, every tab's markup and the stored values after changing each setting matched the previous version exactly.
+
 ## [0.05.35.70] - 2026-12-21
 
 ### Changed
