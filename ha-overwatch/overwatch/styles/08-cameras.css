@@ -214,6 +214,11 @@
 }
 .cam-tile:hover { border-color: rgba(255,255,255,0.18); }
 
+/* Fit-to-shape layout (features/cameras/ow-cam-grid.js layoutCameraGrid):
+ * tiles are placed in pixels, sized to each camera's aspect ratio. */
+.cam-grid.cam-grid-fit { display: block; position: relative; }
+.cam-grid-fit .cam-tile { position: absolute; box-sizing: border-box; }
+
 .cam-tile-media {
   flex: 1;
   position: relative;

@@ -425,6 +425,13 @@ function settingsCamerasTabHtml(c) {
           </div>
           <div class="settings-field" style="margin-top:6px;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+              <input type="checkbox" id="cfgCamEqualGrid" ${localStorage.getItem('ow_cam_equal_grid') === 'true' ? 'checked' : ''}
+                style="width:16px;height:16px;accent-color:#0096ff;cursor:pointer;">
+              <span>Equal size camera tiles (off: tiles follow each camera's shape)</span>
+            </label>
+          </div>
+          <div class="settings-field" style="margin-top:6px;">
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
               <input type="checkbox" id="cfgAlwaysHighRes" ${localStorage.getItem('ow_cam_always_high_res') === 'true' ? 'checked' : ''}
                 style="width:16px;height:16px;accent-color:#0096ff;cursor:pointer;">
               <span>Always use high resolution (ignore low-res assignments)</span>

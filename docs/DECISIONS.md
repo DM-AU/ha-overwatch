@@ -83,6 +83,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-035 Device changes are reported by the server** (2026-12-21). The server, not each dashboard, compares the devices in every HA-linked zone's area after each HA registry change (and every 10 minutes), and records devices that joined or left, new zones made for new areas, and entities a zone still uses that HA removed or moved to another area ("needs a decision"). D-030 still holds: new devices are added automatically, removals stay a manual Sync. Changes reach admins three ways, as the owner chose: each dashboard's event log (Devices), an optional HA notification (off by default), and a daily email at a set time through one of HA's own notify services, sent only on days with changes or while a device a zone uses is unavailable (listed in the email), from an editable template. Overwatch never stores mail credentials.
 
+**D-036 Camera tiles follow each camera's shape** (2026-12-21, issue #53). The grid lays tiles out in rows that keep the cameras' order (pinned and most recent first, as before) and each camera's aspect ratio, choosing the row split with the largest product of tile areas, which uses the screen well without letting one tile dwarf the rest. Order is kept rather than packed by shape because the order carries meaning. Shapes are learned per device from loaded snapshots and video and kept in localStorage (`ow_cam_aspects`); 16:9 is assumed until a picture arrives. The layout is recomputed only when the camera set, the grid's size or a learned shape changes, never per state event. A per-device setting keeps the old equal grid.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.
