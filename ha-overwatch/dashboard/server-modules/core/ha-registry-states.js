@@ -120,6 +120,8 @@ function handleHARegistryResult(msg) {
     S.haRegistry.refreshing = false;
     S.haRegistry.revision = (S.haRegistry.revision || 0) + 1;
     S.haRegistry.completed_at = new Date().toISOString();
+    // Record devices that joined or left zones (device-changes.js, issue #39).
+    setImmediate(() => { if (S.deviceChangesOnRegistry) S.deviceChangesOnRegistry(); });
     console.log(`[HA-Overwatch] Registry loaded (rev ${S.haRegistry.revision}): ${S.haRegistry.floors.length} floors, ${S.haRegistry.areas.length} areas, ${S.haRegistry.devices.length} devices, ${S.haRegistry.entities.length} entities`);
   }
   return true;

@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.74] - 2026-12-21
+
+### Added
+- Device changes report (#39). When Home Assistant devices join or leave a zone's area, Overwatch now records it on the server: devices that joined, devices that left, new zones made for new areas, and devices a zone still uses that HA removed or moved elsewhere (marked as needing a decision). New devices are still added automatically and removals are still a manual Sync.
+- Each change appears in the event log under a new Devices filter.
+- Settings > Zones has a Device changes section (admin only): an optional Home Assistant notification (off by default), a daily email through one of Home Assistant's notify services at a chosen time, sent only on days with changes, with an editable subject and body, a Send test email button, and the last 30 days of changes.
+
 ## [0.05.35.73] - 2026-12-21
 
 ### Changed

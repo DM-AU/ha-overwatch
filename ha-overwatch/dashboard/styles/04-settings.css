@@ -78,7 +78,10 @@
 
 .settings-field input[type="text"],
 .settings-field input[type="password"],
-.settings-field input[type="number"] {
+.settings-field input[type="number"],
+.settings-field input[type="time"],
+.settings-field select,
+.settings-field textarea {
   background: #0a0a0a;
   border: 1px solid #2a2a2a;
   border-radius: 8px;
