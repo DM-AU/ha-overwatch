@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.64] - 2026-12-21
+
+### Changed
+- The server's `/ow/*` routes move out of `server.js` into nine route files by feature in `dashboard/server-modules/routes/` (#10). `server.js` drops from about 4,100 to 3,200 lines. Every route answers exactly as before: about 110 requests (as admin, as an unpaired device, reads and writes) gave identical answers from the old and new server.
+
 ## [0.05.35.63] - 2026-12-21
 
 ### Changed
