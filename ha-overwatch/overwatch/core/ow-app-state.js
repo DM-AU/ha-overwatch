@@ -113,6 +113,9 @@ async function saveCamLowResMap() {
     // Sync to cameras.js internal map
     if (window.setCamLowResMap) window.setCamLowResMap(camLowResMap);
     if (window.OW) window.OW.uiConfig = uiConfig;
+    // Our own save bumps the server's data version: take it as the baseline so
+    // the health check does not reload everything as an "external" change.
+    try { const h = await fetch(apiPath("ow/health"), { cache: "no-store" }); const d = await h.json(); if (d.dataVersion && typeof _lastDataVersion !== "undefined") _lastDataVersion = d.dataVersion; } catch {}
   } catch(e) { console.warn('Failed to save cam low res map', e); }
 }
 

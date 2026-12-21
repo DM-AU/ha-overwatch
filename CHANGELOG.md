@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.06] - 2026-12-21
+
+### Fixed
+- Zone Editor, Cameras: a low-res camera picked for a camera no longer vanishes a moment later. It was saved, but on a device with "Always use high resolution" on, the editor showed the camera actually in use (the high-res one), so the box went blank on the next redraw. The box now always shows the saved low-res camera and notes "(off here)" when this device ignores it. Saving it also no longer makes the dashboard reload all zones as if another browser had changed them.
 ## [0.05.36.05] - 2026-12-21
 
 ### Added

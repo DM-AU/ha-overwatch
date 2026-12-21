@@ -390,9 +390,13 @@ function deviceRow(entityId, devType, zone) {
 
   // Camera: low-res entity sub-row
   const lowResRow = devType === 'cameras' ? (() => {
-    const lowId = getCamLowRes(entityId);
+    // Show the stored mapping itself: getCamLowRes() returns the high-res camera
+    // when this device has "Always use high resolution" on, which made a
+    // just-picked low-res camera vanish on the next redraw.
+    const lowId = camLowResMap[entityId] || '';
+    const forceHigh = localStorage.getItem('ow_cam_always_high_res') === 'true';
     return `<div class="cam-low-res-row" style="display:flex;align-items:center;gap:6px;padding:2px 0 4px 18px;width:100%;">
-      <span style="font-size:10px;color:#555;white-space:nowrap;">Low res:</span>
+      <span style="font-size:10px;color:#555;white-space:nowrap;" ${forceHigh && lowId ? 'title="Saved, but not used on this device: Settings > Cameras has Always use high resolution on"' : ''}>Low res${forceHigh && lowId ? ' (off here)' : ''}:</span>
       <input class="cam-low-res-input" data-high="${escapeHtml(entityId)}"
         type="text" value="${escapeHtml(lowId === entityId ? '' : lowId)}"
         placeholder="camera.entity_low (optional)"
