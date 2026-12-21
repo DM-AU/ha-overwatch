@@ -11,6 +11,11 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 ENV NODE_PATH=/opt/ha-overwatch/node_modules
 
+# The ha_overwatch HA integration (Python). Kept outside /app so it is never
+# served; server.js copies it into /config/custom_components on start.
+COPY integration/ /opt/ha-overwatch/integration/
+ENV OW_INTEGRATION_DIR=/opt/ha-overwatch/integration/ha_overwatch
+
 # App lives at /app (static files, never changes between runs)
 WORKDIR /app
 COPY dashboard/ /app/

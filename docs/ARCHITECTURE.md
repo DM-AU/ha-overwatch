@@ -31,7 +31,8 @@ ha_overwatch custom integration (Python, runs inside HA)
 | --- | --- |
 | `config.yaml` | Add-on manifest. `version` here is the version HA sees. Port 8099 direct plus ingress. Maps `/config` read-write. |
 | `build.yaml` | Base images (HA Alpine 3.19, all architectures). |
-| `Dockerfile` | Installs Node, installs server npm dependencies into `/opt/ha-overwatch/node_modules` (outside `/app`, so never served), copies `dashboard/` to `/app`, seeds default config. |
+| `Dockerfile` | Installs Node, installs server npm dependencies into `/opt/ha-overwatch/node_modules` and the HA integration into `/opt/ha-overwatch/integration` (both outside `/app`, so never served), copies `dashboard/` to `/app`, seeds default config. |
+| `integration/ha_overwatch/` | The HA custom integration as real Python files (see below). |
 | `package.json`, `package-lock.json` | Server runtime dependencies, pinned (only `ws`). Run `npm ci` in `ha-overwatch/` for local development; the smoke test does this. |
 | `run.sh` | Creates `/config/ha-overwatch/{config,img}` on first run, sets `NODE_PATH` and starts `node /app/server.js 8099 /config/ha-overwatch`. |
 
@@ -71,9 +72,9 @@ Arm and disarm: a panel's call on `switch.overwatch_zone_*`, `switch.overwatch_a
 
 Integration key: generated once into `auth.json` and written into the integration's `const.py`. Until the key has been seen once (HA not yet restarted after an update), keyless reads of the integration endpoints are allowed from the HA host addresses only.
 
-## Server (`dashboard/server.js`, about 4,700 lines)
+## Server (`dashboard/server.js`, about 4,000 lines)
 
-Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` parser; automation trace and error monitor; the request handler (one long `if` chain, about 60 routes); the embedded custom integration (Python source held as strings); the custom component writer; the server-side HA state listener (connection itself in `server-modules/ha-connection.js`); the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
+Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` parser; automation trace and error monitor; the request handler (one long `if` chain, about 60 routes); the custom component writer (copies `integration/ha_overwatch/` into HA); the server-side HA state listener (connection itself in `server-modules/ha-connection.js`); the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
 
 ### HA connection (`dashboard/server-modules/ha-connection.js`)
 
@@ -81,7 +82,7 @@ The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervi
 
 ### Live camera video (`dashboard/server-modules/camera-stream.js`)
 
-`GET /ow/camera-stream/<camera>` sends HA's `camera/stream` command (format `hls`) over the server's HA WebSocket (`haWsRequest` in `server.js`, a one-off request/response helper) and returns a same-origin URL `ow/hls/<token>/master_playlist.m3u8`. `GET /ow/hls/<token>/<file>` proxies to HA's `/api/hls/<token>/<file>` with the query string (LL-HLS blocking reloads), only for tokens HA handed out for a camera and only plain file paths. `GET /ow/vendor/hls.light.min.js` serves the pinned `hls.js` player from the add-on's npm folder. All three are ordinary `/ow/` GETs, so a paired panel or admin is required. HLS segment requests are left out of the request log. Without the add-on's HA WebSocket (standalone mode) the stream route answers 503 and the dashboard stays on snapshots. Decision D-031.
+`GET /ow/camera-stream/<camera>` sends HA's `camera/stream` command (format `hls`) over the server's HA WebSocket (`haWsRequest` in `server.js`, a one-off request/response helper) and returns a same-origin URL `ow/hls/<token>/master_playlist.m3u8`. `GET /ow/hls/<token>/<file>` proxies to HA's `/api/hls/<token>/<file>` with the query string (LL-HLS blocking reloads), only for tokens HA handed out for a camera and only plain file paths. `GET /ow/vendor/hls.light.min.js` serves the pinned `hls.js` player from the add-on's npm folder. All three are ordinary `/ow/` GETs, so a paired panel or admin is required. HLS segment requests are left out of the request log. Without the add-on's HA WebSocket (standalone mode) the stream route answers 503 and the dashboard stays on snapshots. Decision D-032.
 
 The server cascades master, group and floor switches to their members (`cascadeSwitchState`), and so does every open dashboard (`app.js`). Both act only on a real on/off flip (D-028).
 
@@ -118,17 +119,17 @@ Zone saves for one zone run in order through a per-zone queue. Shape edits (addi
 
 ## Home Assistant integration (`ha_overwatch`)
 
-Python files `__init__.py`, `const.py`, `config_flow.py`, `switch.py`, `binary_sensor.py`, `sensor.py`, embedded in `server.js` and written to `/config/custom_components/ha_overwatch`. Entities include `switch.overwatch_zone_<id>`, `switch.overwatch_zone_group_<id>`, `switch.overwatch_zone_floor_<id>`, `switch.overwatch_zone_master`, `switch.overwatch_alarm_<id>`, `switch.overwatch_camera_*`, `binary_sensor.overwatch_zone_<id>_triggered` and group and master equivalents. It polls the add-on rather than being pushed to, which is why structure changes can take up to an hour to appear in HA.
+Python package in `ha-overwatch/integration/ha_overwatch/` (`__init__.py`, `const.py`, `config_flow.py`, `switch.py`, `binary_sensor.py`, `sensor.py`, `manifest.json`, translations, icon). The Dockerfile copies it to `/opt/ha-overwatch/integration/` (outside the served `/app`, D-031) and sets `OW_INTEGRATION_DIR`; on every start `writeCustomComponent()` in `server.js` copies it to `/config/custom_components/ha_overwatch`, filling the integration key into `const.py` in place of `__OW_INTEGRATION_KEY__`, and copies the icon to `/config/www/brands/ha_overwatch`. Run from the repo, the server finds it at `../integration/ha_overwatch`. `scripts/check-integration.sh` (part of the smoke test) compiles the Python, parses the JSON and checks the placeholder. Edit these files directly; a change reaches HA after the add-on updates and HA restarts. Entities include `switch.overwatch_zone_<id>`, `switch.overwatch_zone_group_<id>`, `switch.overwatch_zone_floor_<id>`, `switch.overwatch_zone_master`, `switch.overwatch_alarm_<id>`, `switch.overwatch_camera_*`, `binary_sensor.overwatch_zone_<id>_triggered` and group and master equivalents. It polls the add-on rather than being pushed to, which is why structure changes can take up to an hour to appear in HA.
 
 ## Target layout (Phase 2)
 
 ```
+ha-overwatch/integration/          ha_overwatch Python package as real files (done, outside the served folder)
 ha-overwatch/overwatch/            (renamed from dashboard/)
   server/        core: http, router, storage, ha-client, auth
   features/
     alarms/      routes.js, ui.js, README.md
     zones/  doors/  cameras/  automations/  floors/  status-bar/  settings/  log/
-  integration/   ha_overwatch Python package as real files
 ```
 
 Each feature folder owns its server routes, its front-end module and a README, so a change to one feature touches only that folder.

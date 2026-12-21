@@ -8,7 +8,7 @@
  * for every frame, per viewer. With several tablets that hammered the camera
  * system's snapshot API into rate limits (HTTP 429) and frozen streams, and
  * each open MJPEG connection also used up one of the browser's six
- * connections to the add-on. See D-031 in docs/DECISIONS.md.
+ * connections to the add-on. See D-032 in docs/DECISIONS.md.
  *
  * HLS comes from HA's `stream` integration: HA opens ONE RTSP connection per
  * camera and cuts it into short video segments that any number of viewers
