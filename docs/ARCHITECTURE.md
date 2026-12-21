@@ -90,7 +90,7 @@ Alarm state is computed on the server (`/ow/alarms/effective`, `/ow/alarms/trigg
 
 ## Front end (`dashboard/`)
 
-Classic scripts sharing globals, loaded in this order by `index.html` (and `cameras.html`, which omits `automations.js`):
+Classic scripts sharing globals, loaded in this order by `index.html` (and `cameras.html`, which omits the Automation Editor):
 
 | File | Scope |
 | --- | --- |
@@ -107,7 +107,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; per-device Live/Snapshot preference |
 | `app.js` (about 4,500 lines) | Everything else: config loading and polling, HA WebSocket handling, floor plan SVG, zone popups, status dropdowns, arm and disarm, IP allow-list check |
 | `cameras.js` | Camera wall: snapshot grid driven by triggered zones; pop-up and full screen show live video through `OWLive`, else snapshots |
-| `automations.js` (about 2,400 lines) | Automation Editor and Alarm Response Editor (admin only) |
+| `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
 | `style.css` | All styles |
 | `modules/*.html` | HTML fragments for panels |
 
@@ -133,3 +133,5 @@ ha-overwatch/overwatch/            (renamed from dashboard/)
 ```
 
 Each feature folder owns its server routes, its front-end module and a README, so a change to one feature touches only that folder.
+
+Done so far: `integration/` (#11) and `dashboard/features/automations/`. A feature too big for one file is split into several classic scripts, each wrapped in its own function, sharing state through one private object per feature (for the Automation Editor, `window.OW_AutoInternal`). Server-side route files in feature folders, when they come, must be kept out of static serving like `server-modules/`.

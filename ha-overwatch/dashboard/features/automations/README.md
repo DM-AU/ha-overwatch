@@ -1,0 +1,27 @@
+# Automation Editor (`features/automations/`)
+
+Admin-only editor for Overwatch-managed Home Assistant automations. (Alarm response actions are edited in `modules/ow-alarms.js`.) Home Assistant is the source of truth: automations are read from and written to HA through the server; `config/automations.json` only keeps an id and name index for search.
+
+## Files
+
+Loaded by `index.html` as classic scripts, in this order (the camera wall does not load them):
+
+| File | Contents |
+| --- | --- |
+| `ow-auto-core.js` | State, helpers, trigger filters, zone and group status, HA entity and service discovery, zone and group device helpers, storage and HA sync (`loadFromHA`, `pushToHA`, `deleteFromHA`), drafts, panel mount, open and close |
+| `ow-auto-editor.js` | List view and editor view |
+| `ow-auto-triggers.js` | Trigger cards and the zone and group selector |
+| `ow-auto-conditions-actions.js` | Condition cards and action cards |
+| `ow-auto-device-tree.js` | Floor, group, zone and device tree for light and camera actions, and field wiring for triggers, conditions and actions |
+| `ow-auto-widgets.js` | Shared widgets, partial checkbox states, styles, search, start-up and the public `window.OW_Automations` object. Must load last |
+
+## How the parts share state
+
+Each file is wrapped in its own function so nothing leaks into the page's globals. Shared state and every function used by another file live on one private object, `window.OW_AutoInternal`, which each file names `AU`:
+
+- State variables (`_automations`, `_draft`, `_editing` ...) and shared constants are always read and written as `AU._draft` and so on.
+- A function is declared normally in its own file and used there by its plain name. If another file calls it, its file lists it at the top (`AU.renderList = renderList;`) and the other file calls `AU.renderList()`.
+
+When you move or add a function that another file needs, add it to that list at the top of its file.
+
+The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close`, `searchAutomations`, `repushAll`, `refreshEntityCache`), used by `app.js` and `modules/ow-zone-editor.js`.
