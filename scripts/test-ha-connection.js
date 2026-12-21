@@ -1,4 +1,4 @@
-// Tests for ha-overwatch/dashboard/server-modules/ha-connection.js against a
+// Tests for ha-overwatch/overwatch/server-modules/ha-connection.js against a
 // fake Home Assistant WebSocket server. Run: node scripts/test-ha-connection.js
 "use strict";
 const http = require("http");
@@ -6,7 +6,7 @@ const path = require("path");
 const assert = require("assert");
 const addonDir = path.join(__dirname, "..", "ha-overwatch");
 const WebSocket = require(require.resolve("ws", { paths: [addonDir] }));
-const { createHAConnection } = require(path.join(addonDir, "dashboard", "server-modules", "ha-connection.js"));
+const { createHAConnection } = require(path.join(addonDir, "overwatch", "server-modules", "ha-connection.js"));
 
 const quiet = { log() {}, warn() {}, error() {} };
 const wait = ms => new Promise(r => setTimeout(r, ms));

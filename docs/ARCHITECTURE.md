@@ -31,7 +31,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 | --- | --- |
 | `config.yaml` | Add-on manifest. `version` here is the version HA sees. Port 8099 direct plus ingress. Maps `/config` read-write. |
 | `build.yaml` | Base images (HA Alpine 3.19, all architectures). |
-| `Dockerfile` | Installs Node, installs server npm dependencies into `/opt/ha-overwatch/node_modules` and the HA integration into `/opt/ha-overwatch/integration` (both outside `/app`, so never served), copies `dashboard/` to `/app`, seeds default config. |
+| `Dockerfile` | Installs Node, installs server npm dependencies into `/opt/ha-overwatch/node_modules` and the HA integration into `/opt/ha-overwatch/integration` (both outside `/app`, so never served), copies `overwatch/` to `/app`, seeds default config. |
 | `integration/ha_overwatch/` | The HA custom integration as real Python files (see below). |
 | `package.json`, `package-lock.json` | Server runtime dependencies, pinned (only `ws`). Run `npm ci` in `ha-overwatch/` for local development; the smoke test does this. |
 | `run.sh` | Creates `/config/ha-overwatch/{config,img}` on first run, sets `NODE_PATH` and starts `node /app/server.js 8099 /config/ha-overwatch`. |
@@ -53,7 +53,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 
 `/img/` is served from this folder to paired devices. `/config/` is never served as static files: the UI reads `ui.yaml` through `/ow/ui-config` (secrets replaced by a placeholder, and kept on save) and zone files through `/ow/zone-files/<name>`.
 
-## Access control (`dashboard/server-modules/auth.js`)
+## Access control (`overwatch/server-modules/auth.js`)
 
 Every request gets one role, decided on the server:
 
@@ -72,25 +72,25 @@ Arm and disarm: a panel's call on `switch.overwatch_zone_*`, `switch.overwatch_a
 
 Integration key: generated once into `auth.json` and written into the integration's `const.py`. Until the key has been seen once (HA not yet restarted after an update), keyless reads of the integration endpoints are allowed from the HA host addresses only.
 
-## Server (`dashboard/server.js` and `server-modules/`)
+## Server (`overwatch/server.js` and `server-modules/`)
 
 `server.js` (about 170 lines) holds start-up: requires, port and folders, access control, helpers and config loading. It then loads the parts in `server-modules/core/` in order: zones, pins, floors and alarm storage; alarm state and groups; HA registry and the server's copy of HA states; camera snapshot cache; automation trace and error monitor and the access policy; the HTTP request handler, static files, `listen` and the custom component writer (copies `integration/ha_overwatch/` into HA); the server-side HA state listener and browser WebSocket proxy; managed alarm response automations and automation action controls; the HA automation config builder. Names shared between parts live on one object, `S`; see `server-modules/core/README.md` for the rules.
 
-### Routes (`dashboard/server-modules/routes/`)
+### Routes (`overwatch/server-modules/routes/`)
 
 The `/ow/*` routes are grouped by feature into route modules: `auth`, `system` (UI config, zone files, health, automation error monitor, save-config), `zones-pins`, `alarms`, `pins-floorplan`, `states-services`, `automations`, `floors`, `zones-cameras` (zone feed for the integration, snapshot cache, live streams). After the access check the request handler tries them in the order of `ROUTE_MODULES` in `server-modules/core/http-server.js`; the first whose `handle()` returns true has answered.
 
 Each module has `init(ctx)` and `handle(req, res, pathname, requestSearch, who)`. On the first request `routeModules()` (`server-modules/core/http-server.js`) builds one context object holding the helpers and state the modules use and passes it to every `init`; names the server reassigns (such as `dataVersion` or the HA listener counters) are getters and setters, so modules read them as `ctx.name`. To add a route, add an `if` block to the right module, and add any new helper it needs to the context in `routeModules()`. `server-modules/` is never served as static files.
 
-### HA connection (`dashboard/server-modules/ha-connection.js`)
+### HA connection (`overwatch/server-modules/ha-connection.js`)
 
 The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervisor token) is a small module on the `ws` library. It logs in, sends HA's `ping` every 30 s and drops the socket if no `pong` comes within 10 s, and reconnects with backoff (1 s doubling to 30 s) on every failure: refused, 502 while HA starts, hung handshake, rejected login, closed socket. After every login `startHAListener` in `server-modules/core/ha-listener.js` resubscribes to `state_changed`, refetches all states and the registries. `/ow/health` shows `haListenerConnected` and `haListenerReconnectCount`. Tests: `scripts/test-ha-connection.js` (run by the smoke test) against a fake HA. `OW_HA_WS_URL` overrides the URL for local testing only.
 
-### Reading HA automations (`dashboard/server-modules/ha-automations-file.js`)
+### Reading HA automations (`overwatch/server-modules/ha-automations-file.js`)
 
 `GET /ow/ha-automations` (the Automation Editor's list) reads HA's `automations.yaml` (or `automations/*.yaml`) from `/config` and parses it in full with the `yaml` package, cached against each file's size and modified time, so a repeat open costs a file `stat`. It used to parse only names and ids, then ask HA's REST API for each Overwatch automation separately, and HA re-reads and parses the whole file for every one of those calls (D-034). A file that will not parse in full is parsed automation by automation; any entry that still fails is fetched from HA as before. On or off comes from the automation's live entity, matched by its stored id. Without a supervisor token (local runs) the route uses HA's REST API, or `OW_HA_CONFIG_DIR` for tests.
 
-### Live camera video (`dashboard/server-modules/camera-stream.js`)
+### Live camera video (`overwatch/server-modules/camera-stream.js`)
 
 `GET /ow/camera-stream/<camera>` sends HA's `camera/stream` command (format `hls`) over the server's HA WebSocket (`haWsRequest` in `server-modules/core/ha-registry-states.js`, a one-off request/response helper) and returns a same-origin URL `ow/hls/<token>/master_playlist.m3u8`. `GET /ow/hls/<token>/<file>` proxies to HA's `/api/hls/<token>/<file>` with the query string (LL-HLS blocking reloads), only for tokens HA handed out for a camera and only plain file paths. `GET /ow/vendor/hls.light.min.js` serves the pinned `hls.js` player from the add-on's npm folder. `GET /ow/camera-stream-check/<camera>` is a diagnostics report: it starts the stream and fetches the master playlist, playlist and init segment server-side, returning each HTTP status and time. Failed HLS requests to HA are logged with `[LIVE]`. All of these are ordinary `/ow/` GETs, so a paired panel or admin is required. HLS segment requests are left out of the request log. Without the add-on's HA WebSocket (standalone mode) the stream route answers 503 and the dashboard stays on snapshots. Decision D-032.
 
@@ -98,7 +98,7 @@ The server cascades master, group and floor switches to their members (`cascadeS
 
 Alarm state is computed on the server (`/ow/alarms/effective`, `/ow/alarms/triggered`), producing `armed_full`, `armed_partial`, `disarmed`, `triggered_armed`, `triggered_disarmed`. These names predate the locked terminology in CLAUDE.md and will be migrated in Phase 3.
 
-## Front end (`dashboard/`)
+## Front end (`overwatch/`)
 
 Classic scripts sharing globals, loaded in this order by `index.html` (and `cameras.html`, which omits the Automation Editor):
 
@@ -139,17 +139,20 @@ Zone saves for one zone run in order through a per-zone queue. Shape edits (addi
 
 Python package in `ha-overwatch/integration/ha_overwatch/` (`__init__.py`, `const.py`, `config_flow.py`, `switch.py`, `binary_sensor.py`, `sensor.py`, `manifest.json`, translations, icon). The Dockerfile copies it to `/opt/ha-overwatch/integration/` (outside the served `/app`, D-031) and sets `OW_INTEGRATION_DIR`; on every start `writeCustomComponent()` in `server-modules/core/http-server.js` copies it to `/config/custom_components/ha_overwatch`, filling the integration key into `const.py` in place of `__OW_INTEGRATION_KEY__`, and copies the icon to `/config/www/brands/ha_overwatch`. Run from the repo, the server finds it at `../integration/ha_overwatch`. `scripts/check-integration.sh` (part of the smoke test) compiles the Python, parses the JSON and checks the placeholder. Edit these files directly; a change reaches HA after the add-on updates and HA restarts. Entities include `switch.overwatch_zone_<id>`, `switch.overwatch_zone_group_<id>`, `switch.overwatch_zone_floor_<id>`, `switch.overwatch_zone_master`, `switch.overwatch_alarm_<id>`, `switch.overwatch_camera_*`, `binary_sensor.overwatch_zone_<id>_triggered` and group and master equivalents. It polls the add-on rather than being pushed to, which is why structure changes can take up to an hour to appear in HA.
 
-## Target layout (Phase 2)
+## Layout (Phase 2, done)
 
 ```
-ha-overwatch/integration/          ha_overwatch Python package as real files (done, outside the served folder)
-ha-overwatch/overwatch/            (renamed from dashboard/)
-  server/        core: http, router, storage, ha-client, auth
-  features/
-    alarms/      routes.js, ui.js, README.md
-    zones/  doors/  cameras/  automations/  floors/  status-bar/  settings/  log/
+ha-overwatch/integration/ha_overwatch/   the HA custom integration as real Python files (outside the served folder)
+ha-overwatch/overwatch/                  served as /app in the add-on (was dashboard/ before 0.05.36.00)
+  server.js                start-up only
+  server-modules/          server code, never served as static files
+    core/                  shared state (S), storage, HA listener, alarm logic, HTTP server
+    routes/<feature>.js    the /ow/* routes, one file per feature
+  core/                    dashboard runtime shared by every feature (state, config, HA client, start-up)
+  features/<name>/         one folder per feature with a README: alarms, automations, cameras, floors,
+                           search, settings, status-bar, zone-editor, zones
+  modules/                 earlier feature modules not yet moved into features/ (pins, floors, alarms, log ...)
+  styles/                  the stylesheet in nine ordered parts
 ```
 
-Each feature folder owns its server routes, its front-end module and a README, so a change to one feature touches only that folder.
-
-Done so far: `integration/` (#11), `dashboard/features/automations/`, `dashboard/features/cameras/`, `dashboard/features/settings/`, `dashboard/features/zone-editor/`, `app.js` split into `dashboard/core/` and `dashboard/features/{zones,alarms,search,status-bar}/`, `style.css` split into `dashboard/styles/`, and `server.js` split into `server-modules/core/` and `server-modules/routes/`. The `app.js` parts are classic scripts sharing globals, cut at section boundaries: code that runs at load may only use names from parts already loaded (see `core/README.md`). A feature too big for one file is split into several classic scripts, each wrapped in its own function, sharing state through one private object per feature (for the Automation Editor, `window.OW_AutoInternal`). Server-side route files in feature folders, when they come, must be kept out of static serving like `server-modules/`.
+Rules that came out of the split: a front-end feature too big for one file is split into several classic scripts. Either they share globals, cut at section boundaries (code that runs at load may only use names from parts already loaded, see `core/README.md`), or each is wrapped in its own function and they share state through one private object per feature (for example `window.OW_AutoInternal`, `window.OW_CamInternal`). A very long render function is split into a short function that builds the markup from one function per panel or tab, and one binder per panel (Settings, Zone Editor). Server code stays under `server-modules/` so it is never served as a static file; its routes are already one file per feature. No file is much over 800 lines.
