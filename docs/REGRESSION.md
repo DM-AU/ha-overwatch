@@ -26,6 +26,10 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] Arm or disarm from a device not on the allow-list is refused by the server
 - [ ] Port 8099 without pairing cannot change config, call services or read tokens
+- [ ] An unpaired browser on port 8099 shows the pairing page; a code from Settings pairs it and the dashboard loads
+- [ ] Removing a paired device in Settings sends it back to the pairing page within a minute
+- [ ] A paired tablet can tap lights and door controls, and hide or show a zone
+- [ ] HA Overwatch entities in Home Assistant keep updating after the add-on update and after an HA restart
 
 ## Panel
 

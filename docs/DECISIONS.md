@@ -21,6 +21,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-025 LAN only** (2026-12-21). Overwatch is not meant to be reachable from the internet; remote use goes through Home Assistant's own access. Security work still assumes any device on the LAN may be untrusted.
 
+**D-026 Access model** (2026-12-21). The server decides access for every request. Admin access only through Home Assistant's own login (ingress). Wall tablets on the add-on port are paired once with a short-lived code from an admin screen and then stay paired until removed. The Home Assistant integration uses a key the add-on writes into it. The arm/disarm IP allow-list is enforced on the server and editable by admins only. Configuration files are never served as static files. Reason: any device on the LAN may be untrusted (D-025), and checks in the browser can be bypassed.
+
 **D-015 Split code by feature** (2026-12-21). Each feature gets its own folder with its server routes, UI and README so it can be changed alone (Phase 2).
 
 ## UI

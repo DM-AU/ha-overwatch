@@ -129,10 +129,20 @@ function renderSettingsPanel() {
             <textarea id="cfgArmAllowedIps" rows="3" placeholder="192.168.1.10&#10;192.168.1.11&#10;10.0.0.5"
               style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:6px 8px;color:#e0e0e0;font-size:12px;resize:vertical;font-family:monospace;"
             >${escapeHtml(_armAllowedIps.join('\n'))}</textarea>
-            <div style="font-size:11px;color:#555;margin-top:3px;">One IP per line. Only these devices can arm/disarm zones. Leave empty to disable arm/disarm for all devices.</div>
+            <div style="font-size:11px;color:#555;margin-top:3px;">One entry per line: an exact address (192.168.1.20), a range (192.168.1.0/24) or a partial address (192.168.1.). Only these devices can arm/disarm; the server enforces it. Leave empty to disable arm/disarm for all devices.</div>
             <div style="font-size:11px;color:#888;margin-top:4px;">Your current IP: <strong style="color:#0096ff;">${CLIENT_IP || '(unknown)'}</strong></div>
           </div>
           <button class="settings-btn" id="saveArmIpsBtn" style="margin-top:4px;">Save allowed IPs</button>
+        </div>
+        <div class="settings-section">
+          <div class="settings-section-title">Paired Devices</div>
+          <div style="font-size:11px;color:#555;margin-bottom:6px;">Wall tablets and browsers opening Overwatch on its own port must be paired once. Create a code here, then enter it on the device within 10 minutes.</div>
+          <button class="settings-btn" id="owPairCodeBtn">Create pairing code</button>
+          <div id="owPairCodeBox" style="display:none;text-align:center;margin:8px 0;">
+            <div style="font-size:28px;letter-spacing:0.3em;font-family:monospace;color:#4db8ff;" id="owPairCodeValue"></div>
+            <div style="font-size:11px;color:#888;" id="owPairCodeExpiry"></div>
+          </div>
+          <div id="owPairedList" style="margin-top:8px;font-size:12px;color:#aaa;">Loading…</div>
         </div>` : ''}
       </div>
 
@@ -888,6 +898,41 @@ function renderSettingsPanel() {
   const connectBtn    = document.getElementById("settingsSaveHaBtn");
   const tokenField    = document.getElementById("cfgHaToken");
   const connectStatus = document.getElementById("haConnectStatus");
+
+  // Paired devices (server/auth.js)
+  async function renderPairedDevices() {
+    const box = document.getElementById("owPairedList");
+    if (!box) return;
+    try {
+      const r = await fetch(apiPath("ow/auth/devices") + "?v=" + Date.now(), { cache: "no-store" });
+      const d = await r.json();
+      const list = d.devices || [];
+      box.innerHTML = list.length ? list.map(dev => `
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+          <div style="flex:1;min-width:0;">
+            <div style="color:#e0e0e0;">${escapeHtml(dev.name)}</div>
+            <div style="font-size:10px;color:#666;">${escapeHtml(dev.last_ip || "")} · last seen ${dev.last_seen_at ? escapeHtml(new Date(dev.last_seen_at).toLocaleString()) : "never"}</div>
+          </div>
+          <button class="settings-btn owRevokeDevBtn" data-id="${escapeHtml(dev.id)}" style="width:auto;padding:3px 10px;">Remove</button>
+        </div>`).join("") : '<div style="color:#666;">No devices paired yet.</div>';
+      box.querySelectorAll(".owRevokeDevBtn").forEach(btn => btn.addEventListener("click", async () => {
+        if (!confirm("Remove this device? It will need a new pairing code to open Overwatch again.")) return;
+        await fetch(apiPath("ow/auth/revoke"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: btn.dataset.id }) });
+        renderPairedDevices();
+      }));
+    } catch { box.textContent = "Could not load paired devices."; }
+  }
+  renderPairedDevices();
+  document.getElementById("owPairCodeBtn")?.addEventListener("click", async () => {
+    try {
+      const r = await fetch(apiPath("ow/auth/pairing-code"), { method: "POST" });
+      const d = await r.json();
+      if (!d.code) throw new Error(d.error || "failed");
+      document.getElementById("owPairCodeBox").style.display = "block";
+      document.getElementById("owPairCodeValue").textContent = d.code;
+      document.getElementById("owPairCodeExpiry").textContent = "Valid until " + new Date(d.expires_at).toLocaleTimeString() + ", for one device.";
+    } catch (e) { alert("Could not create a pairing code: " + e.message); }
+  });
 
   // Arm/Disarm IP allow list
   document.getElementById("saveArmIpsBtn")?.addEventListener("click", async () => {

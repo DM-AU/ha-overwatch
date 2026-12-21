@@ -21,7 +21,8 @@ cp "$APP_DIR/config/ui.yaml" "$DATA_DIR/config/ui.yaml"
 cp "$APP_DIR/config/zones/index.json" "$DATA_DIR/config/zones/index.json"
 node "$APP_DIR/server.js" "$PORT" "$DATA_DIR" > "$DATA_DIR/server.log" 2>&1 &
 PID=$!
-trap 'kill $PID 2>/dev/null || true' EXIT
+PID2=""
+trap 'kill $PID $PID2 2>/dev/null || true' EXIT
 
 for _ in $(seq 1 20); do
   curl -sf "http://localhost:$PORT/ow/health" > /dev/null && break
@@ -37,9 +38,65 @@ check() {
   echo "ok   $path"
 }
 
+# expect <code> <method> <path> [curl args...]: run against $BASE
+expect() {
+  local want="$1" method="$2" path="$3" code; shift 3
+  code="$(curl -s -o /dev/null -w '%{http_code}' -X "$method" "$@" "$BASE$path")"
+  if [ "$code" != "$want" ]; then
+    echo "FAIL $method $path returned $code, expected $want"; cat "$DATA_DIR/server.log" "$DATA_DIR/server2.log" 2>/dev/null; exit 1
+  fi
+  echo "ok   $method $path -> $code"
+}
+
 check /ow/health
 check /
 check /cameras.html
 check /ow/zones
 check /ow/alarms
+check /ow/ui-config
+check /ow/zone-files/index.json
+
+echo "== Config files are not served statically"
+BASE="http://localhost:$PORT"
+expect 404 GET /config/ui.yaml
+expect 404 GET /config/zones/index.json
+expect 404 GET /config/auth.json
+
+echo "== Access control (second server without the local-admin shortcut)"
+PORT2=$((PORT + 1))
+OW_LOOPBACK_ADMIN=0 node "$APP_DIR/server.js" "$PORT2" "$DATA_DIR" > "$DATA_DIR/server2.log" 2>&1 &
+PID2=$!
+for _ in $(seq 1 20); do
+  curl -sf "http://localhost:$PORT2/ow/health" > /dev/null && break
+  sleep 0.5
+done
+BASE="http://localhost:$PORT2"
+expect 200 GET /ow/health
+expect 200 GET /ow/auth/status
+expect 401 GET /ow/zones
+expect 401 GET /ow/states
+expect 401 GET /ow/ui-config
+expect 401 GET /img/floorplan.png
+expect 401 POST /ow/call-service -H 'Content-Type: application/json' -d '{"domain":"switch","service":"turn_on","entity_id":"switch.x"}'
+expect 401 POST /ow/save-config -H 'Content-Type: application/json' -d '{"filename":"config/x.txt","content":"x"}'
+expect 401 POST /ow/arm-allowed-ips -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'
+if ! curl -s "$BASE/" | grep -q 'Pair this device'; then echo "FAIL unpaired / did not show the pairing page"; exit 1; fi
+echo "ok   unpaired / shows the pairing page"
+expect 403 POST /ow/auth/pair -H 'Content-Type: application/json' -d '{"code":"000000"}'
+
+echo "== Pairing"
+CODE="$(curl -s -X POST "http://localhost:$PORT/ow/auth/pairing-code" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>process.stdout.write(JSON.parse(d).code||""))')"
+[ -n "$CODE" ] || { echo "FAIL no pairing code"; exit 1; }
+JAR="$DATA_DIR/cookies.txt"
+expect 200 POST /ow/auth/pair -c "$JAR" -H 'Content-Type: application/json' -d "{\"code\":\"$CODE\",\"name\":\"smoke\"}"
+expect 403 POST /ow/auth/pair -H 'Content-Type: application/json' -d "{\"code\":\"$CODE\"}"
+expect 200 GET /ow/zones -b "$JAR"
+expect 200 GET /ow/ui-config -b "$JAR"
+expect 403 GET /ow/arm-allowed-ips -b "$JAR"
+expect 403 POST /ow/arm-allowed-ips -b "$JAR" -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'
+expect 403 POST /ow/save-config -b "$JAR" -H 'Content-Type: application/json' -d '{"filename":"config/x.txt","content":"x"}'
+if ! curl -s -b "$JAR" "$BASE/" | grep -q 'id="floorplanImage"'; then echo "FAIL paired / did not show the dashboard"; exit 1; fi
+echo "ok   paired / shows the dashboard"
+if curl -s -b "$JAR" "$BASE/ow/ui-config" | grep -q 'ha_token: "[^"_]'; then echo "FAIL ui-config leaked a token"; exit 1; fi
+echo "ok   ui-config does not reveal the token"
 echo "== Smoke test passed"

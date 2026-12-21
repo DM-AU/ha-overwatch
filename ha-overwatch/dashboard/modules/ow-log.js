@@ -259,6 +259,13 @@ async function checkServerHealth() {
     serverWasReachable = true;
     serverApiAvailable = true;
 
+    // This device's pairing was removed: reload to show the pairing page.
+    if (data.paired === false) {
+      logEvent("warn", "This device is no longer paired — reloading.", "system");
+      setTimeout(() => window.location.reload(), 800);
+      return;
+    }
+
     // Auto-reload on 8099 when server restarts (new buildId = new code deployed)
     if (!IS_DIRECT_MODE && data.buildId) {
       if (_serverBuildId === null) {
@@ -299,7 +306,7 @@ async function checkServerHealth() {
   } catch {
     serverWasReachable = false;
     try {
-      await fetch(apiPath("config/ui.yaml") + "?v=" + Date.now(), { cache: "no-store" });
+      await fetch(apiPath("ow/ui-config") + "?v=" + Date.now(), { cache: "no-store" });
       if (serverApiAvailable !== false) {
         serverApiAvailable = false;
         logEvent("warn",
