@@ -107,7 +107,9 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-utils.js` | Helpers needed before the runtime (`escapeHtml` ...) |
 | `modules/ow-door-pins.js` | Door pin schema, multi-zone doors |
 | `modules/ow-floors.js` | Floor CRUD, active floor, multi-panel layouts |
-| `modules/ow-settings.js` | Settings panel, draggable panel helper, floor config |
+| `features/settings/*.js` | Settings panel: opening and building it, one markup function per tab, event wiring (see its README) |
+| `features/floors/ow-floor-config.js` | Floor config panel, syncing or creating zones from HA areas |
+| `core/ow-draggable.js` | `makeDraggable`: drag a floating panel by its title bar |
 | `modules/ow-sidebar.js` | Sidebar collapse and expand |
 | `modules/ow-toast.js` | Save toasts |
 | `modules/ow-log.js` | Connection and event log, server health checks |
@@ -150,4 +152,4 @@ ha-overwatch/overwatch/            (renamed from dashboard/)
 
 Each feature folder owns its server routes, its front-end module and a README, so a change to one feature touches only that folder.
 
-Done so far: `integration/` (#11), `dashboard/features/automations/`, `dashboard/features/cameras/`, `app.js` split into `dashboard/core/` and `dashboard/features/{zones,alarms,search,status-bar}/`, `style.css` split into `dashboard/styles/`, and `server.js` split into `server-modules/core/` and `server-modules/routes/`. The `app.js` parts are classic scripts sharing globals, cut at section boundaries: code that runs at load may only use names from parts already loaded (see `core/README.md`). A feature too big for one file is split into several classic scripts, each wrapped in its own function, sharing state through one private object per feature (for the Automation Editor, `window.OW_AutoInternal`). Server-side route files in feature folders, when they come, must be kept out of static serving like `server-modules/`.
+Done so far: `integration/` (#11), `dashboard/features/automations/`, `dashboard/features/cameras/`, `dashboard/features/settings/`, `app.js` split into `dashboard/core/` and `dashboard/features/{zones,alarms,search,status-bar}/`, `style.css` split into `dashboard/styles/`, and `server.js` split into `server-modules/core/` and `server-modules/routes/`. The `app.js` parts are classic scripts sharing globals, cut at section boundaries: code that runs at load may only use names from parts already loaded (see `core/README.md`). A feature too big for one file is split into several classic scripts, each wrapped in its own function, sharing state through one private object per feature (for the Automation Editor, `window.OW_AutoInternal`). Server-side route files in feature folders, when they come, must be kept out of static serving like `server-modules/`.
