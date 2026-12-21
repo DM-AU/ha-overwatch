@@ -8,4 +8,4 @@ Zone data, rendering and the zone popup on the floor plan, split from `app.js`. 
 | `ow-zone-render.js` | Zone state change tracking and logging, auto floor switching, drawing zones on the floor plan, YAML export, keeping the zone editor stable while it re-renders |
 | `ow-zone-popup.js` | The zone detail popup and zone click handling on the map |
 
-The Zone Editor panel itself is `modules/ow-zone-editor.js`.
+The Zone Editor panel itself is in `features/zone-editor/`.

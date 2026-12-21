@@ -28,4 +28,4 @@ Each file is wrapped in its own function so nothing leaks into the page's global
 
 When you move or add a function that another file needs, add it to that list at the top of its file.
 
-The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close`, `searchAutomations`, `repushAll`, `refreshEntityCache`), used by `app.js` and `modules/ow-zone-editor.js`.
+The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close`, `searchAutomations`, `repushAll`, `refreshEntityCache`), used by `app.js` and `features/zone-editor/`.
