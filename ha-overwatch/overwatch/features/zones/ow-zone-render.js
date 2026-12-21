@@ -13,7 +13,7 @@ function checkZoneStateChanges() {
     if (getZoneState(zone) === "disabled") {
       state = "disabled";
     } else {
-      const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggered);
+      const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggeredForZone);
       const anyUnavailable = !!zoneFaultEntity(zone);
       if (anyTriggered)   state = "triggered";
       else if (anyUnavailable) state = "fault";
@@ -563,15 +563,35 @@ function refreshEntityStateDots(container) {
 /* ─── ZONE EDITOR DOM PRESERVATION ─────────────────────── */
 function captureZoneEditorScrollState(container) {
   if (!container) return [];
-  return Array.from(container.querySelectorAll('.zed-list, .zed-right-content, .ha-entity-list, #groupMemberList'))
+  // .ha-tab-panel is the box that scrolls a zone's device lists (Sensors, Cameras ...), issue #64.
+  return Array.from(container.querySelectorAll('.zed-list, .zed-right-content, .ha-tab-panel, .ha-entity-list, #groupMemberList'))
     .map(el => ({ selector: el.id ? `#${CSS.escape(el.id)}` : `.${Array.from(el.classList).map(c => CSS.escape(c)).join('.')}`, scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }));
 }
 function restoreZoneEditorScrollState(container, state) {
   if (!container || !state?.length) return;
   requestAnimationFrame(() => state.forEach(s => { const el = container.querySelector(s.selector); if (el) { el.scrollTop = s.scrollTop; el.scrollLeft = s.scrollLeft; } }));
 }
+// While the user scrolls inside the editor (wheel or touch, and a moment after for momentum),
+// background redraws only refresh the state dots, so the list does not jump or stop mid-swipe
+// (issue #64). Any tap or click in the editor ends this at once, so a button's redraw still runs.
+let _zedUserScrollAt = 0;
+const ZED_SCROLL_QUIET_MS = 2000;
+(function watchZoneEditorScroll() {
+  const inEditor = e => !!e.target?.closest?.('.zones-editor');
+  const mark = e => { if (inEditor(e)) _zedUserScrollAt = Date.now(); };
+  document.addEventListener('wheel', mark, { capture: true, passive: true });
+  document.addEventListener('touchmove', mark, { capture: true, passive: true });
+  document.addEventListener('touchend', mark, { capture: true, passive: true });
+  document.addEventListener('pointerdown', e => { if (inEditor(e) && e.pointerType !== 'touch') _zedUserScrollAt = 0; }, true);
+  document.addEventListener('click', e => { if (inEditor(e)) _zedUserScrollAt = 0; }, true);
+})();
+function zoneEditorUserScrolling() {
+  return _zedUserScrollAt > 0 && Date.now() - _zedUserScrollAt < ZED_SCROLL_QUIET_MS;
+}
+
 function zoneEditorHasActiveControl(container) {
   const panel = container?.querySelector('.zones-editor');
+  if (panel && zoneEditorUserScrolling()) return true;
   const activeEl = document.activeElement;
   if (!panel || !activeEl || !panel.contains(activeEl)) return false;
   return activeEl.matches('input, textarea, select, [contenteditable="true"]') || !!activeEl.closest('.entity-search-results, .zone-handle, .ha-device-tabs');

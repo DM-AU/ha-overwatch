@@ -130,6 +130,20 @@ function _zpPaintToggles(popup) {
   paint('.zp-siren-toggle', 'rgba(255,59,48,0.2)', 'rgba(255,59,48,0.5)', '#ff6b6b');
 }
 
+// "Triggered by" line under the title: names what is lighting the zone on the map, including a
+// ghost-free door control or another zone flashing the group (issue #66). Hidden when not lit.
+function _zpPaintLitReason(popup, zone) {
+  const el = popup.querySelector('#zpLitReason');
+  if (!el) return;
+  const r = zoneLitReason(zone);
+  const nameOf = id => haStates[id]?.attributes?.friendly_name || id || '';
+  if (!r) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.style.display = 'block';
+  el.textContent = r.group
+    ? `Flashing with group ${r.group}: ${r.zone} triggered${r.entity ? ' by ' + nameOf(r.entity) : ''}`
+    : `Triggered by ${nameOf(r.entity)}${r.entity && nameOf(r.entity) !== r.entity ? ' (' + r.entity + ')' : ''}`;
+}
+
 function renderZonePopupContent() {
   const popup = _zonePopupEl;
   if (!popup || !_zonePopupZoneId) return;
@@ -157,7 +171,8 @@ function renderZonePopupContent() {
         ` : `<span id="zpArmStatus" style="font-size:11px;color:#555;padding:4px 6px;">${isArmed ? '🔵 Armed' : '⚪ Disarmed'}</span>`}
         <button id="zpClose"  style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;line-height:1;">✕</button>
       </div>
-    </div>`;
+    </div>
+    <div id="zpLitReason" style="display:none;margin:-6px 0 10px;font-size:11px;color:#ff6b6b;"></div>`;
 
   // ── Sensors ───────────────────────────────────────────────
   const sensorHtml = sensors_.length ? `
@@ -254,6 +269,7 @@ function renderZonePopupContent() {
 
   popup.innerHTML = `<div style="padding:14px;">${armHtml}${sensorHtml}${doorHtml}${lightHtml}${sirenHtml}${cameraHtml}</div>`;
   _zpPaintToggles(popup);
+  _zpPaintLitReason(popup, zone);
 
   // ── Wire events ───────────────────────────────────────────
   popup.querySelector('#zpClose')?.addEventListener('click', closeZonePopup);
@@ -386,6 +402,8 @@ function refreshZonePopupIfOpen() {
   const zone = zones.find(z => z.id === _zonePopupZoneId);
   if (!zone) { closeZonePopup(); return; }
 
+  _zpPaintLitReason(popup, zone);
+
   // Arm/Disarm buttons (only exist if canArmDisarm() was true when popup opened)
   const zState  = getZoneState(zone);
   const isArmed = zState !== 'disabled';
@@ -449,6 +467,51 @@ function refreshZonePopupIfOpen() {
 
 /* ─── PIN ANIMATION LOOP moved to modules/ow-pins.js ───────────────────────── */
 /* ─── ZONE EDITOR UI moved to modules/ow-zone-editor.js ───────────────────────── */
+// A press on a zone is a tap only if the pointer is released without moving: then onTap(ev)
+// runs. A press that moves is a map pan, which the pan handlers do on their own, so callers must
+// not stop the pointerdown from propagating. Used by the single map and both floor panels, in live
+// mode (zone pop-up) and in the Zone Editor (selecting a zone), issue #65.
+const ZONE_TAP_SLOP_PX = 7;
+function zoneTapOrPan(downEv, onTap) {
+  const t = { startX: downEv.clientX, startY: downEv.clientY, lastX: downEv.clientX, lastY: downEv.clientY, moved: false };
+  const off = () => {
+    document.removeEventListener('pointermove', move, true);
+    document.removeEventListener('pointerup', up, true);
+    document.removeEventListener('pointercancel', off, true);
+  };
+  const move = ev => {
+    t.lastX = ev.clientX; t.lastY = ev.clientY;
+    if (Math.abs(ev.clientX - t.startX) > ZONE_TAP_SLOP_PX || Math.abs(ev.clientY - t.startY) > ZONE_TAP_SLOP_PX) t.moved = true;
+  };
+  const up = ev => { off(); if (!t.moved) onTap(ev.clientX || t.lastX, ev.clientY || t.lastY); };
+  document.addEventListener('pointermove', move, true);
+  document.addEventListener('pointerup', up, true);
+  document.addEventListener('pointercancel', off, true);
+}
+
+// Live mode tap on a zone: toggle its pop-up.
+function zoneTapTogglePopup(zoneId, x, y) {
+  const z = zones.find(q => q.id === zoneId);
+  if (!z || z.hidden) return;
+  if (_zonePopupEl && _zonePopupZoneId === zoneId) closeZonePopup();
+  else openZonePopup(zoneId, x, y);
+}
+
+// Zone Editor tap on a zone (not while editing points): select it, or deselect it if selected.
+function zoneTapSelectInEditor(zoneId) {
+  if (!editorMode) return;
+  if (selectedZoneId === zoneId) {
+    if (typeof clearZoneEditorSelection === 'function') clearZoneEditorSelection(true);
+    else { selectedZoneId = null; renderZones(); renderZonesEditorStable(); }
+    return;
+  }
+  selectedZoneId  = zoneId;
+  selectedGroupId = null;
+  activePinId = null; activePinType = null;
+  renderZones();
+  renderZonesEditorStable();
+}
+
 function bindZonesSvgEvents() {
   const svg = document.getElementById("zonesSvg");
   if (!svg) return;
@@ -465,29 +528,7 @@ function bindZonesSvgEvents() {
         const zoneId = target.dataset.zoneId;
         const zone   = zones.find(z => z.id === zoneId);
         if (zone?.hidden) { e.stopPropagation(); return; }
-        const liveTap = { zoneId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false };
-        const moveGuard = ev => {
-          liveTap.lastX = ev.clientX; liveTap.lastY = ev.clientY;
-          if (Math.abs(ev.clientX - liveTap.startX) > 7 || Math.abs(ev.clientY - liveTap.startY) > 7) liveTap.moved = true;
-        };
-        const endGuard = ev => {
-          document.removeEventListener('pointermove', moveGuard, true);
-          document.removeEventListener('pointerup', endGuard, true);
-          document.removeEventListener('pointercancel', cancelGuard, true);
-          if (liveTap.moved) return;
-          const z = zones.find(x => x.id === liveTap.zoneId);
-          if (!z || z.hidden) return;
-          if (_zonePopupEl && _zonePopupZoneId === liveTap.zoneId) closeZonePopup();
-          else openZonePopup(liveTap.zoneId, ev.clientX || liveTap.lastX, ev.clientY || liveTap.lastY);
-        };
-        const cancelGuard = () => {
-          document.removeEventListener('pointermove', moveGuard, true);
-          document.removeEventListener('pointerup', endGuard, true);
-          document.removeEventListener('pointercancel', cancelGuard, true);
-        };
-        document.addEventListener('pointermove', moveGuard, true);
-        document.addEventListener('pointerup', endGuard, true);
-        document.addEventListener('pointercancel', cancelGuard, true);
+        zoneTapOrPan(e, (x, y) => zoneTapTogglePopup(zoneId, x, y));
         // Do not stop propagation; the map pan handler must still receive this event.
       }
       return;
@@ -566,11 +607,10 @@ function bindZonesSvgEvents() {
         e.stopPropagation();
         return;
       }
-      // Toggle — clicking same zone deselects it
-      if (selectedZoneId === zoneId && !isEditingPoints) {
-        selectedZoneId = null;
-        renderZones(); renderZonesEditorStable();
-        e.stopPropagation(); return;
+      // Not editing points: select (or deselect) on a tap, and let a drag pan the map (#65).
+      if (!isEditingPoints) {
+        zoneTapOrPan(e, () => zoneTapSelectInEditor(zoneId));
+        return;
       }
       selectedZoneId  = zoneId;
       selectedGroupId = null;

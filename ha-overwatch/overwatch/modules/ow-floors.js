@@ -82,16 +82,24 @@ function setActiveFloor(id) {
   const floor = floors.find(f => f.id === id);
   if (!floor) return;
 
-  // In multi-panel mode, update the active panel's floor assignment
+  // In multi-panel mode the chosen floor also becomes the active floor, which is the floor the
+  // Zone Editor lists and edits (issue #63). If a panel already shows it, that panel is selected;
+  // otherwise the selected panel (or the first) switches to it.
   if (getNumPanels() > 1) {
-    // Only update if a panel is actually selected
-    if (activePanelIdx >= 0) {
-      const key = activePanelIdx === 0 ? 'ow_panel_0_floor' : 'ow_panel_1_floor';
-      const current = localStorage.getItem(key);
-      if (current !== id) {
-        localStorage.setItem(key, id);
-        applyFloorPanels(); // rebuild panels with new floor assignment
-      }
+    activeFloorId = id;
+    localStorage.setItem("ow_active_floor", id);
+    const n = getNumPanels();
+    let shownIn = -1;
+    for (let i = 0; i < n; i++) if (getPanelFloor(i)?.id === id) { shownIn = i; break; }
+    if (shownIn >= 0) {
+      activePanelIdx = shownIn;
+      document.querySelectorAll('.floor-panel').forEach((el, i) => el.classList.toggle('fp-active', i === shownIn));
+      renderAllPanelZones();
+    } else {
+      const idx = activePanelIdx >= 0 ? activePanelIdx : 0;
+      activePanelIdx = idx;
+      localStorage.setItem(idx === 0 ? 'ow_panel_0_floor' : 'ow_panel_1_floor', id);
+      applyFloorPanels(); // rebuild panels with new floor assignment
     }
     return;
   }
@@ -251,16 +259,7 @@ function bindPanelInteraction(idx) {
 
   // Pin placement — intercept click on the panel SVG when in placing mode
   panelEl.addEventListener('click', e => {
-    // Live mode: zone polygon click opens popup
-    if (!editorMode && e.target.classList?.contains('zone-polygon')) {
-      const zoneId = e.target.dataset?.zoneId;
-      const zone   = zones.find(z => z.id === zoneId);
-      if (zone && !zone.hidden) {
-        openZonePopup(zoneId, e.clientX, e.clientY);
-        e.stopPropagation();
-        return;
-      }
-    }
+    // Live mode zone taps are handled on pointerdown (zoneTapOrPan), so a drag pans instead.
     if (!placingPinType) return;
     e.stopPropagation();
     const panelSvg = getPanelSvg(idx);
@@ -298,8 +297,8 @@ function bindPanelInteraction(idx) {
           const zoneId = target.dataset.zoneId;
           const zone = zones.find(z => z.id === zoneId);
           if (zone?.hidden) { e.stopPropagation(); return; }
-          openZonePopup(zoneId, e.clientX, e.clientY);
-          e.stopPropagation();
+          // Tap opens the pop-up; a drag pans the panel (#65). Do not stop propagation.
+          zoneTapOrPan(e, (x, y) => zoneTapTogglePopup(zoneId, x, y));
         }
         return;
       }
@@ -336,14 +335,15 @@ function bindPanelInteraction(idx) {
         }
       }
 
-      if (target.classList?.contains('zone-polygon')) {
+      // While drawing a new zone every click adds a point, even over another zone (as on the single map).
+      if (target.classList?.contains('zone-polygon') && !(isCreatingZone && currentNewZone)) {
         const zoneId = target.dataset.zoneId;
         const zone = zones.find(z => z.id === zoneId);
         if (zone?.hidden) { e.stopPropagation(); return; }
         if (isEditingPoints && selectedZoneId && zoneId !== selectedZoneId) { e.stopPropagation(); return; }
-        if (selectedZoneId === zoneId && !isEditingPoints) {
-          clearZoneEditorSelection(true);
-          e.stopPropagation();
+        // Not editing points: select (or deselect) on a tap, and let a drag pan the panel (#65).
+        if (!isEditingPoints) {
+          zoneTapOrPan(e, () => zoneTapSelectInEditor(zoneId));
           return;
         }
         selectedZoneId = zoneId;
@@ -444,7 +444,11 @@ function bindPanelInteraction(idx) {
 
   panelEl.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (e.target.closest('.zone-handle, .zone-polygon, .floor-panel-handle')) return;
+    if (e.target.closest('.zone-handle, .floor-panel-handle')) return;
+    // A drag that starts on a zone pans; a tap opens or selects it (#65). While editing points,
+    // a drag on a zone moves the zone instead.
+    if (editorMode && isEditingPoints && e.target.closest('.zone-polygon')) return;
+    if (editorMode && isCreatingZone) return; // every click adds a point
     if (mapLocked && !editorMode) return; // locked
     panning  = true;
     panStart = { x: e.clientX - PANEL_ZOOMS[idx].x, y: e.clientY - PANEL_ZOOMS[idx].y };

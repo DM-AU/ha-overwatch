@@ -13,6 +13,7 @@ Run on the live system after each update. Always run the first three groups; run
 ## Triggers and cameras
 
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
+- [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone
 - [ ] Cameras and zone clear after cooldown, on every zone
 - [ ] An unavailable door or light shows as Fault, not as closed or off
 - [ ] A disarmed zone with an active sensor, and group-flash zones, fade out when they clear
@@ -42,4 +43,7 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] Clean refresh: sidebar closed, correct floor shown, layout right on the wall tablet
 - [ ] Editing a zone: other zones not clickable, no linked entities removed when aligning
+- [ ] With two floors shown, the Zone Editor floor list switches between both floors' zones
+- [ ] A long sensor list in the Zone Editor stays where it was scrolled while sensors change
+- [ ] Dragging over a zone pans the map (live and editor, one or two floors); a tap opens or selects it; Edit Zone drag still moves the zone
 - [ ] Saved settings persist after an add-on restart

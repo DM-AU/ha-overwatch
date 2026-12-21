@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.02] - 2026-12-21
+
+### Fixed
+- Zone Editor with two floors shown side by side: choosing a floor in the editor's floor list now switches the editor to that floor's zones and selects the panel showing it, instead of doing nothing (#63).
+- A door or window whose sensor or control is ghosted ("keep visible but ignore") no longer triggers its zones, on the dashboard or in Overwatch's HA entities. Such a zone used to flash while its pop-up showed nothing active (#66).
+- The zone pop-up now says what is lighting the zone: "Triggered by" and the entity, or, in group flash mode, which zone in the group triggered (#66).
+- Map: pressing and dragging over a zone now pans the map, in live view and in the Zone Editor, on one map or two floors side by side. A tap still opens the zone's pop-up or selects it; while editing points, a drag on a zone still moves it (#65).
+- Zone Editor: a zone's device list (Sensors, Cameras ...) no longer jumps back to the top while you scroll it. Its scroll position is kept when the editor redraws, and while you are scrolling, sensor changes only update the state dots (#64).
+
 ## [0.05.36.01] - 2026-12-21
 
 ### Added
