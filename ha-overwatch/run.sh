@@ -24,5 +24,8 @@ fi
 
 bashio::log.info "Launching server on port 8099..."
 
+# Server dependencies installed by the Dockerfile (see NODE_PATH there)
+export NODE_PATH="/opt/ha-overwatch/node_modules"
+
 # Run node in foreground — s6 keeps this process alive
 node /app/server.js 8099 "${DATA_DIR}"

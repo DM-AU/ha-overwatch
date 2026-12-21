@@ -3014,8 +3014,15 @@ function connectHA() {
         const prev = haStates[data.entity_id];
         haStates[data.entity_id] = data.new_state;
 
+        // Cascade only on a real on<->off flip of an Overwatch switch. When HA
+        // restarts its switches pass through unavailable/unknown; treating that
+        // as "on" used to reset every zone and camera after a reboot.
+        const owOld = String(data.old_state?.state || "").toLowerCase();
+        const owNew = String(data.new_state.state || "").toLowerCase();
+        const owSwitchFlip = (owOld === "on" || owOld === "off") && (owNew === "on" || owNew === "off") && owOld !== owNew;
+
         // Sync masterEnabled when the HA master switch changes
-        if (data.entity_id === "switch.overwatch_zone_master") {
+        if (owSwitchFlip && data.entity_id === "switch.overwatch_zone_master") {
           const newMaster = (data.new_state.state || "").toLowerCase() !== "off";
           if (masterEnabled !== newMaster) {
             masterEnabled = newMaster;
@@ -3028,7 +3035,7 @@ function connectHA() {
         }
 
         // When a ZONE group switch changes in HA, cascade to member zones
-        if (data.entity_id.startsWith("switch.overwatch_zone_group_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_zone_group_")) {
           const groupSwitchId = data.entity_id; // e.g. switch.overwatch_zone_group_house
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           // Find which group this is
@@ -3043,7 +3050,7 @@ function connectHA() {
         }
 
         // When a CAMERA group switch changes in HA, cascade to member zones and cameras
-        if (data.entity_id.startsWith("switch.overwatch_camera_group_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_camera_group_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const matchGroup = groups.find(g =>
             `switch.overwatch_camera_group_${groupSlug(g)}` === data.entity_id);
@@ -3062,7 +3069,7 @@ function connectHA() {
         }
 
         // When a CAMERA zone switch changes in HA, cascade to member cameras
-        if (data.entity_id.startsWith("switch.overwatch_camera_zone_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_camera_zone_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const slug = data.entity_id.replace("switch.overwatch_camera_zone_", "");
           const matchZone = zones.find(z => (nameSlug(z.name) || z.id) === slug);
@@ -3075,7 +3082,7 @@ function connectHA() {
         }
 
         // When a ZONE floor switch changes, cascade to all zones on that floor
-        if (data.entity_id.startsWith("switch.overwatch_zone_floor_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_zone_floor_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const fid = data.entity_id.replace("switch.overwatch_zone_floor_", "");
           const isFirstFloor1 = floors.length === 0 || floors[0].id === fid;
@@ -3085,7 +3092,7 @@ function connectHA() {
         }
 
         // When a CAMERA floor switch changes, cascade to zones + cameras on that floor
-        if (data.entity_id.startsWith("switch.overwatch_camera_floor_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_camera_floor_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const fid = data.entity_id.replace("switch.overwatch_camera_floor_", "");
           const isFirstFloor2 = floors.length === 0 || floors[0].id === fid;
@@ -3099,7 +3106,7 @@ function connectHA() {
         }
 
         // When camera_all changes in HA, cascade to all zones and cameras
-        if (data.entity_id === "switch.overwatch_camera_all") {
+        if (owSwitchFlip && data.entity_id === "switch.overwatch_camera_all") {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           zones.forEach(z => {
             if ((z.cameras || []).length > 0) {
