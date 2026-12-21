@@ -71,8 +71,8 @@ function isDoorTriggered(pin) {
 }
 
 function doorPinTriggerSourceEntity(pin) {
-  if (pin?.sensor_entity && isEntityTriggered(pin.sensor_entity)) return pin.sensor_entity;
-  if (doorPinControlTriggered(pin)) return pin.control_entity;
+  if (pin?.sensor_entity && !isEntityGhosted(pin.sensor_entity) && isEntityTriggered(pin.sensor_entity)) return pin.sensor_entity;
+  if (pin?.control_entity && !isEntityGhosted(pin.control_entity) && doorPinControlTriggered(pin)) return pin.control_entity;
   return '';
 }
 

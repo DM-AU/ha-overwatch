@@ -368,6 +368,29 @@ function isEntityTriggered(entityId) {
   const s = (st.state || "").toLowerCase();
   return s === "on" || s === "open" || s === "opening" || s === "detected" || s === "home" || s === "triggered" || s === "unlocked";
 }
+// A door/window pin triggers its zones through its sensor, or its control when that is set to
+// count. A ghosted entity is ignored here too, as the zone pop-up hides it (issue #66).
+function isDoorTriggeredForZone(pin) {
+  const sensorTrig  = !!(pin?.sensor_entity && !isEntityGhosted(pin.sensor_entity) && isEntityTriggered(pin.sensor_entity));
+  const controlTrig = !!(pin?.control_entity && !isEntityGhosted(pin.control_entity) && doorPinControlTriggered(pin));
+  return sensorTrig || controlTrig;
+}
+
+// Why a zone is lit on the map right now, for the zone pop-up: its own trigger entity, or the
+// zone whose trigger is flashing its group (group flash mode). Empty when it is not lit.
+function zoneLitReason(zone) {
+  if (!zone) return null;
+  const own = zoneActiveTriggerEntity(zone);
+  if (own) return { entity: own };
+  if ((localStorage.getItem('ow_flash_mode') || 'zone') === 'group') {
+    const group = groups.find(g => (g.zone_ids || []).includes(zone.id));
+    const other = group && (group.zone_ids || []).map(id => zones.find(z => z.id === id))
+      .find(z => z && z.id !== zone.id && getZoneState(z) === 'triggered');
+    if (other) return { group: group.name || group.id, zone: other.name || other.id, entity: zoneActiveTriggerEntity(other) };
+  }
+  return null;
+}
+
 function zoneTriggerEntities(zone) {
   if (!zone) return [];
   // Door pins are evaluated via isDoorTriggered() (sensor OR optional control).
@@ -408,7 +431,7 @@ function zoneActiveTriggerEntity(zone) {
   if (s) return s;
   const dp = doorPins
     .filter(p => doorPinZoneIds(p).includes(zone.id))
-    .find(p => isDoorTriggered(p));
+    .find(p => isDoorTriggeredForZone(p));
   return dp ? (doorPinTriggerSourceEntity(dp) || dp.sensor_entity || dp.control_entity || '') : '';
 }
 
@@ -434,7 +457,7 @@ function getZoneState(zone) {
   const sensors = (zone.sensors || []).filter(e => !isEntityGhosted(e));
   const zoneDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id));
   if (!sensors.length && !zoneDoorPins.length) return "normal";
-  const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggered);
+  const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggeredForZone);
   // Fault covers sensors and linked door/window pins (see zoneFaultEntities).
   const anyUnavailable = !!zoneFaultEntity(zone);
   if (anyTriggered)   return "triggered";

@@ -130,6 +130,20 @@ function _zpPaintToggles(popup) {
   paint('.zp-siren-toggle', 'rgba(255,59,48,0.2)', 'rgba(255,59,48,0.5)', '#ff6b6b');
 }
 
+// "Triggered by" line under the title: names what is lighting the zone on the map, including a
+// ghost-free door control or another zone flashing the group (issue #66). Hidden when not lit.
+function _zpPaintLitReason(popup, zone) {
+  const el = popup.querySelector('#zpLitReason');
+  if (!el) return;
+  const r = zoneLitReason(zone);
+  const nameOf = id => haStates[id]?.attributes?.friendly_name || id || '';
+  if (!r) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.style.display = 'block';
+  el.textContent = r.group
+    ? `Flashing with group ${r.group}: ${r.zone} triggered${r.entity ? ' by ' + nameOf(r.entity) : ''}`
+    : `Triggered by ${nameOf(r.entity)}${r.entity && nameOf(r.entity) !== r.entity ? ' (' + r.entity + ')' : ''}`;
+}
+
 function renderZonePopupContent() {
   const popup = _zonePopupEl;
   if (!popup || !_zonePopupZoneId) return;
@@ -157,7 +171,8 @@ function renderZonePopupContent() {
         ` : `<span id="zpArmStatus" style="font-size:11px;color:#555;padding:4px 6px;">${isArmed ? '🔵 Armed' : '⚪ Disarmed'}</span>`}
         <button id="zpClose"  style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;line-height:1;">✕</button>
       </div>
-    </div>`;
+    </div>
+    <div id="zpLitReason" style="display:none;margin:-6px 0 10px;font-size:11px;color:#ff6b6b;"></div>`;
 
   // ── Sensors ───────────────────────────────────────────────
   const sensorHtml = sensors_.length ? `
@@ -254,6 +269,7 @@ function renderZonePopupContent() {
 
   popup.innerHTML = `<div style="padding:14px;">${armHtml}${sensorHtml}${doorHtml}${lightHtml}${sirenHtml}${cameraHtml}</div>`;
   _zpPaintToggles(popup);
+  _zpPaintLitReason(popup, zone);
 
   // ── Wire events ───────────────────────────────────────────
   popup.querySelector('#zpClose')?.addEventListener('click', closeZonePopup);
@@ -385,6 +401,8 @@ function refreshZonePopupIfOpen() {
   if (!popup || !_zonePopupZoneId) return;
   const zone = zones.find(z => z.id === _zonePopupZoneId);
   if (!zone) { closeZonePopup(); return; }
+
+  _zpPaintLitReason(popup, zone);
 
   // Arm/Disarm buttons (only exist if canArmDisarm() was true when popup opened)
   const zState  = getZoneState(zone);

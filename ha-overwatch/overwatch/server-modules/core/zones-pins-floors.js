@@ -249,21 +249,31 @@ function doorPinTriggerEntityIds(pin) {
   return out;
 }
 
-function zoneTriggerSourceIds(zone, doorPins = loadPins("door_pins")) {
+// Entities ghosted in any zone ("keep visible but ignore"). The dashboard ignores them for
+// triggering everywhere (isEntityGhosted), so the server's triggered state does too (issue #66).
+function ghostedEntityIds(zones) {
+  const out = new Set();
+  for (const z of zones || []) for (const e of z.ha_excluded_entities || []) out.add(String(e));
+  return out;
+}
+
+function zoneTriggerSourceIds(zone, doorPins = loadPins("door_pins"), ghosted = null) {
   const out = new Set((zone?.sensors || []).map(String).filter(Boolean));
   for (const pin of (Array.isArray(doorPins) ? doorPins : [])) {
     if (!doorPinLinkedZoneIds(pin).includes(String(zone?.id || ""))) continue;
     doorPinTriggerEntityIds(pin).forEach(entityId => out.add(entityId));
   }
-  return [...out];
+  return [...out].filter(id => !ghosted || !ghosted.has(id));
 }
 
 function buildTriggeredSnapshot() {
   const out = {};
   const doorPins = loadPins("door_pins");
-  for (const zone of loadZones()) {
+  const zones = loadZones();
+  const ghosted = ghostedEntityIds(zones);
+  for (const zone of zones) {
     const slug = S.nameSlug(zone.name) || zone.id;
-    out[slug] = zoneTriggerSourceIds(zone, doorPins).some(entityId => {
+    out[slug] = zoneTriggerSourceIds(zone, doorPins, ghosted).some(entityId => {
       const st = S.serverHaStates[entityId];
       return st ? isTriggeredStateValue(st.state) : false;
     });
@@ -274,7 +284,9 @@ function buildTriggeredSnapshot() {
 function buildTriggeredDetailSnapshot() {
   const out = {};
   const doorPins = loadPins("door_pins");
-  for (const zone of loadZones()) {
+  const zones = loadZones();
+  const ghosted = ghostedEntityIds(zones);
+  for (const zone of zones) {
     const slug = S.nameSlug(zone.name) || zone.id;
     const zoneSensorIds = new Set((zone.sensors || []).map(String));
     const linkedDoorIds = new Set();
@@ -283,7 +295,7 @@ function buildTriggeredDetailSnapshot() {
         doorPinTriggerEntityIds(pin).forEach(entityId => linkedDoorIds.add(entityId));
       }
     }
-    const sensors = zoneTriggerSourceIds(zone, doorPins).map(entityId => {
+    const sensors = zoneTriggerSourceIds(zone, doorPins, ghosted).map(entityId => {
       const st = S.serverHaStates[entityId];
       return {
         entity_id: entityId,

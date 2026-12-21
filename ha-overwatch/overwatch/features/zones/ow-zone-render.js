@@ -13,7 +13,7 @@ function checkZoneStateChanges() {
     if (getZoneState(zone) === "disabled") {
       state = "disabled";
     } else {
-      const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggered);
+      const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggeredForZone);
       const anyUnavailable = !!zoneFaultEntity(zone);
       if (anyTriggered)   state = "triggered";
       else if (anyUnavailable) state = "fault";
