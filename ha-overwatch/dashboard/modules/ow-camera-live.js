@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const START_TIMEOUT_MS = 12000;   // no first frame by then -> snapshots
+  const START_TIMEOUT_MS = 20000;   // no first frame by then -> snapshots (4K cameras can take a while)
   const MAX_RESTARTS     = 2;       // re-ask HA for the stream after a fatal error
 
   let hlsJsPromise = null;
@@ -158,7 +158,9 @@
             if (!data || !data.fatal) return;
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); return; } catch {} }
             // Network errors usually mean HA ended an idle stream: ask for a new one.
-            restart(`hls_${data.type || 'error'}`);
+            // The reason names the failing step and HTTP status, e.g. manifestLoadError_404.
+            const code = data.response && data.response.code;
+            restart(`${data.details || data.type || 'hls_error'}${code ? '_' + code : ''}`);
           });
           hls.loadSource(url);
           hls.attachMedia(video);

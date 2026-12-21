@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.59] - 2026-12-21
+
+### Fixed
+- Live video no longer gives up when Home Assistant is slow to start a camera's stream. The add-on used to forget a stream the first time HA answered "not found", which HA does while a stream is still starting, so the player could never recover. The wait for the first picture is now 20 seconds (was 12) for high-resolution cameras.
+
+### Added
+- Clearer live video errors: the warning now names the failing step and HTTP status (for example `manifestLoadError_404`), and the add-on log records each failed request to HA with a `[LIVE]` prefix.
+- `/ow/camera-stream-check/<camera>`: a diagnostics page that starts the camera's stream from the add-on itself and shows each step's HTTP status, timing and the playlist text.
+
 ## [0.05.35.58] - 2026-12-21
 
 ### Added
