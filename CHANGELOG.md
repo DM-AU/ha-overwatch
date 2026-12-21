@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.59] - 2026-12-21
+
+### Changed
+- The Automation Editor (`automations.js`, about 2,400 lines) is split into six files in `dashboard/features/automations/`, each under 750 lines, with a README (#10). It works exactly as before; the editor was checked screen by screen against the old version.
+
 ## [0.05.35.58] - 2026-12-21
 
 ### Added
