@@ -63,6 +63,10 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-023 HA card decided after a scope session** (2026-12-21). Likely a custom card, or stock cards combined, that can show many zones each with its own timers and states.
 
+**D-026 Shape edits only change shape** (2026-12-21). Adding, moving or deleting a zone's points, and undo, change only the zone's points. They never add or remove its devices or change its other settings.
+
+**D-027 HA changes apply without a restart** (2026-12-21). Overwatch follows HA registry change events. Background syncing from HA areas only adds devices to zones; removing devices stays a manual Sync in the zone editor.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.
