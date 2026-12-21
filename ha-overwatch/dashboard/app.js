@@ -386,10 +386,19 @@ let mapLocked = localStorage.getItem('ow_map_locked') === 'true'; // prevent pan
 // Client IP — injected by server.js into the HTML as a meta tag
 const CLIENT_IP = document.querySelector('meta[name="ow-client-ip"]')?.content || '';
 
-// Allowed IPs loaded from server (config/arm_allowed_ips.json)
+// Allowed IPs (config/arm_allowed_ips.json). The server decides whether this
+// device may arm and disarm (/ow/auth/status) and enforces it on every call;
+// the list itself is only loaded for admins, to edit it in Settings.
 let _armAllowedIps = [];
+let _canArmServer = false;
+let _authStatus = null;
 
 async function loadArmAllowedIps() {
+  try {
+    const s = await fetch(apiPath('ow/auth/status') + '?v=' + Date.now(), { cache: 'no-store' });
+    if (s.ok) { _authStatus = await s.json(); _canArmServer = !!_authStatus.can_arm; }
+  } catch { _canArmServer = false; }
+  if (_authStatus?.role !== 'admin') { _armAllowedIps = []; return; }
   try {
     const r = await fetch(apiPath('ow/arm-allowed-ips') + '?v=' + Date.now());
     if (r.ok) { const d = await r.json(); _armAllowedIps = d.ips || []; }
@@ -403,12 +412,12 @@ async function saveArmAllowedIps(ipsArray) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ips: ipsArray })
   });
+  await loadArmAllowedIps();   // re-read this device's permission from the server
 }
 
-// Returns true if this device is allowed to arm/disarm zones
+// Returns true if this device is allowed to arm/disarm zones (decided by the server)
 function canArmDisarm() {
-  if (!_armAllowedIps.length) return false; // no IPs configured → no devices allowed
-  return _armAllowedIps.some(ip => CLIENT_IP === ip || CLIENT_IP.startsWith(ip));
+  return _canArmServer;
 }
 let haReconnectTimer = null;
 let haReconnectDelay = 1000;   // exponential backoff: 1s→2s→4s→8s→30s max
@@ -490,7 +499,7 @@ let lastConfigHash = "";
 
 async function loadConfig() {
   try {
-    const res = await fetch(apiPath("config/ui.yaml") + "?v=" + Date.now());
+    const res = await fetch(apiPath("ow/ui-config") + "?v=" + Date.now());
     if (!res.ok) return;
     const text = await res.text();
     // Simple hash to detect changes
@@ -823,7 +832,7 @@ function floorplanToScreen(fx, fy) {
 }
 
 /* ─── ZONES STORAGE ───────────────────────────────────────── */
-const ZONES_DIR = "config/zones/";
+const ZONES_DIR = "ow/zone-files/";   // served by /ow/zone-files/ (config files are not static)
 
 function zoneFilename(id) {
   return id.replace(/[^a-zA-Z0-9_-]/g, "_") + ".yaml";
@@ -1114,12 +1123,12 @@ function parseGroupYaml(text) {
 
 async function loadGroups() {
   try {
-    const res = await fetch(apiPath("config/zones/groups_index.json") + "?v=" + Date.now());
+    const res = await fetch(apiPath("ow/zone-files/groups_index.json") + "?v=" + Date.now());
     if (!res.ok) { groups = []; return; }
     const index = await res.json();
     const loaded = await Promise.all(index.map(async fname => {
       try {
-        const r = await fetch(apiPath("config/zones/" + fname) + "?v=" + Date.now());
+        const r = await fetch(apiPath("ow/zone-files/" + fname) + "?v=" + Date.now());
         if (!r.ok) return null;
         return parseGroupYaml(await r.text());
       } catch { return null; }
@@ -1192,7 +1201,7 @@ async function saveGroup(group) {
       body: JSON.stringify({ filename: fname, content: groupToYaml(group) })
     });
     // Update groups_index.json
-    const indexRes = await fetch(apiPath("config/zones/groups_index.json") + "?v=" + Date.now());
+    const indexRes = await fetch(apiPath("ow/zone-files/groups_index.json") + "?v=" + Date.now());
     let index = indexRes.ok ? await indexRes.json() : [];
     if (!index.includes(fname)) {
       index.push(fname);
@@ -1215,7 +1224,7 @@ async function deleteGroup(groupId) {
       body: JSON.stringify({ filename: fname })
     });
     // Remove from groups_index.json
-    const indexRes = await fetch(apiPath("config/zones/groups_index.json") + "?v=" + Date.now());
+    const indexRes = await fetch(apiPath("ow/zone-files/groups_index.json") + "?v=" + Date.now());
     let index = indexRes.ok ? await indexRes.json() : [];
     index = index.filter(f => f !== fname);
     await fetch(apiPath("ow/save-zone"), {
@@ -3123,8 +3132,15 @@ function connectHA() {
         const prev = haStates[data.entity_id];
         haStates[data.entity_id] = data.new_state;
 
+        // Cascade only on a real on<->off flip of an Overwatch switch. When HA
+        // restarts its switches pass through unavailable/unknown; treating that
+        // as "on" used to reset every zone and camera after a reboot.
+        const owOld = String(data.old_state?.state || "").toLowerCase();
+        const owNew = String(data.new_state.state || "").toLowerCase();
+        const owSwitchFlip = (owOld === "on" || owOld === "off") && (owNew === "on" || owNew === "off") && owOld !== owNew;
+
         // Sync masterEnabled when the HA master switch changes
-        if (data.entity_id === "switch.overwatch_zone_master") {
+        if (owSwitchFlip && data.entity_id === "switch.overwatch_zone_master") {
           const newMaster = (data.new_state.state || "").toLowerCase() !== "off";
           if (masterEnabled !== newMaster) {
             masterEnabled = newMaster;
@@ -3137,7 +3153,7 @@ function connectHA() {
         }
 
         // When a ZONE group switch changes in HA, cascade to member zones
-        if (data.entity_id.startsWith("switch.overwatch_zone_group_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_zone_group_")) {
           const groupSwitchId = data.entity_id; // e.g. switch.overwatch_zone_group_house
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           // Find which group this is
@@ -3152,7 +3168,7 @@ function connectHA() {
         }
 
         // When a CAMERA group switch changes in HA, cascade to member zones and cameras
-        if (data.entity_id.startsWith("switch.overwatch_camera_group_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_camera_group_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const matchGroup = groups.find(g =>
             `switch.overwatch_camera_group_${groupSlug(g)}` === data.entity_id);
@@ -3171,7 +3187,7 @@ function connectHA() {
         }
 
         // When a CAMERA zone switch changes in HA, cascade to member cameras
-        if (data.entity_id.startsWith("switch.overwatch_camera_zone_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_camera_zone_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const slug = data.entity_id.replace("switch.overwatch_camera_zone_", "");
           const matchZone = zones.find(z => (nameSlug(z.name) || z.id) === slug);
@@ -3184,7 +3200,7 @@ function connectHA() {
         }
 
         // When a ZONE floor switch changes, cascade to all zones on that floor
-        if (data.entity_id.startsWith("switch.overwatch_zone_floor_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_zone_floor_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const fid = data.entity_id.replace("switch.overwatch_zone_floor_", "");
           const isFirstFloor1 = floors.length === 0 || floors[0].id === fid;
@@ -3194,7 +3210,7 @@ function connectHA() {
         }
 
         // When a CAMERA floor switch changes, cascade to zones + cameras on that floor
-        if (data.entity_id.startsWith("switch.overwatch_camera_floor_")) {
+        if (owSwitchFlip && data.entity_id.startsWith("switch.overwatch_camera_floor_")) {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           const fid = data.entity_id.replace("switch.overwatch_camera_floor_", "");
           const isFirstFloor2 = floors.length === 0 || floors[0].id === fid;
@@ -3208,7 +3224,7 @@ function connectHA() {
         }
 
         // When camera_all changes in HA, cascade to all zones and cameras
-        if (data.entity_id === "switch.overwatch_camera_all") {
+        if (owSwitchFlip && data.entity_id === "switch.overwatch_camera_all") {
           const on = (data.new_state.state || "").toLowerCase() !== "off";
           zones.forEach(z => {
             if ((z.cameras || []).length > 0) {

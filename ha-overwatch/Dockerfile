@@ -4,6 +4,13 @@ FROM $BUILD_FROM
 # Install Node.js (LTS)
 RUN apk add --no-cache nodejs npm
 
+# Server dependencies (the ws WebSocket client) are installed outside /app so
+# they are never served as static files. NODE_PATH lets server.js find them.
+WORKDIR /opt/ha-overwatch
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+ENV NODE_PATH=/opt/ha-overwatch/node_modules
+
 # App lives at /app (static files, never changes between runs)
 WORKDIR /app
 COPY dashboard/ /app/

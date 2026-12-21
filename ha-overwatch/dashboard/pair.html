@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pair this device · HA Overwatch</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           background: #0d1117; color: #e0e0e0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .card { width: 100%; max-width: 360px; padding: 28px; border-radius: 14px; background: #161b22;
+            border: 1px solid rgba(255,255,255,0.08); box-sizing: border-box; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    p { font-size: 13px; color: #8b949e; line-height: 1.5; margin: 0 0 18px; }
+    label { display: block; font-size: 12px; color: #8b949e; margin: 12px 0 4px; }
+    input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; font-size: 16px;
+            background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e0e0e0; }
+    #code { font-size: 26px; letter-spacing: 0.3em; text-align: center; font-family: monospace; }
+    button { width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 8px; font-size: 15px;
+             background: #0096ff; color: #fff; cursor: pointer; }
+    button:disabled { opacity: 0.5; }
+    #msg { min-height: 18px; margin-top: 12px; font-size: 13px; color: #ff6b6b; text-align: center; }
+    .ip { font-size: 11px; color: #555; margin-top: 16px; text-align: center; }
+  </style>
+</head>
+<body>
+  <form class="card" id="pairForm" autocomplete="off">
+    <h1>Pair this device</h1>
+    <p>This device has not been paired with HA Overwatch yet. In Home Assistant, open Overwatch, then Settings, and create a pairing code. Enter it here.</p>
+    <label for="code">Pairing code</label>
+    <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" required />
+    <label for="name">Name for this device</label>
+    <input id="name" maxlength="60" placeholder="Hallway tablet" />
+    <button type="submit" id="go">Pair</button>
+    <div id="msg"></div>
+    <div class="ip" id="ip"></div>
+  </form>
+  <script>
+    (function () {
+      var ipMeta = document.querySelector('meta[name="ow-client-ip"]');
+      if (ipMeta && ipMeta.content) document.getElementById("ip").textContent = "This device: " + ipMeta.content;
+      document.getElementById("pairForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var btn = document.getElementById("go"), msg = document.getElementById("msg");
+        btn.disabled = true; msg.textContent = "";
+        fetch("ow/auth/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ code: document.getElementById("code").value, name: document.getElementById("name").value })
+        }).then(function (r) {
+          return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+        }).then(function (res) {
+          if (res.ok) { msg.style.color = "#4cd964"; msg.textContent = "Paired. Loading Overwatch…"; window.location.reload(); return; }
+          msg.textContent = (res.d && res.d.error) || "Pairing failed.";
+          btn.disabled = false;
+        }).catch(function () { msg.textContent = "Could not reach the Overwatch server."; btn.disabled = false; });
+      });
+    })();
+  </script>
+</body>
+</html>

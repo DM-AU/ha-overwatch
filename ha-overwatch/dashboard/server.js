@@ -24,6 +24,7 @@ const path    = require("path");
 const https   = require("https");
 const net     = require("net");
 const { URL } = require("url");
+const { createHAConnection } = require("./server-modules/ha-connection");
 
 const PORT     = parseInt(process.argv[2] || process.env.PORT || "8099", 10);
 const APP_DIR  = __dirname;                          // static files (app.js, style.css, …)
@@ -31,6 +32,17 @@ const DATA_DIR = process.argv[3] || __dirname;       // persistent data (config,
 const SERVER_BUILD_ID = Date.now();                  // unique per server start — triggers client reload
 let dataVersion = Date.now();                        // bumped on every data write — triggers client data refresh
 function bumpDataVersion() { dataVersion = Date.now(); }
+
+/* ─── ACCESS CONTROL (server-modules/auth.js) ─────────────────────── */
+const { createAuth, ipAllowed } = require("./server-modules/auth");
+const IS_ADDON = !!process.env.SUPERVISOR_TOKEN;
+const auth = createAuth({
+  dataDir: DATA_DIR,
+  isAddon: IS_ADDON,
+  // Standalone (development) only: treat this machine as admin. Set
+  // OW_LOOPBACK_ADMIN=0 to test pairing locally.
+  loopbackAdmin: process.env.OW_LOOPBACK_ADMIN !== "0",
+});
 
 /* ─── MIME TYPES ──────────────────────────────────────────── */
 const MIME = {
@@ -72,6 +84,10 @@ function json(res, data, status = 200) {
 
 function err(res, msg, status = 400) {
   json(res, { error: msg }, status);
+}
+
+function escapeAttr(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 // Safely resolve a path under DATA_DIR (prevents path traversal)
@@ -737,6 +753,14 @@ function parseGroupYaml(text) {
 // Update the enabled: field in a zone's YAML file so the dashboard sees the change
 /* ─── NAME SLUG ────────────────────────────────────────────── */
 // "Asphalt Right" -> "asphalt_right" — used for predictable entity IDs
+// True only for a real on<->off change of a switch. Transitions from or to
+// unavailable/unknown (HA restarting, integration reloading) are not flips.
+function isSwitchFlip(oldState, newState) {
+  const o = String(oldState || '').toLowerCase();
+  const n = String(newState || '').toLowerCase();
+  return (o === 'on' || o === 'off') && (n === 'on' || n === 'off') && o !== n;
+}
+
 // Must match nameSlug() in /ow/zones endpoint and app.js
 function nameSlug(name) {
   return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -759,6 +783,7 @@ let haListenerLastMessageAt = 0;
 let haListenerLastEventAt = 0;
 let haListenerLastFullStateAt = 0;
 let haListenerReconnectCount = 0;
+let haListenerEventCount = 0;
 
 // HA bus events that mean the registry has changed.
 const HA_REGISTRY_EVENTS = ["floor_registry_updated", "area_registry_updated", "device_registry_updated", "entity_registry_updated"];
@@ -1389,6 +1414,83 @@ async function setManagedAutomationEnabled(owId, owName, enabled) {
   return { ok:true, enabled:draft.enabled, ids:[...generatedIds], entity_ids:entityIds, pushed, deleted, service_status:serviceResult?.status || null, service_detail:serviceResult?.body || null };
 }
 
+/* ─── ACCESS POLICY ───────────────────────────────────────── */
+// Which roles may call which /ow/* routes. Roles come from server-modules/auth.js.
+const PUBLIC_API      = new Set(["/ow/health", "/ow/auth/status", "/ow/auth/pair"]);
+const INTEGRATION_GET = new Set(["/ow/health", "/ow/zones", "/ow/triggered", "/ow/alarms/effective", "/ow/alarms/triggered"]);
+const PANEL_POST      = new Set(["/ow/call-service", "/ow/save-zone", "/ow/auth/unpair"]);
+const ADMIN_ONLY_GET  = new Set(["/ow/arm-allowed-ips", "/ow/auth/devices", "/ow/ha-automations", "/ow/ha-services", "/ow/automations", "/ow/automation-errors/status"]);
+
+function apiAllowed(who, method, pathname) {
+  if (PUBLIC_API.has(pathname)) return true;
+  if (who.role === "admin") return true;
+  if (who.role === "integration") return method === "GET" && INTEGRATION_GET.has(pathname);
+  if (who.role === "panel") {
+    if (method === "GET" || method === "HEAD") return !ADMIN_ONLY_GET.has(pathname);
+    return PANEL_POST.has(pathname);
+  }
+  return false;
+}
+
+function loadArmAllowedIps() {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(DATA_DIR, "config", "arm_allowed_ips.json"), "utf8"));
+    return Array.isArray(d?.ips) ? d.ips.map(String) : [];
+  } catch { return []; }
+}
+function canArm(who) { return ipAllowed(who.ip, loadArmAllowedIps()); }
+
+// Service calls a paired panel may make through /ow/call-service.
+const PANEL_SIMPLE_DOMAINS = new Set(["switch", "light", "siren", "input_boolean"]);
+const PANEL_SIMPLE_SERVICES = new Set(["turn_on", "turn_off", "toggle"]);
+const PANEL_CONTROL_SERVICES = { lock: ["lock", "unlock"], cover: ["open_cover", "close_cover", "stop_cover"], button: ["press"], switch: ["turn_on", "turn_off", "toggle"], input_boolean: ["turn_on", "turn_off", "toggle"] };
+function isArmEntity(e) { return /^switch\.overwatch_(zone|alarm)_/.test(e) || e.startsWith("alarm_control_panel."); }
+function doorControlEntityIds() {
+  const ids = new Set();
+  for (const p of loadPins("door_pins")) if (typeof p?.control_entity === "string") ids.add(p.control_entity);
+  return ids;
+}
+// Returns null when allowed, otherwise { status, error }.
+function checkPanelServiceCall(who, domain, service, entityIds) {
+  if (!domain || !service || !entityIds.length) return { status: 400, error: "domain, service and entity_id required" };
+  let doorIds = null;
+  for (const e of entityIds) {
+    if (typeof e !== "string" || e.split(".")[0] !== domain) return { status: 403, error: "Entity does not match domain" };
+    let ok = PANEL_SIMPLE_DOMAINS.has(domain) && PANEL_SIMPLE_SERVICES.has(service);
+    if (!ok && PANEL_CONTROL_SERVICES[domain]?.includes(service)) {
+      doorIds = doorIds || doorControlEntityIds();
+      ok = doorIds.has(e);          // locks, covers and buttons only if placed as a door control
+    }
+    if (!ok) return { status: 403, error: "Service not allowed from a panel" };
+    if (isArmEntity(e) && !canArm(who)) return { status: 403, error: "This device is not on the arm/disarm allow-list" };
+  }
+  return null;
+}
+
+// ui.yaml as the browser may see it: secrets replaced by a placeholder.
+const SECRET_PLACEHOLDER = "__saved__";
+const SECRET_UI_KEYS = ["ha_token"];
+function redactUiYaml(text) {
+  return String(text).split("\n").map(line => {
+    const m = line.match(/^(\s*)([A-Za-z0-9_]+)(\s*:\s*)(.*)$/);
+    if (!m || !SECRET_UI_KEYS.includes(m[2])) return line;
+    const val = m[4].replace(/\s+#.*$/, "").trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+    return `${m[1]}${m[2]}${m[3]}"${val ? SECRET_PLACEHOLDER : ""}"`;
+  }).join("\n");
+}
+// On save, keep stored secrets when the browser sends the placeholder or a blank.
+function mergeUiYamlSecrets(newText) {
+  const stored = loadConfig();
+  return String(newText).split("\n").map(line => {
+    const m = line.match(/^(\s*)([A-Za-z0-9_]+)(\s*:\s*)(.*)$/);
+    if (!m || !SECRET_UI_KEYS.includes(m[2])) return line;
+    const val = m[4].replace(/\s+#.*$/, "").trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+    if ((val === "" || val === SECRET_PLACEHOLDER) && stored[m[2]]) return `${m[1]}${m[2]}${m[3]}"${stored[m[2]]}"`;
+    if (val === SECRET_PLACEHOLDER) return `${m[1]}${m[2]}${m[3]}""`;
+    return line;
+  }).join("\n");
+}
+
 /* ─── REQUEST HANDLER ─────────────────────────────────────── */
 const server = http.createServer(async (req, res) => {
   // CORS preflight
@@ -1418,9 +1520,78 @@ const server = http.createServer(async (req, res) => {
   // Log every request for debugging
   console.log(`[HA-Overwatch] ${req.method} ${pathname}`);
 
+  /* ── Access control ──────────────────────────────────────── */
+  const who = auth.identify(req);
+  if (pathname.startsWith("/ow/") && !apiAllowed(who, req.method, pathname)) {
+    if (who.role === "none") err(res, "This device is not paired with Overwatch", 401);
+    else err(res, "Not allowed for this device", 403);
+    return;
+  }
+
+  /* ── /ow/auth/* — pairing and paired devices ─────────────── */
+  if (pathname === "/ow/auth/status" && req.method === "GET") {
+    json(res, { role: who.role, paired: who.role !== "none", device: who.device || null, ip: who.ip, can_arm: who.role === "none" ? false : canArm(who), is_addon: IS_ADDON });
+    return;
+  }
+  if (pathname === "/ow/auth/pair" && req.method === "POST") {
+    const body = await readBody(req);
+    const r = auth.pair(body?.code, body?.name, who.ip);
+    if (!r.ok) { err(res, r.error, r.status); return; }
+    console.log(`[HA-Overwatch] Paired device "${r.device.name}" (${who.ip})`);
+    res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": auth.deviceCookie(r.token), "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, device: r.device }));
+    return;
+  }
+  if (pathname === "/ow/auth/unpair" && req.method === "POST") {
+    if (who.device) auth.revokeDevice(who.device.id);
+    res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": auth.clearCookie() });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+  if (pathname === "/ow/auth/devices" && req.method === "GET") { json(res, auth.listDevices()); return; }
+  if (pathname === "/ow/auth/pairing-code" && req.method === "POST") { json(res, { ok: true, ...auth.createPairingCode() }); return; }
+  if (pathname === "/ow/auth/pairing-code/cancel" && req.method === "POST") { auth.cancelPairingCode(); json(res, { ok: true }); return; }
+  if (pathname === "/ow/auth/revoke" && req.method === "POST") {
+    const body = await readBody(req);
+    json(res, { ok: auth.revokeDevice(String(body?.id || "")) });
+    return;
+  }
+  if (pathname === "/ow/auth/rename" && req.method === "POST") {
+    const body = await readBody(req);
+    json(res, { ok: auth.renameDevice(String(body?.id || ""), body?.name) });
+    return;
+  }
+
+  /* ── /ow/ui-config — ui.yaml with secrets redacted ───────── */
+  if (pathname === "/ow/ui-config" && req.method === "GET") {
+    let text = "";
+    try { text = fs.readFileSync(path.join(DATA_DIR, "config", "ui.yaml"), "utf8"); }
+    catch { try { text = fs.readFileSync(path.join(APP_DIR, "config", "ui.yaml"), "utf8"); } catch {} }
+    // Standalone mode connects the browser straight to HA, so a local admin needs the real token.
+    if (!(who.role === "admin" && !IS_ADDON)) text = redactUiYaml(text);
+    res.writeHead(200, { "Content-Type": "text/yaml; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(text);
+    return;
+  }
+
+  /* ── /ow/zone-files/<name> — zone and group files for the UI ─ */
+  if (pathname.startsWith("/ow/zone-files/") && req.method === "GET") {
+    let name = pathname.slice("/ow/zone-files/".length);
+    try { name = decodeURIComponent(name); } catch {}
+    name = path.basename(name);
+    if (!/^[A-Za-z0-9_.-]+\.(json|yaml)$/.test(name)) { err(res, "Not found", 404); return; }
+    try {
+      const text = fs.readFileSync(safeDataPath(path.join("config", "zones", name)), "utf8");
+      res.writeHead(200, { "Content-Type": name.endsWith(".json") ? "application/json" : "text/yaml; charset=utf-8", "Cache-Control": "no-cache" });
+      res.end(text);
+    } catch { err(res, "Not found", 404); }
+    return;
+  }
+
   /* ── /ow/health ──────────────────────────────────────────── */
   if (pathname === "/ow/health" || pathname === "ow/health") {
     const isAddon = !!process.env.SUPERVISOR_TOKEN;
+    if (who.role === "none") { json(res, { ok: true, app: "ha-overwatch", paired: false }); return; }
     json(res, {
       ok: true,
       app: "ha-overwatch",
@@ -1484,9 +1655,12 @@ const server = http.createServer(async (req, res) => {
     try {
       const body     = await readBody(req);
       const filePath = safeDataPath(body.filename);
+      if (path.resolve(filePath) === path.resolve(auth.file) || path.resolve(filePath).startsWith(path.resolve(auth.file))) { err(res, "Forbidden", 403); return; }
+      let content = body.content;
+      if (path.resolve(filePath) === path.resolve(DATA_DIR, "config", "ui.yaml")) content = mergeUiYamlSecrets(content);
       console.log(`[HA-Overwatch] save-config → ${filePath}`);
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, body.content, "utf8");
+      fs.writeFileSync(filePath, content, "utf8");
       console.log(`[HA-Overwatch] save-config ✓ saved ${filePath}`);
       bumpDataVersion();
       json(res, { ok: true });
@@ -1503,6 +1677,18 @@ const server = http.createServer(async (req, res) => {
       const body     = await readBody(req);
       const fname    = path.basename(body.filename);
       const filePath = safeDataPath(path.join("config", "zones", fname));
+      if (who.role === "panel") {
+        // A panel may only show or hide an existing zone: apply just its "hidden" flag.
+        if (!/\.yaml$/.test(fname) || !fs.existsSync(filePath)) { err(res, "Not allowed for this device", 403); return; }
+        const hidden = /^hidden:\s*true\s*$/m.test(String(body.content || ""));
+        let text = fs.readFileSync(filePath, "utf8");
+        if (/^hidden:.*$/m.test(text)) text = text.replace(/^hidden:.*$/m, `hidden: ${hidden}`);
+        else text = text.replace(/\n?$/, `\nhidden: ${hidden}\n`);
+        fs.writeFileSync(filePath, text, "utf8");
+        bumpDataVersion();
+        json(res, { ok: true });
+        return;
+      }
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
       fs.writeFileSync(filePath, body.content, "utf8");
 
@@ -1730,6 +1916,15 @@ if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
     req.on("end", () => {
       try {
         const { domain, service, entity_id } = JSON.parse(body);
+        if (who.role !== "admin") {
+          const ids = (Array.isArray(entity_id) ? entity_id : [entity_id]).filter(Boolean).map(String);
+          const denied = checkPanelServiceCall(who, String(domain || ""), String(service || ""), ids);
+          if (denied) {
+            console.warn(`[HA-Overwatch] call-service refused for ${who.ip}: ${domain}.${service} ${ids.join(",")} (${denied.error})`);
+            err(res, denied.error, denied.status);
+            return;
+          }
+        }
         const payload = JSON.stringify({ entity_id });
         const haReq = http.request({
           hostname: "supervisor", port: 80,
@@ -2293,9 +2488,29 @@ if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
   // Decode URL encoding so filenames with spaces work (e.g. Arial%20Image.png)
   try { reqPath = decodeURIComponent(reqPath); } catch { /* keep as-is */ }
 
+  // Configuration files are never served as static files: the UI reads them
+  // through /ow/ui-config and /ow/zone-files/ (secrets stay on the server).
+  // Server-side code is not served either.
+  if (reqPath.startsWith("/config/") || reqPath.startsWith("/server-modules/") || reqPath === "/server.js") {
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end("404 Not Found");
+    return;
+  }
+
+  // Unpaired devices get the pairing page instead of the dashboard, and no images.
+  const isHtmlPage = reqPath === "/index.html" || reqPath === "/cameras.html";
+  if (who.role === "none" && isHtmlPage) {
+    const html = fs.readFileSync(path.join(APP_DIR, "pair.html"), "utf8")
+      .replace("<head>", `<head>\n    <meta name="ow-client-ip" content="${escapeAttr(who.ip)}" />`);
+    res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" });
+    res.end(html);
+    return;
+  }
+  if (who.role === "none" && reqPath.startsWith("/img/")) { err(res, "This device is not paired with Overwatch", 401); return; }
+
   // Resolve file path — try DATA_DIR first for data paths, then APP_DIR
   let filePath;
-  const isDataPath = reqPath.startsWith("/config/") || reqPath.startsWith("/img/");
+  const isDataPath = reqPath.startsWith("/img/");
 
   if (isDataPath) {
     const dataCandidate = path.join(DATA_DIR, reqPath);
@@ -2317,9 +2532,9 @@ if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
     // For HTML pages: inject <base> tag for ingress routing, or a data attribute for direct access
     if (ext === ".html") {
       let html = fs.readFileSync(filePath, "utf8");
-      const ingressPath = req.headers["x-ingress-path"] || "";
-      // Detect client IP — check x-forwarded-for first (ingress proxy), then socket
-      const clientIp = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim().replace(/^::ffff:/, "");
+      // Ingress path header is only trusted from the ingress proxy itself.
+      const ingressPath = who.via === "ingress" ? String(req.headers["x-ingress-path"] || "") : "";
+      const clientIp = escapeAttr(who.ip);
       if (ingressPath) {
         const base = ingressPath.replace(/\/?$/, "/");
         html = html.replace("<head>", `<head>\n    <base href="${base}" />\n    <meta name="ow-client-ip" content="${clientIp}" />`);
@@ -2359,6 +2574,7 @@ server.listen(PORT, "0.0.0.0", () => {
 const COMPONENT_FILES = {
   "__init__.py": `"""HA Overwatch integration."""
 from __future__ import annotations
+import asyncio
 import logging
 from datetime import timedelta
 import aiohttp
@@ -2366,11 +2582,29 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from .const import DOMAIN
+from .const import DOMAIN, HEADERS
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SWITCH, Platform.BINARY_SENSOR, Platform.SENSOR]
+
+
+async def _fetch_json(hass: HomeAssistant, url: str, timeout: int):
+    """GET JSON from the add-on using HA's shared HTTP session.
+
+    Raises UpdateFailed on any error so entities show as unavailable (Fault)
+    instead of reporting a made-up "clear"/"off" state while the add-on is
+    unreachable.
+    """
+    try:
+        session = async_get_clientsession(hass)
+        async with session.get(url, headers=HEADERS, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
+            if resp.status != 200:
+                raise UpdateFailed(f"Add-on returned {resp.status} for {url}")
+            return await resp.json(content_type=None)
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+        raise UpdateFailed(f"Cannot reach add-on: {err}") from err
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -2424,20 +2658,14 @@ class ZoneCoordinator(DataUpdateCoordinator):
         self.url = url
 
     async def _async_update_data(self) -> dict:
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(f"{self.url}/ow/zones",
-                    timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                    if resp.status != 200:
-                        raise UpdateFailed(f"Add-on returned {resp.status}")
-                    data = await resp.json(content_type=None)
-                    _LOGGER.info("Overwatch: %d zones, %d groups, %d cameras",
-                        len(data.get("zones", [])),
-                        len(data.get("groups", [])),
-                        len(data.get("cameras", [])))
-                    return data
-        except aiohttp.ClientError as err:
-            raise UpdateFailed(f"Cannot reach add-on: {err}") from err
+        data = await _fetch_json(self.hass, f"{self.url}/ow/zones", 10)
+        if not isinstance(data, dict):
+            raise UpdateFailed("Add-on returned an unexpected zones payload")
+        _LOGGER.debug("Overwatch: %d zones, %d groups, %d cameras",
+            len(data.get("zones", [])),
+            len(data.get("groups", [])),
+            len(data.get("cameras", [])))
+        return data
 
 
 class TriggeredCoordinator(DataUpdateCoordinator):
@@ -2449,15 +2677,8 @@ class TriggeredCoordinator(DataUpdateCoordinator):
         self.url = url
 
     async def _async_update_data(self) -> dict:
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(f"{self.url}/ow/triggered",
-                    timeout=aiohttp.ClientTimeout(total=5)) as resp:
-                    if resp.status != 200:
-                        return {}
-                    return await resp.json(content_type=None)
-        except aiohttp.ClientError:
-            return {}
+        data = await _fetch_json(self.hass, f"{self.url}/ow/triggered", 5)
+        return data if isinstance(data, dict) else {}
 
 
 class AlarmEffectiveCoordinator(DataUpdateCoordinator):
@@ -2469,20 +2690,12 @@ class AlarmEffectiveCoordinator(DataUpdateCoordinator):
         self.url = url
 
     async def _async_update_data(self) -> dict:
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(f"{self.url}/ow/alarms/effective",
-                    timeout=aiohttp.ClientTimeout(total=5)) as resp:
-                    if resp.status != 200:
-                        return {"alarms": []}
-                    data = await resp.json(content_type=None)
-                    if not isinstance(data, dict):
-                        return {"alarms": []}
-                    if not isinstance(data.get("alarms"), list):
-                        data["alarms"] = []
-                    return data
-        except aiohttp.ClientError:
-            return {"alarms": []}
+        data = await _fetch_json(self.hass, f"{self.url}/ow/alarms/effective", 5)
+        if not isinstance(data, dict):
+            raise UpdateFailed("Add-on returned an unexpected alarms payload")
+        if not isinstance(data.get("alarms"), list):
+            data["alarms"] = []
+        return data
 
 
 class AlarmTriggeredCoordinator(DataUpdateCoordinator):
@@ -2493,23 +2706,20 @@ class AlarmTriggeredCoordinator(DataUpdateCoordinator):
         self.url = url
 
     async def _async_update_data(self) -> dict:
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(f"{self.url}/ow/alarms/triggered", timeout=aiohttp.ClientTimeout(total=5)) as resp:
-                    if resp.status != 200:
-                        return {"alarms": []}
-                    data = await resp.json(content_type=None)
-                    if not isinstance(data, dict):
-                        return {"alarms": []}
-                    if not isinstance(data.get("alarms"), list):
-                        data["alarms"] = []
-                    return data
-        except aiohttp.ClientError:
-            return {"alarms": []}
+        data = await _fetch_json(self.hass, f"{self.url}/ow/alarms/triggered", 5)
+        if not isinstance(data, dict):
+            raise UpdateFailed("Add-on returned an unexpected alarms payload")
+        if not isinstance(data.get("alarms"), list):
+            data["alarms"] = []
+        return data
 `,
   "const.py": `"""Constants for HA Overwatch integration."""
 DOMAIN = "ha_overwatch"
 DEFAULT_URL = "http://localhost:8099"
+# Written by the add-on when it installs this integration. Sent with every
+# request so the add-on knows the caller is this integration.
+API_KEY = "__OW_INTEGRATION_KEY__"
+HEADERS = {"X-Overwatch-Key": API_KEY}
 `,
   "config_flow.py": `"""Config flow for HA Overwatch integration."""
 from __future__ import annotations
@@ -2667,10 +2877,20 @@ class OWSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):
     def is_on(self) -> bool:
         return self._is_on
 
+    @property
+    def available(self) -> bool:
+        # The switch state is held here in HA, not in the add-on, so it stays
+        # usable while the add-on restarts. Going unavailable and back would
+        # look like a state change to automations and to the add-on cascade.
+        return True
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (state := await self.async_get_last_state()) is not None:
-            self._is_on = state.state != "off"
+        # Restore the last real on/off. An "unavailable" or "unknown" saved
+        # during an HA shutdown must not overwrite it with the default (#7).
+        state = await self.async_get_last_state()
+        if state is not None and state.state in ("on", "off"):
+            self._is_on = state.state == "on"
 
     async def async_turn_on(self, **kwargs) -> None:
         self._is_on = True
@@ -2972,15 +3192,26 @@ class OverwatchAlarmTriggeredBase(CoordinatorEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
+        # Only values that change when the alarm really changes. A per-poll
+        # timestamp here made HA record a state change every poll, which fired
+        # automations and filled the logbook (#6).
         a = self._alarm_state()
+        zones = []
+        for z in a.get("triggered_zones", []) or []:
+            zones.append({
+                **z,
+                "matches": [
+                    {k: v for k, v in m.items() if k != "last_updated"}
+                    for m in (z.get("matches") or [])
+                ],
+            })
         return {
             "alarm_id": a.get("id"),
             "raw_id": a.get("raw_id"),
             "warn_no_filters": a.get("warn_no_filters", False),
             "filters": a.get("filters", {}),
-            "triggered_zones": a.get("triggered_zones", []),
+            "triggered_zones": zones,
             "state": a.get("state"),
-            "generated_at": (self.coordinator.data or {}).get("generated_at"),
         }
 
 
@@ -3142,13 +3373,12 @@ class OverwatchAlarmEffectiveSensor(CoordinatorEntity, SensorEntity):
             "active_zones": alarm.get("active_zones", 0),
             "suppressed_zones": alarm.get("suppressed_zones", 0),
             "suppression_reasons": alarm.get("suppression_reasons", []),
-            "generated_at": (self.coordinator.data or {}).get("generated_at"),
         }
 `,
   "manifest.json": `{
   "domain": "ha_overwatch",
   "name": "HA Overwatch",
-  "version": "1.14.8",
+  "version": "1.14.9",
   "documentation": "https://github.com/DM-AU/ha-overwatch",
   "issue_tracker": "https://github.com/DM-AU/ha-overwatch/issues",
   "codeowners": [],
@@ -3205,7 +3435,8 @@ function writeCustomComponent() {
       if (Buffer.isBuffer(content)) {
         fs.writeFileSync(dest, content); // binary — no encoding
       } else {
-        fs.writeFileSync(dest, content, "utf8");
+        const text = fname === "const.py" ? content.replace("__OW_INTEGRATION_KEY__", auth.integrationKey()) : content;
+        fs.writeFileSync(dest, text, "utf8");
       }
       written++;
     }
@@ -3228,141 +3459,37 @@ function writeCustomComponent() {
 }
 
 
-/* ─── SERVER-SIDE HA WEBSOCKET LISTENER ────────────────────── */
-// Maintains a persistent server-to-HA WebSocket connection.
-// Watches zone sensor states and updates serverState.triggeredZones,
-// then pushes binary_sensor states to HA whenever a zone triggers/clears.
 /* ─── SERVER-SIDE HA STATE LISTENER ────────────────────────── */
-// Watches HA entity state changes via supervisor WebSocket API.
-// When a zone's sensors trigger/clear, pushes binary_sensor state to HA.
-// Uses supervisor token + internal supervisor API — no login warnings.
-
-// Calculate byte length of a WebSocket frame (used by startHAListener)
-function frameLength(buf) {
-  if (buf.length < 2) return -1;
-  let len = buf[1] & 0x7f;
-  let offset = 2;
-  if (len === 126) {
-    if (buf.length < 4) return -1;
-    len = buf.readUInt16BE(2);
-    offset = 4;
-  } else if (len === 127) {
-    // 8-byte extended payload length (used for messages > 65535 bytes e.g. get_states response)
-    if (buf.length < 10) return -1;
-    // JS can't handle full 64-bit ints safely; upper 4 bytes should be 0 for any realistic payload
-    const hi = buf.readUInt32BE(2);
-    const lo = buf.readUInt32BE(6);
-    if (hi > 0) return -1; // >4GB payload — not realistic, bail
-    len = lo;
-    offset = 10;
-  }
-  const masked = (buf[1] & 0x80) !== 0;
-  if (masked) offset += 4;
-  return offset + len;
-}
+// Keeps a persistent server-to-HA WebSocket connection through the Supervisor
+// (supervisor token, so no login warnings in HA). Feeds the /ow/states cache,
+// zone triggered state and the server-side switch cascade.
 
 function startHAListener() {
   if (!process.env.SUPERVISOR_TOKEN) return;
 
-  let reconnectDelay = 5000;
-  function connect() {
-    const crypto = require("crypto");
-    const wsKey  = crypto.randomBytes(16).toString("base64");
-
-    // Use supervisor internal hostname — avoids "login failed" warnings
-    const haReq = http.request({
-      hostname: "supervisor",
-      port:     80,
-      path:     "/core/api/websocket",
-      headers: {
-        "Host":                  "supervisor",
-        "Upgrade":               "websocket",
-        "Connection":            "Upgrade",
-        "Sec-WebSocket-Key":     wsKey,
-        "Sec-WebSocket-Version": "13",
-        "Authorization":         `Bearer ${process.env.SUPERVISOR_TOKEN}`,
-      },
-    });
-
-    haReq.on("upgrade", (haRes, sock) => {
-      console.log("[HA-Overwatch] HA listener connected via supervisor API");
-      reconnectDelay = 5000;
-      let buf = Buffer.alloc(0);
-      let connected = true;
-      let authenticated = false;
-      haListenerConnected = true;
-      haListenerLastMessageAt = Date.now();
-
-      function closeAndReconnect(reason) {
-        if (!connected) return;
-        connected = false;
-        haListenerConnected = false;
-        haListenerSend = null;
-        clearInterval(pingTimer);
-        clearInterval(watchdogTimer);
-        buf = null;
-        try { sock.destroy(); } catch {}
-        console.warn(`[HA-Overwatch] HA listener reconnecting: ${reason}`);
-        scheduleReconnect();
-      }
-
-      function send(obj) {
-        const id = haMsgId++;
-        sendWsFrame(sock, JSON.stringify({ ...obj, id }));
-        return id;
-      }
+  // Connection handling (login, heartbeat, reconnect with backoff) lives in
+  // server-modules/ha-connection.js. This function only reacts to messages.
+  const haConn = createHAConnection({
+    url:   process.env.OW_HA_WS_URL || "ws://supervisor/core/api/websocket", // override only for local testing
+    token: process.env.SUPERVISOR_TOKEN,
+    nextId: () => haMsgId++,
+    onReady: send => {
       haListenerSend = send; // expose for registry refresh endpoint
-
-      // Send a ping every 30s to keep connection alive
-      const pingTimer = setInterval(() => {
-        if (!connected) { clearInterval(pingTimer); return; }
-        try {
-          // WS ping frame: opcode 0x9, no payload
-          sock.write(Buffer.from([0x89, 0x00]));
-        } catch { clearInterval(pingTimer); }
-      }, 30000);
-
-      const watchdogTimer = setInterval(() => {
-        if (!connected) { clearInterval(watchdogTimer); return; }
-        if (!authenticated) return;
-        const lastActivity = Math.max(haListenerLastMessageAt || 0, haListenerLastEventAt || 0, haListenerLastFullStateAt || 0);
-        if (lastActivity && Date.now() - lastActivity > 90000) {
-          closeAndReconnect(`no HA websocket activity for ${Date.now() - lastActivity} ms`);
-        }
-      }, 30000);
-
-      sock.on("data", chunk => {
-        haListenerLastMessageAt = Date.now();
-        if (!connected || buf === null) return;
-        buf = Buffer.concat([buf, chunk]);
-        while (buf.length >= 2) {
-          const used = frameLength(buf);
-          if (used <= 0 || buf.length < used) break;
-          const frame = buf.slice(0, used);
-          buf = buf.slice(used);
-          const text = extractWsPayload(frame);
-          if (text !== null) {
-            try { handleMsg(JSON.parse(text), send, sock); } catch {}
-          }
-          // Non-text frames (ping/pong/close) are silently consumed
-        }
-      });
-
-      sock.on("close", () => {
-        closeAndReconnect("socket closed");
-      });
-      sock.on("error", e => {
-        closeAndReconnect(e && e.message ? `socket error: ${e.message}` : "socket error");
-      });
-    });
-
-    haReq.on("error", e => {
-      console.error("[HA-Overwatch] HA listener connect error:", e.message);
-      scheduleReconnect();
-    });
-
-    haReq.end();
-  }
+      haListenerConnected = true;
+      haListenerReconnectCount++;
+      haListenerLastMessageAt = Date.now();
+      onHAReady(send);
+    },
+    onMessage: msg => {
+      haListenerLastMessageAt = Date.now();
+      handleMsg(msg);
+    },
+    onDisconnect: reason => {
+      haListenerConnected = false;
+      haListenerSend = null;
+      console.warn(`[HA-Overwatch] HA listener disconnected (${reason}); reconnecting`);
+    },
+  });
 
   const triggeredZones = {};  // "zone.id::sensor_id" -> bool, "zone.id" -> bool
   let   cachedZones    = [];  // refreshed every 60s and on auth_ok
@@ -3382,36 +3509,27 @@ function startHAListener() {
     console.log(`[HA-Overwatch] Zone cache: ${cachedZones.length} zones, ${sensorCount} unique sensors tracked`);
   }
 
-  function handleMsg(msg, send, sock) {
-    if (msg.type === "auth_required") {
-      sendWsFrame(sock, JSON.stringify({
-        type: "auth", access_token: process.env.SUPERVISOR_TOKEN,
-      }));
-      return;
-    }
-    if (msg.type === "auth_ok") {
-      authenticated = true;
-      haListenerConnected = true;
-      haListenerReconnectCount++;
-      haListenerLastMessageAt = Date.now();
-      Object.keys(serverHaStates).forEach(k => delete serverHaStates[k]);
-      cameraBackoff.clear();
-      refreshZoneCache();
-      if (zoneCacheTimer) clearInterval(zoneCacheTimer);
-      zoneCacheTimer = setInterval(refreshZoneCache, 60000); // keep cache fresh
-      send({ type: "subscribe_events", event_type: "state_changed" });
-      // Registry change events: new/changed floors, areas, devices and entities are picked up
-      // without restarting the add-on (issue #8).
-      HA_REGISTRY_EVENTS.forEach(event_type => send({ type: "subscribe_events", event_type }));
-      // Requests sent on a previous socket will never be answered.
-      Object.keys(haRegistryCallbacks).forEach(k => delete haRegistryCallbacks[k]);
-      // Fetch all current entity states into cache for /ow/states endpoint
-      send({ type: "get_states" });
-      // Fetch HA registries through the same forced-refresh path used by the Sync button.
-      // This keeps message IDs/callbacks consistent and avoids stale area/device/entity mappings.
-      refetchHARegistry();
-      return;
-    }
+  // Runs after every successful login, including reconnects: HA forgets
+  // subscriptions when the socket drops, so subscribe and refetch everything.
+  function onHAReady(send) {
+    Object.keys(serverHaStates).forEach(k => delete serverHaStates[k]);
+    cameraBackoff.clear();
+    refreshZoneCache();
+    if (zoneCacheTimer) clearInterval(zoneCacheTimer);
+    zoneCacheTimer = setInterval(refreshZoneCache, 60000); // keep cache fresh
+    send({ type: "subscribe_events", event_type: "state_changed" });
+    // Registry change events: new/changed floors, areas, devices and entities are picked up
+    // without restarting the add-on (issue #8).
+    HA_REGISTRY_EVENTS.forEach(event_type => send({ type: "subscribe_events", event_type }));
+    // Requests sent on a previous socket will never be answered.
+    Object.keys(haRegistryCallbacks).forEach(k => delete haRegistryCallbacks[k]);
+    // Fetch all current entity states into cache for /ow/states endpoint
+    send({ type: "get_states" });
+    // Fetch HA registries through the same forced-refresh path used by the Sync button.
+    refetchHARegistry();
+  }
+
+  function handleMsg(msg) {
     // Populate serverHaStates from get_states response
     // Also handle registry responses
     if (msg.type === "result" && Array.isArray(msg.result)) {
@@ -3437,7 +3555,7 @@ function startHAListener() {
     }
     if (msg.type === "event" && msg.event?.event_type === "state_changed") {
       haListenerLastEventAt = Date.now();
-      const { entity_id, new_state } = msg.event.data || {};
+      const { entity_id, new_state, old_state } = msg.event.data || {};
       if (!entity_id || !new_state) return;
       // Keep full state cache up to date
       serverHaStates[entity_id] = new_state;
@@ -3448,7 +3566,7 @@ function startHAListener() {
       onStateChanged(entity_id, new_state.state || "");
       // Cascade switch state changes server-side so /ow/states stays consistent
       // without relying on any browser being connected
-      cascadeSwitchState(entity_id, new_state.state || "");
+      cascadeSwitchState(entity_id, new_state.state || "", old_state ? old_state.state : null);
     }
 
     // Log a heartbeat every 50 events so we can confirm events are flowing
@@ -3490,10 +3608,14 @@ function startHAListener() {
 
   // Cascade switch state changes server-side — mirrors what app.js does in the browser
   // This ensures /ow/states is always consistent regardless of any browser being open
-  function cascadeSwitchState(entityId, state) {
+  function cascadeSwitchState(entityId, state, oldState) {
     // Only process overwatch switch entities — skip sensors, cameras, etc.
     if (!entityId.startsWith('switch.overwatch_')) return;
-    const on = (state || '').toLowerCase() !== 'off';
+    // Cascade only a real flip between on and off. When HA restarts, its
+    // switches pass through unavailable/unknown and come back restored; that
+    // is not a user action and must not reset every zone and camera (#7).
+    if (!isSwitchFlip(oldState, state)) return;
+    const on = (state || '').toLowerCase() === 'on';
 
     // Zone master → all groups + zones
     if (entityId === 'switch.overwatch_zone_master') {
@@ -3663,15 +3785,7 @@ function startHAListener() {
     req.end();
   }
 
-  let reconnectScheduled = false;
-  function scheduleReconnect() {
-    if (reconnectScheduled) return;
-    reconnectScheduled = true;
-    setTimeout(() => { reconnectScheduled = false; connect(); }, reconnectDelay);
-    reconnectDelay = Math.min(reconnectDelay * 2, 60000);
-  }
-
-  connect();
+  haConn.start();
 }
 
 // WebSocket proxy — only active in add-on mode (SUPERVISOR_TOKEN present).
@@ -3680,6 +3794,13 @@ function startHAListener() {
 server.on("upgrade", (req, socket, head) => {
   const supervisorToken = process.env.SUPERVISOR_TOKEN;
   if (!supervisorToken) { socket.destroy(); return; }
+  // Full HA API access: only for admins who came through HA ingress.
+  if (auth.identify(req).role !== "admin") {
+    console.warn("[HA-Overwatch] WS proxy refused: not an ingress (admin) connection");
+    try { socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); } catch {}
+    socket.destroy();
+    return;
+  }
 
   const url = req.url || "";
   if (!url.includes("websocket")) { socket.destroy(); return; }

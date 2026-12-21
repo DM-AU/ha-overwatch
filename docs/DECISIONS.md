@@ -21,6 +21,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-025 LAN only** (2026-12-21). Overwatch is not meant to be reachable from the internet; remote use goes through Home Assistant's own access. Security work still assumes any device on the LAN may be untrusted.
 
+**D-026 Access model** (2026-12-21). The server decides access for every request. Admin access only through Home Assistant's own login (ingress). Wall tablets on the add-on port are paired once with a short-lived code from an admin screen and then stay paired until removed. The Home Assistant integration uses a key the add-on writes into it. The arm/disarm IP allow-list is enforced on the server and editable by admins only. Configuration files are never served as static files. Reason: any device on the LAN may be untrusted (D-025), and checks in the browser can be bypassed.
+
 **D-015 Split code by feature** (2026-12-21). Each feature gets its own folder with its server routes, UI and README so it can be changed alone (Phase 2).
 
 ## UI
@@ -63,9 +65,13 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-023 HA card decided after a scope session** (2026-12-21). Likely a custom card, or stock cards combined, that can show many zones each with its own timers and states.
 
-**D-026 Shape edits only change shape** (2026-12-21). Adding, moving or deleting a zone's points, and undo, change only the zone's points. They never add or remove its devices or change its other settings.
+**D-027 Server connection to HA uses a maintained WebSocket library** (2026-12-21). The server's HA connection uses the `ws` package with HA's ping/pong heartbeat, reconnect with backoff and a full resubscribe after every login (`server-modules/ha-connection.js`). Server-side npm dependencies are allowed when they replace hand-written protocol code; keep them few, pinned in `ha-overwatch/package-lock.json`, and installed outside `/app` so they are never served. The front end stays dependency-free.
 
-**D-027 HA changes apply without a restart** (2026-12-21). Overwatch follows HA registry change events. Background syncing from HA areas only adds devices to zones; removing devices stays a manual Sync in the zone editor.
+**D-028 Only real switch flips cascade** (2026-12-21). Overwatch switches hold their state in HA and are always available. A master, group or floor switch cascades to its members only on a change from on to off or off to on; changes through unavailable or unknown (HA restarting, integration reloading) never cascade. Entity attributes carry no per-poll timestamps, so HA records a change only when something really changed.
+
+**D-029 Shape edits only change shape** (2026-12-21). Adding, moving or deleting a zone's points, and undo, change only the zone's points. They never add or remove its devices or change its other settings.
+
+**D-030 HA changes apply without a restart** (2026-12-21). Overwatch follows HA registry change events. Background syncing from HA areas only adds devices to zones; removing devices stays a manual Sync in the zone editor.
 
 ## Deferred
 

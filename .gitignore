@@ -1,0 +1,4 @@
+node_modules/
+# Created when the server runs standalone from the repo folder; holds pairing secrets
+ha-overwatch/dashboard/config/auth.json
+ha-overwatch/dashboard/config/auth.json.tmp

@@ -3,7 +3,7 @@ description: >
   Floor plan based alarm and monitoring dashboard for Home Assistant.
   Features live zone monitoring, HA entity integration, per-zone arm/disarm,
   and camera/light/siren device linking.
-version: "0.05.35.54"
+version: "0.05.35.56"
 slug: ha_overwatch
 url: https://github.com/DM-AU/ha-overwatch
 arch:
@@ -20,7 +20,7 @@ homeassistant_api: true
 ports:
   8099/tcp: 8099
 ports_description:
-  8099/tcp: "HA-Overwatch direct dashboard (LAN access, no login required)"
+  8099/tcp: "HA-Overwatch wall panel access (LAN only; each device is paired once with a code)"
 ingress: true
 ingress_port: 8099
 ingress_entry: /
