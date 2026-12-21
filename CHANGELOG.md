@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.62] - 2026-12-21
+
+### Fixed
+- Live video failed on every camera with `manifestParsingError_200`. Home Assistant always gzips its HLS playlists, and the add-on passed the compressed bytes on without saying they were compressed, so the browser could not read them. The add-on now forwards the encoding header (and the diagnostics page unpacks it).
+
+### Added
+- Every camera tile, the pop-up and full screen show a corner badge: green **● LIVE** while video plays, grey **SNAPSHOT** otherwise.
+
 ## [0.05.35.61] - 2026-12-21
 
 ### Changed

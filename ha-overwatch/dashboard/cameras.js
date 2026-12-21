@@ -368,6 +368,7 @@ function renderCameraGrid() {
       img.alt = '';
       attachFailureHandler(img, cam.id);
       media.appendChild(img);
+      window.OWLive?.setBadge(media, false);
 
       if (cam.pinned) {
         const pin = document.createElement('div');
@@ -541,6 +542,7 @@ function updateModalMode(img, modeBtn, entityId) {
     camModalMode = 'snapshot';
     if (modeBtn) { modeBtn.textContent = 'Snapshot'; modeBtn.title = 'Showing snapshots. Tap for live video.'; }
     if (img) { img.style.display = ''; img.src = camSnapshotUrl(entityId); }
+    window.OWLive?.setBadge(img?.closest('.cam-modal-content'), false);
   };
   const content = img?.closest('.cam-modal-content');
   if (camModalMode !== 'live' || !window.OWLive || !content) { showSnapshot(); return; }
@@ -1201,7 +1203,9 @@ function openCameraFullscreen(entityId) {
   const media = document.createElement('div');
   media.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
 
+  media.className = 'cam-fs-media';
   const showFsSnapshot = () => {
+    window.OWLive?.setBadge(media, false);
     const img = document.createElement('img');
     img.src = camSnapshotUrl(entityId); // always high-res in fullscreen
     img.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
