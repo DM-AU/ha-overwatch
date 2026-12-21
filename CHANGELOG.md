@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.73] - 2026-12-21
+
+### Changed
+- The Zone Editor (`modules/ow-zone-editor.js`, with one 1,300-line function) is split into `dashboard/features/zone-editor/`: `renderZonesEditor` now builds the editor from markup functions for the zone list and each right panel, then calls one wiring function per panel (#10). It looks and behaves the same: driving the editor through adding zones and a group, every device tab and every pin type, changing each control in turn, deleting, undoing and closing gave the same screens, the same saved data and the same requests as the previous version.
+
 ## [0.05.35.72] - 2026-12-21
 
 ### Fixed
