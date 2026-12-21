@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.08] - 2026-12-21
+
+### Changed
+- Camera names drop the stream suffix many integrations add, such as "High resolution channel" or "Low resolution channel", on tiles, the pop-up and the camera status bar. A tile showing a camera's low-res stream adds a small "low res" note after the name.
+- Removed a console message written on every grid redraw for each low-res camera.
 ## [0.05.36.07] - 2026-12-21
 
 ### Fixed

@@ -50,3 +50,17 @@ assert.strictEqual(CW.noteCamAspect("camera.x", 1, 1), false, "placeholder image
 assert.ok(JSON.parse(store.ow_cam_aspects)["camera.x"] > 0);
 
 console.log("camera layout tests passed");
+
+// Camera names lose the stream suffix integrations add.
+const clean = CW.cleanCameraName;
+for (const [a, b] of [
+  ["Front Entry High resolution channel", "Front Entry"],
+  ["Entryway Low resolution channel", "Entryway"],
+  ["Garage Medium Resolution Channel", "Garage"],
+  ["Driveway (High)", "Driveway"],
+  ["Back yard main stream", "Back yard"],
+  ["Back Yard", "Back Yard"],
+  ["High", "High"],
+  ["Highway cam", "Highway cam"],
+]) assert.strictEqual(clean(a), b, a);
+console.log("camera name tests passed");
