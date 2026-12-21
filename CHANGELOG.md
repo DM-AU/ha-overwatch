@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.07] - 2026-12-21
+
+### Fixed
+- Zone Editor: typing in a box (for example a camera's Low res box) is no longer interrupted. Home Assistant registry updates, which come often while devices are being added and after Overwatch reloads its integration, redrew the whole editor and dropped focus from any box without an id. Those background redraws now wait until you stop typing or scrolling, and every redraw puts focus, the text typed so far and the caret back in the same box.
 ## [0.05.36.06] - 2026-12-21
 
 ### Fixed
