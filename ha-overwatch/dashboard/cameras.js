@@ -144,6 +144,9 @@ let camModalOpen   = false;
 let camModalEntityId = null;
 let camModalMode   = 'live';       // 'live' (HLS via modules/ow-camera-live.js) or 'snapshot'
 let camModalLive   = null;         // live player handle for the pop-up, or null
+const camTileLive  = new Map();    // entityId -> { handle, playing } for grid tiles playing live video
+const camTileLiveFailed = new Map(); // entityId -> time it fell back to snapshots; retried after CAM_TILE_LIVE_RETRY_MS
+const CAM_TILE_LIVE_RETRY_MS = 120000;
 let camStatusBody  = null;
 
 /* ── Wait for OW to be ready ────────────────────────────────── */
@@ -165,7 +168,8 @@ function isIngressBrowser() {
   return window.location.pathname.includes('/api/hassio_ingress/');
 }
 
-// Compatibility only: grid tiles never stream. Live video is modules/ow-camera-live.js.
+// Compatibility only: live video is modules/ow-camera-live.js (see syncTileLive).
+
 function camStreamUrl(entityId) {
   return camSnapshotUrl(entityId);
 }
@@ -317,6 +321,7 @@ function renderCameraGrid() {
   // (initial value is set once in initCameraPage from uiConfig)
 
   if (cameras.length === 0) {
+    stopAllTileLive();
     grid.style.display  = 'none';
     if (empty) empty.style.display = 'flex';
     return;
@@ -334,7 +339,7 @@ function renderCameraGrid() {
 
   // Remove tiles no longer active
   [...grid.querySelectorAll('.cam-tile')].forEach(tile => {
-    if (!currentIds.has(tile.dataset.entityId)) tile.remove();
+    if (!currentIds.has(tile.dataset.entityId)) { stopTileLive(tile.dataset.entityId); tile.remove(); }
   });
 
   // Add or update tiles
@@ -383,6 +388,59 @@ function renderCameraGrid() {
       if (label) label.textContent = friendlyName(cam.id);
     }
   });
+
+  syncTileLive();
+}
+
+/* ── Live video on grid tiles (Settings > Display: Live) ─────────
+ * Each tile plays its tile entity (the low-res camera when one is mapped)
+ * through modules/ow-camera-live.js. The snapshot stays visible until the
+ * first frame, and a tile that cannot stream stays on snapshots. */
+function stopTileLive(entityId) {
+  const entry = camTileLive.get(entityId);
+  if (!entry) return;
+  entry.handle.stop();
+  camTileLive.delete(entityId);
+  const img = document.getElementById(`cam-tile-${entityId.replace(/\W/g, '_')}`)?.querySelector('.cam-tile-img');
+  if (img) { img.style.display = ''; img.src = camSnapshotUrl(tileEntityFor(entityId)); }
+}
+
+function stopAllTileLive() {
+  [...camTileLive.keys()].forEach(stopTileLive);
+}
+
+function syncTileLive() {
+  const grid = document.getElementById('cameraGrid');
+  const wantLive = !!window.OWLive && camPreferredMode() === 'live' && !document.hidden;
+  const tiles = grid ? [...grid.querySelectorAll('.cam-tile')] : [];
+  const present = new Set(tiles.map(t => t.dataset.entityId));
+  [...camTileLive.keys()].forEach(id => { if (!wantLive || !present.has(id)) stopTileLive(id); });
+  if (!wantLive) return;
+  tiles.forEach(tile => {
+    const camId = tile.dataset.entityId;
+    if (camTileLive.has(camId)) return;
+    if (Date.now() - (camTileLiveFailed.get(camId) || 0) < CAM_TILE_LIVE_RETRY_MS) return;
+    const media = tile.querySelector('.cam-tile-media');
+    const img = tile.querySelector('.cam-tile-img');
+    if (!media) return;
+    const entry = { handle: null, playing: false };
+    entry.handle = window.OWLive.attach(media, tileEntityFor(camId), {
+      onPlaying: () => {
+        if (camTileLive.get(camId) !== entry) return;
+        entry.playing = true;
+        if (img) img.style.display = 'none';
+        entry.handle.video.style.display = '';
+      },
+      onFallback: () => {
+        if (camTileLive.get(camId) !== entry) return;
+        camTileLive.delete(camId);
+        camTileLiveFailed.set(camId, Date.now());
+        if (img) { img.style.display = ''; img.src = camSnapshotUrl(tileEntityFor(camId)); }
+      },
+    });
+    entry.handle.video.style.display = 'none';
+    camTileLive.set(camId, entry);
+  });
 }
 
 /* ── Snapshot refresh ───────────────────────────────────────── */
@@ -397,6 +455,7 @@ function startSnapshotRefresh() {
     document.querySelectorAll('.cam-tile-img').forEach(img => {
       const tile = img.closest('.cam-tile');
       if (!tile) return;
+      if (camTileLive.get(tile.dataset.entityId)?.playing) return; // video is showing
       img.src = camSnapshotUrl(tileEntityFor(tile.dataset.entityId));
     });
 
@@ -1214,8 +1273,8 @@ async function initCameraPage() {
     camPinned = new Set(JSON.parse(stored || OW.uiConfig.cam_pinned || '[]'));
   } catch { camPinned = new Set(); }
 
-  // Grid tiles are always snapshots. The pop-up and full screen open in this
-  // device's camera mode (Settings > Display), live by default.
+  // Grid tiles, pop-up and full screen use this device's camera mode
+  // (Settings > Display): live video by default, snapshots for old tablets.
   camMode = 'snapshot';
   camModalMode = camPreferredMode();
 
@@ -1255,6 +1314,7 @@ async function initCameraPage() {
       stopSnapshotRefresh();
       stopLiveRecycle();
       stopModalLive(); // no video download while the screen is off or another app is in front
+      stopAllTileLive();
       if (camUpdateInterval) { clearInterval(camUpdateInterval); camUpdateInterval = null; }
       camUpdateInterval = setInterval(camUpdate, 30000); // 30s when hidden
     } else {
@@ -1262,6 +1322,8 @@ async function initCameraPage() {
       if (camUpdateInterval) { clearInterval(camUpdateInterval); camUpdateInterval = null; }
       camUpdateInterval = setInterval(camUpdate, 2000);
       setTimeout(startSnapshotRefresh, Math.random() * 500);
+      camTileLiveFailed.clear();
+      syncTileLive();
       if (camModalOpen && camModalEntityId && camModalMode === 'live' && !camModalLive) {
         updateModalMode(document.getElementById('camModalImg'), document.getElementById('camModalModeBtn'), camModalEntityId);
       }
@@ -1276,6 +1338,7 @@ async function initCameraPage() {
     camMode = 'snapshot';
     window.OWLive?.setPreferredMode(mode);
     camModalMode = camPreferredMode();
+    camTileLiveFailed.clear();
     stopLiveRecycle();
     startSnapshotRefresh();
     renderCameraGrid();

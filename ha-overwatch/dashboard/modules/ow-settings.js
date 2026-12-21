@@ -457,12 +457,12 @@ function renderSettingsPanel() {
         <div class="settings-section">
           <div class="settings-section-title">Display ${perDeviceBadge}</div>
           <div class="settings-field">
-            <label>Camera pop-up and full screen</label>
+            <label>Camera view</label>
             <div class="settings-toggle-row">
               <button class="settings-toggle ${camPrefMode === 'snapshot' ? 'active' : ''}" data-cammode="snapshot">Snapshot</button>
               <button class="settings-toggle ${camPrefMode === 'live' ? 'active' : ''}" data-cammode="live">Live</button>
             </div>
-            <div style="font-size:11px;color:#777;margin-top:4px;"><b>Live:</b> video through Home Assistant. Falls back to snapshots if a camera cannot stream.<br><b>Snapshot:</b> a still image refreshed every few seconds.<br>Grid tiles always use snapshots.</div>
+            <div style="font-size:11px;color:#777;margin-top:4px;"><b>Live:</b> grid tiles, pop-up and full screen play video through Home Assistant. A camera that cannot stream shows snapshots.<br><b>Snapshot:</b> still images refreshed every few seconds. Lighter, for old tablets.</div>
           </div>
           <div class="settings-field" id="hideCamLabelsField" style="margin-top:6px;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">

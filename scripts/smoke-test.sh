@@ -109,6 +109,7 @@ expect 403 GET /ow/arm-allowed-ips -b "$JAR"
 echo "== Live camera routes (standalone: no HA stream, so 503; unknown tokens 404)"
 expect 503 GET /ow/camera-stream/camera.x -b "$JAR"
 expect 400 GET /ow/camera-stream/light.x -b "$JAR"
+expect 200 GET /ow/camera-stream-check/camera.x -b "$JAR"
 expect 404 GET /ow/hls/abcdefgh12345678/master_playlist.m3u8 -b "$JAR"
 expect 200 GET /ow/vendor/hls.light.min.js -b "$JAR"
 expect 403 POST /ow/arm-allowed-ips -b "$JAR" -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'

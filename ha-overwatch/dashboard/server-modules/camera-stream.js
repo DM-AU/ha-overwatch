@@ -20,6 +20,9 @@
  *   /ow/hls/<token>/<file>             proxy for HA's /api/hls/<token>/<file>
  *   /ow/vendor/hls.light.min.js        the hls.js player, for browsers
  *                                      without built-in HLS
+ *   /ow/camera-stream-check/<camera>   diagnostics: starts the stream and
+ *                                      fetches its playlists server-side,
+ *                                      reporting each HTTP status and time
  *
  * The HLS proxy only forwards tokens this module was handed by HA for a
  * camera, and only plain file paths, so it cannot be used to reach any other
@@ -85,7 +88,74 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
     }
     pruneTokens();
     tokens.set(m[1], { entity, lastUsed: Date.now() });
+    log.log(`[LIVE] ${entity}: stream ready from HA`);
     sendJson(res, 200, { ok: true, entity, url: `ow/hls/${m[1]}/${m[2]}` });
+  }
+
+  // Starts a GET to HA's /api/hls/<token>/<file>. Returns the request (already
+  // sent), or null when HA's address is not configured.
+  function haHlsRequest(token, file, search, onResponse) {
+    const cfg = haHttpConfig();
+    let base;
+    try { base = new URL(cfg.url); } catch { return null; }
+    const lib = base.protocol === "https:" ? https : http;
+    const upReq = lib.request({
+      hostname: base.hostname,
+      port: base.port || (base.protocol === "https:" ? 443 : 80),
+      path: `${base.pathname.replace(/\/$/, "")}/api/hls/${token}/${file}${search || ""}`,
+      method: "GET",
+      headers: { "Authorization": `Bearer ${cfg.token}`, "Accept": "*/*" },
+    }, onResponse);
+    upReq.setTimeout(UPSTREAM_TIMEOUT_MS, () => upReq.destroy(new Error(`no answer within ${UPSTREAM_TIMEOUT_MS / 1000} s`)));
+    upReq.end();
+    return upReq;
+  }
+
+  // One request, buffered, for diagnostics: { status, ms, bytes, text? , error? }
+  function fetchHls(token, file) {
+    const t0 = Date.now();
+    return new Promise(resolve => {
+      const r = haHlsRequest(token, file, "", upRes => {
+        const chunks = [];
+        upRes.on("data", c => chunks.push(c));
+        upRes.on("end", () => {
+          const buf = Buffer.concat(chunks);
+          const isText = /mpegurl|text|json/i.test(upRes.headers["content-type"] || "");
+          resolve({ file, status: upRes.statusCode, ms: Date.now() - t0, bytes: buf.length, contentType: upRes.headers["content-type"] || "", text: isText ? buf.toString("utf8").slice(0, 1500) : undefined });
+        });
+      });
+      if (!r) { resolve({ file, error: "HA address not configured" }); return; }
+      r.on("error", e => resolve({ file, ms: Date.now() - t0, error: e.message }));
+    });
+  }
+
+  async function checkStream(res, rawEntity) {
+    let entity = rawEntity;
+    try { entity = decodeURIComponent(rawEntity); } catch {}
+    entity = String(entity || "").trim();
+    if (!isCameraEntity(entity)) { sendJson(res, 400, { ok: false, reason: "not_a_camera" }); return; }
+    const report = { entity, steps: [] };
+    const t0 = Date.now();
+    let url;
+    try {
+      const result = await haWsRequest({ type: "camera/stream", entity_id: entity, format: "hls" }, 15000);
+      url = String(result?.url || "");
+      report.steps.push({ step: "camera/stream", ok: true, ms: Date.now() - t0, url: url.replace(/\/api\/hls\/[^/]+\//, "/api/hls/<token>/") });
+    } catch (e) {
+      report.steps.push({ step: "camera/stream", ok: false, ms: Date.now() - t0, error: e.message, code: e.code });
+      sendJson(res, 200, report); return;
+    }
+    const m = /^\/api\/hls\/([^/]+)\/(.+)$/.exec(url);
+    if (!m) { report.steps.push({ step: "parse", ok: false }); sendJson(res, 200, report); return; }
+    tokens.set(m[1], { entity, lastUsed: Date.now() });
+    const master = await fetchHls(m[1], m[2]);
+    report.steps.push(master);
+    if (master.status === 200) {
+      report.steps.push(await fetchHls(m[1], "playlist.m3u8"));
+      report.steps.push(await fetchHls(m[1], "init.mp4"));
+    }
+    report.ok = report.steps.every(s => s.ok !== false && !s.error && (s.status == null || s.status === 200));
+    sendJson(res, 200, report);
   }
 
   function proxyHls(req, res, pathname, search) {
@@ -94,39 +164,31 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
       sendJson(res, 400, { ok: false, reason: "bad_path" }); return;
     }
     const entry = tokens.get(m[1]);
-    if (!entry) { sendJson(res, 404, { ok: false, reason: "unknown_stream" }); return; }
+    if (!entry) {
+      log.warn(`[LIVE] unknown stream token for ${m[2]} (add-on restarted or token expired)`);
+      sendJson(res, 404, { ok: false, reason: "unknown_stream" }); return;
+    }
     entry.lastUsed = Date.now();
 
-    const cfg = haHttpConfig();
-    let base;
-    try { base = new URL(cfg.url); } catch { sendJson(res, 503, { ok: false, reason: "ha_not_configured" }); return; }
-    const lib = base.protocol === "https:" ? https : http;
-    const upstreamPath = `${base.pathname.replace(/\/$/, "")}/api/hls/${m[1]}/${m[2]}${search || ""}`;
-
-    const upReq = lib.request({
-      hostname: base.hostname,
-      port: base.port || (base.protocol === "https:" ? 443 : 80),
-      path: upstreamPath,
-      method: "GET",
-      headers: { "Authorization": `Bearer ${cfg.token}`, "Accept": "*/*" },
-    }, upRes => {
+    const upReq = haHlsRequest(m[1], m[2], search, upRes => {
       const status = upRes.statusCode || 502;
-      // HA ends a stream after it has been idle; the player asks for a new one.
-      if (status === 404) tokens.delete(m[1]);
+      // Not fatal on its own: HA answers 404 while a stream is still starting or
+      // after it ended, and the player asks again. Logged so failures can be traced.
+      if (status >= 400) log.warn(`[LIVE] ${entry.entity}: HA answered HTTP ${status} for ${m[2]}`);
       res.writeHead(status, {
         "Content-Type": upRes.headers["content-type"] || "application/octet-stream",
         "Cache-Control": "no-cache",
       });
       upRes.pipe(res);
     });
-    upReq.setTimeout(UPSTREAM_TIMEOUT_MS, () => upReq.destroy(new Error("timeout")));
+    if (!upReq) { sendJson(res, 503, { ok: false, reason: "ha_not_configured" }); return; }
     upReq.on("error", e => {
+      log.warn(`[LIVE] ${entry.entity}: request for ${m[2]} failed: ${e.message}`);
       if (!res.headersSent) sendJson(res, 502, { ok: false, reason: "upstream_error", message: e.message });
       else res.destroy();
     });
     // Tablet navigated away or the player cancelled: stop the upstream request too.
     res.on("close", () => { if (!res.writableEnded) upReq.destroy(); });
-    upReq.end();
   }
 
   function sendHlsJs(res) {
@@ -141,6 +203,7 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
   // Returns true when the request was one of ours.
   function handle(req, res, pathname, search) {
     if (req.method !== "GET" && req.method !== "HEAD") return false;
+    if (pathname.startsWith("/ow/camera-stream-check/")) { checkStream(res, pathname.slice("/ow/camera-stream-check/".length)); return true; }
     if (pathname.startsWith("/ow/camera-stream/")) { startStream(res, pathname.slice("/ow/camera-stream/".length)); return true; }
     if (pathname.startsWith("/ow/hls/")) { proxyHls(req, res, pathname, search); return true; }
     if (pathname === "/ow/vendor/hls.light.min.js") { sendHlsJs(res); return true; }
