@@ -1,0 +1,31 @@
+# Server core (`server-modules/core/`)
+
+`server.js` used to be one 4,000-line file. It now holds only start-up (requires, port and folders, access control, helpers, config loading) and then loads these parts, in this order:
+
+| File | Contents |
+| --- | --- |
+| `zones-pins-floors.js` | Zones, map pins, floors and alarm storage, door pin links, triggered-zone snapshots |
+| `alarm-state.js` | Alarm effective and triggered state, zone groups |
+| `ha-registry-states.js` | Name slugs, HA registry cache and refresh, one-off HA WebSocket requests, the server's copy of HA states |
+| `camera-snapshots.js` | Camera snapshot cache and queue, live stream setup, the `automations.yaml` block splitter |
+| `automation-monitor.js` | Automation trace and error monitor, the access policy sets |
+| `http-server.js` | The route context, the HTTP request handler, static files, `listen`, the custom component writer |
+| `ha-listener.js` | The server-side HA state listener, the switch cascade, the browser WebSocket proxy |
+| `alarm-responses.js` | Managed alarm response automations, automation action controls |
+| `automation-builder.js` | Builds HA automation configs from Overwatch drafts |
+
+The `/ow/*` routes themselves are in `../routes/`.
+
+## How the parts share names
+
+Each part runs once, in order, as if it followed on in the old single file. A name used by more than one part (including `server.js`) lives on one shared object, `S` (`shared.js`):
+
+- Shared state and constants are always read and written as `S.name` (`S.dataVersion`, `S.haListenerConnected`, `S.DATA_DIR` ...).
+- A function is declared normally in its own file and called there by its plain name. If another file calls it, its file assigns it at the top (`S.loadZones = loadZones;`) and the other file calls `S.loadZones()`.
+- Node modules (`fs`, `path` ...) are required in each file that uses them.
+
+Rules when editing:
+
+- Code that runs while a part loads (outside any function) may only use names from earlier parts. Functions may use any part's names, because they run after everything has loaded.
+- When you move a function or add one that another part calls, add it to the `S.name = name;` list at the top of its file.
+- Use `S.APP_DIR` rather than `__dirname`, which in this folder is not the app folder.

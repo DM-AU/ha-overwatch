@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.69] - 2026-12-21
+
+### Changed
+- The rest of `server.js` (about 3,200 lines) is split into nine parts in `dashboard/server-modules/core/`, each under 600 lines, with a README (#10). `server.js` keeps only start-up. The server behaves exactly as before: the same requests to the old and new server, standalone and with a test Home Assistant connection, gave the same answers and the same log.
+
 ## [0.05.35.68] - 2026-12-21
 
 ### Changed

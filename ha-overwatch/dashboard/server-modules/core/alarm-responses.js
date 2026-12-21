@@ -1,0 +1,566 @@
+/* HA Overwatch server: managed alarm response automations, automation action controls.
+ * Part of server.js, split out in Phase 2. Runs once, in order, when server.js loads.
+ * Names shared with other parts are on S (see README.md in this folder). */
+const http    = require("http");
+const fs      = require("fs");
+const path    = require("path");
+const https   = require("https");
+const { URL } = require("url");
+const S = require("./shared");
+
+S._haApiRequest = _haApiRequest;
+S._reloadHAAutomations = _reloadHAAutomations;
+S.syncAlarmResponseAutomations = syncAlarmResponseAutomations;
+S.buildAutomationActionBranch = buildAutomationActionBranch;
+S._resolveAutomationScopedEntityIds = _resolveAutomationScopedEntityIds;
+S._pruneZoneStoredEntityIds = _pruneZoneStoredEntityIds;
+S._pruneKnownVisibleEntityIds = _pruneKnownVisibleEntityIds;
+S._automationRunMode = _automationRunMode;
+S._automationTurnOffId = _automationTurnOffId;
+S._isTurnOffAutomationConfig = _isTurnOffAutomationConfig;
+S._alarmSwitchForAutomationId = _alarmSwitchForAutomationId;
+S._alarmTriggeredForAutomationId = _alarmTriggeredForAutomationId;
+S._autoAllFiltersEnabled = _autoAllFiltersEnabled;
+S._autoNoFiltersEnabled = _autoNoFiltersEnabled;
+S._filteredZoneSensorEntityIdsForTrigger = _filteredZoneSensorEntityIdsForTrigger;
+S._automationZoneArmEntities = _automationZoneArmEntities;
+S._alarmConditionTemplate = _alarmConditionTemplate;
+S.buildHAAutomationSet = buildHAAutomationSet;
+
+/* ── Managed alarm response automations (0.05.22) ────────────── */
+const ALARM_RESPONSE_SCOPES = ["shared", "triggered_armed", "triggered_disarmed"];
+const ALARM_RESPONSE_ACTION_KEYS = ["notify", "lights", "scripts", "automations", "sirens"];
+
+function _cleanList(value) {
+  return (Array.isArray(value) ? value : [])
+    .map(v => typeof v === "string" ? v : (v?.entity_id || v?.id || v?.name || ""))
+    .map(v => String(v || "").trim())
+    .filter(Boolean);
+}
+
+function _duration(value, fallback = "00:00:00") {
+  const s = String(value || "").trim();
+  const m = s.match(/^(\d{1,2}):(\d{1,2}):(\d{1,2})$/);
+  if (!m) return fallback;
+  return [m[1], m[2], m[3]].map(v => String(Math.max(0, parseInt(v, 10) || 0)).padStart(2, "0")).join(":");
+}
+function _durationForHA(value) { const d = _duration(value); return d === "00:00:00" ? null : d; }
+function alarmResponseAction(action, fallbackType = "light") {
+  const a = (action && typeof action === "object") ? action : {};
+  const entities = _cleanList(a.entities);
+  const targets  = _cleanList(a.targets);
+  const type = String(a.type || a.kind || fallbackType || "light");
+  const enabled = !!a.enabled || !!a.auto_zones || entities.length > 0 || targets.length > 0 || !!a.title || !!a.message || (a.clear_mode && a.clear_mode !== "none");
+  return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || "") };
+}
+function _legacyResponseActions(raw) { const out = []; const add = (key, type) => { if (!raw?.[key]) return; const a = alarmResponseAction(raw[key], type); if (a.enabled) out.push(a); }; add("notify", "notify"); add("sirens", "siren"); add("lights", "light"); add("scripts", "script"); add("automations", "automation"); return out; }
+function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses && typeof alarm.responses === "object") ? alarm.responses : {}; const raw = (responses[scope] && typeof responses[scope] === "object") ? responses[scope] : {}; const actions = Array.isArray(raw.actions) ? raw.actions.map(a => alarmResponseAction(a, a?.type || "light")) : _legacyResponseActions(raw); return { actions }; }
+
+function alarmResponseAutomationId(alarm, scope) {
+  const slug = S.nameSlug(alarm?.name) || alarm?.id || "alarm";
+  return `ow_alarm_${slug}_${scope}_response`;
+}
+
+function alarmTriggerBinaryEntity(alarm, scope) {
+  const slug = S.nameSlug(alarm?.name) || alarm?.id || "alarm";
+  return `binary_sensor.overwatch_alarm_${slug}_${scope}`;
+}
+
+function _asTargetValue(ids) {
+  const list = _cleanList(ids);
+  return list.length === 1 ? list[0] : list;
+}
+
+function _pushDomainServiceActions(actions, entityIds, fallbackDomain, service = "turn_on") {
+  const byDomain = new Map();
+  _cleanList(entityIds).forEach(entityId => {
+    const domain = entityId.includes(".") ? entityId.split(".")[0] : fallbackDomain;
+    if (!byDomain.has(domain)) byDomain.set(domain, []);
+    byDomain.get(domain).push(entityId);
+  });
+  for (const [domain, ids] of byDomain.entries()) {
+    if (!ids.length) continue;
+    actions.push({ action: `${domain}.${service}`, target: { entity_id: _asTargetValue(ids) } });
+  }
+}
+
+function _cameraToOverwatchSwitch(entityId) {
+  const id = String(entityId || "").trim();
+  if (!id) return "";
+  if (id.startsWith("switch.overwatch_camera_")) return id;
+  if (!id.startsWith("camera.")) return id;
+  const bare = id.slice("camera.".length).replace(/[.-]/g, "_");
+  return `switch.overwatch_camera_${bare}`;
+}
+
+
+function _serverEntityHidden(entityId) { const id = String(entityId || ""); if (!id) return true; const st = S.serverHaStates[id]; if (st?.attributes?.hidden_by || st?.attributes?.disabled_by) return true; try { const reg = (S.haRegistry.entities || []).find(e => e.entity_id === id || e.id === id); if (reg?.hidden_by || reg?.disabled_by) return true; } catch {} return false; }
+function _zoneResponseEntities(zone, key) { const hidden = new Set((zone?.ha_excluded_entities || zone?.hidden_entities || zone?.excluded_entities || []).map(String)); return _cleanList(zone?.[key] || []).filter(entityId => !hidden.has(String(entityId))).filter(entityId => !_serverEntityHidden(entityId)); }
+function resolveAlarmResponseEntities(alarm, responseKey, action) { const manual = _cleanList(action?.entities || []); if (!action?.auto_zones) return [...new Set(manual)].filter(entityId => !_serverEntityHidden(entityId)); const selectedZones = S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors()); const fromZones = selectedZones.flatMap(zone => _zoneResponseEntities(zone, responseKey)); return [...new Set([...fromZones, ...manual])].filter(entityId => !_serverEntityHidden(entityId)); }
+function alarmCleanupAutomationId(alarm, scope) { const slug = S.nameSlug(alarm?.name) || alarm?.id || "alarm"; return `ow_alarm_${slug}_${scope}_cleanup_response`; }
+function _scopeTriggerEntities(alarm, scope) { if (scope === "shared") return [alarmTriggerBinaryEntity(alarm, "triggered_armed"), alarmTriggerBinaryEntity(alarm, "triggered_disarmed")]; return [alarmTriggerBinaryEntity(alarm, scope)]; }
+function _scopeLabel(scope) { if (scope === "shared") return "Triggered Armed & Disarmed"; return scope === "triggered_armed" ? "Triggered Armed" : "Triggered Disarmed"; }
+function _responseActionConditions(action) { const mode = action.condition_mode || "always"; if (mode === "night") return [{ condition:"state", entity_id:"sun.sun", state:"below_horizon" }]; if (mode === "time") { const cond = { condition:"time" }; if (action.time_after) cond.after = action.time_after; if (action.time_before) cond.before = action.time_before; return [cond]; } if (mode === "entity" && action.condition_entity) return [{ condition:"state", entity_id: action.condition_entity, state:"on" }]; return []; }
+function _responseActionTargets(alarm, action) { if (action.type === "light") return resolveAlarmResponseEntities(alarm, "lights", action); if (action.type === "siren") return resolveAlarmResponseEntities(alarm, "sirens", action); if (action.type === "script") return _cleanList(action.entities); if (action.type === "automation") return _cleanList(action.entities); return _cleanList(action.entities); }
+function _serviceSequenceForResponseAction(alarm, scope, action) { const alarmName = alarm?.name || alarm?.id || "Alarm"; const seq = []; if (action.type === "notify") { const targets = action.targets.length ? action.targets : ["notify.notify"]; targets.forEach(target => { const svc = String(target || "notify.notify").startsWith("notify.") ? String(target).slice("notify.".length) : String(target || "notify"); const title = (action.title || `HA-Overwatch - Alarm - ${alarmName}`).replace(/\{\{\s*alarm_name\s*\}\}/g, alarmName).replace(/\{\{\s*trigger_scope\s*\}\}/g, scope); const message = (action.message || (scope === "triggered_armed" ? `Alarm ${alarmName} triggered while armed.` : `Alarm ${alarmName} triggered while disarmed.`)).replace(/\{\{\s*alarm_name\s*\}\}/g, alarmName).replace(/\{\{\s*trigger_scope\s*\}\}/g, scope); seq.push({ action: `notify.${svc}`, data: { title, message } }); }); } else if (action.type === "light") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "light", "turn_on"); else if (action.type === "siren") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "siren", "turn_on"); else if (action.type === "script") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "script", "turn_on"); else if (action.type === "automation") { const ids = _responseActionTargets(alarm, action); if (ids.length) seq.push({ action: "automation.trigger", target: { entity_id: _asTargetValue(ids) }, data: { skip_condition: true } }); } return seq; }
+function _cleanupSequenceForResponseAction(alarm, action) { const seq = []; if (!action.clear_mode || action.clear_mode === "none") return seq; if (action.type === "light") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "light", "turn_off"); if (action.type === "siren") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "siren", "turn_off"); return seq; }
+function _triggerWithFor(entity_id, fields = {}, duration = "00:00:00") { const t = { trigger: "state", entity_id, ...fields }; const f = _durationForHA(duration); if (f) t.for = f; return t; }
+function buildAlarmCleanupAutomation(alarm, scope) { const candidates = (alarmResponseSet(alarm, scope).actions || []).filter(a => a.enabled && a.clear_mode && a.clear_mode !== "none" && _cleanupSequenceForResponseAction(alarm, a).length); if (!candidates.length) return null; const alarmSwitch = S.alarmSwitchEntityIds(alarm)[0]; const triggerEntities = _scopeTriggerEntities(alarm, scope); const triggers = [], choices = []; candidates.forEach((a, idx) => { const idBase = `cleanup_${a.id || idx}`; if (a.clear_mode === "when_alarm_clears" || a.clear_mode === "when_alarm_clears_or_disarmed") triggerEntities.forEach((entityId, entityIdx) => triggers.push({ ..._triggerWithFor(entityId, { from:"on", to:"off" }, a.clear_for), id: `${idBase}_clear_${entityIdx}` })); if ((a.clear_mode === "when_alarm_disarmed" || a.clear_mode === "when_alarm_clears_or_disarmed") && alarmSwitch) triggers.push({ ..._triggerWithFor(alarmSwitch, { to:"off" }, a.clear_for), id: `${idBase}_disarm` }); choices.push({ conditions: [{ condition:"trigger", id:[`${idBase}_clear_0`, `${idBase}_clear_1`, `${idBase}_disarm`] }, ..._responseActionConditions(a)], sequence:_cleanupSequenceForResponseAction(alarm, a) }); }); if (!triggers.length || !choices.length) return null; const autoId = alarmCleanupAutomationId(alarm, scope); const alarmName = alarm?.name || alarm?.id || "Alarm"; return { id:autoId, alias:`HA-Overwatch - Alarm - ${alarmName} - ${_scopeLabel(scope)} Response Cleanup`, description:"Managed by HA-Overwatch alarm response cleanup profile", variables:{ ow_id:autoId, ow_name:`Alarm ${alarmName} ${scope} response cleanup`, ow_managed:true, ow_type:"alarm_response", ow_alarm_id:alarm?.id || null, ow_alarm_name:alarmName, ow_trigger_scope:scope, ow_cleanup:true }, mode:"restart", triggers, conditions:[], actions:[{ choose: choices }] }; }
+
+function buildAlarmResponseActions(alarm, scope) { return (alarmResponseSet(alarm, scope).actions || []).filter(a => a.enabled).map(a => ({ action:a, sequence:_serviceSequenceForResponseAction(alarm, scope, a) })).filter(x => x.sequence.length); }
+function buildAlarmResponseAutomation(alarm, scope) { const autoId = alarmResponseAutomationId(alarm, scope); const alarmName = alarm?.name || alarm?.id || "Alarm"; const triggerEntities = _scopeTriggerEntities(alarm, scope); const responseSteps = buildAlarmResponseActions(alarm, scope); if (!responseSteps.length) return null; const triggers = []; responseSteps.forEach((step, idx) => triggerEntities.forEach((entityId, entityIdx) => triggers.push({ ..._triggerWithFor(entityId, { to:"on" }, step.action.trigger_for), id:`response_${step.action.id || idx}_${entityIdx}` }))); const choices = responseSteps.map((step, idx) => ({ conditions:[{ condition:"trigger", id:triggerEntities.map((_, entityIdx) => `response_${step.action.id || idx}_${entityIdx}`) }, ..._responseActionConditions(step.action)], sequence:step.sequence })); return { id:autoId, alias:`HA-Overwatch - Alarm - ${alarmName} - ${_scopeLabel(scope)} Response`, description:"Managed by HA-Overwatch alarm response profile", variables:{ ow_id:autoId, ow_name:`Alarm ${alarmName} ${scope} response`, ow_managed:true, ow_type:"alarm_response", ow_alarm_id:alarm?.id || null, ow_alarm_name:alarmName, ow_trigger_scope:scope }, mode:"parallel", triggers, conditions:[], actions:[{ choose: choices }] }; }
+
+function _getHARequestConfig() {
+  const cfg = S.getHAConfig(S.loadConfig());
+  if (!cfg.ha_url && !process.env.SUPERVISOR_TOKEN) throw new Error("HA not configured");
+  if (process.env.SUPERVISOR_TOKEN) {
+    return { lib: http, hostname: "supervisor", port: 80, basePath: "/core", token: process.env.SUPERVISOR_TOKEN };
+  }
+  const u = new URL(cfg.ha_url.replace(/\/$/, ""));
+  return { lib: u.protocol === "https:" ? https : http, hostname: u.hostname, port: parseInt(u.port) || (u.protocol === "https:" ? 443 : 80), basePath: "", token: cfg.ha_token };
+}
+
+function _haApiRequest(method, apiPath, payload = null) {
+  const { lib, hostname, port, basePath, token } = _getHARequestConfig();
+  const body = payload == null ? "" : JSON.stringify(payload);
+  return new Promise((resolve, reject) => {
+    const req = lib.request({
+      hostname,
+      port,
+      method,
+      path: `${basePath}${apiPath}`,
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+      },
+    }, res => {
+      let data = "";
+      res.on("data", c => data += c);
+      res.on("end", () => resolve({ status: res.statusCode || 0, body: data }));
+    });
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function _reloadHAAutomations() {
+  try { await _haApiRequest("POST", "/api/services/automation/reload", null); }
+  catch (e) { console.warn("[OW-AlarmResponse] automation.reload failed:", e.message); }
+}
+
+async function _pushManagedAlarmAutomation(haAuto) {
+  const res = await _haApiRequest("POST", `/api/config/automation/config/${haAuto.id}`, haAuto);
+  if (res.status < 200 || res.status >= 300) throw new Error(`HA rejected ${haAuto.id}: ${res.status} ${res.body}`);
+  return { id: haAuto.id, status: res.status };
+}
+
+async function _deleteManagedAlarmAutomation(id) {
+  const res = await _haApiRequest("DELETE", `/api/config/automation/config/${id}`, null);
+  // 404 and HA's 400 "Resource not found" are acceptable for stale/non-existing generated automations.
+  if (res.status === 404 || (res.status === 400 && /Resource not found/i.test(String(res.body || "")))) {
+    return { id, status: res.status, missing: true };
+  }
+  if (res.status < 200 || res.status >= 300) throw new Error(`HA delete rejected ${id}: ${res.status} ${res.body}`);
+  return { id, status: res.status };
+}
+
+
+function isManagedAlarmResponseAutomationId(id) {
+  return /^ow_alarm_.+_(?:shared|triggered_(?:armed|disarmed))(?:_cleanup)?_response$/.test(String(id || ""));
+}
+
+function readAlarmResponseAutomationIdsFromDisk() {
+  const ids = new Set();
+  const candidates = [
+    "/config/automations.yaml",
+    path.join(S.DATA_DIR, "automations.yaml"),
+    path.join(S.DATA_DIR, "config", "automations.yaml"),
+  ];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const text = fs.readFileSync(file, "utf8");
+      const re = /(?:^|\n)\s*(?:-\s*)?id:\s*["']?(ow_alarm_[A-Za-z0-9_]+_(?:shared|triggered_(?:armed|disarmed))(?:_cleanup)?_response)["']?/g;
+      let m;
+      while ((m = re.exec(text))) ids.add(m[1]);
+    } catch (e) {
+      console.warn(`[OW-AlarmResponse] failed scanning ${file}: ${e.message}`);
+    }
+  }
+  return [...ids];
+}
+
+async function listManagedAlarmResponseAutomationIds() {
+  const ids = new Set();
+
+  // Preferred: HA automation config API. It returns parsed automation configs including id/variables.
+  try {
+    const res = await _haApiRequest("GET", "/api/config/automation/config", null);
+    if (res.status >= 200 && res.status < 300 && res.body) {
+      const parsed = JSON.parse(res.body);
+      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.automations) ? parsed.automations : []);
+      for (const auto of list) {
+        const id = String(auto?.id || "");
+        const vars = auto?.variables || {};
+        if (isManagedAlarmResponseAutomationId(id) || vars.ow_type === "alarm_response") {
+          if (id) ids.add(id);
+        }
+      }
+    }
+  } catch (e) {
+    console.warn(`[OW-AlarmResponse] HA automation list scan failed: ${e.message}`);
+  }
+
+  // Fallback/backup: direct disk scan in add-on mode.
+  readAlarmResponseAutomationIdsFromDisk().forEach(id => ids.add(id));
+  return [...ids];
+}
+
+async function syncAlarmResponseAutomations(alarms = S.loadAlarms()) {
+  const pushed = [];
+  const deleted = [];
+  const stale_deleted = [];
+  const errors = [];
+  const expectedIds = new Set();
+
+  for (const alarm of (alarms || [])) {
+    for (const scope of ALARM_RESPONSE_SCOPES) {
+      const autoId = alarmResponseAutomationId(alarm, scope);
+      const cleanupId = alarmCleanupAutomationId(alarm, scope);
+      expectedIds.add(autoId);
+      expectedIds.add(cleanupId);
+      const haAuto = buildAlarmResponseAutomation(alarm, scope);
+      const cleanupAuto = buildAlarmCleanupAutomation(alarm, scope);
+      try {
+        if (haAuto) pushed.push(await _pushManagedAlarmAutomation(haAuto));
+        else deleted.push(await _deleteManagedAlarmAutomation(autoId));
+      } catch (e) {
+        console.warn(`[OW-AlarmResponse] ${autoId}: ${e.message}`);
+        errors.push({ id: autoId, error: e.message });
+      }
+      try {
+        if (cleanupAuto) pushed.push(await _pushManagedAlarmAutomation(cleanupAuto));
+        else deleted.push(await _deleteManagedAlarmAutomation(cleanupId));
+      } catch (e) {
+        console.warn(`[OW-AlarmResponse] ${cleanupId}: ${e.message}`);
+        errors.push({ id: cleanupId, error: e.message });
+      }
+    }
+  }
+
+  // Delete generated alarm response automations for alarms that no longer exist, or old IDs left behind after rename.
+  try {
+    const existingGeneratedIds = await listManagedAlarmResponseAutomationIds();
+    for (const id of existingGeneratedIds) {
+      if (expectedIds.has(id)) continue;
+      try {
+        stale_deleted.push(await _deleteManagedAlarmAutomation(id));
+      } catch (e) {
+        console.warn(`[OW-AlarmResponse] stale ${id}: ${e.message}`);
+        errors.push({ id, error: e.message });
+      }
+    }
+  } catch (e) {
+    console.warn(`[OW-AlarmResponse] stale automation cleanup failed: ${e.message}`);
+    errors.push({ id: "stale_alarm_response_cleanup", error: e.message });
+  }
+
+  await _reloadHAAutomations();
+  return { ok: errors.length === 0, pushed, deleted, stale_deleted, errors };
+}
+
+/* ── Automation action controls ───────────────────────────── */
+function _autoDuration(value) {
+  const s = String(value || '').trim();
+  const m = s.match(/^(\d{1,2}):(\d{1,2}):(\d{1,2})$/);
+  if (!m) return null;
+  const out = [m[1], m[2], m[3]].map(v => String(Math.max(0, parseInt(v,10)||0)).padStart(2,'0')).join(':');
+  return out === '00:00:00' ? null : out;
+}
+function _automationActionConditions(a) {
+  const mode = String(a?.condition_mode || 'always');
+  if (mode === 'night') return [{ condition:'state', entity_id:'sun.sun', state:'below_horizon' }];
+  if (mode === 'time') {
+    const c = { condition:'time' };
+    if (a.time_after) c.after = a.time_after;
+    if (a.time_before) c.before = a.time_before;
+    return [c];
+  }
+  if (mode === 'entity' && a.condition_entity) return [{ condition:'state', entity_id:a.condition_entity, state:'on' }];
+  return [];
+}
+function _turnOffActionFor(actionObj) {
+  const action = String(actionObj?.action || actionObj?.service || '');
+  const dot = action.indexOf('.');
+  if (dot < 0) return null;
+  const domain = action.slice(0, dot);
+  if (!['light','siren','switch'].includes(domain)) return null;
+  return { action: `${domain}.turn_off`, target: actionObj.target || {} };
+}
+function _jinjaString(value) {
+  return String(value || '').replace(/'/g, "\\'");
+}
+function _sourceClearExpr(sourceClearSources = []) {
+  const seen = new Set();
+  const parts = [];
+  (sourceClearSources || []).forEach(src => {
+    const entityId = String(src?.entity_id || '').trim();
+    const activeState = String(src?.active_state || 'on').trim();
+    if (!entityId) return;
+    const key = `${entityId}::${activeState}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    parts.push(`not is_state('${_jinjaString(entityId)}', '${_jinjaString(activeState)}')`);
+  });
+  return parts.length ? parts.join(' and ') : "is_state(trigger.entity_id, 'off')";
+}
+function _sourceClearTemplate(sourceClearSources = []) {
+  return `{{ ${_sourceClearExpr(sourceClearSources)} }}`;
+}
+function _clearTemplateForAction(a, sourceClearSources = []) {
+  const conds = Array.isArray(a?.clear_conditions) && a.clear_conditions.length ? a.clear_conditions : ['source_clear'];
+  const parts = [];
+  if (conds.includes('source_clear')) parts.push(_sourceClearExpr(sourceClearSources));
+  if (conds.includes('alarm_not_triggered')) parts.push("states.binary_sensor | selectattr('entity_id','match','binary_sensor\\.overwatch_alarm_.*triggered') | selectattr('state','eq','on') | list | count == 0");
+  if (!parts.length) parts.push(_sourceClearExpr(sourceClearSources));
+  const op = (a?.clear_match === 'any') ? ' or ' : ' and ';
+  return `{{ ${parts.join(op)} }}`;
+}
+function _withContinueOnError(actionObj) {
+  if (actionObj && actionObj.action) actionObj.continue_on_error = true;
+  return actionObj;
+}
+function _pushDynamicTurnOff(seq, a, actionObj, sourceClearSources = []) {
+  const clearMode = String(a?.clear_mode || 'none');
+  const offAction = _turnOffActionFor(actionObj);
+  if (!offAction || clearMode === 'none') return;
+  const clearFor = _autoDuration(a?.clear_for) || '00:00:00';
+  if (clearMode === 'source_clears' || clearMode === 'conditions') return;
+  if (clearMode === 'after_delay') {
+    if (clearFor !== '00:00:00') seq.push({ delay: clearFor });
+    seq.push(_withContinueOnError(offAction));
+  }
+}
+function buildAutomationActionBranch(a, actionObj, sourceClearSources = [], auto = null) {
+  const seq = [];
+  const startDelay = _autoDuration(a?.trigger_for);
+  if (startDelay) seq.push({ delay: startDelay });
+  seq.push(_withContinueOnError(actionObj));
+  if (_actionNeedsLifecycleEvent(a, actionObj)) seq.push(_actionLifecycleEventAction(auto, a));
+  _pushDynamicTurnOff(seq, a, actionObj, sourceClearSources);
+  const triggerFilterCondition = _actionTriggerFilterCondition(a, sourceClearSources);
+  const conditions = [...(triggerFilterCondition ? [triggerFilterCondition] : []), ..._automationActionConditions(a)];
+  if (conditions.length) return { choose: [{ conditions, sequence: seq }] };
+  return { sequence: seq };
+}
+function pushAutomationAction(actions, a, actionObj, sourceClearSources = []) {
+  actions.push(buildAutomationActionBranch(a, actionObj, sourceClearSources, null));
+}
+
+function _resolveAutomationScopedEntityIds(a, key, zoneList, groupList, floorList) {
+  const out = new Set();
+  const hiddenForZone = zone => new Set((zone?.ha_excluded_entities || zone?.hidden_entities || zone?.excluded_entities || []).map(String));
+  const addFromZone = zone => {
+    if (!zone) return;
+    const hidden = hiddenForZone(zone);
+    (zone[key] || []).forEach(entityId => {
+      if (entityId && !hidden.has(String(entityId)) && !_serverEntityHidden(entityId)) out.add(entityId);
+    });
+  };
+  (a?.zone_ids || []).forEach(zid => addFromZone(zoneList.find(z => z.id === zid)));
+  (a?.group_ids || []).forEach(gid => {
+    const g = groupList.find(g => g.id === gid);
+    (g?.zone_ids || []).forEach(zid => addFromZone(zoneList.find(z => z.id === zid)));
+  });
+  const selectedFloors = new Set(a?.floor_ids || []);
+  if (selectedFloors.size) {
+    (floorList || []).forEach((f, idx) => {
+      if (!selectedFloors.has(f.id)) return;
+      const isFirst = idx === 0;
+      zoneList.filter(z => z.floor_id === f.id || (!z.floor_id && isFirst)).forEach(addFromZone);
+    });
+  }
+  return [...out];
+}
+
+
+function _serverEntityKnown(entityId) {
+  const id = String(entityId || '').trim();
+  if (!id) return false;
+  if (S.serverHaStates[id]) return true;
+  try { return (S.haRegistry.entities || []).some(e => e?.entity_id === id || e?.id === id); } catch { return false; }
+}
+function _automationHasScopeSelection(a) { return !!((a?.zone_ids || []).length || (a?.group_ids || []).length || (a?.floor_ids || []).length); }
+function _pruneZoneStoredEntityIds(a, key, zoneList, groupList, floorList) {
+  const stored = [...new Set([...(a?.entity_ids_zone || [])].filter(Boolean))];
+  if (!stored.length) return [];
+  const currentScoped = new Set(_resolveAutomationScopedEntityIds(a, key, zoneList, groupList, floorList));
+  if (_automationHasScopeSelection(a)) return stored.filter(entityId => currentScoped.has(entityId));
+  return stored.filter(entityId => _serverEntityKnown(entityId) && !_serverEntityHidden(entityId));
+}
+
+function _pruneKnownVisibleEntityIds(entityIds) {
+  return [...new Set((entityIds || []).filter(Boolean).map(String))].filter(entityId => _serverEntityKnown(entityId) && !_serverEntityHidden(entityId));
+}
+function _sanitizeManagedAutomationDraft(auto, zoneList = [], groupList = []) {
+  const clean = JSON.parse(JSON.stringify(auto || {}));
+  const floorList = S.loadFloors();
+  (clean.triggers || []).forEach(t => {
+    if (Array.isArray(t.entity_ids)) t.entity_ids = _pruneKnownVisibleEntityIds(t.entity_ids);
+    if (t.entity_id && (!_serverEntityKnown(t.entity_id) || _serverEntityHidden(t.entity_id))) t.entity_id = '';
+  });
+  (clean.conditions || []).forEach(c => {
+    if (Array.isArray(c.entity_ids)) c.entity_ids = _pruneKnownVisibleEntityIds(c.entity_ids);
+    if (c.entity_id && (!_serverEntityKnown(c.entity_id) || _serverEntityHidden(c.entity_id))) c.entity_id = '';
+  });
+  (clean.actions || []).forEach(a => {
+    ['entity_ids','entity_ids_other','entity_ids_extra'].forEach(k => { if (Array.isArray(a[k])) a[k] = _pruneKnownVisibleEntityIds(a[k]); });
+    if (Array.isArray(a.entity_ids_zone)) {
+      const key = a.type === 'camera' || a.type === 'camera_view' ? 'cameras' : (a.type === 'siren' ? 'sirens' : 'lights');
+      a.entity_ids_zone = _pruneZoneStoredEntityIds(a, key, zoneList, groupList, floorList);
+    }
+    if (a.entity_id && (!_serverEntityKnown(a.entity_id) || _serverEntityHidden(a.entity_id))) a.entity_id = '';
+    if (a.target && (!_serverEntityKnown(a.target) || _serverEntityHidden(a.target))) a.target = '';
+    if (!a.maintain_interval) a.maintain_interval = '00:00:20';
+  });
+  return clean;
+}
+function _durationToSeconds(value, fallback = 0) {
+  const s = String(value || '').trim();
+  const m = s.match(/^(\d{1,2}):(\d{1,2}):(\d{1,2})$/);
+  if (!m) return fallback;
+  return (parseInt(m[1],10)||0)*3600 + (parseInt(m[2],10)||0)*60 + (parseInt(m[3],10)||0);
+}
+function _secondsToDuration(total) {
+  total = Math.max(0, parseInt(total,10)||0);
+  const h = Math.floor(total/3600), m = Math.floor((total%3600)/60), s = total%60;
+  return [h,m,s].map(v => String(v).padStart(2,'0')).join(':');
+}
+function _maintainInterval(a) {
+  const sec = Math.max(10, _durationToSeconds(a?.maintain_interval || '00:00:20', 20));
+  return _secondsToDuration(sec);
+}
+function _maintainEnabledForAction(a){const clearMode=String(a?.clear_mode||'none');return(a?.maintain_state!==false)&&((a?.maintain_state===true)||(a?.maintain_state===undefined&&clearMode==='source_clears'));}
+function _actionLifecycleEventData(auto,a){return{ow_id:String(auto?.id||''),action_id:String(a?.id||'')};}
+function _actionLifecycleEventTrigger(auto,a){return{trigger:'event',event_type:'ha_overwatch_action_started',event_data:_actionLifecycleEventData(auto,a),id:`action_started_${a?.id||'action'}`};}
+function _actionLifecycleEventAction(auto,a){return{event:'ha_overwatch_action_started',event_data:{..._actionLifecycleEventData(auto,a),ow_name:String(auto?.name||''),action_type:String(a?.type||''),clear_mode:String(a?.clear_mode||'none')}};}
+function _actionNeedsLifecycleEvent(a,actionObj){const clearMode=String(a?.clear_mode||'none');return!!_turnOffActionFor(actionObj)&&(clearMode==='source_clears'||clearMode==='conditions');}
+function _actionTriggerFilters(a){return S.normaliseAlarmTriggerFilters(a?.trigger_filters||a?.filters||null);}
+function _actionAllTriggerFiltersEnabled(a){const f=_actionTriggerFilters(a);return S.ALARM_TRIGGER_FILTER_KEYS.every(k=>f[k]===true);}
+function _actionEnabledTriggerTypes(a){const f=_actionTriggerFilters(a);return new Set(S.ALARM_TRIGGER_FILTER_KEYS.filter(k=>f[k]));}
+function _actionScopedSourceClearSources(a,sourceClearSources=[]){if(_actionAllTriggerFiltersEnabled(a))return sourceClearSources||[];const enabled=_actionEnabledTriggerTypes(a);if(!enabled.size)return[];return(sourceClearSources||[]).filter(src=>{const entityId=String(src?.entity_id||'');const type=S.classifyAlarmTriggerType(entityId,S.serverHaStates[entityId]);return type&&enabled.has(type);});}
+function _actionTriggerFilterCondition(a,sourceClearSources=[]){if(_actionAllTriggerFiltersEnabled(a))return null;const scoped=_actionScopedSourceClearSources(a,sourceClearSources).map(src=>src.entity_id).filter(Boolean);if(!scoped.length)return{condition:'template',value_template:'{{ false }}'};const quoted=scoped.map(e=>`'${_jinjaString(e)}'`).join(', ');return{condition:'template',value_template:`{{ trigger.entity_id in [${quoted}] }}`};}
+function _actionSupportsMaintain(actionObj) {
+  const action = String(actionObj?.action || actionObj?.service || '');
+  const [domain, service] = action.split('.');
+  return ['light','switch','siren'].includes(domain) && ['turn_on','toggle'].includes(service || 'turn_on');
+}
+function _sourceActiveExpr(sourceClearSources = []) {
+  const seen = new Set();
+  const parts = [];
+  (sourceClearSources || []).forEach(src => {
+    const entityId = String(src?.entity_id || '').trim();
+    const activeState = String(src?.active_state || 'on').trim();
+    if (!entityId) return;
+    const key = `${entityId}::${activeState}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    parts.push(`is_state('${_jinjaString(entityId)}', '${_jinjaString(activeState)}')`);
+  });
+  return parts.length ? parts.join(' or ') : "is_state(trigger.entity_id, 'on')";
+}
+function _sourceActiveTemplate(sourceClearSources = []) { return `{{ ${_sourceActiveExpr(sourceClearSources)} }}`; }
+function _maintainReassertAction(a, actionObj) {
+  if (!_maintainEnabledForAction(a) || !_actionSupportsMaintain(actionObj)) return null;
+  return _withContinueOnError(JSON.parse(JSON.stringify(actionObj)));
+}
+function _activeMaintainRepeat(a, actionObj, sourceClearSources = []) {
+  const reassert = _maintainReassertAction(a, actionObj);
+  if (!reassert || !sourceClearSources.length) return null;
+  return { repeat:{ while:[{ condition:'template', value_template:_sourceActiveTemplate(sourceClearSources) }], sequence:[ { delay:_maintainInterval(a) }, { condition:'template', value_template:_sourceActiveTemplate(sourceClearSources) }, reassert ] } };
+}
+function _cooldownMaintainSequence(a, actionObj, sourceClearSources = []) {
+  const reassert = _maintainReassertAction(a, actionObj);
+  if (!reassert) return [];
+  const clearForSec = _durationToSeconds(a?.clear_for || '00:00:00', 0);
+  const intervalSec = Math.max(10, _durationToSeconds(a?.maintain_interval || '00:00:20', 20));
+  if (clearForSec <= 0) return [];
+  const count = Math.max(1, Math.ceil(clearForSec / intervalSec));
+  return [{ repeat:{ count, sequence:[ { condition:'template', value_template:_sourceClearTemplate(sourceClearSources) }, reassert, { delay:_secondsToDuration(Math.min(intervalSec, clearForSec)) } ] } }];
+}
+function _automationRunMode(auto) {
+  const requested = String(auto?.run_mode || 'auto');
+  if (['single','restart','queued','parallel'].includes(requested)) return requested;
+  return (auto?.actions || []).some(a => String(a?.clear_mode || 'none') === 'source_clears') ? 'restart' : 'single';
+}
+
+function _automationTurnOffId(autoOrId) { const id = typeof autoOrId === 'string' ? autoOrId : String(autoOrId?.id || ''); return id ? `${id}_turn_off` : ''; }
+function _automationActionTurnOffId(autoOrId, actionOrId) { const autoId = typeof autoOrId === 'string' ? autoOrId : String(autoOrId?.id || ''); const actionId = typeof actionOrId === 'string' ? actionOrId : String(actionOrId?.id || ''); return autoId && actionId ? `${autoId}_turn_off_${actionId}` : ''; }
+function _isTurnOffAutomationConfig(a) { const id = String(a?.id || a?.variables?.ow_id || ''); return id.endsWith('_turn_off') || a?.variables?.ow_cleanup === true || a?.variables?.ow_child_type === 'turn_off'; }
+function _flattenEntityIds(value) { if (!value) return []; return [...new Set((Array.isArray(value) ? value : [value]).filter(Boolean).map(String))]; }
+function _durationObject(value) { const s = _autoDuration(value) || '00:00:00'; const [hours, minutes, seconds] = s.split(':').map(v => Math.max(0, parseInt(v, 10) || 0)); return { hours, minutes, seconds }; }
+function _sourceClearSourcesFromTriggers(triggers = []) { const out = [], seen = new Set(); (triggers || []).forEach(t => { if (!t || (t.trigger || t.platform) !== 'state') return; const activeState = String(t.to || 'on'); _flattenEntityIds(t.entity_id).forEach(entityId => { const key = `${entityId}::${activeState}`; if (seen.has(key)) return; seen.add(key); out.push({ entity_id: entityId, active_state: activeState }); }); }); return out; }
+function _canUseSimpleStateClearTrigger(sourceClearSources = []) { return sourceClearSources.length === 1 && String(sourceClearSources[0]?.active_state || 'on') === 'on'; }
+function _clearTriggerIdForAction(a) { return `clear_${a?.id || 'action'}`; }
+function _offTriggerForAction(a, sourceClearSources = [], auto = null) {
+  const clearMode = String(a?.clear_mode || 'none');
+  if (clearMode !== 'source_clears' && clearMode !== 'conditions') return null;
+  return _actionLifecycleEventTrigger(auto, a);
+}
+function _turnOffChooseBranchForAction(a, actionObj, sourceClearSources = []) {
+  const clearMode = String(a?.clear_mode || 'none');
+  if (clearMode !== 'source_clears' && clearMode !== 'conditions') return null;
+  const offAction = _turnOffActionFor(actionObj);
+  if (!offAction) return null;
+  const triggerId = `action_started_${a?.id || 'action'}`;
+  const sequence = [];
+  if (_maintainEnabledForAction(a) && _actionSupportsMaintain(actionObj)) { const activeMaintain = _activeMaintainRepeat(a, actionObj, sourceClearSources); if (activeMaintain) sequence.push(activeMaintain); }
+  sequence.push({ wait_template: _clearTemplateForAction(a, sourceClearSources), continue_on_timeout: false });
+  if (_maintainEnabledForAction(a) && _actionSupportsMaintain(actionObj)) sequence.push(..._cooldownMaintainSequence(a, actionObj, sourceClearSources));
+  else { const clearFor = _autoDuration(a?.clear_for); if (clearFor) sequence.push({ delay: clearFor }); }
+  sequence.push({ condition:'template', value_template:_clearTemplateForAction(a, sourceClearSources) });
+  sequence.push(_withContinueOnError(offAction));
+  return { branch:{ conditions:[{ condition:'trigger', id:triggerId }], sequence } };
+}
+function _alarmByAutomationId(id) { const s = String(id || ''); return S.loadAlarms().find(a => String(a.id) === s || String(a.raw_id || '') === s || S.nameSlug(a.name) === s); }
+function _alarmSwitchForAutomationId(id) { const a = _alarmByAutomationId(id); return a ? S.alarmSwitchEntityIds(a)[0] : `switch.overwatch_alarm_${S.nameSlug(id)}`; }
+function _alarmTriggeredForAutomationId(id) { const a = _alarmByAutomationId(id); const slug = S.nameSlug(a?.name || id); return [`binary_sensor.overwatch_alarm_${slug}_triggered_armed`, `binary_sensor.overwatch_alarm_${slug}_triggered_disarmed`]; }
+function _autoTriggerFilters(t) { return S.normaliseAlarmTriggerFilters(t?.trigger_filters || t?.filters || null); }
+function _autoEnabledFilterTypes(t) { const f = _autoTriggerFilters(t); return S.ALARM_TRIGGER_FILTER_KEYS.filter(k => f[k]); }
+function _autoAllFiltersEnabled(t) { return _autoEnabledFilterTypes(t).length === S.ALARM_TRIGGER_FILTER_KEYS.length; }
+function _autoNoFiltersEnabled(t) { return _autoEnabledFilterTypes(t).length === 0; }
+function _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList) { const out = new Set(); const add = zid => { if (zid) out.add(String(zid)); }; const zoneIdsForFloor = fid => { const isFirst = floorList.length === 0 || floorList[0]?.id === fid; return zoneList.filter(z => z.floor_id === fid || (!z.floor_id && isFirst)).map(z => z.id); }; (t.floor_ids || []).forEach(fid => zoneIdsForFloor(fid).forEach(add)); (t.group_ids || []).forEach(gid => { const g = groupList.find(x => x.id === gid); (g?.zone_ids || []).forEach(add); }); (t.zone_ids || []).forEach(add); return [...out]; }
+function _filteredZoneSensorEntityIdsForTrigger(t, zoneList, groupList, floorList) { const enabled = new Set(_autoEnabledFilterTypes(t)); if (!enabled.size) return []; const out = new Set(); _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList).forEach(zid => { const z = zoneList.find(x => x.id === zid); (z?.sensors || []).forEach(entityId => { if (!entityId || _serverEntityHidden(entityId)) return; const st = S.serverHaStates[entityId]; const type = S.classifyAlarmTriggerType(entityId, st); if (type && enabled.has(type)) out.add(entityId); }); }); return [...out]; }
+function _automationZoneArmEntities(c, zoneList, groupList, floorList) { const ids = []; const zoneById = id => zoneList.find(z => z.id === id); const zoneSlugByIdLocal = id => { const z = zoneById(id); return z ? (S.nameSlug(z.name) || z.id) : S.nameSlug(id); }; const groupSlugByIdLocal = id => { const g = groupList.find(g => g.id === id); return g ? (S.nameSlug(g.name) || g.id) : S.nameSlug(id); }; (c.floor_ids || []).forEach(fid => ids.push(`switch.overwatch_zone_floor_${fid}`)); (c.group_ids || []).forEach(gid => ids.push(`switch.overwatch_zone_group_${groupSlugByIdLocal(gid)}`)); (c.zone_ids || []).forEach(zid => ids.push(`switch.overwatch_zone_${zoneSlugByIdLocal(zid)}`)); return [...new Set(ids.filter(Boolean))]; }
+function _alarmConditionTemplate(alarmIds, state) { const ids = [...new Set((alarmIds || []).filter(Boolean))]; const trigIds = ids.flatMap(_alarmTriggeredForAutomationId); const switchIds = ids.map(_alarmSwitchForAutomationId); const j = v => String(v || '').replace(/'/g,"\\'"); if (state === 'enabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; if (state === 'disabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','off')`).join(' and ') || 'false'} }}`; if (state === 'triggered') return `{{ ${trigIds.map(e => `is_state('${j(e)}','on')`).join(' or ') || 'false'} }}`; return `{{ ${trigIds.map(e => `not is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; }
+function _turnOffAutomationForAction(auto, action, actionObj, sourceClearSources) {
+  const scopedSources = _actionScopedSourceClearSources(action, sourceClearSources);
+  const trig = _offTriggerForAction(action, scopedSources, auto);
+  const branchWrap = _turnOffChooseBranchForAction(action, actionObj, scopedSources);
+  if (!trig || !branchWrap || !scopedSources.length) return null;
+  const id = _automationActionTurnOffId(auto, action);
+  return { id, alias:`HA-Overwatch — ${auto.name} - Turn OFF - ${action.id}`, description:'Created by HA-Overwatch', variables:{ ow_id:id, ow_name:`${auto.name} - Turn OFF - ${action.id}`, ow_draft:auto, ow_cleanup:true, ow_child_type:'turn_off', ow_parent_automation_id:auto.id, ow_action_id:action.id }, mode:'restart', triggers:[trig], conditions:[], actions:branchWrap.branch.sequence };
+}
+function buildHAAutomationTurnOffSet(auto, allZones, allGroups, mainAutomation = null) {
+  const main = mainAutomation || S.buildHAAutomation(auto, allZones, allGroups);
+  const sourceClearSources = _sourceClearSourcesFromTriggers(main.triggers || main.trigger || []);
+  if (!sourceClearSources.length) return [];
+  const zoneList = allZones || [], groupList = allGroups || [], floorList = S.loadFloors();
+  const uniq = ids => [...new Set((ids || []).filter(Boolean))];
+  const targetFor = ids => ({ entity_id: uniq(ids) });
+  const out = [];
+  function addTurnOff(a, actionObj) { const child = _turnOffAutomationForAction(auto, a, actionObj, sourceClearSources); if (child) out.push(child); }
+  for (const a of (auto.actions || [])) {
+    if (a.type === 'siren') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'sirens',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'sirens',zoneList,groupList,floorList), ...(a.entity_ids||[]), ...(a.entity_ids_extra||[])]); if (ids.length) addTurnOff(a,{action:`siren.${a.service||'turn_on'}`,target:targetFor(ids)}); }
+    else if (a.type === 'light') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'lights',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'lights',zoneList,groupList,floorList), ...(a.entity_ids_other||[]), ...(a.entity_ids||[])]); if (ids.length) addTurnOff(a,{action:`light.${a.service||'turn_on'}`,target:targetFor(ids)}); }
+    else if (a.type === 'camera_view') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'cameras',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'cameras',zoneList,groupList,floorList), ..._pruneKnownVisibleEntityIds(a.entity_ids)]); if (ids.length) addTurnOff(a,{action:`switch.${a.service||'turn_on'}`,target:targetFor(ids)}); }
+    else if (a.type === 'entity' && a.entity_id) { const domain = a.entity_id.split('.')[0]; addTurnOff(a,{action:`${domain}.${a.service||'turn_on'}`,target:{entity_id:[a.entity_id]}}); }
+    else if (a.type === 'arm') { const ids = uniq(a.entity_ids||[]); if (ids.length) addTurnOff(a,{action:`switch.${a.service||'turn_on'}`,target:targetFor(ids)}); }
+  }
+  return out;
+}
+function buildHAAutomationTurnOff(auto, allZones, allGroups, mainAutomation = null) { return buildHAAutomationTurnOffSet(auto, allZones, allGroups, mainAutomation)[0] || null; }
+
+function buildHAAutomationSet(auto, allZones, allGroups) { const cleanAuto = _sanitizeManagedAutomationDraft(auto, allZones || [], allGroups || []); const main = S.buildHAAutomation(cleanAuto, allZones, allGroups); return [main, ...buildHAAutomationTurnOffSet(cleanAuto, allZones, allGroups, main)]; }
