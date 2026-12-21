@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.70] - 2026-12-21
+
+### Changed
+- The camera wall (`cameras.js`, about 1,400 lines) is split into four parts in `dashboard/features/cameras/`, with a README (#10). The dashboard and camera page look and behave the same: page snapshots and computed styles matched the previous version exactly.
+
 ## [0.05.35.69] - 2026-12-21
 
 ### Changed
