@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.09] - 2026-12-21
+
+### Changed
+- Every camera tile now says which stream it shows: "high res" (blue) or "low res" (grey) after the camera name. Before, only low-res tiles were marked.
 ## [0.05.36.08] - 2026-12-21
 
 ### Changed
