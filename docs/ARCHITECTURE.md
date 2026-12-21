@@ -15,6 +15,7 @@ server.js  (Node, inside the add-on container)
    |-- WebSocket proxy: browser <-> Home Assistant, authenticated by the server (admins only)
    |-- its own HA WebSocket listener (keeps a server-side copy of HA states)
    |-- camera snapshot cache (/ow/snap-cache/<entity>)
+   |-- live camera video: HLS from HA's stream integration, proxied (server-modules/camera-stream.js)
    |-- writes the ha_overwatch custom integration into /config/custom_components
    v
 Home Assistant (Supervisor API at http://supervisor/core, token from SUPERVISOR_TOKEN)
@@ -78,6 +79,10 @@ Sections in file order: helpers and config loading; zones; pins (lights, sirens,
 
 The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervisor token) is a small module on the `ws` library. It logs in, sends HA's `ping` every 30 s and drops the socket if no `pong` comes within 10 s, and reconnects with backoff (1 s doubling to 30 s) on every failure: refused, 502 while HA starts, hung handshake, rejected login, closed socket. After every login `startHAListener` in `server.js` resubscribes to `state_changed`, refetches all states and the registries. `/ow/health` shows `haListenerConnected` and `haListenerReconnectCount`. Tests: `scripts/test-ha-connection.js` (run by the smoke test) against a fake HA. `OW_HA_WS_URL` overrides the URL for local testing only.
 
+### Live camera video (`dashboard/server-modules/camera-stream.js`)
+
+`GET /ow/camera-stream/<camera>` sends HA's `camera/stream` command (format `hls`) over the server's HA WebSocket (`haWsRequest` in `server.js`, a one-off request/response helper) and returns a same-origin URL `ow/hls/<token>/master_playlist.m3u8`. `GET /ow/hls/<token>/<file>` proxies to HA's `/api/hls/<token>/<file>` with the query string (LL-HLS blocking reloads), only for tokens HA handed out for a camera and only plain file paths. `GET /ow/vendor/hls.light.min.js` serves the pinned `hls.js` player from the add-on's npm folder. All three are ordinary `/ow/` GETs, so a paired panel or admin is required. HLS segment requests are left out of the request log. Without the add-on's HA WebSocket (standalone mode) the stream route answers 503 and the dashboard stays on snapshots. Decision D-031.
+
 The server cascades master, group and floor switches to their members (`cascadeSwitchState`), and so does every open dashboard (`app.js`). Both act only on a real on/off flip (D-028).
 
 Alarm state is computed on the server (`/ow/alarms/effective`, `/ow/alarms/triggered`), producing `armed_full`, `armed_partial`, `disarmed`, `triggered_armed`, `triggered_disarmed`. These names predate the locked terminology in CLAUDE.md and will be migrated in Phase 3.
@@ -98,8 +103,9 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-pins.js` | Map pins (lights, sirens, cameras), tap actions, animation |
 | `modules/ow-zone-editor.js` | Zone Editor panel and device search |
 | `modules/ow-alarms.js` | Alarm Manager UI |
+| `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; per-device Live/Snapshot preference |
 | `app.js` (about 4,500 lines) | Everything else: config loading and polling, HA WebSocket handling, floor plan SVG, zone popups, status dropdowns, arm and disarm, IP allow-list check |
-| `cameras.js` | Camera wall: snapshot grid driven by triggered zones |
+| `cameras.js` | Camera wall: snapshot grid driven by triggered zones; pop-up and full screen show live video through `OWLive`, else snapshots |
 | `automations.js` (about 2,400 lines) | Automation Editor and Alarm Response Editor (admin only) |
 | `style.css` | All styles |
 | `modules/*.html` | HTML fragments for panels |

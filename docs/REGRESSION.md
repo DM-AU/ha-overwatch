@@ -15,6 +15,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Cameras and zone clear after cooldown, on every zone
 - [ ] An unavailable door or light shows as Fault, not as closed or off
 - [ ] Invalid helper entities do not raise zone or camera events
+- [ ] Tapping a camera opens live video within a few seconds on each tablet; the Live/Snapshot button switches; a camera that cannot stream shows snapshots
+- [ ] Full screen plays live video, and closing it returns the pop-up to live
 
 ## Home Assistant sync
 

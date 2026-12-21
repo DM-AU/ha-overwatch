@@ -25,6 +25,7 @@ const https   = require("https");
 const net     = require("net");
 const { URL } = require("url");
 const { createHAConnection } = require("./server-modules/ha-connection");
+const { createCameraStreams } = require("./server-modules/camera-stream");
 
 const PORT     = parseInt(process.argv[2] || process.env.PORT || "8099", 10);
 const APP_DIR  = __dirname;                          // static files (app.js, style.css, …)
@@ -785,6 +786,36 @@ let haListenerLastFullStateAt = 0;
 let haListenerReconnectCount = 0;
 let haListenerEventCount = 0;
 
+// One-off request/response commands over the server's HA WebSocket (e.g.
+// camera/stream). msgId -> { resolve, reject, timer }. Rejected on disconnect,
+// because HA never answers a request sent on a previous socket.
+const haWsPending = new Map();
+function haWsRequest(payload, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    if (!haListenerSend) { const e = new Error("HA WebSocket not connected"); e.code = "ha_not_connected"; reject(e); return; }
+    const id = haListenerSend(payload);
+    if (id == null) { const e = new Error("HA WebSocket send failed"); e.code = "ha_not_connected"; reject(e); return; }
+    const timer = setTimeout(() => { haWsPending.delete(id); const e = new Error("HA did not answer in time"); e.code = "ha_timeout"; reject(e); }, timeoutMs);
+    haWsPending.set(id, { resolve, reject, timer });
+  });
+}
+function settleHaWsRequest(msg) {
+  const p = haWsPending.get(msg.id);
+  if (!p) return false;
+  haWsPending.delete(msg.id);
+  clearTimeout(p.timer);
+  if (msg.success === false) {
+    const e = new Error(msg.error?.message || "HA request failed");
+    e.code = msg.error?.code || "ha_error";
+    p.reject(e);
+  } else p.resolve(msg.result);
+  return true;
+}
+function rejectAllHaWsRequests(reason) {
+  for (const [id, p] of haWsPending) { clearTimeout(p.timer); const e = new Error(reason); e.code = "ha_not_connected"; p.reject(e); }
+  haWsPending.clear();
+}
+
 // HA bus events that mean the registry has changed.
 const HA_REGISTRY_EVENTS = ["floor_registry_updated", "area_registry_updated", "device_registry_updated", "entity_registry_updated"];
 const HA_REGISTRY_DEBOUNCE_MS = 3000;   // HA fires bursts of these (e.g. adding a device); refresh once per burst
@@ -1147,6 +1178,19 @@ function refreshSnapshotSingleFlight(entity) {
 }
 
 
+// Live camera video (HLS through HA's stream integration). Uses the same HA
+// address and token as the snapshot fetch above.
+const cameraStreams = createCameraStreams({
+  haWsRequest: (payload, timeoutMs) => haWsRequest(payload, timeoutMs),
+  haHttpConfig: () => {
+    const userCfg = loadConfig();
+    const cfg = getHAConfig(userCfg);
+    const userToken = userCfg.ha_token || "";
+    return { url: (userToken ? userCfg.ha_url : cfg.ha_url) || "", token: userToken || cfg.ha_token || "" };
+  },
+  isCameraEntity: isCameraEntityId,
+});
+
 // Declared at module scope so /ow/triggered works before startHAListener connects
 const globalTriggeredZones = {};
 
@@ -1506,9 +1550,11 @@ const server = http.createServer(async (req, res) => {
 
   // Safely parse the request URL — ingress sends malformed URLs like '//' for health probes
   let pathname;
+  let requestSearch = "";
   try {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     pathname = url.pathname;
+    requestSearch = url.search;
   } catch {
     // Malformed URL (e.g. '//' from ingress) — treat as root, serve index.html
     pathname = "/";
@@ -1517,8 +1563,8 @@ const server = http.createServer(async (req, res) => {
   // Collapse double slashes to single (ingress sometimes sends //)
   pathname = pathname.replace(/\/\/+/g, "/");
 
-  // Log every request for debugging
-  console.log(`[HA-Overwatch] ${req.method} ${pathname}`);
+  // Log every request for debugging (not live video segments: several per second per viewer)
+  if (!pathname.startsWith("/ow/hls/")) console.log(`[HA-Overwatch] ${req.method} ${pathname}`);
 
   /* ── Access control ──────────────────────────────────────── */
   const who = auth.identify(req);
@@ -2475,10 +2521,13 @@ if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
     return;
   }
 
+  /* ── Live camera video (HLS through HA): server-modules/camera-stream.js ─ */
+  if (cameraStreams.handle(req, res, pathname, requestSearch)) return;
+
   /* ── Old HA camera proxy routes disabled in snapshot-grid-v1.3 ─ */
   if (pathname.startsWith("/ow/camera_proxy")) {
     res.writeHead(410, snapshotCorsHeaders({ "Content-Type": "application/json" }));
-    res.end(JSON.stringify({ error: "camera_proxy_disabled", message: "snapshot-grid-v1.3 uses /ow/snap-cache/<entity>; HA live stream proxy is disabled." }));
+    res.end(JSON.stringify({ error: "camera_proxy_disabled", message: "Snapshots use /ow/snap-cache/<entity>; live video uses /ow/camera-stream/<entity> (HLS)." }));
     return;
   }
 
@@ -3487,6 +3536,7 @@ function startHAListener() {
     onDisconnect: reason => {
       haListenerConnected = false;
       haListenerSend = null;
+      rejectAllHaWsRequests(`HA connection lost (${reason})`);
       console.warn(`[HA-Overwatch] HA listener disconnected (${reason}); reconnecting`);
     },
   });
@@ -3530,6 +3580,7 @@ function startHAListener() {
   }
 
   function handleMsg(msg) {
+    if (msg.type === "result" && settleHaWsRequest(msg)) return;
     // Populate serverHaStates from get_states response
     // Also handle registry responses
     if (msg.type === "result" && Array.isArray(msg.result)) {

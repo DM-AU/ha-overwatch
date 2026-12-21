@@ -45,6 +45,7 @@ function renderSettingsPanel() {
   // Effective value: localStorage first, then ui.yaml default, then hard default
   const eff = (lsKey, cfgKey, def) =>
     localStorage.getItem(lsKey) ?? (uiConfig[cfgKey] != null ? String(uiConfig[cfgKey]) : def);
+  const camPrefMode = window.OWLive ? window.OWLive.preferredMode() : 'snapshot';
 
   const curDir   = localStorage.getItem('ow_split_dir') || 'h';
   const curMode  = getViewMode();
@@ -456,12 +457,12 @@ function renderSettingsPanel() {
         <div class="settings-section">
           <div class="settings-section-title">Display ${perDeviceBadge}</div>
           <div class="settings-field">
-            <label>Camera mode</label>
+            <label>Camera pop-up and full screen</label>
             <div class="settings-toggle-row">
-              <button class="settings-toggle ${eff('ow_cam_mode_v4','cam_default_mode','live') !== 'live' ? 'active' : ''}" data-cammode="snapshot">Snapshot</button>
-              <button class="settings-toggle ${eff('ow_cam_mode_v4','cam_default_mode','live') === 'live' ? 'active' : ''}" data-cammode="live">Live</button>
+              <button class="settings-toggle ${camPrefMode === 'snapshot' ? 'active' : ''}" data-cammode="snapshot">Snapshot</button>
+              <button class="settings-toggle ${camPrefMode === 'live' ? 'active' : ''}" data-cammode="live">Live</button>
             </div>
-            <div style="font-size:11px;color:#777;margin-top:4px;"><b>Snapshot:</b> lower bandwidth, periodic refresh.<br><b>Live:</b> MJPEG stream, instant but more resources.</div>
+            <div style="font-size:11px;color:#777;margin-top:4px;"><b>Live:</b> video through Home Assistant. Falls back to snapshots if a camera cannot stream.<br><b>Snapshot:</b> a still image refreshed every few seconds.<br>Grid tiles always use snapshots.</div>
           </div>
           <div class="settings-field" id="hideCamLabelsField" style="margin-top:6px;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
@@ -622,8 +623,9 @@ function renderSettingsPanel() {
     btn.onclick = () => {
       panel.querySelectorAll(".settings-toggle[data-cammode]").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      localStorage.setItem('ow_cam_mode_v4', 'snapshot');
-      if (window._camSetMode) window._camSetMode('snapshot');
+      const mode = btn.dataset.cammode === 'snapshot' ? 'snapshot' : 'live';
+      if (window.OWLive) window.OWLive.setPreferredMode(mode);
+      if (window._camSetMode) window._camSetMode(mode);
     };
   });
 
@@ -633,14 +635,6 @@ function renderSettingsPanel() {
   });
   document.getElementById("cfgCamCooldown")?.addEventListener("change", function() {
     localStorage.setItem('ow_cam_cooldown', this.value);
-  });
-  panel.querySelectorAll(".settings-toggle[data-cammode]").forEach(btn => {
-    btn.onclick = () => {
-      panel.querySelectorAll(".settings-toggle[data-cammode]").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      localStorage.setItem('ow_cam_mode_v4', 'snapshot');
-      if (window._camSetMode) window._camSetMode('snapshot');
-    };
   });
 
   // ── Camera labels ────────────────────────────────────────────

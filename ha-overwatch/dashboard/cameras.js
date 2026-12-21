@@ -142,7 +142,8 @@ let camLiveRecycleTimer = null;
 let camStatusOpen  = localStorage.getItem('cam_status_open') !== 'false'; // default open, persisted
 let camModalOpen   = false;
 let camModalEntityId = null;
-let camModalMode   = 'snapshot';   // snapshot-grid-v1.2: snapshot only
+let camModalMode   = 'live';       // 'live' (HLS via modules/ow-camera-live.js) or 'snapshot'
+let camModalLive   = null;         // live player handle for the pop-up, or null
 let camStatusBody  = null;
 
 /* ── Wait for OW to be ready ────────────────────────────────── */
@@ -164,7 +165,7 @@ function isIngressBrowser() {
   return window.location.pathname.includes('/api/hassio_ingress/');
 }
 
-// Compatibility only. Live transport is disabled; stale callers use snap-cache.
+// Compatibility only: grid tiles never stream. Live video is modules/ow-camera-live.js.
 function camStreamUrl(entityId) {
   return camSnapshotUrl(entityId);
 }
@@ -399,7 +400,7 @@ function startSnapshotRefresh() {
       img.src = camSnapshotUrl(tileEntityFor(tile.dataset.entityId));
     });
 
-    if (camModalOpen && camModalEntityId) {
+    if (camModalOpen && camModalEntityId && !camModalLive) {
       const modalImg = document.getElementById('camModalImg');
       if (modalImg) modalImg.src = camSnapshotUrl(camModalEntityId);
     }
@@ -449,7 +450,7 @@ function attachFailureHandler(img, entityId) {
 function openCameraModal(entityId) {
   camModalOpen    = true;
   camModalEntityId = entityId;
-  camModalMode    = (window.OW.uiConfig.cam_default_mode || 'snapshot') === 'live' ? 'live' : 'snapshot';
+  camModalMode    = camPreferredMode();
 
   const modal   = document.getElementById('cameraModal');
   const title   = document.getElementById('camModalTitle');
@@ -466,20 +467,53 @@ function openCameraModal(entityId) {
   modal.style.display = 'flex';
 }
 
+function camPreferredMode() {
+  return window.OWLive ? window.OWLive.preferredMode() : 'snapshot';
+}
+
+function stopModalLive() {
+  if (camModalLive) { camModalLive.stop(); camModalLive = null; }
+}
+
+// Shows the pop-up camera in camModalMode. Live falls back to snapshots on its own.
 function updateModalMode(img, modeBtn, entityId) {
-  const highResId = entityId;
-  camModalMode = 'snapshot';
-  modeBtn.textContent = 'Snapshot';
-  if (img) img.src = camSnapshotUrl(highResId);
+  stopModalLive();
+  const showSnapshot = () => {
+    camModalMode = 'snapshot';
+    if (modeBtn) { modeBtn.textContent = 'Snapshot'; modeBtn.title = 'Showing snapshots. Tap for live video.'; }
+    if (img) { img.style.display = ''; img.src = camSnapshotUrl(entityId); }
+  };
+  const content = img?.closest('.cam-modal-content');
+  if (camModalMode !== 'live' || !window.OWLive || !content) { showSnapshot(); return; }
+
+  // Keep the snapshot visible until the first video frame arrives.
+  if (img) { img.style.display = ''; img.src = camSnapshotUrl(entityId); }
+  if (modeBtn) { modeBtn.textContent = 'Live…'; modeBtn.title = 'Starting live video. Tap for snapshots.'; }
+  const handle = window.OWLive.attach(content, entityId, {
+    onPlaying: () => {
+      if (camModalLive !== handle) return;
+      if (img) img.style.display = 'none';
+      handle.video.style.display = '';
+      if (modeBtn) { modeBtn.textContent = '● Live'; modeBtn.title = 'Showing live video. Tap for snapshots.'; }
+    },
+    onFallback: () => {
+      if (camModalLive !== handle) return;
+      camModalLive = null;
+      showSnapshot();
+    },
+  });
+  handle.video.style.display = 'none';
+  camModalLive = handle;
 }
 
 function closeCameraModal() {
+  stopModalLive();
   camModalOpen     = false;
   camModalEntityId = null;
   const modal = document.getElementById('cameraModal');
   if (modal) modal.style.display = 'none';
   const img = document.getElementById('camModalImg');
-  if (img) img.src = '';
+  if (img) { img.src = ''; img.style.display = ''; }
 }
 
 /* ── Camera status bar ───────────────────────────────────────── */
@@ -1071,7 +1105,12 @@ function openCameraFullscreen(entityId) {
   // Remove any existing fullscreen overlay
   document.getElementById('camFullscreenOverlay')?.remove();
 
-  const isLive = false; // snapshot-grid-v1.2: live disabled
+  // Same mode as the pop-up it was opened from (or this device's default).
+  const isLive = !!window.OWLive && (camModalOpen ? camModalMode === 'live' : camPreferredMode() === 'live');
+  let fsLive = null;
+  // Only one video at a time on a tablet: stop the pop-up's while full screen is open.
+  const resumeModalLive = camModalOpen && !!camModalLive;
+  stopModalLive();
   const overlay = document.createElement('div');
   overlay.id = 'camFullscreenOverlay';
   overlay.style.cssText = `
@@ -1087,20 +1126,23 @@ function openCameraFullscreen(entityId) {
   const closeBtn = document.createElement('button');
   closeBtn.textContent = '✕';
   closeBtn.style.cssText = 'position:absolute;top:10px;right:14px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:16px;z-index:2;';
+  const closeOverlay = () => {
+    if (!document.body.contains(overlay)) return;
+    if (fsLive) { fsLive.stop(); fsLive = null; }
+    overlay.remove();
+    if (resumeModalLive && camModalOpen && camModalEntityId) {
+      updateModalMode(document.getElementById('camModalImg'), document.getElementById('camModalModeBtn'), camModalEntityId);
+    }
+  };
   closeBtn.onclick = () => {
     if (document.fullscreenElement) document.exitFullscreen?.();
-    overlay.remove();
+    closeOverlay();
   };
 
   const media = document.createElement('div');
   media.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
 
-  if (isLive) {
-    const img = document.createElement('img');
-    img.src = camStreamUrl(entityId); // always high-res in fullscreen
-    img.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
-    media.appendChild(img);
-  } else {
+  const showFsSnapshot = () => {
     const img = document.createElement('img');
     img.src = camSnapshotUrl(entityId); // always high-res in fullscreen
     img.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
@@ -1110,8 +1152,14 @@ function openCameraFullscreen(entityId) {
       if (!document.body.contains(overlay)) { clearInterval(timer); return; }
       img.src = camSnapshotUrl(entityId); // backend cache handles freshness
     }, intervalMs);
-    overlay.addEventListener('remove', () => clearInterval(timer));
     media.appendChild(img);
+  };
+  if (isLive) {
+    fsLive = window.OWLive.attach(media, entityId, {
+      onFallback: () => { fsLive = null; if (document.body.contains(overlay)) showFsSnapshot(); },
+    });
+  } else {
+    showFsSnapshot();
   }
 
   overlay.appendChild(label);
@@ -1126,11 +1174,11 @@ function openCameraFullscreen(entityId) {
 
   // Close on Escape
   const escHandler = e => {
-    if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', escHandler); }
+    if (e.key === 'Escape') { closeOverlay(); document.removeEventListener('keydown', escHandler); }
   };
   document.addEventListener('keydown', escHandler);
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && document.body.contains(overlay)) overlay.remove();
+    if (!document.fullscreenElement && document.body.contains(overlay)) closeOverlay();
   }, { once: true });
 }
 
@@ -1166,11 +1214,10 @@ async function initCameraPage() {
     camPinned = new Set(JSON.parse(stored || OW.uiConfig.cam_pinned || '[]'));
   } catch { camPinned = new Set(); }
 
-  // Camera display mode — snapshot-grid-v1.2 is snapshot only.
+  // Grid tiles are always snapshots. The pop-up and full screen open in this
+  // device's camera mode (Settings > Display), live by default.
   camMode = 'snapshot';
-  camModalMode = 'snapshot';
-  localStorage.setItem('ow_cam_mode_v5', 'snapshot');
-  localStorage.setItem('ow_cam_mode_v4', 'snapshot');
+  camModalMode = camPreferredMode();
 
   // Expose for settings panel source toggle
   window.renderCameraStatusBar = renderCameraStatusBar;
@@ -1207,6 +1254,7 @@ async function initCameraPage() {
       // Tab hidden: stop snapshot refresh and slow down camUpdate
       stopSnapshotRefresh();
       stopLiveRecycle();
+      stopModalLive(); // no video download while the screen is off or another app is in front
       if (camUpdateInterval) { clearInterval(camUpdateInterval); camUpdateInterval = null; }
       camUpdateInterval = setInterval(camUpdate, 30000); // 30s when hidden
     } else {
@@ -1214,6 +1262,9 @@ async function initCameraPage() {
       if (camUpdateInterval) { clearInterval(camUpdateInterval); camUpdateInterval = null; }
       camUpdateInterval = setInterval(camUpdate, 2000);
       setTimeout(startSnapshotRefresh, Math.random() * 500);
+      if (camModalOpen && camModalEntityId && camModalMode === 'live' && !camModalLive) {
+        updateModalMode(document.getElementById('camModalImg'), document.getElementById('camModalModeBtn'), camModalEntityId);
+      }
     }
   });
 
@@ -1223,9 +1274,8 @@ async function initCameraPage() {
   // Allow settings panel to change mode live
   window._camSetMode = (mode) => {
     camMode = 'snapshot';
-    camModalMode = 'snapshot';
-    localStorage.setItem('ow_cam_mode_v5', 'snapshot');
-    localStorage.setItem('ow_cam_mode_v4', 'snapshot');
+    window.OWLive?.setPreferredMode(mode);
+    camModalMode = camPreferredMode();
     stopLiveRecycle();
     startSnapshotRefresh();
     renderCameraGrid();

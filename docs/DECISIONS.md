@@ -73,7 +73,9 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-030 HA changes apply without a restart** (2026-12-21). Overwatch follows HA registry change events. Background syncing from HA areas only adds devices to zones; removing devices stays a manual Sync in the zone editor.
 
+**D-031 Live camera video is HLS through Home Assistant** (2026-12-21). The camera pop-up and full screen play live video from HA's `stream` integration (HLS), proxied through the add-on so it works on paired tablets and through ingress. Grid tiles stay on snapshots, so a tablet plays at most one video. If a camera cannot stream, or no picture arrives within about 12 seconds, the view falls back to snapshots on its own. Reason for the earlier failure, reconstructed from the code because it was never written down: the old live mode used HA's MJPEG proxy (`camera_proxy_stream`). For cameras without a native MJPEG feed (UniFi Protect, Reolink and most RTSP cameras) HA builds MJPEG by fetching a new snapshot for every frame, for every viewer, which pushed the camera system's snapshot API into rate limits (HTTP 429, still handled in the snapshot cache), froze streams (the old code needed a "live recycle" timer) and held one of the browser's six connections to the add-on per stream. HLS avoids all three: HA opens one RTSP connection per camera and every viewer shares short video segments fetched with ordinary requests. Browsers without built-in HLS load `hls.js` (pinned, served by the add-on from its npm folder, about 390 KB, fetched only when live video is first opened). This is a narrow exception to D-027's dependency-free front end: one pinned player library, loaded on demand, never on the main dashboard path. WebRTC through HA (lower latency) is a possible later step if HLS latency is not good enough.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.
-- Live camera video was tested before and dropped for a reason not recorded; a retest is planned in Phase 5, and the result will be recorded here either way.
+- Live camera video: retested and brought back in December 2026, see D-031.

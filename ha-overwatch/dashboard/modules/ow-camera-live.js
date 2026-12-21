@@ -1,0 +1,185 @@
+/* HA Overwatch: live camera player (HLS through Home Assistant).
+ *
+ * Used by cameras.js for the camera pop-up and full-screen view. Grid tiles
+ * stay on snapshots so a wall tablet never plays more than one video.
+ *
+ * How it plays:
+ *   1. GET ow/camera-stream/<camera>  -> the add-on asks HA to start (or
+ *      reuse) the camera's HLS stream and returns a same-origin URL.
+ *   2. Browsers with Media Source Extensions use hls.js (loaded on first use
+ *      from ow/vendor/hls.light.min.js). Others use built-in HLS (iPad Safari).
+ *   3. Anything that fails (no stream source, no HLS support, no picture
+ *      within START_TIMEOUT_MS, repeated errors) calls onFallback(reason) and
+ *      the caller shows snapshots instead.
+ *
+ * Usage:
+ *   const h = OWLive.attach(containerEl, 'camera.front', { onFallback, onPlaying });
+ *   h.stop();   // always call when the view closes: stops the download
+ *
+ * Plain script, no framework (CLAUDE.md: light enough for old wall tablets).
+ */
+(function () {
+  'use strict';
+
+  const START_TIMEOUT_MS = 12000;   // no first frame by then -> snapshots
+  const MAX_RESTARTS     = 2;       // re-ask HA for the stream after a fatal error
+
+  let hlsJsPromise = null;
+
+  function apiPath(rel) {
+    return window.OW?.apiPath ? window.OW.apiPath(rel) : rel;
+  }
+
+  function nativeHls(video) {
+    return !!video.canPlayType('application/vnd.apple.mpegurl');
+  }
+
+  function mseAvailable() {
+    return !!(window.MediaSource || window.ManagedMediaSource || window.WebKitMediaSource);
+  }
+
+  function loadHlsJs() {
+    if (window.Hls) return Promise.resolve(window.Hls);
+    if (hlsJsPromise) return hlsJsPromise;
+    hlsJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = apiPath('ow/vendor/hls.light.min.js');
+      s.async = true;
+      s.onload = () => (window.Hls ? resolve(window.Hls) : reject(new Error('hls.js did not load')));
+      s.onerror = () => { hlsJsPromise = null; reject(new Error('hls.js download failed')); };
+      document.head.appendChild(s);
+    });
+    return hlsJsPromise;
+  }
+
+  async function requestStreamUrl(entityId) {
+    const r = await fetch(apiPath(`ow/camera-stream/${encodeURIComponent(entityId)}`) + `?_=${Date.now()}`, { cache: 'no-store' });
+    let body = null;
+    try { body = await r.json(); } catch {}
+    if (!r.ok || !body?.ok || !body.url) {
+      const e = new Error(body?.message || body?.reason || `HTTP ${r.status}`);
+      e.reason = body?.reason || `http_${r.status}`;
+      throw e;
+    }
+    return apiPath(body.url);
+  }
+
+  function preferredMode() {
+    // Per device. A new key on purpose: older versions forced 'snapshot' into
+    // the previous keys on every page load.
+    return localStorage.getItem('ow_cam_mode_v6') === 'snapshot' ? 'snapshot' : 'live';
+  }
+
+  function setPreferredMode(mode) {
+    localStorage.setItem('ow_cam_mode_v6', mode === 'snapshot' ? 'snapshot' : 'live');
+  }
+
+  function attach(container, entityId, opts = {}) {
+    const onFallback = typeof opts.onFallback === 'function' ? opts.onFallback : () => {};
+    const onPlaying  = typeof opts.onPlaying  === 'function' ? opts.onPlaying  : () => {};
+
+    const video = document.createElement('video');
+    video.className = 'cam-live-video';
+    video.muted = true;               // autoplay needs muted; camera audio is a post-1.0 item
+    video.autoplay = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.disablePictureInPicture = true;
+    container.appendChild(video);
+
+    let stopped = false;
+    let hls = null;
+    let restarts = 0;
+    let startTimer = null;
+    let started = false;
+
+    function cleanupPlayer() {
+      if (hls) { try { hls.destroy(); } catch {} hls = null; }
+      try { video.pause(); video.removeAttribute('src'); video.load(); } catch {}
+    }
+
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(startTimer);
+      cleanupPlayer();
+      video.remove();
+    }
+
+    function fail(reason) {
+      if (stopped) return;
+      window.OW?.logEvent?.('warn', `Live video unavailable for ${entityId} (${reason}); showing snapshots.`, 'system');
+      stop();
+      onFallback(reason);
+    }
+
+    function armStartTimer() {
+      clearTimeout(startTimer);
+      startTimer = setTimeout(() => { if (!started) fail('no_picture'); }, START_TIMEOUT_MS);
+    }
+
+    video.addEventListener('playing', () => {
+      if (stopped) return;
+      if (!started) { started = true; clearTimeout(startTimer); onPlaying(); }
+    });
+
+    async function restart(reason) {
+      if (stopped) return;
+      if (restarts >= MAX_RESTARTS) { fail(reason); return; }
+      restarts++;
+      cleanupPlayer();
+      await begin();
+    }
+
+    async function begin() {
+      armStartTimer();
+      let url;
+      try { url = await requestStreamUrl(entityId); }
+      catch (e) { fail(e.reason || 'stream_unavailable'); return; }
+      if (stopped) return;
+
+      if (mseAvailable()) {
+        let Hls;
+        try { Hls = await loadHlsJs(); } catch { Hls = null; }
+        if (stopped) return;
+        if (Hls && Hls.isSupported()) {
+          hls = new Hls({
+            lowLatencyMode: true,          // HA serves LL-HLS by default
+            liveSyncDurationCount: 2,
+            maxLiveSyncPlaybackRate: 1.5,  // catch up after a stall instead of drifting behind
+            backBufferLength: 10,          // keep memory low on old tablets
+            maxBufferLength: 10,
+            manifestLoadingTimeOut: 20000,
+            levelLoadingTimeOut: 20000,
+            fragLoadingTimeOut: 20000,
+          });
+          hls.on(Hls.Events.ERROR, (_evt, data) => {
+            if (!data || !data.fatal) return;
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); return; } catch {} }
+            // Network errors usually mean HA ended an idle stream: ask for a new one.
+            restart(`hls_${data.type || 'error'}`);
+          });
+          hls.loadSource(url);
+          hls.attachMedia(video);
+          video.play?.().catch(() => {});
+          return;
+        }
+      }
+
+      if (nativeHls(video)) {
+        video.src = url;
+        video.onerror = () => restart('native_error');
+        video.play?.().catch(() => {});
+        return;
+      }
+
+      fail('no_hls_support');
+    }
+
+    begin();
+    return { stop, video };
+  }
+
+  window.OWLive = { attach, preferredMode, setPreferredMode };
+})();
