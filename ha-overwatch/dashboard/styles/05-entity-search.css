@@ -1,0 +1,148 @@
+/* HA Overwatch styles, part 5 of 9 (split from style.css): Entity search inside the Zone Editor.
+ * Loaded in file-number order; later files win on equal specificity, as in the old single file. */
+/* ============================================================
+ * ENTITY SEARCH (inside zone editor)
+ * ============================================================ */
+.entity-search-wrap {
+  position: relative;
+  margin-bottom: 6px;
+}
+
+.entity-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0a0a0a;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  color: #fff;
+  padding: 7px 10px;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.entity-search-input:focus {
+  border-color: rgba(255,204,0,0.5);
+}
+
+.zones-editor-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0a0a0a;
+  border: 1px solid #2a2a2a;
+  border-radius: 6px;
+  color: #e0e0e0;
+  padding: 6px 10px;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.zones-editor-input:focus {
+  border-color: rgba(0,150,255,0.5);
+}
+.zones-editor-input::placeholder {
+  color: #444;
+}
+
+.entity-search-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: rgba(14,14,14,0.98);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  z-index: 400;
+  max-height: 180px;
+  overflow-y: auto;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.6);
+}
+
+.entity-search-result {
+  padding: 7px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: background 0.1s;
+}
+
+.entity-search-result:hover { background: rgba(255,255,255,0.06); }
+.entity-search-result:last-child { border-bottom: none; }
+
+.entity-search-id {
+  font-size: 11px;
+  font-family: monospace;
+  color: #ddd;
+  word-break: break-all;
+}
+
+.entity-search-state {
+  font-size: 10px;
+  color: #666;
+}
+
+.entity-search-friendly {
+  font-size: 10px;
+  color: #888;
+  font-style: italic;
+}
+
+.ha-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ha-entity-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0a0a0a;
+  border: 1px solid #1e1e1e;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-family: monospace;
+}
+
+.ha-entity-state {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #444;
+  transition: background 0.3s;
+}
+
+.ha-entity-state.on  { background: var(--color-triggered-default); }
+.ha-entity-state.off { background: #32d74b; }
+.ha-entity-state.unavailable { background: #555; }
+
+.ha-entity-id {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #bbb;
+}
+
+.ha-entity-type {
+  color: #555;
+  font-size: 10px;
+}
+
+.ha-entity-remove {
+  background: transparent;
+  border: none;
+  color: #444;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 2px;
+  line-height: 1;
+  transition: color 0.15s;
+  flex-shrink: 0;
+}
+
+.ha-entity-remove:hover { color: #ff3b30; }

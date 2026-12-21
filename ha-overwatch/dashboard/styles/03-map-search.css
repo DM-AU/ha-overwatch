@@ -1,0 +1,254 @@
+/* HA Overwatch styles, part 3 of 9 (split from style.css): Zone SVG styles, search panel, HA connection badge.
+ * Loaded in file-number order; later files win on equal specificity, as in the old single file. */
+/* ============================================================
+ * ZONE SVG STYLES
+ * ============================================================ */
+.zone-polygon {
+  fill: var(--zone-fill);
+  stroke: var(--zone-stroke);
+  stroke-width: 2;
+  transition: fill 0.3s, stroke 0.3s;
+}
+
+.zone-polygon.selected {
+  stroke: var(--zone-selected-stroke);
+  stroke-width: 3;
+}
+
+.zone-handle {
+  fill: var(--zone-handle-fill);
+  stroke: var(--zone-handle-stroke);
+  stroke-width: 2;
+  cursor: pointer;
+}
+
+/* Temporary highlight */
+.zone-highlight {
+  /* Styles applied via inline JS using zone's own colorHex at strong opacity */
+}
+
+/* Zone live states */
+.zone-polygon.state-triggered {
+  fill: var(--color-zone-triggered) !important;
+  stroke: var(--color-alarm-triggered) !important;
+  stroke-width: 2.5 !important;
+}
+
+.zone-polygon.state-armed {
+  fill: var(--color-zone-armed) !important;
+  stroke: #00c864 !important;
+}
+
+.zone-polygon.state-fault {
+  fill: var(--color-zone-fault) !important;
+  stroke: #ff9500 !important;
+}
+
+.zone-polygon.state-bypassed {
+  fill: var(--color-zone-bypassed) !important;
+  stroke: #666 !important;
+}
+
+@keyframes zone-flash {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+.zone-polygon.flashing {
+  animation: zone-flash 0.7s ease-in-out infinite;
+}
+
+/* ── Light pin glow ─────────────────────────────────────────── */
+@keyframes light-breathe {
+  0%, 100% { opacity: 0.7; transform: scale(1); }
+  50%       { opacity: 1.0; transform: scale(1.12); }
+}
+
+.pin-light-glow {
+  animation: light-breathe 2s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+.pin-light-cone {
+  animation: light-breathe 2s ease-in-out infinite;
+  transform-box: fill-box;
+}
+
+/* ── Siren ring pulse ───────────────────────────────────────── */
+/* Door open aura uses time-based rendering like sirens (see startPinAnimLoop) */
+
+@keyframes siren-ring {
+  0%   { r: var(--ring-start, 14px); opacity: 0.8; }
+  100% { r: var(--ring-end,   80px); opacity: 0; }
+}
+
+.pin-siren-ring {
+  animation: siren-ring-expand 1.6s ease-out infinite;
+}
+
+@keyframes siren-ring-expand {
+  0%   { opacity: 0.8; stroke-width: 2px; }
+  100% { opacity: 0;   stroke-width: 0.5px; transform: scale(3); }
+}
+
+.pin-siren-ring {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: siren-ring-expand 1.6s ease-out infinite;
+}
+
+
+
+/* ============================================================
+ * SEARCH PANEL
+ * ============================================================ */
+.search-panel {
+  position: fixed;
+  top: 16px;
+  right: 86px; /* sidebar width + gap, overridden by makeDraggable after first drag */
+  width: var(--search-panel-width);
+  max-height: calc(100vh - 32px);
+  background: rgba(14,14,14,0.97);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 14px;
+  padding: 10px 10px 12px 10px;
+  z-index: 190;
+  display: none;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+}
+
+.search-panel.open { display: block; }
+
+.search-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  cursor: grab;
+  user-select: none;
+}
+
+.search-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #eee;
+}
+
+.search-close {
+  background: transparent;
+  border: 1px solid #333;
+  color: #aaa;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s, color 0.15s;
+}
+.search-close:hover { border-color: rgba(255,255,255,0.3); color: #fff; }
+
+.search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid #2a2a2a;
+  background: #0a0a0a;
+  color: #fff;
+  outline: none;
+  font-size: 13px;
+  transition: border-color 0.15s;
+}
+
+.search-input:focus { border-color: rgba(255,204,0,0.5); }
+
+.search-results {
+  margin-top: 8px;
+  border: 1px solid #1e1e1e;
+  border-radius: 10px;
+  overflow: hidden;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.search-result {
+  padding: 9px 10px;
+  border-bottom: 1px solid #1a1a1a;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: background 0.12s;
+}
+
+.search-result:hover { background: #1e1e1e; }
+
+.search-result-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.search-result-sub {
+  font-size: 11px;
+  color: #888;
+  word-break: break-all;
+}
+
+.search-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #666;
+}
+
+/* ============================================================
+ * HA CONNECTION STATUS BADGE
+ * ============================================================ */
+.ha-status-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #555;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  margin: 2px 6px;
+  transition: all 0.3s;
+  cursor: default;
+}
+
+.ha-status-badge.connected {
+  color: #32d74b;
+  border-color: rgba(50, 215, 75, 0.2);
+  background: rgba(50, 215, 75, 0.06);
+}
+
+.ha-status-badge.disconnected {
+  color: #666;
+  border-color: rgba(255,255,255,0.06);
+}
+
+.ha-status-badge.error {
+  color: #ff3b30;
+  border-color: rgba(255,59,48,0.2);
+  background: rgba(255,59,48,0.06);
+}
+
+.ha-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.ha-status-badge.connected .ha-dot {
+  animation: pulse-dot 2s infinite;
+}

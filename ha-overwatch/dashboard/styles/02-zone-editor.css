@@ -1,0 +1,379 @@
+/* HA Overwatch styles, part 2 of 9 (split from style.css): Zone Editor panel.
+ * Loaded in file-number order; later files win on equal specificity, as in the old single file. */
+/* ============================================================
+ * ZONES EDITOR PANEL — draggable, non-conflicting
+ * ============================================================ */
+.zones-editor {
+  position: fixed;
+  top: 70px;
+  left: 20px;
+  width: 560px;
+  height: 420px;
+  min-width: 220px;
+  min-height: 280px;
+  background: rgba(14, 14, 14, 0.97);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 14px;
+  padding: 0;
+  z-index: 170;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  overflow: hidden;
+}
+
+.zones-editor-titlebar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px 10px 14px;
+  background: rgba(30,30,30,0.9);
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+.zones-editor-titlebar:active { cursor: grabbing; }
+.zones-editor-titlebar h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #eee;
+}
+
+/* Two-panel body */
+.zed-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* Left panel */
+.zed-left {
+  width: 200px;
+  min-width: 160px;
+  flex-shrink: 0;
+  border-right: 1px solid rgba(255,255,255,0.07);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* When left is full width (right panel hidden), override via inline style */
+.zed-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 4px;
+}
+.zed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid rgba(255,255,255,0.07);
+  flex-shrink: 0;
+}
+.zed-actions button {
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.05);
+  color: #ccc;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.zed-actions button:hover { background: rgba(255,255,255,0.1); color: #fff; }
+.zed-actions button.danger { border-color: rgba(255,59,48,0.35); color: #ff453a; }
+.zed-actions button.danger:disabled { opacity: 0.3; pointer-events: none; }
+.zed-actions button:disabled { opacity: 0.3; pointer-events: none; }
+
+/* Group headers in left panel */
+.zed-group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  margin-top: 4px;
+}
+.zed-group-header:hover { background: rgba(255,255,255,0.04); }
+.zed-group-header.selected { background: rgba(255,255,255,0.07); }
+.zed-group-members { /* collapsible container for zone editor group members */ }
+
+/* Right panel */
+.zed-right {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.zed-right-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+.zed-right-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 12px;
+  color: #444;
+}
+
+/* Resize handle */
+.zed-resize-handle {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  z-index: 10;
+  opacity: 0.4;
+  background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.3) 50%);
+  border-bottom-right-radius: 14px;
+}
+.zed-resize-handle:hover { opacity: 0.8; }
+
+.zones-editor-close {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.12);
+  color: #aaa;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  transition: border-color 0.15s, color 0.15s;
+}
+.zones-editor-close:hover { border-color: rgba(255,255,255,0.3); color: #fff; }
+
+.zones-editor button,
+.zones-editor select,
+.zones-editor input,
+.zones-editor textarea {
+  font-size: 13px;
+}
+
+/* Dark-themed select for zone editor (floor selector etc.) */
+.zones-editor select {
+  background: rgba(30, 30, 30, 0.97);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(255,255,255,0.4)'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 24px;
+}
+
+.zones-editor select option {
+  background: #1e1e1e;
+  color: #fff;
+}
+
+.zones-editor select:focus {
+  border-color: rgba(0,150,255,0.5);
+  box-shadow: 0 0 0 2px rgba(0,150,255,0.15);
+}
+
+#editorFloorSelect {
+  width: 100%;
+}
+
+.zones-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.zones-editor-row label:not(.zone-toggle-switch) {
+  flex: 0 0 58px;
+  color: #aaa;
+  font-size: 12px;
+}
+
+.zones-editor-row input[type="text"],
+.zones-editor-row input[type="color"] {
+  flex: 1;
+}
+
+.zones-editor-row input[type="text"],
+.zones-editor textarea {
+  background: #0f0f0f;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  color: #fff;
+  padding: 6px 8px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.zones-editor-row input[type="text"]:focus,
+.zones-editor textarea:focus {
+  border-color: rgba(255,204,0,0.5);
+}
+
+.zones-editor-row input[type="color"] {
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #2a2a2a;
+  background: #0f0f0f;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.zones-list {
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid #222;
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 4px;
+}
+
+.zones-list-item {
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.12s;
+}
+
+.zones-list-item:hover { background: #1e1e1e; }
+.zones-list-item.selected { background: #232323; }
+
+.zone-list-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #0096ff;
+}
+.zone-list-dot.flashing {
+  animation: pulse-dot 0.8s infinite;
+}
+
+.zones-editor-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+
+.zones-editor textarea {
+  width: 100%;
+  min-height: 62px;
+  resize: vertical;
+  box-sizing: border-box;
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.zone-mode-hint {
+  font-size: 11px;
+  color: #ffcc00;
+  background: rgba(255,204,0,0.08);
+  border: 1px solid rgba(255,204,0,0.2);
+  border-radius: 8px;
+  padding: 6px 8px;
+  line-height: 1.4;
+}
+
+/* Editor Buttons */
+.zones-editor button {
+  background: rgba(50,50,50,0.8);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: #ddd;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.zones-editor button:hover:not(:disabled) {
+  background: rgba(70,70,70,0.9);
+  border-color: rgba(255,255,255,0.2);
+}
+.zones-editor button:disabled { opacity: 0.35; cursor: default; }
+.zones-editor button.danger { border-color: rgba(255,59,48,0.4); color: #ff6b6b; }
+.zones-editor button.danger:hover:not(:disabled) { background: rgba(255,59,48,0.15); }
+.zones-editor button.accent { border-color: rgba(255,204,0,0.4); color: #ffcc00; }
+
+/* HA entities section */
+.ha-section {
+  margin-top: 4px;
+}
+
+.ha-section-label {
+  font-size: 11px;
+  color: #888;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ha-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.ha-entity-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0f0f0f;
+  border: 1px solid #222;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-family: monospace;
+}
+
+.ha-entity-state {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #444;
+}
+
+.ha-entity-state.on { background: var(--color-triggered-default); }
+.ha-entity-state.off { background: #32d74b; }
+.ha-entity-state.unavailable { background: #555; }
+
+.ha-entity-id {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ccc;
+}
+
+.ha-entity-type {
+  color: #666;
+  font-size: 10px;
+}
