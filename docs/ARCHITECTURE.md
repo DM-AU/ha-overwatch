@@ -10,7 +10,7 @@ Wall tablet / browser
    v
 server.js  (Node, inside the add-on container)
    |-- checks every request: admin (ingress), paired device, integration, or none (server-modules/auth.js)
-   |-- serves the dashboard files (index.html, app.js, modules/, cameras.html ...)
+   |-- serves the dashboard files (index.html, core/, features/, modules/, cameras.html ...)
    |-- /ow/* JSON API: zones, floors, groups, pins, alarms, automations, cameras
    |-- WebSocket proxy: browser <-> Home Assistant, authenticated by the server (admins only)
    |-- its own HA WebSocket listener (keeps a server-side copy of HA states)
@@ -84,7 +84,7 @@ The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervi
 
 `GET /ow/camera-stream/<camera>` sends HA's `camera/stream` command (format `hls`) over the server's HA WebSocket (`haWsRequest` in `server.js`, a one-off request/response helper) and returns a same-origin URL `ow/hls/<token>/master_playlist.m3u8`. `GET /ow/hls/<token>/<file>` proxies to HA's `/api/hls/<token>/<file>` with the query string (LL-HLS blocking reloads), only for tokens HA handed out for a camera and only plain file paths. `GET /ow/vendor/hls.light.min.js` serves the pinned `hls.js` player from the add-on's npm folder. `GET /ow/camera-stream-check/<camera>` is a diagnostics report: it starts the stream and fetches the master playlist, playlist and init segment server-side, returning each HTTP status and time. Failed HLS requests to HA are logged with `[LIVE]`. All of these are ordinary `/ow/` GETs, so a paired panel or admin is required. HLS segment requests are left out of the request log. Without the add-on's HA WebSocket (standalone mode) the stream route answers 503 and the dashboard stays on snapshots. Decision D-032.
 
-The server cascades master, group and floor switches to their members (`cascadeSwitchState`), and so does every open dashboard (`app.js`). Both act only on a real on/off flip (D-028).
+The server cascades master, group and floor switches to their members (`cascadeSwitchState`), and so does every open dashboard (the dashboard runtime). Both act only on a real on/off flip (D-028).
 
 Alarm state is computed on the server (`/ow/alarms/effective`, `/ow/alarms/triggered`), producing `armed_full`, `armed_partial`, `disarmed`, `triggered_armed`, `triggered_disarmed`. These names predate the locked terminology in CLAUDE.md and will be migrated in Phase 3.
 
@@ -94,7 +94,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 
 | File | Scope |
 | --- | --- |
-| `modules/ow-utils.js` | Helpers needed before app.js (`escapeHtml` ...) |
+| `modules/ow-utils.js` | Helpers needed before the runtime (`escapeHtml` ...) |
 | `modules/ow-door-pins.js` | Door pin schema, multi-zone doors |
 | `modules/ow-floors.js` | Floor CRUD, active floor, multi-panel layouts |
 | `modules/ow-settings.js` | Settings panel, draggable panel helper, floor config |
@@ -105,7 +105,13 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-zone-editor.js` | Zone Editor panel and device search |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; per-device Live/Snapshot preference |
-| `app.js` (about 4,500 lines) | Everything else: config loading and polling, HA WebSocket handling, floor plan SVG, zone popups, status dropdowns, arm and disarm, IP allow-list check |
+| `core/ow-app-state.js`, `core/ow-app-config.js` | Dashboard runtime, formerly `app.js`, part 1: shared state, config loading, zoom and pan, polling |
+| `features/zones/ow-zones-data.js` | Zone storage, groups, pins, undo |
+| `features/alarms/ow-alarm-zone-state.js` | Alarm and zone state computation, sync to HA |
+| `features/zones/ow-zone-render.js`, `features/zones/ow-zone-popup.js` | Floor plan SVG, zone state logging, zone popups |
+| `core/ow-ha-client.js` | Browser HA connection (WebSocket or direct-mode polling) |
+| `features/search/ow-search.js`, `features/status-bar/ow-status-dropdown.js` | Search and status dropdowns |
+| `core/ow-app-init.js` | Bindings, start-up and view mode; loads last of the runtime parts |
 | `cameras.js` | Camera wall: grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles), else snapshots |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
 | `style.css` | All styles |
@@ -113,7 +119,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.
 
-HA registry changes (new floors and areas, devices moved into an area) are picked up without a restart. The server's HA listener subscribes to `floor_registry_updated`, `area_registry_updated`, `device_registry_updated` and `entity_registry_updated`, refetches the registry once per burst (3 s debounce, 15 s at most), and swaps the new lists in only when all four have arrived. Each completed refresh bumps `haRegistryRevision` in `/ow/health`. When a dashboard sees it change, `onHARegistryChanged()` in `app.js` re-reads the registry, creates zones for new areas on HA-linked floors, and adds new area devices to HA-linked zones. That background sync only adds; the zone editor's Sync button is still the only thing that removes.
+HA registry changes (new floors and areas, devices moved into an area) are picked up without a restart. The server's HA listener subscribes to `floor_registry_updated`, `area_registry_updated`, `device_registry_updated` and `entity_registry_updated`, refetches the registry once per burst (3 s debounce, 15 s at most), and swaps the new lists in only when all four have arrived. Each completed refresh bumps `haRegistryRevision` in `/ow/health`. When a dashboard sees it change, `onHARegistryChanged()` in `core/ow-app-state.js` re-reads the registry, creates zones for new areas on HA-linked floors, and adds new area devices to HA-linked zones. That background sync only adds; the zone editor's Sync button is still the only thing that removes.
 
 Zone saves for one zone run in order through a per-zone queue. Shape edits (adding, moving, dragging or deleting points, and undo) use `saveZoneGeometry()`, which reads the zone as saved, replaces only its points and writes it back, so a shape edit can never change a zone's devices (D-029).
 
@@ -134,4 +140,4 @@ ha-overwatch/overwatch/            (renamed from dashboard/)
 
 Each feature folder owns its server routes, its front-end module and a README, so a change to one feature touches only that folder.
 
-Done so far: `integration/` (#11) and `dashboard/features/automations/`. A feature too big for one file is split into several classic scripts, each wrapped in its own function, sharing state through one private object per feature (for the Automation Editor, `window.OW_AutoInternal`). Server-side route files in feature folders, when they come, must be kept out of static serving like `server-modules/`.
+Done so far: `integration/` (#11), `dashboard/features/automations/`, and `app.js` split into `dashboard/core/` and `dashboard/features/{zones,alarms,search,status-bar}/`. The `app.js` parts are classic scripts sharing globals, cut at section boundaries: code that runs at load may only use names from parts already loaded (see `core/README.md`). A feature too big for one file is split into several classic scripts, each wrapped in its own function, sharing state through one private object per feature (for the Automation Editor, `window.OW_AutoInternal`). Server-side route files in feature folders, when they come, must be kept out of static serving like `server-modules/`.

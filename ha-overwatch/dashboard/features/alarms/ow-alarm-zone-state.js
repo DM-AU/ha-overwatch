@@ -1,0 +1,402 @@
+/* HA Overwatch: dashboard runtime, part 4 of 10 (split from app.js). Alarm state helpers, zone fade, master alarm state, zone toggle source, entity sync to HA, zone state computation.
+ * Classic script sharing globals with the other parts; load order is set in index.html and cameras.html. */
+/* ─── ALARM STATE HELPERS ─────────────────────────────────── */
+function isAlarmArmed() {
+  const alarmEntity = uiConfig.alarm_entity;
+  const checkId = alarmEntity || Object.keys(haStates).find(id => id.startsWith("alarm_control_panel."));
+  if (!checkId) {
+    return typeof masterSwitchEnabled === "function"
+      ? masterSwitchEnabled() && zones.some(zoneSwitchEnabledIgnoringMaster)
+      : masterEnabled;
+  }
+  const st = haStates[checkId];
+  if (!st) {
+    return typeof masterSwitchEnabled === "function"
+      ? masterSwitchEnabled() && zones.some(zoneSwitchEnabledIgnoringMaster)
+      : masterEnabled;
+  }
+  const s = (st.state || "").toLowerCase();
+  const inverted = !!uiConfig.alarm_entity_inverted;
+  // Standard alarm panel states — not affected by inversion
+  if (s === "armed_home" || s === "armed_away" || s === "armed_night" ||
+      s === "triggered" || s === "pending" || s === "arming") return true;
+  if (s === "disarmed") return false;
+  // Generic on/off entity — inversion swaps the meaning
+  if (inverted) return s === "off";  // off = armed when inverted
+  return s === "on";                  // on = armed normally
+}
+
+// v0.05.02 — effective Overwatch monitoring state.
+// This is separate from Home Assistant's alarm_control_panel state.
+// It resolves whether Overwatch is monitoring all configured zones, some zones, or none.
+function zoneSwitchEnabledIgnoringMaster(zone) {
+  if (!zone) return false;
+  if (!zoneUseServerState()) {
+    return localStorage.getItem(ZONE_LOCAL_PREFIX + zone.id) !== 'false';
+  }
+  const switchState = haStates[`switch.overwatch_zone_${zoneSlug(zone)}`];
+  return switchState ? switchState.state !== "off" : zone.enabled !== false;
+}
+
+function masterSwitchEnabled() {
+  if (!zoneUseServerState()) {
+    return localStorage.getItem(ZONE_LOCAL_MASTER) !== 'false';
+  }
+  const masterSwitch = haStates["switch.overwatch_zone_master"];
+  return masterSwitch ? masterSwitch.state !== "off" : masterEnabled;
+}
+
+function getEffectiveMonitoringState() {
+  const monitoredZones = zones.filter(Boolean); // hidden is visual-only and must not affect alarm state
+  const masterOn = masterSwitchEnabled();
+  const anyTriggered = monitoredZones.some(z => getZoneState(z) === "triggered");
+  const anyFault = monitoredZones.some(z => getZoneState(z) === "fault");
+
+  if (!masterOn || monitoredZones.length === 0) {
+    return {
+      state: "disarmed",
+      label: "Disarmed",
+      colour: "#32d74b",
+      armedCount: 0,
+      disarmedCount: monitoredZones.length,
+      total: monitoredZones.length,
+      anyTriggered,
+      anyFault
+    };
+  }
+
+  const armedCount = monitoredZones.filter(zoneSwitchEnabledIgnoringMaster).length;
+  const disarmedCount = monitoredZones.length - armedCount;
+
+  if (anyTriggered) {
+    return {
+      state: "triggered",
+      label: "Triggered",
+      colour: "#ff3b30",
+      armedCount,
+      disarmedCount,
+      total: monitoredZones.length,
+      anyTriggered,
+      anyFault
+    };
+  }
+
+  if (armedCount === 0) {
+    return {
+      state: "disarmed",
+      label: "Disarmed",
+      colour: "#32d74b",
+      armedCount,
+      disarmedCount,
+      total: monitoredZones.length,
+      anyTriggered,
+      anyFault
+    };
+  }
+
+  if (disarmedCount > 0 || anyFault) {
+    return {
+      state: "armed_partial",
+      label: "Armed Partial",
+      colour: "#ff9500",
+      armedCount,
+      disarmedCount,
+      total: monitoredZones.length,
+      anyTriggered,
+      anyFault
+    };
+  }
+
+  return {
+    state: "armed_full",
+    label: "Armed Full",
+    colour: "#ff3b30",
+    armedCount,
+    disarmedCount,
+    total: monitoredZones.length,
+    anyTriggered,
+    anyFault
+  };
+}
+
+function refreshMonitoringStatusBar() {
+  const statusEl = document.getElementById("statusText");
+  const dotEl = document.getElementById("statusDot");
+  const eff = getEffectiveMonitoringState();
+
+  if (statusEl) {
+    const detail = eff.total > 0 ? ` (${eff.armedCount}/${eff.total})` : "";
+    statusEl.textContent = eff.label + detail;
+  }
+
+  if (dotEl) {
+    dotEl.className = "status-dot";
+    dotEl.classList.add(`ow-${eff.state}`);
+    if (eff.state === "triggered") dotEl.classList.add("triggered");
+  }
+
+  const masterDot = document.getElementById("masterStateDot");
+  if (masterDot) {
+    masterDot.style.background = eff.colour;
+    masterDot.style.opacity = eff.state === "disarmed" ? "0.85" : "1";
+    masterDot.classList.toggle("flashing", eff.state === "triggered");
+  }
+
+  const masterState = document.getElementById("masterStateLabel");
+  if (masterState) {
+    masterState.textContent = eff.label.toLowerCase().replace(" ", "_");
+    masterState.style.color = eff.colour;
+    masterState.style.opacity = "0.85";
+  }
+}
+
+function entityTypeColour(type) {
+  const armed  = isAlarmArmed();
+  // If alarm is disarmed but smoke/CO always-armed is enabled, treat smoke & CO as armed
+  const treatAsArmed = armed || (
+    (type === 'smoke' || type === 'co') &&
+    localStorage.getItem('ow_smoke_co_always_armed') === 'true'
+  );
+  const prefix = treatAsArmed ? "color_on_" : "color_off_";
+  const newKey = prefix + type;
+  // localStorage override → uiConfig value → hard-coded default
+  const lsKey  = 'ow_' + newKey;
+  return localStorage.getItem(lsKey) || uiConfig[newKey] || (treatAsArmed ? "#ff3b30" : "#4cd964");
+}
+
+// Always returns the disarmed (off) colour regardless of alarm state
+function entityTypeColourOff(type) {
+  const lsKey = 'ow_color_off_' + type;
+  return localStorage.getItem(lsKey) || uiConfig[`color_off_${type}`] || "#4cd964";
+}
+
+/* ─── ZONE FADE STATE ─────────────────────────────────────── */
+// When a zone's trigger clears, we fade it out over zone_fade_duration seconds
+const zoneFadeState = {}; // zoneId -> { startedAt: ms, hex: string }
+
+function startZoneFade(zoneId, hex) {
+  zoneFadeState[zoneId] = { startedAt: Date.now(), hex };
+}
+
+function getZoneFadeAlpha(zoneId) {
+  const fade = zoneFadeState[zoneId];
+  if (!fade) return 0;
+  // Read duration: localStorage overrides uiConfig, minimum 0.1s to avoid instant clear
+  const _fadeLs = localStorage.getItem('ow_fade_duration');
+  const _fadeCfg = parseFloat(uiConfig.zone_fade_duration);
+  const _fadeVal = _fadeLs !== null ? parseFloat(_fadeLs) : (!isNaN(_fadeCfg) ? _fadeCfg : 3);
+  const dur = Math.max(0.1, isNaN(_fadeVal) ? 3 : _fadeVal) * 1000;
+  const elapsed = Date.now() - fade.startedAt;
+  if (elapsed >= dur) {
+    delete zoneFadeState[zoneId];
+    return 0;
+  }
+  return 0.55 * (1 - elapsed / dur);
+}
+
+/* ─── MASTER ALARM STATE ──────────────────────────────────── */
+// masterEnabled reads from the HA switch entity (switch.overwatch_zone_master).
+// Falls back to localStorage for initial render before HA connects.
+let masterEnabled = localStorage.getItem("masterEnabled") !== "false";
+
+/* ─── ZONE TOGGLE SOURCE ──────────────────────────────────── */
+// 'server' (default) = HA entities are source of truth, toggles call HA switches
+// 'device'           = localStorage per-device, toggles don't affect HA
+const ZONE_MODE_KEY        = 'ow_zone_source';
+const ZONE_LOCAL_PREFIX    = 'ow_zone_enabled_';
+const ZONE_LOCAL_MASTER    = 'ow_zone_master';
+const ZONE_LOCAL_GROUP     = 'ow_zone_group_';
+
+function zoneUseServerState() {
+  return localStorage.getItem(ZONE_MODE_KEY) !== 'device';
+}
+
+// Read zone enabled state — from HA entities (server mode) or localStorage (device mode)
+function zoneIsEnabled(zoneOrId) {
+  const zone = typeof zoneOrId === 'string' ? zones.find(z => z.id === zoneOrId) : zoneOrId;
+  if (!zoneUseServerState()) {
+    return localStorage.getItem(ZONE_LOCAL_PREFIX + (zone?.id || zoneOrId)) !== 'false';
+  }
+  // Server mode — read from haStates (same as getZoneState does)
+  return getZoneState(zone) !== 'disabled';
+}
+
+function setMasterEnabled(val) {
+  masterEnabled = !!val;
+  localStorage.setItem("masterEnabled", masterEnabled);
+  if (zoneUseServerState()) {
+    // Server mode: call HA switch, cascade to all groups and zones
+    owCallSwitch("switch.overwatch_zone_master", val);
+    for (const g of groups) owCallSwitch(`switch.overwatch_zone_group_${groupSlug(g)}`, val);
+    for (const z of zones)  owCallSwitch(`switch.overwatch_zone_${zoneSlug(z)}`, val);
+  } else {
+    // Device mode: store in localStorage
+    localStorage.setItem(ZONE_LOCAL_MASTER, val ? 'true' : 'false');
+    for (const z of zones) localStorage.setItem(ZONE_LOCAL_PREFIX + z.id, val ? 'true' : 'false');
+    for (const g of groups) localStorage.setItem(ZONE_LOCAL_GROUP + g.id, val ? 'true' : 'false');
+  }
+  updateStatusDropdownInPlace();
+  renderZones();
+  refreshMonitoringStatusBar();
+  logEvent("info", val ? "Master alarm enabled." : "Master alarm disabled.", "system");
+}
+
+function setZoneEnabled(zoneId, val) {
+  const zone = zones.find(z => z.id === zoneId);
+  if (!zone) return;
+  if (zoneUseServerState()) {
+    owCallSwitch(`switch.overwatch_zone_${zoneSlug(zone)}`, !!val);
+  } else {
+    localStorage.setItem(ZONE_LOCAL_PREFIX + zoneId, val ? 'true' : 'false');
+    updateStatusDropdownInPlace();
+    renderZones();
+  }
+  refreshMonitoringStatusBar();
+  logEvent(
+    "info",
+    val ? `Zone enabled: ${zone.name || zone.id}` : `Zone disabled: ${zone.name || zone.id}`,
+    "zone",
+    { zoneName: zone.name || zone.id, zoneColour: zone.colorHex || "#0096ff" }
+  );
+}
+
+// Issue 30: hide/show a zone visually — no HA entity, no alarm impact
+function setZoneHidden(zoneId, hidden) {
+  const zone = zones.find(z => z.id === zoneId);
+  if (!zone) return;
+  zone.hidden = !!hidden;
+  saveZone(zone);
+  updateStatusDropdownInPlace();
+  renderZones();
+  logEvent(
+    "info",
+    hidden ? `Zone hidden: ${zone.name || zone.id}` : `Zone visible: ${zone.name || zone.id}`,
+    "zone",
+    { zoneName: zone.name || zone.id, zoneColour: zone.colorHex || "#0096ff" }
+  );
+}
+
+/* ─── ENTITY SYNC (dashboard → HA via service call) ──────── */
+// Toggle a zone/group/master switch entity in HA directly.
+// The dashboard reads the state back from haStates (WS subscription).
+// Trigger HA to reload the Overwatch integration so new entities appear without HA restart.
+// Debounced — multiple saves in quick succession only trigger one reload.
+let _haReloadTimer = null;
+function scheduleHAReload(delayMs = 3000) {
+  if (_haReloadTimer) clearTimeout(_haReloadTimer);
+  _haReloadTimer = setTimeout(async () => {
+    try {
+      await fetch(apiPath("ow/reload"), { method: "POST" });
+      logEvent("info", "HA integration reloaded — new entities now active.", "system");
+    } catch {}
+  }, delayMs);
+}
+
+// Convert friendly name to HA entity ID slug
+// "Asphalt Right" -> "asphalt_right" -> switch.overwatch_zone_asphalt_right
+// Must match the nameSlug() function in server.js /ow/zones endpoint
+function nameSlug(name) {
+  return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+function zoneSlug(zone)  { return nameSlug(zone.name)  || zone.id; }
+function groupSlug(group) { return nameSlug(group.name) || group.id; }
+
+function owCallSwitch(entityId, on) {
+  if (IS_DIRECT_MODE) {
+    // Direct Mode: no WebSocket — call HA via backend REST proxy
+    fetch("ow/call-service", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "switch", service: on ? "turn_on" : "turn_off", entity_id: entityId }),
+    }).catch(e => console.warn("[OW] owCallSwitch REST failed:", e.message));
+    return;
+  }
+  if (!haConnected || !haSocket) {
+    console.warn("[OW] owCallSwitch skipped — not connected:", entityId);
+    return;
+  }
+  console.log(`[OW] owCallSwitch: ${on ? "turn_on" : "turn_off"} ${entityId}`);
+  sendHA({
+    type: "call_service",
+    domain: "switch",
+    service: on ? "turn_on" : "turn_off",
+    service_data: { entity_id: entityId },
+  });
+}
+
+function zoneEntityId(zone) {
+  return `switch.overwatch_zone_${zoneSlug(zone)}`;
+}
+
+function masterEntityId() {
+  return "switch.overwatch_zone_master";
+}
+
+function syncZoneToHA(zone, zoneState) {
+  const on = zoneState !== "disabled";
+  owCallSwitch(zoneEntityId(zone), on);
+}
+
+function syncMasterToHA(armed) {
+  owCallSwitch(masterEntityId(), armed);
+}
+
+/* ─── ZONE STATE COMPUTATION ──────────────────────────────── */
+function isEntityTriggered(entityId) {
+  const st = haStates[entityId];
+  if (!st) return false;
+  const s = (st.state || "").toLowerCase();
+  return s === "on" || s === "open" || s === "opening" || s === "detected" || s === "home" || s === "triggered" || s === "unlocked";
+}
+function zoneTriggerEntities(zone) {
+  if (!zone) return [];
+  // Door pins are evaluated via isDoorTriggered() (sensor OR optional control).
+  // This returns zone-linked sensor entities only.
+  return (zone.sensors || []).filter(e => !isEntityGhosted(e));
+}
+
+function zoneActiveTriggerEntity(zone) {
+  if (!zone) return '';
+  const s = (zone.sensors || []).filter(e => !isEntityGhosted(e)).find(isEntityTriggered);
+  if (s) return s;
+  const dp = doorPins
+    .filter(p => doorPinZoneIds(p).includes(zone.id))
+    .find(p => isDoorTriggered(p));
+  return dp ? (doorPinTriggerSourceEntity(dp) || dp.sensor_entity || dp.control_entity || '') : '';
+}
+
+
+/* Track previous zone states to detect trigger→normal transitions */
+const zonePrevState = {};
+
+function getZoneState(zone) {
+  // Read enabled state — from localStorage (device mode) or HA switch entities (server mode)
+  let enabled, masterOn;
+  if (!zoneUseServerState()) {
+    enabled  = localStorage.getItem(ZONE_LOCAL_PREFIX + zone.id) !== 'false';
+    masterOn = localStorage.getItem(ZONE_LOCAL_MASTER) !== 'false';
+  } else {
+    const switchState = haStates[`switch.overwatch_zone_${zoneSlug(zone)}`];
+    enabled = switchState ? switchState.state !== "off" : zone.enabled !== false;
+    const masterSwitch = haStates["switch.overwatch_zone_master"];
+    masterOn = masterSwitch ? masterSwitch.state !== "off" : masterEnabled;
+  }
+
+  if (!enabled || !masterOn) return "disabled";
+  if (!haConnected) return "normal";
+  const sensors = (zone.sensors || []).filter(e => !isEntityGhosted(e));
+  const zoneDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id));
+  if (!sensors.length && !zoneDoorPins.length) return "normal";
+  const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggered);
+  // Only fault if haStates has loaded (>50 entities) — avoids false fault at startup
+  // before the get_states response arrives. Also allow a brief grace period via
+  // haStatesLoaded flag set after the first successful states fetch.
+  const statesReady = haStatesLoaded || Object.keys(haStates).length > 50;
+  const anyUnavailable = statesReady && sensors.some(id => {
+    const st = haStates[id];
+    return !st || st.state === "unavailable";
+  });
+  if (anyTriggered)   return "triggered";
+  if (anyUnavailable) return "fault";
+  return "normal";
+}

@@ -84,7 +84,17 @@
     <script src="modules/ow-zone-editor.js"></script>
     <script src="modules/ow-alarms.js"></script>
     <script src="modules/ow-camera-live.js"></script>
-    <script src="app.js"></script>
+    <!-- Dashboard runtime (was app.js), in load order -->
+    <script src="core/ow-app-state.js"></script>
+    <script src="core/ow-app-config.js"></script>
+    <script src="features/zones/ow-zones-data.js"></script>
+    <script src="features/alarms/ow-alarm-zone-state.js"></script>
+    <script src="features/zones/ow-zone-render.js"></script>
+    <script src="features/zones/ow-zone-popup.js"></script>
+    <script src="core/ow-ha-client.js"></script>
+    <script src="features/search/ow-search.js"></script>
+    <script src="features/status-bar/ow-status-dropdown.js"></script>
+    <script src="core/ow-app-init.js"></script>
     <script src="cameras.js"></script>
     <script src="features/automations/ow-auto-core.js"></script>
     <script src="features/automations/ow-auto-editor.js"></script>
