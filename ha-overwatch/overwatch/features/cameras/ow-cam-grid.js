@@ -99,8 +99,9 @@ function renderCameraGrid() {
   syncTileLive();
 }
 
-/* Camera name, plus a small "low res" note when the tile shows the camera's
- * low-res stream. Touches the DOM only when the text changes. */
+/* Camera name, plus a small note saying which stream the tile shows: "low res"
+ * (the camera's mapped low-res entity) or "high res" (the camera itself).
+ * Touches the DOM only when the text changes. */
 function setTileLabel(label, camId, tileEntity) {
   const name = CW.friendlyName(camId);
   const low = tileEntity && tileEntity !== camId;
@@ -108,12 +109,10 @@ function setTileLabel(label, camId, tileEntity) {
   if (label.dataset.key === key) return;
   label.dataset.key = key;
   label.textContent = name;
-  if (low) {
-    const res = document.createElement('span');
-    res.className = 'cam-tile-res';
-    res.textContent = 'low res';
-    label.appendChild(res);
-  }
+  const res = document.createElement('span');
+  res.className = 'cam-tile-res' + (low ? '' : ' is-high');
+  res.textContent = low ? 'low res' : 'high res';
+  label.appendChild(res);
 }
 
 /* ── Tile layout ──────────────────────────────────────────────
