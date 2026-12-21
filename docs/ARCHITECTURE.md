@@ -64,7 +64,7 @@ Every request gets one role, decided on the server:
 | integration | `ha_overwatch` integration, sending `X-Overwatch-Key` | Reads `/ow/zones`, `/ow/triggered`, `/ow/alarms/effective`, `/ow/alarms/triggered` |
 | none | Anything else | `/ow/health` (minimal), `/ow/auth/status`, `/ow/auth/pair`, static app code; HTML pages are replaced by `pair.html` |
 
-The route policy is the `PUBLIC_API`, `INTEGRATION_GET`, `PANEL_POST` and `ADMIN_ONLY_GET` sets near the request handler in `server.js`. A new write route is admin-only unless added to `PANEL_POST`.
+The route policy is the `PUBLIC_API`, `INTEGRATION_GET`, `PANEL_POST` and `ADMIN_ONLY_GET` sets near the request handler in `server.js`, checked before any route module runs. A new write route is admin-only unless added to `PANEL_POST`.
 
 Pairing: an admin creates a 6-digit code (`POST /ow/auth/pairing-code`), valid 10 minutes, one device, 5 wrong tries; pairing attempts are rate-limited per address. Device tokens and codes are stored only as SHA-256 hashes.
 
@@ -72,9 +72,15 @@ Arm and disarm: a panel's call on `switch.overwatch_zone_*`, `switch.overwatch_a
 
 Integration key: generated once into `auth.json` and written into the integration's `const.py`. Until the key has been seen once (HA not yet restarted after an update), keyless reads of the integration endpoints are allowed from the HA host addresses only.
 
-## Server (`dashboard/server.js`, about 4,000 lines)
+## Server (`dashboard/server.js`, about 3,200 lines)
 
-Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` block splitter (fallback for `server-modules/ha-automations-file.js`); automation trace and error monitor; the request handler (one long `if` chain, about 60 routes); the custom component writer (copies `integration/ha_overwatch/` into HA); the server-side HA state listener (connection itself in `server-modules/ha-connection.js`); the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
+Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` block splitter (fallback for `server-modules/ha-automations-file.js`); automation trace and error monitor; the request handler (access check, then the route modules in order, then static files); the custom component writer (copies `integration/ha_overwatch/` into HA); the server-side HA state listener (connection itself in `server-modules/ha-connection.js`); the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
+
+### Routes (`dashboard/server-modules/routes/`)
+
+The `/ow/*` routes are grouped by feature into route modules: `auth`, `system` (UI config, zone files, health, automation error monitor, save-config), `zones-pins`, `alarms`, `pins-floorplan`, `states-services`, `automations`, `floors`, `zones-cameras` (zone feed for the integration, snapshot cache, live streams). After the access check the request handler tries them in the order of `ROUTE_MODULES` in `server.js`; the first whose `handle()` returns true has answered.
+
+Each module has `init(ctx)` and `handle(req, res, pathname, requestSearch, who)`. On the first request `server.js` builds one context object holding the helpers and state the modules use and passes it to every `init`; names `server.js` reassigns (such as `dataVersion` or the HA listener counters) are getters and setters, so modules read them as `ctx.name`. To add a route, add an `if` block to the right module, and add any new helper it needs to the context in `routeModules()`. `server-modules/` is never served as static files.
 
 ### HA connection (`dashboard/server-modules/ha-connection.js`)
 

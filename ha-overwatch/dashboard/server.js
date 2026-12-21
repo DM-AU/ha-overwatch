@@ -1537,6 +1537,104 @@ function mergeUiYamlSecrets(newText) {
   }).join("\n");
 }
 
+/* ─── ROUTES (server-modules/routes/) ─────────────────────── */
+// Each route module gets the helpers and state it uses through one context object,
+// built on the first request, when every declaration in this file has run.
+// Names this file reassigns are exposed as getters and setters.
+const ROUTE_MODULES = ["auth", "system", "zones-pins", "alarms", "pins-floorplan", "states-services", "automations", "floors", "zones-cameras"]
+  .map(name => require("./server-modules/routes/" + name));
+let routeModulesReady = false;
+function routeModules() {
+  if (!routeModulesReady) {
+    const ctx = {
+      APP_DIR,
+      DATA_DIR,
+      HA_STATES_REST_REFRESH_MIN_MS,
+      HA_STATES_STALE_MS,
+      IS_ADDON,
+      PORT,
+      SERVER_BUILD_ID,
+      SNAPSHOT_CACHE_TTL_MS,
+      SNAPSHOT_GLOBAL_CONCURRENCY,
+      SNAPSHOT_MAX_BYTES,
+      SNAPSHOT_STALE_TTL_MS,
+      URL,
+      _automationTurnOffId,
+      _haApiRequest,
+      _isTurnOffAutomationConfig,
+      auth,
+      automationTraceCandidatePaths,
+      automationsFileReader,
+      buildAlarmEffectiveState,
+      buildAlarmTriggeredState,
+      buildHAAutomationSet,
+      buildTriggeredDetailSnapshot,
+      buildTriggeredSnapshot,
+      bumpDataVersion,
+      cameraBackoff,
+      cameraSnapshotCache,
+      cameraSnapshotInflight,
+      cameraStreams,
+      canArm,
+      checkPanelServiceCall,
+      collectAutomationTraceErrors,
+      deletePin,
+      err,
+      findAutomationTraceFile,
+      fs,
+      getHAConfig,
+      haRegistry,
+      http,
+      https,
+      json,
+      latestHAStateActivityAt,
+      loadAlarms,
+      loadAutomationErrors,
+      loadAutomationTraceScanState,
+      loadConfig,
+      loadFloors,
+      loadGroups,
+      loadPins,
+      loadZones,
+      mergeUiYamlSecrets,
+      path,
+      readBody,
+      redactUiYaml,
+      refetchHARegistry,
+      refreshServerHaStatesFromSupervisor,
+      refreshSnapshotSingleFlight,
+      resolveCameraEntityIdFromSnapshotKey,
+      safeDataPath,
+      saveAlarms,
+      saveAutomationErrors,
+      saveFloors,
+      savePin,
+      sendSnapshotBuffer,
+      sendSnapshotPlaceholder,
+      serverHaStates,
+      serverHaStatesNeedRefresh,
+      setManagedAutomationEnabled,
+      snapshotCorsHeaders,
+      snapshotQueue,
+      syncAlarmResponseAutomations,
+      waitForHARegistryRefresh,
+      get dataVersion() { return dataVersion; }, set dataVersion(v) { dataVersion = v; },
+      get haListenerConnected() { return haListenerConnected; }, set haListenerConnected(v) { haListenerConnected = v; },
+      get haListenerLastEventAt() { return haListenerLastEventAt; }, set haListenerLastEventAt(v) { haListenerLastEventAt = v; },
+      get haListenerLastFullStateAt() { return haListenerLastFullStateAt; }, set haListenerLastFullStateAt(v) { haListenerLastFullStateAt = v; },
+      get haListenerLastMessageAt() { return haListenerLastMessageAt; }, set haListenerLastMessageAt(v) { haListenerLastMessageAt = v; },
+      get haListenerReconnectCount() { return haListenerReconnectCount; }, set haListenerReconnectCount(v) { haListenerReconnectCount = v; },
+      get haStatesLastRestRefreshAt() { return haStatesLastRestRefreshAt; }, set haStatesLastRestRefreshAt(v) { haStatesLastRestRefreshAt = v; },
+      get haStatesLastRestRefreshError() { return haStatesLastRestRefreshError; }, set haStatesLastRestRefreshError(v) { haStatesLastRestRefreshError = v; },
+      get haStatesRestRefreshInFlight() { return haStatesRestRefreshInFlight; }, set haStatesRestRefreshInFlight(v) { haStatesRestRefreshInFlight = v; },
+      get snapshotActiveFetches() { return snapshotActiveFetches; }, set snapshotActiveFetches(v) { snapshotActiveFetches = v; },
+    };
+    ROUTE_MODULES.forEach(m => m.init(ctx));
+    routeModulesReady = true;
+  }
+  return ROUTE_MODULES;
+}
+
 /* ─── REQUEST HANDLER ─────────────────────────────────────── */
 const server = http.createServer(async (req, res) => {
   // CORS preflight
@@ -1575,948 +1673,9 @@ const server = http.createServer(async (req, res) => {
     else err(res, "Not allowed for this device", 403);
     return;
   }
-
-  /* ── /ow/auth/* — pairing and paired devices ─────────────── */
-  if (pathname === "/ow/auth/status" && req.method === "GET") {
-    json(res, { role: who.role, paired: who.role !== "none", device: who.device || null, ip: who.ip, can_arm: who.role === "none" ? false : canArm(who), is_addon: IS_ADDON });
-    return;
-  }
-  if (pathname === "/ow/auth/pair" && req.method === "POST") {
-    const body = await readBody(req);
-    const r = auth.pair(body?.code, body?.name, who.ip);
-    if (!r.ok) { err(res, r.error, r.status); return; }
-    console.log(`[HA-Overwatch] Paired device "${r.device.name}" (${who.ip})`);
-    res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": auth.deviceCookie(r.token), "Cache-Control": "no-store" });
-    res.end(JSON.stringify({ ok: true, device: r.device }));
-    return;
-  }
-  if (pathname === "/ow/auth/unpair" && req.method === "POST") {
-    if (who.device) auth.revokeDevice(who.device.id);
-    res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": auth.clearCookie() });
-    res.end(JSON.stringify({ ok: true }));
-    return;
-  }
-  if (pathname === "/ow/auth/devices" && req.method === "GET") { json(res, auth.listDevices()); return; }
-  if (pathname === "/ow/auth/pairing-code" && req.method === "POST") { json(res, { ok: true, ...auth.createPairingCode() }); return; }
-  if (pathname === "/ow/auth/pairing-code/cancel" && req.method === "POST") { auth.cancelPairingCode(); json(res, { ok: true }); return; }
-  if (pathname === "/ow/auth/revoke" && req.method === "POST") {
-    const body = await readBody(req);
-    json(res, { ok: auth.revokeDevice(String(body?.id || "")) });
-    return;
-  }
-  if (pathname === "/ow/auth/rename" && req.method === "POST") {
-    const body = await readBody(req);
-    json(res, { ok: auth.renameDevice(String(body?.id || ""), body?.name) });
-    return;
-  }
-
-  /* ── /ow/ui-config — ui.yaml with secrets redacted ───────── */
-  if (pathname === "/ow/ui-config" && req.method === "GET") {
-    let text = "";
-    try { text = fs.readFileSync(path.join(DATA_DIR, "config", "ui.yaml"), "utf8"); }
-    catch { try { text = fs.readFileSync(path.join(APP_DIR, "config", "ui.yaml"), "utf8"); } catch {} }
-    // Standalone mode connects the browser straight to HA, so a local admin needs the real token.
-    if (!(who.role === "admin" && !IS_ADDON)) text = redactUiYaml(text);
-    res.writeHead(200, { "Content-Type": "text/yaml; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(text);
-    return;
-  }
-
-  /* ── /ow/zone-files/<name> — zone and group files for the UI ─ */
-  if (pathname.startsWith("/ow/zone-files/") && req.method === "GET") {
-    let name = pathname.slice("/ow/zone-files/".length);
-    try { name = decodeURIComponent(name); } catch {}
-    name = path.basename(name);
-    if (!/^[A-Za-z0-9_.-]+\.(json|yaml)$/.test(name)) { err(res, "Not found", 404); return; }
-    try {
-      const text = fs.readFileSync(safeDataPath(path.join("config", "zones", name)), "utf8");
-      res.writeHead(200, { "Content-Type": name.endsWith(".json") ? "application/json" : "text/yaml; charset=utf-8", "Cache-Control": "no-cache" });
-      res.end(text);
-    } catch { err(res, "Not found", 404); }
-    return;
-  }
-
-  /* ── /ow/health ──────────────────────────────────────────── */
-  if (pathname === "/ow/health" || pathname === "ow/health") {
-    const isAddon = !!process.env.SUPERVISOR_TOKEN;
-    if (who.role === "none") { json(res, { ok: true, app: "ha-overwatch", paired: false }); return; }
-    json(res, {
-      ok: true,
-      app: "ha-overwatch",
-      version: "0.10",
-      buildId: SERVER_BUILD_ID,
-      dataVersion,
-      haRegistryRevision: haRegistry.revision || 0,
-      isAddon,
-      appDir:  APP_DIR,
-      dataDir: DATA_DIR,
-      haListenerConnected,
-      haListenerReconnectCount,
-      haStateCount: Object.keys(serverHaStates).length,
-      haLastMessageAt: haListenerLastMessageAt ? new Date(haListenerLastMessageAt).toISOString() : null,
-      haLastEventAt: haListenerLastEventAt ? new Date(haListenerLastEventAt).toISOString() : null,
-      haLastFullStateAt: haListenerLastFullStateAt ? new Date(haListenerLastFullStateAt).toISOString() : null,
-      haStateCacheAgeMs: latestHAStateActivityAt() ? Date.now() - latestHAStateActivityAt() : null,
-      haStatesRestRefresh: {
-        lastAt: haStatesLastRestRefreshAt ? new Date(haStatesLastRestRefreshAt).toISOString() : null,
-        lastError: haStatesLastRestRefreshError || "",
-        minMs: HA_STATES_REST_REFRESH_MIN_MS,
-        staleMs: HA_STATES_STALE_MS,
-        inFlight: !!haStatesRestRefreshInFlight,
-      },
-    });
-    return;
-  }
-
-
-  /* ── /ow/automation-errors ───────────────────────────────── */
-  if (pathname === "/ow/automation-errors" && req.method === "GET") {
-    try {
-      const url = new URL(req.url, `http://localhost:${PORT}`);
-      const owId = url.searchParams.get("ow_id") || "";
-      const limit = Math.max(1, Math.min(500, parseInt(url.searchParams.get("limit") || "100", 10)));
-      let entries = loadAutomationErrors();
-      if (owId) entries = entries.filter(e => e.ow_id === owId || e.ha_entity_id === owId || e.ow_name === owId);
-      json(res, { ok: true, entries: entries.slice(0, limit), count: entries.length });
-    } catch (e) { err(res, e.message); }
-    return;
-  }
-
-  /* ── /ow/automation-errors/scan ──────────────────────────── */
-  if (pathname === "/ow/automation-errors/scan" && req.method === "POST") {
-    try { json(res, collectAutomationTraceErrors()); }
-    catch (e) { err(res, e.message); }
-    return;
-  }
-
-  /* ── /ow/automation-errors/status ────────────────────────── */
-  if (pathname === "/ow/automation-errors/status" && req.method === "GET") {
-    try {
-      const state = loadAutomationTraceScanState();
-      json(res, { ok: true, traceFile: findAutomationTraceFile(), candidates: automationTraceCandidatePaths(), state, errorCount: loadAutomationErrors().length });
-    } catch (e) { err(res, e.message); }
-    return;
-  }
-
-  /* ── /api/save-config ────────────────────────────────────── */
-  if (pathname === "/ow/save-config" && req.method === "POST") {
-    try {
-      const body     = await readBody(req);
-      const filePath = safeDataPath(body.filename);
-      if (path.resolve(filePath) === path.resolve(auth.file) || path.resolve(filePath).startsWith(path.resolve(auth.file))) { err(res, "Forbidden", 403); return; }
-      let content = body.content;
-      if (path.resolve(filePath) === path.resolve(DATA_DIR, "config", "ui.yaml")) content = mergeUiYamlSecrets(content);
-      console.log(`[HA-Overwatch] save-config → ${filePath}`);
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, content, "utf8");
-      console.log(`[HA-Overwatch] save-config ✓ saved ${filePath}`);
-      bumpDataVersion();
-      json(res, { ok: true });
-    } catch (e) {
-      console.error(`[HA-Overwatch] save-config ✗ ${e.message}`);
-      err(res, e.message);
-    }
-    return;
-  }
-
-  /* ── /api/save-zone ──────────────────────────────────────── */
-  if (pathname === "/ow/save-zone" && req.method === "POST") {
-    try {
-      const body     = await readBody(req);
-      const fname    = path.basename(body.filename);
-      const filePath = safeDataPath(path.join("config", "zones", fname));
-      if (who.role === "panel") {
-        // A panel may only show or hide an existing zone: apply just its "hidden" flag.
-        if (!/\.yaml$/.test(fname) || !fs.existsSync(filePath)) { err(res, "Not allowed for this device", 403); return; }
-        const hidden = /^hidden:\s*true\s*$/m.test(String(body.content || ""));
-        let text = fs.readFileSync(filePath, "utf8");
-        if (/^hidden:.*$/m.test(text)) text = text.replace(/^hidden:.*$/m, `hidden: ${hidden}`);
-        else text = text.replace(/\n?$/, `\nhidden: ${hidden}\n`);
-        fs.writeFileSync(filePath, text, "utf8");
-        bumpDataVersion();
-        json(res, { ok: true });
-        return;
-      }
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, body.content, "utf8");
-
-      // Keep index.json up to date
-      const idxPath = safeDataPath(path.join("config", "zones", "index.json"));
-      let index = [];
-      try { index = JSON.parse(fs.readFileSync(idxPath, "utf8")); } catch {}
-      if (!index.includes(fname)) {
-        index.push(fname);
-        fs.writeFileSync(idxPath, JSON.stringify(index, null, 2), "utf8");
-      }
-      bumpDataVersion();
-      json(res, { ok: true });
-    } catch (e) { err(res, e.message); }
-    return;
-  }
-
-  /* ── /api/delete-zone ────────────────────────────────────── */
-  if (pathname === "/ow/delete-zone" && req.method === "POST") {
-    try {
-      const body  = await readBody(req);
-      const fname = path.basename(body.filename);
-      try { fs.unlinkSync(safeDataPath(path.join("config", "zones", fname))); } catch {}
-
-      const idxPath = safeDataPath(path.join("config", "zones", "index.json"));
-      let index = [];
-      try { index = JSON.parse(fs.readFileSync(idxPath, "utf8")); } catch {}
-      index = index.filter(f => f !== fname);
-      fs.writeFileSync(idxPath, JSON.stringify(index, null, 2), "utf8");
-      bumpDataVersion();
-      json(res, { ok: true });
-    } catch (e) { err(res, e.message); }
-    return;
-  }
-
-  /* ── /ow/lights & /ow/sirens — map pin CRUD ─────────────── */
-  if (pathname === "/ow/lights"  && req.method === "GET") { json(res, loadPins("lights"));  return; }
-  if (pathname === "/ow/sirens"  && req.method === "GET") { json(res, loadPins("sirens"));  return; }
-  if (pathname === "/ow/save-light"   && req.method === "POST") {
-    try { const b = await readBody(req); savePin("lights", b); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-  if (pathname === "/ow/save-siren"   && req.method === "POST") {
-    try { const b = await readBody(req); savePin("sirens", b); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-  if (pathname === "/ow/delete-light" && req.method === "POST") {
-    try { const b = await readBody(req); deletePin("lights", b.id); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-  if (pathname === "/ow/delete-siren" && req.method === "POST") {
-    try { const b = await readBody(req); deletePin("sirens", b.id); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-
-  /* ── /ow/camera-pins ─────────────────────────────────────── */
-  if (pathname === "/ow/camera-pins" && req.method === "GET") { json(res, loadPins("camera_pins")); return; }
-  if (pathname === "/ow/cam-low-res-map" && req.method === "GET") {
-    const f = path.join(DATA_DIR, "config", "cam_low_res.json");
-    try { json(res, JSON.parse(fs.readFileSync(f, "utf8"))); }
-    catch { json(res, {}); }
-    return;
-  }
-
-  /* ── /ow/arm-allowed-ips ─────────────────────────────────── */
-  if (pathname === "/ow/arm-allowed-ips" && req.method === "GET") {
-    const f = path.join(DATA_DIR, "config", "arm_allowed_ips.json");
-    try { json(res, JSON.parse(fs.readFileSync(f, "utf8"))); }
-    catch { json(res, { ips: [] }); }
-    return;
-  }
-
-  /* ── /ow/alarms — alarm definitions ─────────────────────── */
-  if (pathname === "/ow/alarms" && req.method === "GET") {
-    json(res, loadAlarms());
-    return;
-  }
-  if (pathname === "/ow/alarms" && req.method === "POST") {
-    try {
-      const body = await readBody(req);
-      const alarms = Array.isArray(body) ? body : (body?.alarms || []);
-      saveAlarms(alarms);
-      let response_sync = null;
-      try { response_sync = await syncAlarmResponseAutomations(alarms); }
-      catch (syncErr) {
-        console.warn("[OW-AlarmResponse] sync after alarm save failed:", syncErr.message);
-        response_sync = { ok: false, errors: [{ error: syncErr.message }] };
-      }
-      json(res, { ok: true, response_sync });
-    } catch (e) { err(res, e.message, 500); }
-    return;
-  }
-
-  if (pathname === "/ow/alarms/effective" && req.method === "GET") {
-    try { json(res, buildAlarmEffectiveState()); }
-    catch (e) { err(res, e.message, 500); }
-    return;
-  }
-
-if (pathname === "/ow/alarms/triggered" && req.method === "GET") {
-try { json(res, buildAlarmTriggeredState()); }
-catch (e) { err(res, e.message, 500); }
-return;
-}
-
-if (pathname === "/ow/automation-errors/ack" && req.method === "POST") { try { const body = await readBody(req); const now = new Date().toISOString(); const ids = new Set((body?.ids || []).map(String)); const owId = String(body?.ow_id || ""); const all = body?.all === true; const entries = loadAutomationErrors().map(e => { const match = all || ids.has(String(e.id || "")) || (owId && (e.ow_id === owId || e.ha_entity_id === owId || e.ow_name === owId)); return match ? { ...e, acknowledged:true, acknowledged_at:now } : e; }); saveAutomationErrors(entries); json(res, { ok:true, acknowledged: entries.filter(e => e.acknowledged === true).length }); } catch (e) { err(res, e.message); } return; }
-if (pathname === "/ow/set-automation-enabled" && req.method === "POST") { try { const body = await readBody(req); const owId = String(body?.ow_id || body?.id || ""); const owName = String(body?.ow_name || body?.name || ""); if (!owId) { err(res, "ow_id required", 400); return; } json(res, await setManagedAutomationEnabled(owId, owName, body?.enabled !== false)); } catch (e) { err(res, e.message, 500); } return; }
-
-if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
-  try { json(res, await syncAlarmResponseAutomations(loadAlarms())); }
-  catch (e) { err(res, e.message, 500); }
-  return;
-}
-
-
-
-  /* ── /ow/cam-pinned ──────────────────────────────────────── */
-  if (pathname === "/ow/cam-pinned" && req.method === "GET") {
-    const f = path.join(DATA_DIR, "config", "cam_pinned.json");
-    try { json(res, JSON.parse(fs.readFileSync(f, "utf8"))); }
-    catch { json(res, []); }
-    return;
-  }
-  if (pathname === "/ow/arm-allowed-ips" && req.method === "POST") {
-    try {
-      const b = await readBody(req);
-      const f = path.join(DATA_DIR, "config", "arm_allowed_ips.json");
-      fs.mkdirSync(path.dirname(f), { recursive: true });
-      fs.writeFileSync(f, JSON.stringify(b, null, 2), "utf8");
-      bumpDataVersion();
-      json(res, { ok: true });
-    } catch(e) { err(res, e.message); }
-    return;
-  }
-  if (pathname === "/ow/save-camera-pin" && req.method === "POST") {
-    try { const b = await readBody(req); savePin("camera_pins", b); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-  if (pathname === "/ow/delete-camera-pin" && req.method === "POST") {
-    try { const b = await readBody(req); deletePin("camera_pins", b.id); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-
-  /* ── /ow/door-pins ───────────────────────────────────────── */
-  if (pathname === "/ow/door-pins" && req.method === "GET") { json(res, loadPins("door_pins")); return; }
-  if (pathname === "/ow/save-door-pin" && req.method === "POST") {
-    try { const b = await readBody(req); savePin("door_pins", b); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-  if (pathname === "/ow/delete-door-pin" && req.method === "POST") {
-    try { const b = await readBody(req); deletePin("door_pins", b.id); json(res, { ok: true }); }
-    catch (e) { err(res, e.message); } return;
-  }
-
-  /* ── /api/upload-floorplan ───────────────────────────────── */
-  if (pathname === "/ow/upload-floorplan" && req.method === "POST") {
-    const imgDir = safeDataPath("img");
-    fs.mkdirSync(imgDir, { recursive: true });
-
-    const boundary = (req.headers["content-type"] || "").split("boundary=")[1];
-    if (!boundary) { err(res, "No boundary"); return; }
-
-    const chunks = [];
-    req.on("data", c => chunks.push(c));
-    req.on("end", () => {
-      try {
-        const raw = Buffer.concat(chunks);
-        const sep = Buffer.from("\r\n--" + boundary);
-        let start = raw.indexOf("--" + boundary) + boundary.length + 4;
-        while (start < raw.length) {
-          const end = raw.indexOf(sep, start);
-          if (end < 0) break;
-          const part      = raw.slice(start, end);
-          const headerEnd = part.indexOf("\r\n\r\n");
-          if (headerEnd >= 0) {
-            const header    = part.slice(0, headerEnd).toString();
-            const fileData  = part.slice(headerEnd + 4);
-            const nameMatch = header.match(/filename="([^"]+)"/);
-            if (nameMatch) {
-              const fname   = path.basename(nameMatch[1]);
-              const outPath = path.join(imgDir, fname);
-              fs.writeFileSync(outPath, fileData);
-              json(res, { ok: true, path: "img/" + fname });
-              return;
-            }
-          }
-          start = end + sep.length + 2;
-        }
-        err(res, "No file found in upload");
-      } catch (e) { err(res, e.message); }
-    });
-    return;
-  }
-
-  /* ── /ow/triggered — coordinator polls for zone triggered states ── */
-  if (pathname === "/ow/triggered" && req.method === "GET") {
-    try { json(res, buildTriggeredSnapshot()); }
-    catch (e) { err(res, e.message, 500); }
-    return;
-  }
-
-  /* ── /ow/triggered-detail — debug why a zone is considered triggered ── */
-  if (pathname === "/ow/triggered-detail" && req.method === "GET") {
-    try { json(res, buildTriggeredDetailSnapshot()); }
-    catch (e) { err(res, e.message, 500); }
-    return;
-  }
-
-  /* ── /ow/states — direct mode frontend polls for full HA entity states ── */
-  if (pathname === "/ow/states" && req.method === "GET") {
-    const url = new URL(req.url, `http://localhost:${PORT}`);
-    const force = url.searchParams.get("force") === "1" || url.searchParams.get("refresh") === "1";
-    if (process.env.SUPERVISOR_TOKEN && serverHaStatesNeedRefresh(force)) {
-      await refreshServerHaStatesFromSupervisor(force ? "forced /ow/states" : "stale /ow/states", { force });
-    }
-    json(res, serverHaStates);
-    return;
-  }
-
-  /* ── /ow/call-service — direct mode frontend calls HA services via backend ── */
-  if (pathname === "/ow/call-service" && req.method === "POST") {
-    if (!process.env.SUPERVISOR_TOKEN) { res.writeHead(503); res.end("Not in addon mode"); return; }
-    let body = "";
-    req.on("data", c => body += c);
-    req.on("end", () => {
-      try {
-        const { domain, service, entity_id } = JSON.parse(body);
-        if (who.role !== "admin") {
-          const ids = (Array.isArray(entity_id) ? entity_id : [entity_id]).filter(Boolean).map(String);
-          const denied = checkPanelServiceCall(who, String(domain || ""), String(service || ""), ids);
-          if (denied) {
-            console.warn(`[HA-Overwatch] call-service refused for ${who.ip}: ${domain}.${service} ${ids.join(",")} (${denied.error})`);
-            err(res, denied.error, denied.status);
-            return;
-          }
-        }
-        const payload = JSON.stringify({ entity_id });
-        const haReq = http.request({
-          hostname: "supervisor", port: 80,
-          path: `/core/api/services/${domain}/${service}`,
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${process.env.SUPERVISOR_TOKEN}`,
-            "Content-Type": "application/json",
-            "Content-Length": Buffer.byteLength(payload),
-          },
-        }, haRes => { haRes.resume(); res.writeHead(haRes.statusCode); res.end(); });
-        haReq.on("error", () => { res.writeHead(502); res.end(); });
-        haReq.write(payload);
-        haReq.end();
-      } catch { res.writeHead(400); res.end("Bad request"); }
-    });
-    return;
-  }
-
-  /* ── /ow/automations — local index r/w (id list only) ──────── */
-  if (pathname === "/ow/automations" && req.method === "GET") {
-    const p = path.join(DATA_DIR, "config", "automations.json");
-    try {
-      json(res, JSON.parse(fs.readFileSync(p, "utf8")));
-    } catch {
-      json(res, []);
-    }
-    return;
-  }
-
-  if (pathname === "/ow/automations" && req.method === "POST") {
-    try {
-      const body = await readBody(req);
-      const list = Array.isArray(body) ? body : [];
-      const p = path.join(DATA_DIR, "config", "automations.json");
-      fs.mkdirSync(path.join(DATA_DIR, "config"), { recursive: true });
-      fs.writeFileSync(p, JSON.stringify(list, null, 2), "utf8");
-      json(res, { ok: true });
-    } catch(e) {
-      console.error("[OW-Auto] Failed to save automations:", e.message);
-      err(res, "Failed to save automations", 500);
-    }
-    return;
-  }
-
-  /* ── /ow/ha-automations — read HA-Overwatch automations ──────── */
-  if (pathname === "/ow/ha-automations" && req.method === "GET") {
-    try {
-      // Strategy 1: Read automation files directly from HA config dir (add-on mode)
-      // HA stores automations in /config/automations.yaml or /config/automations/*.yaml
-      // OW_HA_CONFIG_DIR points at a copy of HA's config folder for local tests.
-      const haConfigDir = process.env.SUPERVISOR_TOKEN ? "/config" : (process.env.OW_HA_CONFIG_DIR || null);
-      let allAutomations = [];
-      let readFromDisk = false;
-
-      if (haConfigDir) {
-        // Parsed in full and cached until HA rewrites the file (server-modules/ha-automations-file.js).
-        const fromDisk = automationsFileReader.read(haConfigDir);
-        if (fromDisk) { allAutomations = fromDisk.automations; readFromDisk = true; }
-      }
-
-      if (!readFromDisk) {
-        // Strategy 2: HA REST — use /api/states to find automation.* entities,
-        // then fetch each config individually
-        // Note: GET /api/config/automation/config is not a list endpoint in all HA versions
-        // Instead, use states to get the list of automation entity IDs
-        const cfg = getHAConfig(loadConfig());
-        if (!cfg.ha_url && !process.env.SUPERVISOR_TOKEN) { json(res, []); return; }
-        let hostname, port, basePath, token;
-        if (process.env.SUPERVISOR_TOKEN) {
-          hostname = "supervisor"; port = 80; basePath = "/core"; token = process.env.SUPERVISOR_TOKEN;
-        } else {
-          const u = new URL(cfg.ha_url.replace(/\/$/, ""));
-          hostname = u.hostname; port = parseInt(u.port)||(u.protocol==="https:"?443:80);
-          basePath = ""; token = cfg.ha_token;
-        }
-        // Read from serverHaStates cache if available (avoids extra HTTP round-trip)
-        const owStates = Object.values(serverHaStates).filter(st =>
-          st.entity_id?.startsWith("automation.") &&
-          (st.attributes?.friendly_name||"").startsWith("HA-Overwatch")
-        );
-        if (owStates.length > 0) {
-          // Build minimal automation objects from states
-          allAutomations = owStates.map(st => ({
-            id:          st.attributes?.id || st.entity_id.replace("automation.",""),
-            alias:       st.attributes?.friendly_name || "",
-            description: st.attributes?.description || "",
-            state:       st.state,
-          }));
-        } else {
-          // Full REST fetch of states
-          await new Promise((resolve) => {
-            const haReq = (process.env.SUPERVISOR_TOKEN ? http : https).request({
-              hostname, port, method: "GET",
-              path: `${basePath}/api/states`,
-              headers: { "Authorization": `Bearer ${token}` },
-            }, haRes => {
-              let d = "";
-              haRes.on("data", c => d += c);
-              haRes.on("end", () => {
-                try {
-                  const states = JSON.parse(d);
-                  allAutomations = states
-                    .filter(st => st.entity_id?.startsWith("automation.") &&
-                      (st.attributes?.friendly_name||"").startsWith("HA-Overwatch"))
-                    .map(st => ({
-                      id:          st.attributes?.id || st.entity_id.replace("automation.",""),
-                      alias:       st.attributes?.friendly_name || "",
-                      description: st.attributes?.description || "",
-                      state:       st.state,
-                    }));
-                } catch {}
-                resolve();
-              });
-            });
-            haReq.on("error", () => resolve());
-            haReq.end();
-          });
-        }
-      }
-
-      // Filter to HA-Overwatch parent automations only. Generated child automations are managed by their parent.
-      const ours = allAutomations.filter(a =>
-        ((a.alias || "").startsWith("HA-Overwatch") ||
-        (a.description || "").includes("ow_meta:") ||
-        a.variables?.ow_id) && !_isTurnOffAutomationConfig(a)
-      );
-
-      // For each found automation, fetch the full config from HA REST if we only have partial data
-      const fullAutomations = await Promise.all(ours.map(async (a) => {
-        // If we already have triggers/actions from YAML parse, use as-is
-        if (a.triggers || a.trigger || a.actions || a.action) return a;
-        // Otherwise fetch full config by ID
-        if (!a.id) return a;
-        try {
-          const cfg2 = getHAConfig(loadConfig());
-          let hostname2, port2, basePath2, token2;
-          if (process.env.SUPERVISOR_TOKEN) {
-            hostname2 = "supervisor"; port2 = 80; basePath2 = "/core"; token2 = process.env.SUPERVISOR_TOKEN;
-          } else {
-            const u2 = new URL((cfg2.ha_url||"").replace(/\/$/, ""));
-            hostname2 = u2.hostname; port2 = parseInt(u2.port)||(u2.protocol==="https:"?443:80);
-            basePath2 = ""; token2 = cfg2.ha_token;
-          }
-          const full = await new Promise((resolve) => {
-            const r = (process.env.SUPERVISOR_TOKEN ? http : https).request({
-              hostname: hostname2, port: port2, method: "GET",
-              path: `${basePath2}/api/config/automation/config/${a.id}`,
-              headers: { "Authorization": `Bearer ${token2}` },
-            }, haRes2 => {
-              let d2 = "";
-              haRes2.on("data", c => d2 += c);
-              haRes2.on("end", () => {
-                try { resolve(JSON.parse(d2)); } catch { resolve(a); }
-              });
-            });
-            r.on("error", () => resolve(a));
-            r.end();
-          });
-          // Merge: keep our id/alias/description if HA doesn't return them
-          return { ...a, ...full, id: a.id || full.id };
-        } catch { return a; }
-      }));
-
-      // On or off comes from the automation's live entity (matched by its stored id), not the file.
-      const liveStateById = new Map();
-      Object.values(serverHaStates).forEach(st => {
-        if (st?.entity_id?.startsWith("automation.") && st.attributes?.id != null) liveStateById.set(String(st.attributes.id), st.state);
-      });
-      const visibleAutomations = fullAutomations
-        .filter(a => !_isTurnOffAutomationConfig(a))
-        .map(a => { const live = liveStateById.get(String(a.id)); return live ? { ...a, state: live } : a; });
-      console.log(`[OW-Auto] ha-automations: found ${visibleAutomations.length} OW parent automations (${readFromDisk?"disk":"REST"}); hidden ${fullAutomations.length - visibleAutomations.length} generated child automations`);
-      json(res, visibleAutomations);
-    } catch(e) {
-      console.error("[OW-Auto] /ow/ha-automations error:", e.message);
-      json(res, []);
-    }
-    return;
-  }
-
-  /* ── /ow/ha-registry — return HA floor/area/device/entity registry ── */
-  if (pathname === "/ow/ha-registry" && req.method === "GET") {
-    // Return cached registry data (populated by startHAListener on auth_ok)
-    if (haRegistry.loaded) {
-      json(res, haRegistry);
-      return;
-    }
-    // Not loaded yet (direct mode or not connected) — try REST API fallback
-    // HA REST doesn't expose registries directly, so return empty with a flag
-    json(res, { floors: [], areas: [], devices: [], entities: [], loaded: false, error: "Registry not available — ensure add-on is connected to HA" });
-    return;
-  }
-
-  /* ── /ow/ha-registry/refresh — re-fetch registry from HA ── */
-  if (pathname === "/ow/ha-registry/refresh" && req.method === "POST") {
-    const ok = refetchHARegistry();
-    const refreshId = haRegistry.refresh_id || 0;
-    const completed = ok ? await waitForHARegistryRefresh(refreshId, 5000) : false;
-    json(res, {
-      ok,
-      completed,
-      refresh_id: refreshId,
-      loaded: haRegistry.loaded,
-      refreshing: haRegistry.refreshing,
-      requested_at: haRegistry.requested_at,
-      completed_at: haRegistry.completed_at,
-      counts: {
-        floors: haRegistry.floors.length,
-        areas: haRegistry.areas.length,
-        devices: haRegistry.devices.length,
-        entities: haRegistry.entities.length,
-      },
-      message: ok
-        ? (completed ? "Registry refresh completed" : "Registry refresh triggered but did not complete before timeout")
-        : "Not connected to HA — registry will reload on next connection",
-    });
-    return;
-  }
-
-  /* ── /ow/ha-services — fetch HA service list (filtered by domain) ── */
-  if (pathname === "/ow/ha-services" && req.method === "GET") {
-    const domain = (new URLSearchParams((req.url||"").split("?")[1]||"")).get("domain") || "";
-    try {
-      const cfg = getHAConfig(loadConfig());
-      if (!cfg.ha_url && !process.env.SUPERVISOR_TOKEN) { json(res, []); return; }
-      let hostname, port, basePath, token;
-      if (process.env.SUPERVISOR_TOKEN) {
-        hostname = "supervisor"; port = 80; basePath = "/core"; token = process.env.SUPERVISOR_TOKEN;
-      } else {
-        const u = new URL(cfg.ha_url.replace(/\/$/, ""));
-        hostname = u.hostname; port = parseInt(u.port)||(u.protocol==="https:"?443:80);
-        basePath = ""; token = cfg.ha_token;
-      }
-      const haReq = (process.env.SUPERVISOR_TOKEN ? http : https).request({
-        hostname, port, method: "GET",
-        path: `${basePath}/api/services`,
-        headers: { "Authorization": `Bearer ${token}` },
-      }, haRes => {
-        let d = "";
-        haRes.on("data", c => d += c);
-        haRes.on("end", () => {
-          try {
-            const all = JSON.parse(d);
-            const filtered = domain
-              ? all.filter(s => s.domain === domain)
-              : all;
-            json(res, filtered);
-          } catch(e) { json(res, []); }
-        });
-      });
-      haReq.on("error", e => { json(res, []); });
-      haReq.end();
-    } catch(e) { json(res, []); }
-    return;
-  }
-
-  /* ── /ow/push-automation — push one automation to HA REST API ── */
-  if (pathname === "/ow/push-automation" && req.method === "POST") {
-    try {
-      const auto = await readBody(req);
-      const cfg  = getHAConfig(loadConfig());
-      if (!cfg.ha_url && !process.env.SUPERVISOR_TOKEN) { err(res, "HA not configured", 503); return; }
-      const haAutos = buildHAAutomationSet(auto, loadZones(), loadGroups());
-      const generatedIds = new Set(haAutos.map(a => String(a.id)));
-      const staleTurnOffId = _automationTurnOffId(auto.id);
-      let hostname, port, basePath, token, lib;
-      if (process.env.SUPERVISOR_TOKEN) { hostname="supervisor"; port=80; basePath="/core"; token=process.env.SUPERVISOR_TOKEN; lib=http; }
-      else { const u = new URL(cfg.ha_url.replace(/\/$/, "")); hostname=u.hostname; port=parseInt(u.port)||(u.protocol==="https:"?443:80); basePath=""; token=cfg.ha_token; lib=u.protocol==="https:"?https:http; }
-      function automationConfigRequest(method, id, payload = null) { const body = payload == null ? "" : JSON.stringify(payload); return new Promise((resolve,reject)=>{ const haReq=lib.request({hostname,port,method,path:`${basePath}/api/config/automation/config/${id}`,headers:{"Authorization":`Bearer ${token}`,"Content-Type":"application/json","Content-Length":Buffer.byteLength(body)}},haRes=>{let d="";haRes.on("data",c=>d+=c);haRes.on("end",()=>resolve({status:haRes.statusCode||0,body:d}));}); haReq.on("error",reject); if(body)haReq.write(body); haReq.end(); }); }
-      function reloadAutomations(){ return new Promise(resolve=>{ const reloadReq=lib.request({hostname,port,method:"POST",path:`${basePath}/api/services/automation/reload`,headers:{"Authorization":`Bearer ${token}`,"Content-Length":"0"}},r=>{r.resume();resolve();}); reloadReq.on("error",()=>resolve()); reloadReq.end(); }); }
-      const pushed=[];
-      for (const haAuto of haAutos) { const result=await automationConfigRequest("POST",String(haAuto.id),haAuto); pushed.push({id:haAuto.id,status:result.status,detail:result.body}); if(result.status<200||result.status>=300){json(res,{ok:false,ha_status:result.status,pushed,detail:result.body});return;} }
-      const deleted=[];
-    const staleIds = new Set([staleTurnOffId].filter(Boolean));
-    try {
-      const listRes = await _haApiRequest('GET', '/api/config/automation/config', null);
-      if (listRes.status >= 200 && listRes.status < 300) {
-        const parsed = JSON.parse(listRes.body || '[]');
-        const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.automations) ? parsed.automations : []);
-        for (const cfgAuto of list) {
-          const cid = String(cfgAuto?.id || '');
-          const vars = cfgAuto?.variables || {};
-          if ((cid === staleTurnOffId || cid.startsWith(`${auto.id}_turn_off_`) || (vars.ow_parent_automation_id === auto.id && vars.ow_child_type === 'turn_off')) && !generatedIds.has(cid)) staleIds.add(cid);
-        }
-      }
-    } catch(e) { console.warn('[OW-Auto] stale turn-off scan failed:', e.message); }
-    for (const staleId of [...staleIds]) {
-      if (generatedIds.has(staleId)) continue;
-      try { const del=await automationConfigRequest("DELETE",staleId,null); deleted.push({id:staleId,status:del.status}); } catch(e) { deleted.push({id:staleId,error:e.message}); }
-    }
-    await reloadAutomations(); json(res,{ok:true,ha_status:pushed[0]?.status||200,pushed,deleted});
-    } catch(e) { err(res,e.message,500); }
-    return;
-  }
-
-  
-/* ── /ow/delete-automation — remove from HA ─────────────────── */
-  if (pathname === "/ow/delete-automation" && req.method === "POST") {
-    try {
-      const { id } = await readBody(req);
-      const cfg = getHAConfig(loadConfig());
-      if (!cfg.ha_url && !process.env.SUPERVISOR_TOKEN) { json(res, { ok: true }); return; }
-      let hostname, port, basePath, token, lib;
-      if (process.env.SUPERVISOR_TOKEN) { hostname="supervisor"; port=80; basePath="/core"; token=process.env.SUPERVISOR_TOKEN; lib=http; }
-      else { const u = new URL(cfg.ha_url.replace(/\/$/, "")); hostname=u.hostname; port=parseInt(u.port)||(u.protocol==="https:"?443:80); basePath=""; token=cfg.ha_token; lib=u.protocol==="https:"?https:http; }
-      function deleteAutomationConfig(deleteId){ return new Promise(resolve=>{ const haReq=lib.request({hostname,port,method:"DELETE",path:`${basePath}/api/config/automation/config/${deleteId}`,headers:{"Authorization":`Bearer ${token}`,"Content-Length":"0"}},haRes=>{let d="";haRes.on("data",c=>d+=c);haRes.on("end",()=>resolve({id:deleteId,status:haRes.statusCode||0,detail:d}));}); haReq.on("error",e=>resolve({id:deleteId,error:e.message})); haReq.end(); }); }
-      const idsToDelete = new Set([String(id||''), _automationTurnOffId(id)].filter(Boolean));
-      try { const listRes = await _haApiRequest('GET', '/api/config/automation/config', null); if (listRes.status >= 200 && listRes.status < 300) { const parsed = JSON.parse(listRes.body || '[]'); const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.automations) ? parsed.automations : []); for (const cfgAuto of list) { const cid = String(cfgAuto?.id || ''); const vars = cfgAuto?.variables || {}; if (cid.startsWith(`${id}_turn_off_`) || (vars.ow_parent_automation_id === id && vars.ow_child_type === 'turn_off')) idsToDelete.add(cid); } } } catch(e) { console.warn('[OW-Auto] delete child scan failed:', e.message); }
-      const deleted=[]; for (const deleteId of [...idsToDelete]) deleted.push(await deleteAutomationConfig(deleteId));
-      json(res,{ok:true,ha_status:deleted[0]?.status||200,deleted});
-    } catch(e) { err(res,e.message,500); }
-    return;
-  }
-
-  
-/* ── /ow/floors — floor list r/w ───────────────────────────── */
-  if (pathname === "/ow/floors" && req.method === "GET") {
-    json(res, loadFloors());
-    return;
-  }
-
-  if (pathname === "/ow/save-floor" && req.method === "POST") {
-    try {
-      const body   = await readBody(req);
-      const floors = loadFloors();
-      const idx    = floors.findIndex(f => f.id === body.id);
-      if (idx >= 0) {
-        floors[idx] = { ...floors[idx], ...body };
-      } else {
-        // New floor — generate id from name
-        const id = "floor_" + (body.name || "floor").toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now();
-        floors.push({ id, name: body.name || "New Floor", floorplan: body.floorplan || "" });
-      }
-      saveFloors(floors);
-      json(res, { ok: true, floors });
-    } catch (e) { err(res, e.message); }
-    return;
-  }
-
-  if (pathname === "/ow/delete-floor" && req.method === "POST") {
-    try {
-      const body   = await readBody(req);
-      const floors = loadFloors().filter(f => f.id !== body.id);
-      saveFloors(floors);
-      json(res, { ok: true, floors });
-    } catch (e) { err(res, e.message); }
-    return;
-  }
-
-  if (pathname === "/ow/reorder-floors" && req.method === "POST") {
-    try {
-      const body = await readBody(req); // expects { ids: ["floor_a", "floor_b", ...] }
-      const floors = loadFloors();
-      const ordered = (body.ids || []).map(id => floors.find(f => f.id === id)).filter(Boolean);
-      // Append any floors not in the ids list at the end
-      floors.forEach(f => { if (!ordered.find(o => o.id === f.id)) ordered.push(f); });
-      saveFloors(ordered);
-      json(res, { ok: true, floors: ordered });
-    } catch (e) { err(res, e.message); }
-    return;
-  }
-
-  /* ── /ow/reload — trigger HA to reload ha_overwatch config entries ── */
-  if (pathname === "/ow/reload" && req.method === "POST") {
-    if (!process.env.SUPERVISOR_TOKEN) { json(res, { ok: false, reason: "not in addon mode" }); return; }
-    // Step 1: GET /api/config/config_entries to find the ha_overwatch entry_id
-    const listReq = http.request({
-      hostname: "supervisor", port: 80,
-      path: "/core/api/config/config_entries",
-      method: "GET",
-      headers: { "Authorization": `Bearer ${process.env.SUPERVISOR_TOKEN}` },
-    }, listRes => {
-      let body = "";
-      listRes.on("data", c => body += c);
-      listRes.on("end", () => {
-        try {
-          const entries = JSON.parse(body);
-          const entry = entries.find(e => e.domain === "ha_overwatch");
-          if (!entry) {
-            console.warn("[HA-Overwatch] /ow/reload: ha_overwatch config entry not found");
-            json(res, { ok: false, reason: "entry not found" });
-            return;
-          }
-          // Step 2: POST /api/config/config_entries/{entry_id}/reload
-          const reloadReq = http.request({
-            hostname: "supervisor", port: 80,
-            path: `/core/api/config/config_entries/${entry.entry_id}/reload`,
-            method: "POST",
-            headers: { "Authorization": `Bearer ${process.env.SUPERVISOR_TOKEN}` },
-          }, reloadRes => {
-            reloadRes.resume();
-            console.log(`[HA-Overwatch] /ow/reload → entry ${entry.entry_id} → HA responded ${reloadRes.statusCode}`);
-            json(res, { ok: reloadRes.statusCode < 300 });
-          });
-          reloadReq.on("error", e => { console.error("[HA-Overwatch] /ow/reload error:", e.message); json(res, { ok: false, reason: e.message }); });
-          reloadReq.end();
-        } catch (e) {
-          console.error("[HA-Overwatch] /ow/reload parse error:", e.message);
-          json(res, { ok: false, reason: e.message });
-        }
-      });
-    });
-    listReq.on("error", e => json(res, { ok: false, reason: e.message }));
-    listReq.end();
-    return;
-  }
-
-  /* ── /ow/zones — component fetches zone/group/camera structure ── */
-  if (pathname === "/ow/zones" && req.method === "GET") {
-    try {
-      const zones  = loadZones();
-      const groups = loadGroups();
-      const cameraSet = new Set();
-      zones.forEach(z => (z.cameras || []).forEach(c => cameraSet.add(c)));
-
-      // Use name-based slugs for friendly entity IDs:
-      // "Asphalt Right" -> "asphalt_right" -> switch.overwatch_zone_asphalt_right
-      const nameSlug = name => (name || '').toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-
-      const floors = loadFloors();
-      json(res, {
-        zones: zones.map(z => ({
-          id:       nameSlug(z.name) || z.id,
-          name:     z.name || z.id,
-          raw_id:   z.id,
-          floor_id: z.floor_id || null,
-        })),
-        floors: floors.map(f => ({
-          id:   f.id,
-          name: f.name,
-        })),
-        groups: groups.map(g => ({
-          id:       nameSlug(g.name) || g.id,
-          name:     g.name || g.id,
-          raw_id:   g.id,
-          zone_ids: (g.zone_ids || []).map(zid => {
-            const z = zones.find(z => z.id === zid);
-            return z ? (nameSlug(z.name) || zid) : zid;
-          }),
-        })),
-        alarms: loadAlarms().map(a => ({
-          id:       nameSlug(a.name) || a.id,
-          name:     a.name || a.id,
-          raw_id:   a.id,
-          builtin:  !!a.builtin,
-          role:     a.role || null,
-        })),
-        camera_groups: groups
-          .filter(g => (g.zone_ids || []).some(zid =>
-            zones.find(z => z.id === zid && (z.cameras || []).length > 0)))
-          .map(g => ({ id: nameSlug(g.name) || g.id, name: g.name || g.id })),
-        camera_zones: zones
-          .filter(z => (z.cameras || []).length > 0)
-          .map(z => ({ id: nameSlug(z.name) || z.id, name: z.name || z.id })),
-        cameras: [...cameraSet].map(camId => ({
-          id:   camId.replace(/^camera\./, '').replace(/[^a-z0-9]+/g, '_'),
-          name: camId.replace(/^camera\./, '').replace(/_/g, ' '),
-          raw_id: camId,
-        })),
-      });
-    } catch (e) { err(res, e.message, 500); }
-    return;
-  }
-
-  /* ── /ow/snap-cache-status — inspect cache freshness/debug ───── */
-  if (pathname === "/ow/snap-cache-status" && req.method === "GET") {
-    const now = Date.now();
-    const entries = {};
-    for (const [entity, entry] of cameraSnapshotCache.entries()) {
-      const backoff = cameraBackoff.get(entity);
-      entries[entity] = {
-        bytes: entry?.buf?.length || 0,
-        contentType: entry?.contentType || "",
-        ageMs: entry?.fetchedAt ? now - entry.fetchedAt : null,
-        inflight: cameraSnapshotInflight.has(entity),
-        backoffUntilMs: backoff ? Math.max(0, backoff.until - now) : 0,
-        backoffReason: backoff?.reason || "",
-        lastStatus: backoff?.lastStatus || 0,
-      };
-    }
-    json(res, {
-      ok: true,
-      version: "snapshot-grid-v1.3",
-      ttlMs: SNAPSHOT_CACHE_TTL_MS,
-      staleTtlMs: SNAPSHOT_STALE_TTL_MS,
-      maxBytes: SNAPSHOT_MAX_BYTES,
-      globalConcurrency: SNAPSHOT_GLOBAL_CONCURRENCY,
-      activeFetches: snapshotActiveFetches,
-      queuedFetches: snapshotQueue.length,
-      entries,
-    });
-    return;
-  }
-
-  /* ── Snapshot-grid-v1.3 camera cache ─────────────────────── */
-  if (pathname.startsWith("/ow/snap-cache/")) {
-    let requestedCamera = pathname.slice("/ow/snap-cache/".length).split("?")[0] || "";
-    try { requestedCamera = decodeURIComponent(requestedCamera); } catch {}
-    requestedCamera = String(requestedCamera || "").trim();
-    if (!requestedCamera) { sendSnapshotPlaceholder(res, "camera", 400, "missing_entity"); return; }
-
-    const resolvedCamera = resolveCameraEntityIdFromSnapshotKey(requestedCamera);
-    if (!resolvedCamera) {
-      console.warn(`[SNAP CACHE] rejected non-camera snapshot key: ${requestedCamera}`);
-      sendSnapshotPlaceholder(res, requestedCamera, 200, "invalid_camera_entity");
-      return;
-    }
-
-    const entity = resolvedCamera.entityId;
-    if (resolvedCamera.source !== "entity_id") {
-      console.log(`[SNAP CACHE] resolved ${resolvedCamera.source}: ${requestedCamera} -> ${entity}`);
-    }
-
-    const now = Date.now();
-    const cached = cameraSnapshotCache.get(entity);
-    const backoff = cameraBackoff.get(entity);
-    if (cached && (now - cached.fetchedAt) < SNAPSHOT_CACHE_TTL_MS) { sendSnapshotBuffer(res, entity, cached, "hit"); return; }
-    if (backoff && backoff.until > now) {
-      if (cached && (now - cached.fetchedAt) < SNAPSHOT_STALE_TTL_MS) sendSnapshotBuffer(res, entity, cached, `stale-backoff-${backoff.lastStatus || 'err'}`);
-      else sendSnapshotPlaceholder(res, entity, 200, `backoff_${backoff.lastStatus || 'error'}`);
-      return;
-    }
-    if (!cached) {
-      try { const fresh = await refreshSnapshotSingleFlight(entity); sendSnapshotBuffer(res, entity, fresh, "miss-filled"); }
-      catch (e) { console.warn(`[SNAP CACHE] initial fetch failed ${entity}: ${e.message}`); sendSnapshotPlaceholder(res, entity, 200, e.statusCode === 429 ? "protect_429" : "fetch_failed"); }
-      return;
-    }
-    if (!cameraSnapshotInflight.has(entity)) {
-      refreshSnapshotSingleFlight(entity).catch(e => console.warn(`[SNAP CACHE] background refresh failed ${entity}: ${e.message}`));
-    }
-    sendSnapshotBuffer(res, entity, cached, "stale-refreshing");
-    return;
-  }
-
-  /* ── Live camera video (HLS through HA): server-modules/camera-stream.js ─ */
-  if (cameraStreams.handle(req, res, pathname, requestSearch)) return;
-
-  /* ── Old HA camera proxy routes disabled in snapshot-grid-v1.3 ─ */
-  if (pathname.startsWith("/ow/camera_proxy")) {
-    res.writeHead(410, snapshotCorsHeaders({ "Content-Type": "application/json" }));
-    res.end(JSON.stringify({ error: "camera_proxy_disabled", message: "Snapshots use /ow/snap-cache/<entity>; live video uses /ow/camera-stream/<entity> (HLS)." }));
-    return;
+  // Routes live in server-modules/routes/, tried in this order (see ROUTE_MODULES).
+  for (const route of routeModules()) {
+    if (await route.handle(req, res, pathname, requestSearch, who)) return;
   }
 
   /* ── Static file serving ─────────────────────────────────── */

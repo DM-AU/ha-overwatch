@@ -1,0 +1,60 @@
+"use strict";
+/* HA Overwatch server routes: alarms, effective and triggered alarm state, automation error acknowledge, automation on/off, alarm response sync.
+ * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
+ * server's shared helpers and state; handle() returns true when it answered the request. */
+let ctx;
+let buildAlarmEffectiveState, buildAlarmTriggeredState, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations;
+
+function init(c) {
+  ctx = c;
+  ({ buildAlarmEffectiveState, buildAlarmTriggeredState, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations } = c);
+}
+
+async function handle(req, res, pathname, requestSearch, who) {
+
+  /* ── /ow/alarms — alarm definitions ─────────────────────── */
+  if (pathname === "/ow/alarms" && req.method === "GET") {
+    json(res, loadAlarms());
+    return true;
+  }
+  if (pathname === "/ow/alarms" && req.method === "POST") {
+    try {
+      const body = await readBody(req);
+      const alarms = Array.isArray(body) ? body : (body?.alarms || []);
+      saveAlarms(alarms);
+      let response_sync = null;
+      try { response_sync = await syncAlarmResponseAutomations(alarms); }
+      catch (syncErr) {
+        console.warn("[OW-AlarmResponse] sync after alarm save failed:", syncErr.message);
+        response_sync = { ok: false, errors: [{ error: syncErr.message }] };
+      }
+      json(res, { ok: true, response_sync });
+    } catch (e) { err(res, e.message, 500); }
+    return true;
+  }
+
+  if (pathname === "/ow/alarms/effective" && req.method === "GET") {
+    try { json(res, buildAlarmEffectiveState()); }
+    catch (e) { err(res, e.message, 500); }
+    return true;
+  }
+
+if (pathname === "/ow/alarms/triggered" && req.method === "GET") {
+try { json(res, buildAlarmTriggeredState()); }
+catch (e) { err(res, e.message, 500); }
+return true;
+}
+
+if (pathname === "/ow/automation-errors/ack" && req.method === "POST") { try { const body = await readBody(req); const now = new Date().toISOString(); const ids = new Set((body?.ids || []).map(String)); const owId = String(body?.ow_id || ""); const all = body?.all === true; const entries = loadAutomationErrors().map(e => { const match = all || ids.has(String(e.id || "")) || (owId && (e.ow_id === owId || e.ha_entity_id === owId || e.ow_name === owId)); return match ? { ...e, acknowledged:true, acknowledged_at:now } : e; }); saveAutomationErrors(entries); json(res, { ok:true, acknowledged: entries.filter(e => e.acknowledged === true).length }); } catch (e) { err(res, e.message); } return true; }
+if (pathname === "/ow/set-automation-enabled" && req.method === "POST") { try { const body = await readBody(req); const owId = String(body?.ow_id || body?.id || ""); const owName = String(body?.ow_name || body?.name || ""); if (!owId) { err(res, "ow_id required", 400); return true; } json(res, await setManagedAutomationEnabled(owId, owName, body?.enabled !== false)); } catch (e) { err(res, e.message, 500); } return true; }
+
+if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
+  try { json(res, await syncAlarmResponseAutomations(loadAlarms())); }
+  catch (e) { err(res, e.message, 500); }
+  return true;
+}
+
+  return false;
+}
+
+module.exports = { init, handle };

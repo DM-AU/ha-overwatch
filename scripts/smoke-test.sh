@@ -72,6 +72,7 @@ BASE="http://localhost:$PORT"
 expect 404 GET /config/ui.yaml
 expect 404 GET /config/zones/index.json
 expect 404 GET /config/auth.json
+expect 404 GET /server-modules/routes/auth.js
 
 echo "== Access control (second server without the local-admin shortcut)"
 PORT2=$((PORT + 1))
