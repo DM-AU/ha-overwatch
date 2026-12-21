@@ -1,0 +1,584 @@
+/* HA Overwatch server: server-side HA state listener, switch cascade, browser WebSocket proxy.
+ * Part of server.js, split out in Phase 2. Runs once, in order, when server.js loads.
+ * Names shared with other parts are on S (see README.md in this folder). */
+const http    = require("http");
+const { createHAConnection } = require("../ha-connection");
+const S = require("./shared");
+
+S.startHAListener = startHAListener;
+
+/* ─── SERVER-SIDE HA STATE LISTENER ────────────────────────── */
+// Keeps a persistent server-to-HA WebSocket connection through the Supervisor
+// (supervisor token, so no login warnings in HA). Feeds the /ow/states cache,
+// zone triggered state and the server-side switch cascade.
+
+function startHAListener() {
+  if (!process.env.SUPERVISOR_TOKEN) return;
+
+  // Connection handling (login, heartbeat, reconnect with backoff) lives in
+  // server-modules/ha-connection.js. This function only reacts to messages.
+  const haConn = createHAConnection({
+    url:   process.env.OW_HA_WS_URL || "ws://supervisor/core/api/websocket", // override only for local testing
+    token: process.env.SUPERVISOR_TOKEN,
+    nextId: () => S.haMsgId++,
+    onReady: send => {
+      S.haListenerSend = send; // expose for registry refresh endpoint
+      S.haListenerConnected = true;
+      S.haListenerReconnectCount++;
+      S.haListenerLastMessageAt = Date.now();
+      onHAReady(send);
+    },
+    onMessage: msg => {
+      S.haListenerLastMessageAt = Date.now();
+      handleMsg(msg);
+    },
+    onDisconnect: reason => {
+      S.haListenerConnected = false;
+      S.haListenerSend = null;
+      S.rejectAllHaWsRequests(`HA connection lost (${reason})`);
+      console.warn(`[HA-Overwatch] HA listener disconnected (${reason}); reconnecting`);
+    },
+  });
+
+  const triggeredZones = {};  // "zone.id::sensor_id" -> bool, "zone.id" -> bool
+  let   cachedZones    = [];  // refreshed every 60s and on auth_ok
+  let   sensorToZones  = {};  // entityId -> [zone, ...] for fast lookup
+  let   zoneCacheTimer = null; // tracked so we don't stack intervals on reconnect
+
+  function refreshZoneCache() {
+    cachedZones   = S.loadZones();
+    sensorToZones = {};
+    cachedZones.forEach(zone => {
+      (zone.sensors || []).forEach(sid => {
+        if (!sensorToZones[sid]) sensorToZones[sid] = [];
+        sensorToZones[sid].push(zone);
+      });
+    });
+    const sensorCount = Object.keys(sensorToZones).length;
+    console.log(`[HA-Overwatch] Zone cache: ${cachedZones.length} zones, ${sensorCount} unique sensors tracked`);
+  }
+
+  // Runs after every successful login, including reconnects: HA forgets
+  // subscriptions when the socket drops, so subscribe and refetch everything.
+  function onHAReady(send) {
+    Object.keys(S.serverHaStates).forEach(k => delete S.serverHaStates[k]);
+    S.cameraBackoff.clear();
+    refreshZoneCache();
+    if (zoneCacheTimer) clearInterval(zoneCacheTimer);
+    zoneCacheTimer = setInterval(refreshZoneCache, 60000); // keep cache fresh
+    send({ type: "subscribe_events", event_type: "state_changed" });
+    // Registry change events: new/changed floors, areas, devices and entities are picked up
+    // without restarting the add-on (issue #8).
+    S.HA_REGISTRY_EVENTS.forEach(event_type => send({ type: "subscribe_events", event_type }));
+    // Requests sent on a previous socket will never be answered.
+    Object.keys(S.haRegistryCallbacks).forEach(k => delete S.haRegistryCallbacks[k]);
+    // Fetch all current entity states into cache for /ow/states endpoint
+    send({ type: "get_states" });
+    // Fetch HA registries through the same forced-refresh path used by the Sync button.
+    S.refetchHARegistry();
+  }
+
+  function handleMsg(msg) {
+    if (msg.type === "result" && S.settleHaWsRequest(msg)) return;
+    // Populate serverHaStates from get_states response
+    // Also handle registry responses
+    if (msg.type === "result" && Array.isArray(msg.result)) {
+      if (S.handleHARegistryResult(msg)) return;
+      S.replaceServerHaStatesFromArray(msg.result, "websocket get_states");
+      // Seed triggered zone state from current HA states — catches sensors already on at startup
+      // Without this, zones stay un-triggered until the next state_changed event
+      let seeded = 0;
+      Object.values(S.serverHaStates).forEach(st => {
+        if (st.entity_id && st.state) {
+          if (sensorToZones[st.entity_id]) {
+            onStateChanged(st.entity_id, st.state);
+            seeded++;
+          }
+        }
+      });
+      if (seeded > 0) console.log(`[HA-Overwatch] Seeded triggered state for ${seeded} zone sensors`);
+      return;
+    }
+    if (msg.type === "event" && S.HA_REGISTRY_EVENTS.includes(msg.event?.event_type)) {
+      S.scheduleHARegistryRefresh(msg.event.event_type);
+      return;
+    }
+    if (msg.type === "event" && msg.event?.event_type === "state_changed") {
+      S.haListenerLastEventAt = Date.now();
+      const { entity_id, new_state, old_state } = msg.event.data || {};
+      if (!entity_id || !new_state) return;
+      // Keep full state cache up to date
+      S.serverHaStates[entity_id] = new_state;
+      const inZone = !!sensorToZones[entity_id]?.length;
+      if (inZone) {
+        console.log(`[HA-Overwatch] state_changed: ${entity_id} → ${new_state.state} (zone sensor)`);
+      }
+      onStateChanged(entity_id, new_state.state || "");
+      // Cascade switch state changes server-side so /ow/states stays consistent
+      // without relying on any browser being connected
+      cascadeSwitchState(entity_id, new_state.state || "", old_state ? old_state.state : null);
+    }
+
+    // Log a heartbeat every 50 events so we can confirm events are flowing
+    if (msg.type === "event") {
+      S.haListenerEventCount = (S.haListenerEventCount || 0) + 1;
+      if (S.haListenerEventCount === 1) {
+        console.log(`[HA-Overwatch] HA listener: first state_changed event received`);
+      }
+      if (S.haListenerEventCount % 50 === 0) {
+        console.log(`[HA-Overwatch] HA listener: ${S.haListenerEventCount} events received`);
+      }
+    }
+  }
+
+  // Call a HA switch service via supervisor REST API (fire-and-forget)
+  function callHASwitch(entityId, on) {
+    if (!process.env.SUPERVISOR_TOKEN) return;
+    // Update local cache immediately so next /ow/states poll reflects it
+    // Create a stub if entity not yet in cache (e.g. newly created floor entity)
+    S.serverHaStates[entityId] = {
+      ...(S.serverHaStates[entityId] || { entity_id: entityId, attributes: {} }),
+      state: on ? 'on' : 'off',
+    };
+    const body = JSON.stringify({ entity_id: entityId });
+    const req = http.request({
+      hostname: 'supervisor', port: 80,
+      path: `/core/api/services/switch/${on ? 'turn_on' : 'turn_off'}`,
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.SUPERVISOR_TOKEN}`,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body),
+      },
+    }, res => res.resume());
+    req.on('error', e => console.error(`[HA-Overwatch] callHASwitch error (${entityId}):`, e.message));
+    req.write(body);
+    req.end();
+  }
+
+  // Cascade switch state changes server-side — mirrors what app.js does in the browser
+  // This ensures /ow/states is always consistent regardless of any browser being open
+  function cascadeSwitchState(entityId, state, oldState) {
+    // Only process overwatch switch entities — skip sensors, cameras, etc.
+    if (!entityId.startsWith('switch.overwatch_')) return;
+    // Cascade only a real flip between on and off. When HA restarts, its
+    // switches pass through unavailable/unknown and come back restored; that
+    // is not a user action and must not reset every zone and camera (#7).
+    if (!S.isSwitchFlip(oldState, state)) return;
+    const on = (state || '').toLowerCase() === 'on';
+
+    // Zone master → all groups + zones
+    if (entityId === 'switch.overwatch_zone_master') {
+      console.log(`[HA-Overwatch] Cascade: zone master → ${on ? 'on' : 'off'}`);
+      const allZones  = S.loadZones();
+      const allGroups = S.loadGroups();
+      allGroups.forEach(g => callHASwitch(`switch.overwatch_zone_group_${S.nameSlug(g.name) || g.id}`, on));
+      allZones.forEach(z  => callHASwitch(`switch.overwatch_zone_${S.nameSlug(z.name) || z.id}`, on));
+      return;
+    }
+
+    // Zone group → member zones
+    if (entityId.startsWith('switch.overwatch_zone_group_')) {
+      const slug = entityId.replace('switch.overwatch_zone_group_', '');
+      const allGroups = S.loadGroups();
+      const allZones  = S.loadZones();
+      const group = allGroups.find(g => (S.nameSlug(g.name) || g.id) === slug);
+      if (group) {
+        console.log(`[HA-Overwatch] Cascade: zone group ${slug} → ${on ? 'on' : 'off'}`);
+        (group.zone_ids || []).forEach(zid => {
+          const z = allZones.find(z => z.id === zid);
+          if (z) callHASwitch(`switch.overwatch_zone_${S.nameSlug(z.name) || z.id}`, on);
+        });
+      }
+      return;
+    }
+
+    // Camera all → all camera zones + cameras
+    if (entityId === 'switch.overwatch_camera_all') {
+      console.log(`[HA-Overwatch] Cascade: camera all → ${on ? 'on' : 'off'}`);
+      const allZones = S.loadZones();
+      allZones.forEach(z => {
+        if ((z.cameras || []).length > 0) {
+          callHASwitch(`switch.overwatch_camera_zone_${S.nameSlug(z.name) || z.id}`, on);
+          (z.cameras || []).forEach(camId => {
+            const safe = camId.replace(/^camera\./, '').replace(/[^a-z0-9]+/g, '_');
+            callHASwitch(`switch.overwatch_camera_${safe}`, on);
+          });
+        }
+      });
+      return;
+    }
+
+    // Camera group → member camera zones + cameras
+    if (entityId.startsWith('switch.overwatch_camera_group_')) {
+      const slug = entityId.replace('switch.overwatch_camera_group_', '');
+      const allGroups = S.loadGroups();
+      const allZones  = S.loadZones();
+      const group = allGroups.find(g => (S.nameSlug(g.name) || g.id) === slug);
+      if (group) {
+        console.log(`[HA-Overwatch] Cascade: camera group ${slug} → ${on ? 'on' : 'off'}`);
+        (group.zone_ids || []).forEach(zid => {
+          const z = allZones.find(z => z.id === zid);
+          if (z && (z.cameras || []).length > 0) {
+            callHASwitch(`switch.overwatch_camera_zone_${S.nameSlug(z.name) || z.id}`, on);
+            (z.cameras || []).forEach(camId => {
+              const safe = camId.replace(/^camera\./, '').replace(/[^a-z0-9]+/g, '_');
+              callHASwitch(`switch.overwatch_camera_${safe}`, on);
+            });
+          }
+        });
+      }
+      return;
+    }
+
+    // Camera zone → member cameras
+    if (entityId.startsWith('switch.overwatch_camera_zone_')) {
+      const slug = entityId.replace('switch.overwatch_camera_zone_', '');
+      const allZones = S.loadZones();
+      const zone = allZones.find(z => (S.nameSlug(z.name) || z.id) === slug);
+      if (zone && (zone.cameras || []).length > 0) {
+        console.log(`[HA-Overwatch] Cascade: camera zone ${slug} → ${on ? 'on' : 'off'}`);
+        (zone.cameras || []).forEach(camId => {
+          const safe = camId.replace(/^camera\./, '').replace(/[^a-z0-9]+/g, '_');
+          callHASwitch(`switch.overwatch_camera_${safe}`, on);
+        });
+      }
+      return;
+    }
+
+    // Zone floor → all zones on that floor
+    if (entityId.startsWith('switch.overwatch_zone_floor_')) {
+      const fid = entityId.replace('switch.overwatch_zone_floor_', '');
+      const allZones  = S.loadZones();
+      const allFloors = S.loadFloors();
+      const isFirstFloor = allFloors.length === 0 || allFloors[0].id === fid;
+      // Zones with no floor_id belong to the first floor
+      const floorZones = allZones.filter(z => z.floor_id === fid || (!z.floor_id && isFirstFloor));
+      console.log(`[HA-Overwatch] Zone floor cascade: fid=${fid}, allZones=${allZones.length}, matched=${floorZones.length}`);
+      floorZones.forEach(z => callHASwitch(`switch.overwatch_zone_${S.nameSlug(z.name) || z.id}`, on));
+      return;
+    }
+
+    // Camera floor → all camera zones + cameras on that floor
+    if (entityId.startsWith('switch.overwatch_camera_floor_')) {
+      const fid = entityId.replace('switch.overwatch_camera_floor_', '');
+      const allZones  = S.loadZones();
+      const allFloors = S.loadFloors();
+      const isFirstFloor = allFloors.length === 0 || allFloors[0].id === fid;
+      // Zones with no floor_id belong to the first floor
+      const floorZones = allZones.filter(z =>
+        (z.floor_id === fid || (!z.floor_id && isFirstFloor)) && (z.cameras || []).length > 0);
+      console.log(`[HA-Overwatch] Camera floor cascade: fid=${fid}, allZones=${allZones.length}, matched=${floorZones.length}`);
+      floorZones.forEach(z => {
+        callHASwitch(`switch.overwatch_camera_zone_${S.nameSlug(z.name) || z.id}`, on);
+        (z.cameras || []).forEach(camId => {
+          const safe = camId.replace(/^camera\./, '').replace(/[^a-z0-9]+/g, '_');
+          callHASwitch(`switch.overwatch_camera_${safe}`, on);
+        });
+      });
+      return;
+    }
+  }
+
+  function onStateChanged(entityId, state) {
+    const zones = sensorToZones[entityId];
+    if (!zones || !zones.length) return; // not a tracked sensor — fast exit
+
+    console.log(`[HA-Overwatch] Sensor state: ${entityId} → ${state} (affects ${zones.length} zone(s))`);
+    const triggered = ["on","open","detected","home","triggered","motion"]
+      .includes((state || "").toLowerCase());
+
+    zones.forEach(zone => {
+      const wasTriggered = !!triggeredZones[zone.id];
+      triggeredZones[`${zone.id}::${entityId}`] = triggered;
+      const zoneNowTriggered = (zone.sensors || []).some(sid =>
+        triggeredZones[`${zone.id}::${sid}`] === true);
+      if (zoneNowTriggered !== wasTriggered) {
+        triggeredZones[zone.id] = zoneNowTriggered;
+        // Update global state so /ow/triggered endpoint reflects current state
+        const slug = S.nameSlug(zone.name) || zone.id;
+        S.globalTriggeredZones[slug] = zoneNowTriggered;
+        pushBinarySensor(zone, zoneNowTriggered);
+      }
+    });
+  }
+
+  function pushBinarySensor(zone, isTriggered) {
+    // Disabled in 0.05.06-server-hotfix1: generated binary_sensor entities poll /ow/triggered.
+    // Direct /api/states pushes can leave stale triggered states after entity exclusions/reloads.
+    return;
+    if (!process.env.SUPERVISOR_TOKEN) return;
+    const slug     = S.nameSlug(zone.name) || zone.id;
+    const entityId = `binary_sensor.overwatch_zone_${slug}_triggered`;
+    const name     = `Zone Triggered: ${zone.name || zone.id}`;
+    console.log(`[HA-Overwatch] Binary sensor push: ${entityId} → ${isTriggered ? "on" : "off"}`);
+    const body = JSON.stringify({
+      state: isTriggered ? "on" : "off",
+      attributes: { friendly_name: name, device_class: "motion" },
+    });
+    const req = http.request({
+      hostname: "supervisor",
+      port:     80,
+      path:     `/core/api/states/${entityId}`,
+      method:   "POST",
+      headers:  {
+        "Authorization":  `Bearer ${process.env.SUPERVISOR_TOKEN}`,
+        "Content-Type":   "application/json",
+        "Content-Length": Buffer.byteLength(body),
+      },
+    }, res => {
+      console.log(`[HA-Overwatch] Binary sensor push response: ${res.statusCode} for ${entityId}`);
+      res.resume();
+    });
+    req.on("error", e => console.error(`[HA-Overwatch] Binary sensor push error: ${e.message}`));
+    req.write(body);
+    req.end();
+  }
+
+  haConn.start();
+}
+
+// WebSocket proxy — only active in add-on mode (SUPERVISOR_TOKEN present).
+// Uses the ha_token stored in ui.yaml (entered once by user in Settings).
+// This is the only reliable way to authenticate with HA Core WebSocket from an add-on.
+S.server.on("upgrade", (req, socket, head) => {
+  const supervisorToken = process.env.SUPERVISOR_TOKEN;
+  if (!supervisorToken) { socket.destroy(); return; }
+  // Full HA API access: only for admins who came through HA ingress.
+  if (S.auth.identify(req).role !== "admin") {
+    console.warn("[HA-Overwatch] WS proxy refused: not an ingress (admin) connection");
+    try { socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); } catch {}
+    socket.destroy();
+    return;
+  }
+
+  const url = req.url || "";
+  if (!url.includes("websocket")) { socket.destroy(); return; }
+
+  console.log("[HA-Overwatch] WebSocket → proxying to HA");
+
+  // Cache browser WS key before async operations
+  socket._cachedKey = req.headers["sec-websocket-key"] || "";
+
+  // Load ha_token from ui.yaml — the user enters this once in Settings
+  const cfg      = S.loadConfig();
+  const haToken  = cfg.ha_token || "";
+
+  if (!haToken) {
+    console.log("[HA-Overwatch] WS proxy: no ha_token in ui.yaml — browser must connect directly");
+    // Don't proxy — let browser handle it (will fail without token, shows message to user)
+    socket.destroy();
+    return;
+  }
+
+  openWSProxy(socket, haToken);
+});
+
+function openWSProxy(socket, haToken) {
+  const crypto     = require("crypto");
+  const browserKey = socket._cachedKey || "";
+
+  // Complete the browser WebSocket handshake
+  const acceptKey = crypto.createHash("sha1")
+    .update(browserKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+
+  socket.write(
+    "HTTP/1.1 101 Switching Protocols\r\n" +
+    "Upgrade: websocket\r\n" +
+    "Connection: Upgrade\r\n" +
+    `Sec-WebSocket-Accept: ${acceptKey}\r\n` +
+    "\r\n"
+  );
+
+  // Connect via supervisor API — avoids external auth/login warning events
+  const supervisorTok = process.env.SUPERVISOR_TOKEN || "";
+  const haReq = http.request({
+    hostname: "supervisor",
+    port:     80,
+    path:     "/core/api/websocket",
+    headers: {
+      "Host":                  "supervisor",
+      "Upgrade":               "websocket",
+      "Connection":            "Upgrade",
+      "Sec-WebSocket-Key":     crypto.randomBytes(16).toString("base64"),
+      "Sec-WebSocket-Version": "13",
+      "Authorization":         `Bearer ${supervisorTok}`,
+    },
+  });
+
+  haReq.on("upgrade", (haRes, haSocket, haHead) => {
+    console.log("[HA-Overwatch] WS proxy: HA upgrade successful");
+
+    let authState = "waiting_for_ha"; // waiting_for_ha → forwarded_to_browser → done
+    let haBuf     = haHead.length > 0 ? Buffer.from(haHead) : Buffer.alloc(0);
+    let broBuf    = Buffer.alloc(0); // browser data buffer during auth
+
+    // HA → Browser
+    function processHAData(chunk) {
+      if (authState === "done") { try { socket.write(chunk); } catch {} return; }
+      haBuf = Buffer.concat([haBuf, chunk]);
+      const payload = extractWsPayload(haBuf);
+      if (payload === null) return;
+
+      try {
+        const msg = JSON.parse(payload);
+        console.log("[HA-Overwatch] WS proxy HA msg:", msg.type);
+
+        if (authState === "waiting_for_ha" && msg.type === "auth_required") {
+          // Self-auth using SUPERVISOR_TOKEN — don't involve browser
+          const tok = process.env.SUPERVISOR_TOKEN || haToken;
+          sendWsFrame(haSocket, JSON.stringify({ type: "auth", access_token: tok }));
+          haBuf = Buffer.alloc(0);
+          authState = "forwarded_to_browser";
+          return;
+        }
+
+        if (msg.type === "auth_ok" || msg.type === "auth_invalid") {
+          console.log("[HA-Overwatch] WS proxy: auth result from HA:", msg.type);
+          try { socket.write(haBuf); } catch {}
+          haBuf = Buffer.alloc(0);
+          authState = "done";
+          // Flush any buffered browser data
+          if (broBuf.length > 0) { try { haSocket.write(broBuf); } catch {} broBuf = Buffer.alloc(0); }
+          return;
+        }
+      } catch {}
+
+      try { socket.write(haBuf); } catch {}
+      haBuf = Buffer.alloc(0);
+      authState = "done";
+    }
+
+    // Browser → HA: intercept auth message and replace token
+    function processBrowserData(chunk) {
+      // Always inspect browser data for auth messages first — even after authState=done.
+      // The browser sends its auth token AFTER receiving auth_ok (because it processed
+      // auth_required → sends auth token). By then authState is already "done" and without
+      // this guard the browser's auth message gets forwarded to HA, which closes the
+      // connection with code 1000 since it already authenticated successfully.
+      const parsed = tryParseWsFrame(chunk);
+      if (parsed !== null) {
+        try {
+          const msg = JSON.parse(parsed);
+          if (msg.type === "auth") {
+            // Silently discard — proxy already authenticated via SUPERVISOR_TOKEN.
+            // Never forward browser auth messages to HA regardless of authState.
+            if (authState !== "done") broBuf = Buffer.alloc(0);
+            console.log("[HA-Overwatch] WS proxy: suppressed browser auth message (authState=" + authState + ")");
+            return;
+          }
+        } catch {}
+      }
+
+      if (authState === "done") { try { haSocket.write(chunk); } catch {} return; }
+
+      // Buffer browser data during auth exchange
+      broBuf = Buffer.concat([broBuf, chunk]);
+      const payload = extractWsPayload(broBuf);
+      if (payload === null) return;
+
+      try {
+        const msg = JSON.parse(payload);
+        if (msg.type === "auth") {
+          // Discard — already authed with SUPERVISOR_TOKEN when HA sent auth_required
+          console.log("[HA-Overwatch] WS proxy: discarding browser auth (already authed via supervisor)");
+          broBuf = Buffer.alloc(0);
+          return;
+        }
+      } catch {}
+
+      // Not an auth message — forward as-is
+      try { haSocket.write(broBuf); } catch {}
+      broBuf = Buffer.alloc(0);
+    }
+
+    if (haBuf.length > 0) processHAData(Buffer.alloc(0));
+    haSocket.on("data",  processHAData);
+    haSocket.on("end",   () => { try { socket.end();     } catch {} });
+    haSocket.on("error", e  => { console.error("[HA-Overwatch] WS HA error:", e.message); socket.destroy(); });
+
+    socket.on("data",  processBrowserData);
+    socket.on("end",   () => { try { haSocket.end();    } catch {} });
+    socket.on("error", () => { haSocket.destroy(); });
+  });
+
+  haReq.on("error", e => {
+    console.error("[HA-Overwatch] WS proxy request error:", e.message);
+    socket.destroy();
+  });
+  haReq.end();
+}
+
+// Extract payload string from a WebSocket frame (text frames only, unmasked)
+// Try to parse the FIRST WebSocket text frame from buf (handles masked browser frames).
+// Returns the payload string if a complete frame is found, null otherwise.
+// Unlike extractWsPayload, this handles masked frames from the browser side.
+function tryParseWsFrame(buf) {
+  if (buf.length < 2) return null;
+  const opcode = buf[0] & 0x0f;
+  if (opcode !== 1) return null; // only text frames
+  const masked = (buf[1] & 0x80) !== 0;
+  let len = buf[1] & 0x7f;
+  let offset = 2;
+  if (len === 126) {
+    if (buf.length < 4) return null;
+    len = buf.readUInt16BE(2); offset = 4;
+  } else if (len === 127) {
+    if (buf.length < 10) return null;
+    const hi = buf.readUInt32BE(2); const lo = buf.readUInt32BE(6);
+    if (hi > 0) return null;
+    len = lo; offset = 10;
+  }
+  if (masked) offset += 4;
+  if (buf.length < offset + len) return null;
+  const payload = Buffer.from(buf.slice(offset, offset + len));
+  if (masked) {
+    const mask = buf.slice(offset - 4, offset);
+    for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+  }
+  return payload.toString("utf8");
+}
+
+function extractWsPayload(buf) {
+  if (buf.length < 2) return null;
+  const firstByte  = buf[0];
+  const secondByte = buf[1];
+  const opcode     = firstByte & 0x0f;
+  if (opcode !== 1) return null; // only handle text frames
+  const masked = (secondByte & 0x80) !== 0;
+  let len    = secondByte & 0x7f;
+  let offset = 2;
+  if (len === 126) {
+    if (buf.length < 4) return null;
+    len = buf.readUInt16BE(2);
+    offset = 4;
+  } else if (len === 127) {
+    // 8-byte extended length — used for large frames like get_states response
+    if (buf.length < 10) return null;
+    const hi = buf.readUInt32BE(2);
+    const lo = buf.readUInt32BE(6);
+    if (hi > 0) return null; // >4GB, not realistic
+    len = lo;
+    offset = 10;
+  }
+  if (masked) offset += 4;
+  if (buf.length < offset + len) return null;
+  const payload = Buffer.from(buf.slice(offset, offset + len));
+  if (masked) {
+    const mask = buf.slice(offset - 4, offset);
+    for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+  }
+  return payload.toString("utf8");
+}
+
+// Write an unmasked WebSocket text frame to a socket
+function sendWsFrame(sock, text) {
+  const payload = Buffer.from(text, "utf8");
+  const len     = payload.length;
+  let   header;
+  if      (len < 126)   header = Buffer.from([0x81, len]);
+  else if (len < 65536) header = Buffer.from([0x81, 126, (len >> 8) & 0xff, len & 0xff]);
+  else return;
+  try { sock.write(Buffer.concat([header, payload])); } catch {}
+}

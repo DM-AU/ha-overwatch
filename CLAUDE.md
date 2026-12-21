@@ -47,7 +47,7 @@ Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for
 ## Code map (short; full detail in docs/ARCHITECTURE.md)
 
 - `ha-overwatch/config.yaml`, `Dockerfile`, `run.sh`, `build.yaml`: add-on packaging.
-- `ha-overwatch/dashboard/server.js`: Node HTTP server: shared server state and helpers, access check, HA WebSocket listener, static files. `/ow/*` routes are in `server-modules/routes/<feature>.js`.
+- `ha-overwatch/dashboard/server.js`: Node server start-up. The rest of the server is in `server-modules/core/` (shared state on `S`, see its README) and the `/ow/*` routes in `server-modules/routes/<feature>.js`.
 - `ha-overwatch/dashboard/server-modules/`: server-side modules split out of server.js (`ha-connection.js`: the HA WebSocket connection). Server npm dependencies are pinned in `ha-overwatch/package.json`.
 - `ha-overwatch/dashboard/core/` and `features/<name>/`: the dashboard runtime (formerly `app.js`), split by feature, each folder with a README. `modules/ow-*.js`: earlier feature modules, loaded as classic scripts before the runtime.
 - `ha-overwatch/dashboard/features/<name>/`: features split into their own folder, each with a README (so far `automations/`, the Automation Editor). `cameras.js`: camera wall.
