@@ -283,8 +283,10 @@ function bindPan() {
     if (mapLocked && !editorMode) return;
     if (editorMode) {
       const t = e.target;
-      // Don't start pan if clicking zone handles, polygons, or the zones-editor panel
-      if (t.classList.contains("zone-handle") || t.classList.contains("zone-polygon")) return;
+      // Don't start pan on zone handles, or on polygons while editing points (they drag the zone).
+      // Otherwise a drag that starts on a zone pans the map; a tap selects the zone (#65).
+      if (t.classList.contains("zone-handle")) return;
+      if (t.classList.contains("zone-polygon") && isEditingPoints) return;
       if (isCreatingZone) return;
       if (e.target.closest(".zones-editor")) return;
     }

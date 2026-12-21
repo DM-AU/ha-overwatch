@@ -44,4 +44,5 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Editing a zone: other zones not clickable, no linked entities removed when aligning
 - [ ] With two floors shown, the Zone Editor floor list switches between both floors' zones
 - [ ] A long sensor list in the Zone Editor stays where it was scrolled while sensors change
+- [ ] Dragging over a zone pans the map (live and editor, one or two floors); a tap opens or selects it; Edit Zone drag still moves the zone
 - [ ] Saved settings persist after an add-on restart

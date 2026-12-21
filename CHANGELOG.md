@@ -8,6 +8,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 - Zone Editor with two floors shown side by side: choosing a floor in the editor's floor list now switches the editor to that floor's zones and selects the panel showing it, instead of doing nothing (#63).
+- Map: pressing and dragging over a zone now pans the map, in live view and in the Zone Editor, on one map or two floors side by side. A tap still opens the zone's pop-up or selects it; while editing points, a drag on a zone still moves it (#65).
 - Zone Editor: a zone's device list (Sensors, Cameras ...) no longer jumps back to the top while you scroll it. Its scroll position is kept when the editor redraws, and while you are scrolling, sensor changes only update the state dots (#64).
 
 ## [0.05.36.01] - 2026-12-21
