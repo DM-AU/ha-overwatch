@@ -14,11 +14,7 @@ function checkZoneStateChanges() {
       state = "disabled";
     } else {
       const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggered);
-      const statesReady2   = haStatesLoaded || Object.keys(haStates).length > 50;
-      const anyUnavailable = statesReady2 && sensors.length > 0 && sensors.some(id => {
-        const st = haStates[id];
-        return !st || (st.state || "").toLowerCase() === "unavailable";
-      });
+      const anyUnavailable = !!zoneFaultEntity(zone);
       if (anyTriggered)   state = "triggered";
       else if (anyUnavailable) state = "fault";
     }
@@ -47,7 +43,8 @@ function checkZoneStateChanges() {
     if (prev === "triggered" && state !== "triggered") {
       const type       = detectEntityType(sensors[0] || "");
       const zoneColour = resolveColour(entityTypeColour(type));
-      startZoneFade(zone.id, zoneColour); // always fresh — prev trigger cleared
+      // Fade in the colour the zone was drawn in (a door-only zone has no sensors[0]).
+      startZoneFade(zone.id, zoneLitState[zone.id]?.hex || zoneColour); // always fresh — prev trigger cleared
       logEvent(
         "ok",
         `Cleared`,
@@ -59,10 +56,7 @@ function checkZoneStateChanges() {
 
     // Normal → Fault (new offline entity)
     if (prev !== "fault" && state === "fault") {
-      const offlineEntity = sensors.find(id => {
-        const st = haStates[id];
-        return !st || (st.state || "").toLowerCase() === "unavailable";
-      });
+      const offlineEntity = zoneFaultEntity(zone);
       logEvent(
         "warn",
         `Fault — entity unavailable: ${offlineEntity || "unknown"}`,
@@ -375,12 +369,7 @@ function _renderZonesInternal(targetSvg) {
     // Fault display must be independent from armed/disarmed state. getZoneState()
     // returns "disabled" before evaluating sensors when the zone is disarmed,
     // so render-time fault detection checks sensor availability directly.
-    const zoneFaultSensors = (zone.sensors || []).filter(e => !isEntityGhosted(e));
-    const zoneFaultStatesReady = haStatesLoaded || Object.keys(haStates).length > 50;
-    const hasUnavailableSensor = zoneFaultStatesReady && zoneFaultSensors.some(id => {
-      const st = haStates[id];
-      return !st || String(st.state || '').toLowerCase() === "unavailable";
-    });
+    const hasUnavailableSensor = !!zoneFaultEntity(zone);
     const isFault      = haConnected && (zoneState === "fault" || hasUnavailableSensor);
     const fadeAlpha    = getZoneFadeAlpha(zone.id);
     const isFading     = fadeAlpha > 0;
@@ -404,6 +393,7 @@ function _renderZonesInternal(targetSvg) {
     poly.setAttribute("points", pointsStr || "0,0");
     poly.dataset.zoneId = zone.id;
 
+    let litHex = ""; // set when this zone is drawn lit in live mode (see noteZoneLit)
     let cls = "zone-polygon";
     if (editorMode && isSelected) cls += " selected";
     if (isHighlight) cls += " zone-highlight";
@@ -446,6 +436,7 @@ function _renderZonesInternal(targetSvg) {
       const type = detectEntityType(triggeredEntity || "door");
       const hex  = resolveColour(entityTypeColour(type));
       const fillAlpha   = flashPhase ? 0.18 : 0.65;
+      litHex = hex;
       poly.style.transition  = 'none'; // bypass CSS transition so flash is instant
       poly.style.fill        = hexToRgba(hex, fillAlpha);
       poly.style.stroke      = hexToRgba(hex, fillAlpha * 0.7);
@@ -487,6 +478,7 @@ function _renderZonesInternal(targetSvg) {
         const type = detectEntityType(activeEntity || "door");
         const hex  = resolveColour(entityTypeColourOff(type));
         const fillAlpha = flashPhase ? 0.15 : 0.45;
+        litHex = hex;
         poly.style.fill        = hexToRgba(hex, fillAlpha);
         poly.style.stroke      = hexToRgba(hex, fillAlpha * 0.8);
         poly.style.strokeWidth = String(1 / zoom.scale);
@@ -500,6 +492,7 @@ function _renderZonesInternal(targetSvg) {
     }
 
     svg.appendChild(poly);
+    if (!editorMode && !isHighlight) noteZoneLit(zone.id, litHex);
     // In live mode, every zone polygon must be clickable to open the zone popup
     if (!editorMode && !isHidden) poly.style.pointerEvents = 'all';
 

@@ -97,6 +97,39 @@ function closeZonePopup() {
   _zonePopupZoneId = null;
 }
 
+// Fault (D-012): an unavailable entity shows FAULT in orange, never on/off or closed.
+const ZP_FAULT_COLOUR = '#ff9500';
+function _zpSensorView(e) {
+  if (isEntityFaulted(e)) return { dot: ZP_FAULT_COLOUR, color: ZP_FAULT_COLOUR, text: 'FAULT' };
+  const triggered = isEntityTriggered(e);
+  const state = haStates[e]?.state || '—';
+  return { dot: triggered ? '#ff3b30' : '#34c759', color: triggered ? '#ff6b6b' : '#34c759', text: String(state).toUpperCase() };
+}
+function _zpDoorView(pin) {
+  if (isEntityFaulted(pin.sensor_entity) || isEntityFaulted(pin.control_entity)) {
+    return { dot: ZP_FAULT_COLOUR, color: ZP_FAULT_COLOUR, text: 'FAULT' };
+  }
+  const open = pin.sensor_entity ? doorPinIsOpen(pin) : false;
+  const c = open ? '#ff9500' : '#34c759';
+  return { dot: c, color: c, text: String(doorPinDisplayState(pin)).toUpperCase() };
+}
+function _zpPaintToggles(popup) {
+  const paint = (sel, onBg, onBorder, onColour) => popup.querySelectorAll(sel).forEach(btn => {
+    const e = btn.dataset.entity;
+    const fault = isEntityFaulted(e);
+    const on = !fault && haStates[e]?.state === 'on';
+    btn.disabled           = fault;
+    btn.title              = fault ? 'Fault: unavailable in Home Assistant' : '';
+    btn.style.cursor       = fault ? 'default' : 'pointer';
+    btn.style.background   = fault ? 'rgba(255,149,0,0.12)' : on ? onBg : 'rgba(255,255,255,0.06)';
+    btn.style.borderColor  = fault ? 'rgba(255,149,0,0.5)'  : on ? onBorder : 'rgba(255,255,255,0.12)';
+    btn.style.color        = fault ? ZP_FAULT_COLOUR : on ? onColour : '#888';
+    btn.textContent        = fault ? 'FAULT' : on ? 'ON' : 'OFF';
+  });
+  paint('.zp-light-toggle', 'rgba(255,204,0,0.2)', 'rgba(255,204,0,0.5)', '#ffcc00');
+  paint('.zp-siren-toggle', 'rgba(255,59,48,0.2)', 'rgba(255,59,48,0.5)', '#ff6b6b');
+}
+
 function renderZonePopupContent() {
   const popup = _zonePopupEl;
   if (!popup || !_zonePopupZoneId) return;
@@ -131,12 +164,11 @@ function renderZonePopupContent() {
     <div style="margin-bottom:10px;">
       <div style="font-size:10px;text-transform:uppercase;color:#555;letter-spacing:0.1em;margin-bottom:4px;">Sensors</div>
       ${sensors_.map(e => {
-        const triggered = isEntityTriggered(e);
-        const state = haStates[e]?.state || '—';
+        const v = _zpSensorView(e);
         return `<div data-sensor-id="${escapeHtml(e)}" style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
-          <span class="sensor-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${triggered ? '#ff3b30' : '#34c759'};margin-right:7px;flex-shrink:0;"></span>
+          <span class="sensor-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${v.dot};margin-right:7px;flex-shrink:0;"></span>
           <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(e.split('.').pop())}</span>
-          <span class="sensor-state" style="color:${triggered ? '#ff6b6b' : '#34c759'};font-size:11px;font-weight:600;margin-left:6px;">${escapeHtml(state.toUpperCase())}</span>
+          <span class="sensor-state" style="color:${v.color};font-size:11px;font-weight:600;margin-left:6px;">${escapeHtml(v.text)}</span>
         </div>`;
       }).join('')}
     </div>` : '';
@@ -147,15 +179,14 @@ function renderZonePopupContent() {
       <div style="font-size:10px;text-transform:uppercase;color:#555;letter-spacing:0.1em;margin-bottom:4px;">Doors & Windows</div>
       ${doors_.map(pin => {
         const sensorId = pin.sensor_entity || '';
-        const state = doorPinDisplayState(pin);
-        const open = pin.sensor_entity ? doorPinIsOpen(pin) : false;
+        const v = _zpDoorView(pin);
         const info = doorControlInfo(pin);
         const label = pin.name || sensorId.split('.').pop() || pin.control_entity || 'door/window';
         return `<div class="zp-door-row" data-door-pin-id="${escapeHtml(pin.id)}" data-door-sensor-id="${escapeHtml(sensorId)}" style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);gap:6px;">
-          <span class="door-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${open ? '#ff9500' : '#34c759'};flex-shrink:0;"></span>
+          <span class="door-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${v.dot};flex-shrink:0;"></span>
           <span title="${escapeHtml(sensorId)}" style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🚪 ${escapeHtml(label)}</span>
-          <span class="door-state" style="color:${open ? '#ff9500' : '#34c759'};font-size:11px;font-weight:600;margin-left:4px;">${escapeHtml(String(state).toUpperCase())}</span>
-          ${info ? `<button class="zp-door-control" data-pin-id="${escapeHtml(pin.id)}" style="background:rgba(0,150,255,0.15);border:1px solid rgba(0,150,255,0.35);color:#4db8ff;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;flex-shrink:0;">${escapeHtml(info.label)}</button>` : ''}
+          <span class="door-state" style="color:${v.color};font-size:11px;font-weight:600;margin-left:4px;">${escapeHtml(v.text)}</span>
+          ${info ? `<button class="zp-door-control" data-pin-id="${escapeHtml(pin.id)}" ${isEntityFaulted(pin.control_entity) ? 'disabled title="Fault: unavailable in Home Assistant"' : ''} style="background:rgba(0,150,255,0.15);border:1px solid rgba(0,150,255,0.35);color:#4db8ff;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;flex-shrink:0;">${escapeHtml(info.label)}</button>` : ''}
         </div>`;
       }).join('')}
     </div>` : '';
@@ -172,12 +203,10 @@ function renderZonePopupContent() {
           ${allLightsOn ? 'All OFF' : 'All ON'}</button>` : ''}
       </div>
       ${lights_.map(e => {
-        const on = haStates[e]?.state === 'on';
         return `<div style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
           <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">💡 ${escapeHtml(e.split('.').pop())}</span>
           <button class="zp-light-toggle" data-entity="${escapeHtml(e)}"
-            style="background:${on ? 'rgba(255,204,0,0.2)' : 'rgba(255,255,255,0.06)'};border:1px solid ${on ? 'rgba(255,204,0,0.5)' : 'rgba(255,255,255,0.12)'};color:${on ? '#ffcc00' : '#888'};border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;">
-            ${on ? 'ON' : 'OFF'}</button>
+            style="border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;"></button>
         </div>`;
       }).join('')}
     </div>` : '';
@@ -194,12 +223,10 @@ function renderZonePopupContent() {
           ${allSirensOn ? 'All OFF' : 'All ON'}</button>` : ''}
       </div>
       ${sirens_.map(e => {
-        const on = haStates[e]?.state === 'on';
         return `<div style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
           <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🔊 ${escapeHtml(e.split('.').pop())}</span>
           <button class="zp-siren-toggle" data-entity="${escapeHtml(e)}"
-            style="background:${on ? 'rgba(255,59,48,0.2)' : 'rgba(255,255,255,0.06)'};border:1px solid ${on ? 'rgba(255,59,48,0.5)' : 'rgba(255,255,255,0.12)'};color:${on ? '#ff6b6b' : '#888'};border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;">
-            ${on ? 'ON' : 'OFF'}</button>
+            style="border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;"></button>
         </div>`;
       }).join('')}
     </div>` : '';
@@ -226,6 +253,7 @@ function renderZonePopupContent() {
     </div>` : '';
 
   popup.innerHTML = `<div style="padding:14px;">${armHtml}${sensorHtml}${doorHtml}${lightHtml}${sirenHtml}${cameraHtml}</div>`;
+  _zpPaintToggles(popup);
 
   // ── Wire events ───────────────────────────────────────────
   popup.querySelector('#zpClose')?.addEventListener('click', closeZonePopup);
@@ -266,6 +294,7 @@ function renderZonePopupContent() {
   popup.querySelectorAll('.zp-light-toggle').forEach(btn => {
     btn.addEventListener('click', () => {
       const e = btn.dataset.entity;
+      if (isEntityFaulted(e)) return;
       const on = haStates[e]?.state === 'on';
       if (haStates[e]) haStates[e] = { ...haStates[e], state: on ? 'off' : 'on' };
       _callService(e, on ? 'turn_off' : 'turn_on');
@@ -276,7 +305,7 @@ function renderZonePopupContent() {
   // All lights on/off
   popup.querySelector('.zp-all-lights')?.addEventListener('click', btn => {
     const turnOn = btn.currentTarget.dataset.on === '1';
-    lights_.forEach(e => {
+    lights_.filter(e => !isEntityFaulted(e)).forEach(e => {
       if (haStates[e]) haStates[e] = { ...haStates[e], state: turnOn ? 'on' : 'off' };
       _callService(e, turnOn ? 'turn_on' : 'turn_off');
     });
@@ -287,6 +316,7 @@ function renderZonePopupContent() {
   popup.querySelectorAll('.zp-siren-toggle').forEach(btn => {
     btn.addEventListener('click', () => {
       const e = btn.dataset.entity;
+      if (isEntityFaulted(e)) return;
       const on = haStates[e]?.state === 'on';
       if (haStates[e]) haStates[e] = { ...haStates[e], state: on ? 'off' : 'on' };
       _callService(e, on ? 'turn_off' : 'turn_on');
@@ -297,7 +327,7 @@ function renderZonePopupContent() {
   // All sirens on/off
   popup.querySelector('.zp-all-sirens')?.addEventListener('click', btn => {
     const turnOn = btn.currentTarget.dataset.on === '1';
-    sirens_.forEach(e => {
+    sirens_.filter(e => !isEntityFaulted(e)).forEach(e => {
       if (haStates[e]) haStates[e] = { ...haStates[e], state: turnOn ? 'on' : 'off' };
       _callService(e, turnOn ? 'turn_on' : 'turn_off');
     });
@@ -381,46 +411,30 @@ function refreshZonePopupIfOpen() {
   // Sensor dots + state text
   popup.querySelectorAll('[data-sensor-id]').forEach(row => {
     const e = row.dataset.sensorId;
-    const triggered = isEntityTriggered(e);
-    const state = haStates[e]?.state || '—';
+    const v = _zpSensorView(e);
     const dot  = row.querySelector('.sensor-dot');
     const text = row.querySelector('.sensor-state');
-    if (dot)  { dot.style.background = triggered ? '#ff3b30' : '#34c759'; }
-    if (text) { text.textContent = state.toUpperCase(); text.style.color = triggered ? '#ff6b6b' : '#34c759'; }
+    if (dot)  { dot.style.background = v.dot; }
+    if (text) { text.textContent = v.text; text.style.color = v.color; }
   });
 
   // Door/window rows + control button labels
   popup.querySelectorAll('[data-door-pin-id]').forEach(row => {
     const pin = doorPins.find(p => p.id === row.dataset.doorPinId);
     if (!pin) return;
-    const state = doorPinDisplayState(pin);
-    const open = pin.sensor_entity ? doorPinIsOpen(pin) : false;
+    const v = _zpDoorView(pin);
     const dot = row.querySelector('.door-dot');
     const text = row.querySelector('.door-state');
     const btn = row.querySelector('.zp-door-control');
     const info = doorControlInfo(pin);
-    if (dot)  { dot.style.background = open ? '#ff9500' : '#34c759'; }
-    if (text) { text.textContent = String(state).toUpperCase(); text.style.color = open ? '#ff9500' : '#34c759'; }
+    if (dot)  { dot.style.background = v.dot; }
+    if (text) { text.textContent = v.text; text.style.color = v.color; }
     if (btn && info) btn.textContent = info.label;
+    if (btn) btn.disabled = isEntityFaulted(pin.control_entity);
   });
 
-  // Light buttons
-  popup.querySelectorAll('.zp-light-toggle').forEach(btn => {
-    const on = haStates[btn.dataset.entity]?.state === 'on';
-    btn.style.background   = on ? 'rgba(255,204,0,0.2)'     : 'rgba(255,255,255,0.06)';
-    btn.style.borderColor  = on ? 'rgba(255,204,0,0.5)'     : 'rgba(255,255,255,0.12)';
-    btn.style.color        = on ? '#ffcc00' : '#888';
-    btn.textContent        = on ? 'ON' : 'OFF';
-  });
-
-  // Siren buttons
-  popup.querySelectorAll('.zp-siren-toggle').forEach(btn => {
-    const on = haStates[btn.dataset.entity]?.state === 'on';
-    btn.style.background   = on ? 'rgba(255,59,48,0.2)'     : 'rgba(255,255,255,0.06)';
-    btn.style.borderColor  = on ? 'rgba(255,59,48,0.5)'     : 'rgba(255,255,255,0.12)';
-    btn.style.color        = on ? '#ff6b6b' : '#888';
-    btn.textContent        = on ? 'ON' : 'OFF';
-  });
+  // Light and siren buttons (Fault when unavailable)
+  _zpPaintToggles(popup);
 
   // All-on/off buttons
   const lights_ = zone.lights || [];

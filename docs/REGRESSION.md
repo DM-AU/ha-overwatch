@@ -14,6 +14,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
 - [ ] Cameras and zone clear after cooldown, on every zone
 - [ ] An unavailable door or light shows as Fault, not as closed or off
+- [ ] A disarmed zone with an active sensor, and group-flash zones, fade out when they clear
 - [ ] Invalid helper entities do not raise zone or camera events
 - [ ] Tapping a camera opens live video within a few seconds on each tablet; the Live/Snapshot button switches; a camera that cannot stream shows snapshots
 - [ ] Full screen plays live video, and closing it returns the pop-up to live
