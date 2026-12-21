@@ -73,6 +73,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-030 HA changes apply without a restart** (2026-12-21). Overwatch follows HA registry change events. Background syncing from HA areas only adds devices to zones; removing devices stays a manual Sync in the zone editor.
 
+**D-031 The HA integration is kept as real files** (2026-12-21). The `ha_overwatch` integration lives in `ha-overwatch/integration/ha_overwatch/` and is edited there, never embedded in JavaScript. It is installed outside the served app folder and copied into HA's `custom_components` by the server on start, which fills in the integration key.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.
