@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.67] - 2026-12-21
+
+### Fixed
+- A camera whose video format the browser cannot play (for example H.265 on a PC without H.265 decoding) now falls back to snapshots straight away with `codec_unsupported_<codec>`, instead of a silent 20 to 30 second wait ending in `no_picture`. The player used to retry such errors quietly.
+
+### Changed
+- `no_picture` warnings now say how far loading got, for example `no_picture@playlist_loaded` or `no_picture@manifest_avc1.640033`, and a second fatal media error ends the attempt with its name.
+
 ## [0.05.35.66] - 2026-12-21
 
 ### Changed
