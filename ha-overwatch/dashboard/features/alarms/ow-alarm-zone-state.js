@@ -194,6 +194,26 @@ function getZoneFadeAlpha(zoneId) {
   return 0.55 * (1 - elapsed / dur);
 }
 
+// The map lights a zone in three ways: its own trigger (armed), a trigger in its
+// group (group flash mode), or an active sensor while disarmed. The renderer
+// reports each lit zone here, so whichever way a zone was lit, it fades out in
+// the colour it was showing when it goes dark (issue #27).
+const zoneLitState = {}; // zoneId -> { hex: string, at: ms last drawn lit }
+const ZONE_LIT_FADE_WINDOW_MS = 5000; // ignore stale marks, e.g. after a floor switch
+
+function noteZoneLit(zoneId, hex) {
+  const now = Date.now();
+  if (hex) {
+    zoneLitState[zoneId] = { hex, at: now };
+    delete zoneFadeState[zoneId]; // lit again: any running fade is stale
+    return;
+  }
+  const lit = zoneLitState[zoneId];
+  if (!lit) return;
+  delete zoneLitState[zoneId];
+  if (!zoneFadeState[zoneId] && now - lit.at < ZONE_LIT_FADE_WINDOW_MS) startZoneFade(zoneId, lit.hex);
+}
+
 /* ─── MASTER ALARM STATE ──────────────────────────────────── */
 // masterEnabled reads from the HA switch entity (switch.overwatch_zone_master).
 // Falls back to localStorage for initial render before HA connects.
@@ -355,6 +375,33 @@ function zoneTriggerEntities(zone) {
   return (zone.sensors || []).filter(e => !isEntityGhosted(e));
 }
 
+// Fault (D-012): an entity that is missing from HA or reports "unavailable".
+// Only judged once HA states have loaded, so startup never shows false faults.
+function haStatesReadyForFault() {
+  return haStatesLoaded || Object.keys(haStates).length > 50;
+}
+function isEntityFaulted(entityId) {
+  if (!entityId || !haStatesReadyForFault()) return false;
+  const st = haStates[entityId];
+  return !st || String(st.state || '').toLowerCase() === 'unavailable';
+}
+
+// Every entity whose loss makes a zone Fault: its sensors plus the sensor and
+// control entities of the door/window pins linked to it. Ghosted entities are ignored.
+function zoneFaultEntities(zone) {
+  if (!zone) return [];
+  const out = zoneTriggerEntities(zone).slice();
+  doorPins.filter(p => doorPinZoneIds(p).includes(zone.id)).forEach(p => {
+    [p.sensor_entity, p.control_entity].forEach(e => {
+      if (e && !isEntityGhosted(e) && !out.includes(e)) out.push(e);
+    });
+  });
+  return out;
+}
+function zoneFaultEntity(zone) {
+  return zoneFaultEntities(zone).find(isEntityFaulted) || '';
+}
+
 function zoneActiveTriggerEntity(zone) {
   if (!zone) return '';
   const s = (zone.sensors || []).filter(e => !isEntityGhosted(e)).find(isEntityTriggered);
@@ -388,14 +435,8 @@ function getZoneState(zone) {
   const zoneDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id));
   if (!sensors.length && !zoneDoorPins.length) return "normal";
   const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggered);
-  // Only fault if haStates has loaded (>50 entities) — avoids false fault at startup
-  // before the get_states response arrives. Also allow a brief grace period via
-  // haStatesLoaded flag set after the first successful states fetch.
-  const statesReady = haStatesLoaded || Object.keys(haStates).length > 50;
-  const anyUnavailable = statesReady && sensors.some(id => {
-    const st = haStates[id];
-    return !st || st.state === "unavailable";
-  });
+  // Fault covers sensors and linked door/window pins (see zoneFaultEntities).
+  const anyUnavailable = !!zoneFaultEntity(zone);
   if (anyTriggered)   return "triggered";
   if (anyUnavailable) return "fault";
   return "normal";

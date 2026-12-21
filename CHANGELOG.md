@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.70] - 2026-12-21
+
+### Fixed
+- An unavailable door or window sensor, or door control such as a lock, now puts its zone into Fault, as an unavailable motion sensor already did (#28).
+- The zone pop-up shows FAULT in orange for any unavailable sensor, door, light or siren, instead of an on/off button or a green CLOSED. Their buttons are disabled until the device is back (#28).
+- Zones now fade out when they go dark however they were lit: a disarmed zone with an active sensor, and the other zones of a group in group flash mode, used to switch off at once instead of fading (#27). A zone lit only by a door now fades in the door's colour.
+
 ## [0.05.35.69] - 2026-12-21
 
 ### Changed
