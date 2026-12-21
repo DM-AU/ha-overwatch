@@ -326,13 +326,20 @@ function haEntityText(e) {
     .filter(Boolean).join(' ').toLowerCase();
 }
 
+// Detections and alarms from cameras and hubs. A device named "Front Gate" or
+// "Garage Door Cam" gives its detection sensors names like "Front Gate Person
+// detected", which the door words above would otherwise claim.
+const HA_DETECTION_RE = /(^|[._\s-])(detect|detected|detection|alarm|cry|bark|barking|glass|break|dark|siren|horn|speaking|smoke|occupancy|presence|motion|person|animal|vehicle|package|doorbell|ring)([._\s-]|$)/;
+const HA_DETECTED_RE = /(^|[._\s-])(detected|detection)([._\s-]|$)/;
+
 function isHADoorEntity(e) {
   const eid = String(e?.entity_id || '').toLowerCase();
   const dc = haEntityDeviceClass(e);
   const text = haEntityText(e);
   if (!eid.startsWith('binary_sensor.')) return false;
   if (HA_DOOR_CLASSES.has(dc)) return true;
-  return HA_DOOR_INCLUDE_RE.test(text) && !HA_DOOR_EXCLUDE_RE.test(text);
+  if (dc) return false;   // HA says it is something else (motion, sound, smoke ...)
+  return HA_DOOR_INCLUDE_RE.test(text) && !HA_DOOR_EXCLUDE_RE.test(text) && !HA_DETECTION_RE.test(text);
 }
 
 const HA_AREA_FILTERS = {
@@ -343,7 +350,7 @@ const HA_AREA_FILTERS = {
     return eid.startsWith('binary_sensor.')
       && !eid.startsWith('binary_sensor.overwatch_')
       && !isHADoorEntity(e)
-      && (HA_ZONE_SENSOR_CLASSES.has(dc) || HA_OBJECT_DETECTION_RE.test(text));
+      && (HA_ZONE_SENSOR_CLASSES.has(dc) || HA_OBJECT_DETECTION_RE.test(text) || HA_DETECTED_RE.test(text));
   },
   cameras: e => String(e?.entity_id || '').startsWith('camera.'),
   lights: e => String(e?.entity_id || '').startsWith('light.'),

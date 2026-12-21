@@ -31,6 +31,9 @@ node scripts/test-device-changes.js
 echo "== Camera layout tests"
 node scripts/test-cam-layout.js
 
+echo "== HA area filter tests"
+node scripts/test-ha-filters.js
+
 echo "== Start server"
 DATA_DIR="$(mktemp -d)"
 mkdir -p "$DATA_DIR/config/zones"

@@ -33,6 +33,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Toggling an alarm or zone in HA updates the panel within 2 s, and the reverse
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
+- [ ] Sync on an HA-linked zone puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors
 - [ ] The Automation Editor opens at once and lists every Overwatch automation with the right ON or OFF; after saving one, the list shows the change; your own HA automations are not listed or changed
 
 ## Security and access

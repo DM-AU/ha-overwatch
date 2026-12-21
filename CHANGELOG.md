@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.10] - 2026-12-21
+
+### Fixed
+- HA area sync no longer puts camera or hub detections in Doors & Windows because the device's name contains "gate", "door" or "window" (for example "Front Gate Person detected"). An entity HA gives a non-door class (motion, occupancy, sound ...) is never a door, and detection or alarm names are never matched as doors by name. Such entities now go to Sensors, including ones named "... detected" with no class. Press Sync on an affected zone to move entries already in the wrong list; ghosted ones stay ghosted.
 ## [0.05.36.09] - 2026-12-21
 
 ### Changed
