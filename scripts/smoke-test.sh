@@ -7,12 +7,20 @@ set -euo pipefail
 APP_DIR="ha-overwatch/dashboard"
 PORT="${OW_SMOKE_PORT:-18099}"
 
+echo "== Install server dependencies"
+if [ ! -d ha-overwatch/node_modules ]; then
+  (cd ha-overwatch && npm ci --no-audit --no-fund)
+fi
+
 echo "== Syntax check"
 fail=0
 while IFS= read -r f; do
   if ! node --check "$f"; then echo "Syntax error: $f"; fail=1; fi
 done < <(find "$APP_DIR" -name '*.js' -not -path '*/node_modules/*')
 [ "$fail" -eq 0 ] || exit 1
+
+echo "== HA connection tests"
+node scripts/test-ha-connection.js
 
 echo "== Start server"
 DATA_DIR="$(mktemp -d)"

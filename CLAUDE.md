@@ -48,6 +48,7 @@ Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for
 
 - `ha-overwatch/config.yaml`, `Dockerfile`, `run.sh`, `build.yaml`: add-on packaging.
 - `ha-overwatch/dashboard/server.js`: Node HTTP server, `/ow/*` API, HA WebSocket listener, embedded HA custom integration.
+- `ha-overwatch/dashboard/server-modules/`: server-side modules split out of server.js (`ha-connection.js`: the HA WebSocket connection). Server npm dependencies are pinned in `ha-overwatch/package.json`.
 - `ha-overwatch/dashboard/app.js`: main dashboard runtime. `modules/ow-*.js`: features split out of app.js, loaded as classic scripts before it.
 - `ha-overwatch/dashboard/automations.js`: Automation Editor. `cameras.js`: camera wall.
 - Persistent data lives in `/config/ha-overwatch/config/` on the HA host, not in the repo.

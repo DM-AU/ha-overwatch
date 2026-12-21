@@ -899,7 +899,7 @@ function renderSettingsPanel() {
   const tokenField    = document.getElementById("cfgHaToken");
   const connectStatus = document.getElementById("haConnectStatus");
 
-  // Paired devices (server/auth.js)
+  // Paired devices (server-modules/auth.js)
   async function renderPairedDevices() {
     const box = document.getElementById("owPairedList");
     if (!box) return;

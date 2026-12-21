@@ -9,7 +9,7 @@ Wall tablet / browser
    |  HTTP + WebSocket (port 8099 direct, or HA ingress)
    v
 server.js  (Node, inside the add-on container)
-   |-- checks every request: admin (ingress), paired device, integration, or none (server/auth.js)
+   |-- checks every request: admin (ingress), paired device, integration, or none (server-modules/auth.js)
    |-- serves the dashboard files (index.html, app.js, modules/, cameras.html ...)
    |-- /ow/* JSON API: zones, floors, groups, pins, alarms, automations, cameras
    |-- WebSocket proxy: browser <-> Home Assistant, authenticated by the server (admins only)
@@ -30,8 +30,9 @@ ha_overwatch custom integration (Python, runs inside HA)
 | --- | --- |
 | `config.yaml` | Add-on manifest. `version` here is the version HA sees. Port 8099 direct plus ingress. Maps `/config` read-write. |
 | `build.yaml` | Base images (HA Alpine 3.19, all architectures). |
-| `Dockerfile` | Installs Node, copies `dashboard/` to `/app`, seeds default config. |
-| `run.sh` | Creates `/config/ha-overwatch/{config,img}` on first run and starts `node /app/server.js 8099 /config/ha-overwatch`. |
+| `Dockerfile` | Installs Node, installs server npm dependencies into `/opt/ha-overwatch/node_modules` (outside `/app`, so never served), copies `dashboard/` to `/app`, seeds default config. |
+| `package.json`, `package-lock.json` | Server runtime dependencies, pinned (only `ws`). Run `npm ci` in `ha-overwatch/` for local development; the smoke test does this. |
+| `run.sh` | Creates `/config/ha-overwatch/{config,img}` on first run, sets `NODE_PATH` and starts `node /app/server.js 8099 /config/ha-overwatch`. |
 
 ## Persistent data (on the HA host, `/config/ha-overwatch/`)
 
@@ -50,7 +51,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 
 `/img/` is served from this folder to paired devices. `/config/` is never served as static files: the UI reads `ui.yaml` through `/ow/ui-config` (secrets replaced by a placeholder, and kept on save) and zone files through `/ow/zone-files/<name>`.
 
-## Access control (`dashboard/server/auth.js`)
+## Access control (`dashboard/server-modules/auth.js`)
 
 Every request gets one role, decided on the server:
 
@@ -71,7 +72,13 @@ Integration key: generated once into `auth.json` and written into the integratio
 
 ## Server (`dashboard/server.js`, about 4,700 lines)
 
-Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` parser; automation trace and error monitor; the request handler (one long `if` chain, about 60 routes); the embedded custom integration (Python source held as strings); the custom component writer; the server-side HA WebSocket listener; the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
+Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` parser; automation trace and error monitor; the request handler (one long `if` chain, about 60 routes); the embedded custom integration (Python source held as strings); the custom component writer; the server-side HA state listener (connection itself in `server-modules/ha-connection.js`); the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
+
+### HA connection (`dashboard/server-modules/ha-connection.js`)
+
+The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervisor token) is a small module on the `ws` library. It logs in, sends HA's `ping` every 30 s and drops the socket if no `pong` comes within 10 s, and reconnects with backoff (1 s doubling to 30 s) on every failure: refused, 502 while HA starts, hung handshake, rejected login, closed socket. After every login `startHAListener` in `server.js` resubscribes to `state_changed`, refetches all states and the registries. `/ow/health` shows `haListenerConnected` and `haListenerReconnectCount`. Tests: `scripts/test-ha-connection.js` (run by the smoke test) against a fake HA. `OW_HA_WS_URL` overrides the URL for local testing only.
+
+The server cascades master, group and floor switches to their members (`cascadeSwitchState`), and so does every open dashboard (`app.js`). Both act only on a real on/off flip (D-028).
 
 Alarm state is computed on the server (`/ow/alarms/effective`, `/ow/alarms/triggered`), producing `armed_full`, `armed_partial`, `disarmed`, `triggered_armed`, `triggered_disarmed`. These names predate the locked terminology in CLAUDE.md and will be migrated in Phase 3.
 

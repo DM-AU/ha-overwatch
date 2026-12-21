@@ -65,6 +65,10 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-023 HA card decided after a scope session** (2026-12-21). Likely a custom card, or stock cards combined, that can show many zones each with its own timers and states.
 
+**D-027 Server connection to HA uses a maintained WebSocket library** (2026-12-21). The server's HA connection uses the `ws` package with HA's ping/pong heartbeat, reconnect with backoff and a full resubscribe after every login (`server-modules/ha-connection.js`). Server-side npm dependencies are allowed when they replace hand-written protocol code; keep them few, pinned in `ha-overwatch/package-lock.json`, and installed outside `/app` so they are never served. The front end stays dependency-free.
+
+**D-028 Only real switch flips cascade** (2026-12-21). Overwatch switches hold their state in HA and are always available. A master, group or floor switch cascades to its members only on a change from on to off or off to on; changes through unavailable or unknown (HA restarting, integration reloading) never cascade. Entity attributes carry no per-poll timestamps, so HA records a change only when something really changed.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.
