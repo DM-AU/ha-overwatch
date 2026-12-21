@@ -15,6 +15,10 @@
  * Usage:
  *   const h = OWLive.attach(containerEl, 'camera.front', { onFallback, onPlaying });
  *   h.stop();   // always call when the view closes: stops the download
+ *   OWLive.setBadge(containerEl, false);  // snapshot-only views: show the SNAPSHOT badge
+ *
+ * Every camera view carries a corner badge: green LIVE while video plays,
+ * grey SNAPSHOT otherwise. attach() keeps it up to date.
  *
  * Plain script, no framework (CLAUDE.md: light enough for old wall tablets).
  */
@@ -74,6 +78,20 @@
     localStorage.setItem('ow_cam_mode_v6', mode === 'snapshot' ? 'snapshot' : 'live');
   }
 
+  // Corner badge (CSS .cam-live-badge): green LIVE or grey SNAPSHOT.
+  function setBadge(container, live) {
+    if (!container) return;
+    let b = null;
+    for (const el of container.children) if (el.classList && el.classList.contains('cam-live-badge')) { b = el; break; }
+    if (!b) {
+      b = document.createElement('div');
+      b.className = 'cam-live-badge';
+      container.appendChild(b);
+    }
+    b.classList.toggle('is-live', !!live);
+    b.textContent = live ? '● LIVE' : 'SNAPSHOT';
+  }
+
   function attach(container, entityId, opts = {}) {
     const onFallback = typeof opts.onFallback === 'function' ? opts.onFallback : () => {};
     const onPlaying  = typeof opts.onPlaying  === 'function' ? opts.onPlaying  : () => {};
@@ -87,6 +105,7 @@
     video.setAttribute('webkit-playsinline', '');
     video.disablePictureInPicture = true;
     container.appendChild(video);
+    setBadge(container, false);   // snapshot is showing until the first frame
 
     let stopped = false;
     let hls = null;
@@ -105,6 +124,7 @@
       clearTimeout(startTimer);
       cleanupPlayer();
       video.remove();
+      setBadge(container, false);
     }
 
     function fail(reason) {
@@ -121,7 +141,7 @@
 
     video.addEventListener('playing', () => {
       if (stopped) return;
-      if (!started) { started = true; clearTimeout(startTimer); onPlaying(); }
+      if (!started) { started = true; clearTimeout(startTimer); setBadge(container, true); onPlaying(); }
     });
 
     async function restart(reason) {
@@ -183,5 +203,5 @@
     return { stop, video };
   }
 
-  window.OWLive = { attach, preferredMode, setPreferredMode };
+  window.OWLive = { attach, preferredMode, setPreferredMode, setBadge };
 })();

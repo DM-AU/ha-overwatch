@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.35.62] - 2026-12-21
+## [0.05.35.63] - 2026-12-21
 
 ### Changed
 - The Automation Editor opens straight away. It shows the list from last time (or "Loading automations…" the first time after the page loads) and refreshes from Home Assistant behind it, with a small "Refreshing from HA…" note. Opening an automation while it refreshes is safe: your edits are not redrawn. Decision D-034.
@@ -13,6 +13,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - An automation whose condition checks for a state of "off" could show as OFF in the editor list. On and off now come from the automation's own entity in HA.
 - If Home Assistant cannot be reached, the editor keeps the last list and says "Could not refresh from HA" instead of showing no automations.
+
+## [0.05.35.62] - 2026-12-21
+
+### Fixed
+- Live video failed on every camera with `manifestParsingError_200`. Home Assistant always gzips its HLS playlists, and the add-on passed the compressed bytes on without saying they were compressed, so the browser could not read them. The add-on now forwards the encoding header (and the diagnostics page unpacks it).
+
+### Added
+- Every camera tile, the pop-up and full screen show a corner badge: green **● LIVE** while video plays, grey **SNAPSHOT** otherwise.
 
 ## [0.05.35.61] - 2026-12-21
 

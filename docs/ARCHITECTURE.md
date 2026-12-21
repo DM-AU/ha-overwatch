@@ -108,7 +108,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-pins.js` | Map pins (lights, sirens, cameras), tap actions, animation |
 | `modules/ow-zone-editor.js` | Zone Editor panel and device search |
 | `modules/ow-alarms.js` | Alarm Manager UI |
-| `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; per-device Live/Snapshot preference |
+| `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green LIVE or grey SNAPSHOT, `OWLive.setBadge`); per-device Live/Snapshot preference |
 | `core/ow-app-state.js`, `core/ow-app-config.js` | Dashboard runtime, formerly `app.js`, part 1: shared state, config loading, zoom and pan, polling |
 | `features/zones/ow-zones-data.js` | Zone storage, groups, pins, undo |
 | `features/alarms/ow-alarm-zone-state.js` | Alarm and zone state computation, sync to HA |
