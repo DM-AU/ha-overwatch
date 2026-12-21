@@ -1,0 +1,192 @@
+/* HA Overwatch styles, part 7 of 9 (split from style.css): Zone toggle switch, device tabs in the Zone Editor, status bar dropdown.
+ * Loaded in file-number order; later files win on equal specificity, as in the old single file. */
+/* ============================================================
+ * ZONE TOGGLE SWITCH (issues 17, 20)
+ * ============================================================ */
+.zone-toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.zone-toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+.zone-toggle-track {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: #333;
+  border-radius: 22px;
+  transition: background 0.2s;
+}
+.zone-toggle-track::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  background: #666;
+  border-radius: 50%;
+  transition: transform 0.2s, background 0.2s;
+}
+.zone-toggle-switch input:checked + .zone-toggle-track {
+  background: rgba(50,215,75,0.3);
+}
+.zone-toggle-switch input:checked + .zone-toggle-track::after {
+  background: #32d74b;
+  transform: translateX(18px);  /* 40 - 3 - 3 - 16 = 18 */
+}
+.zone-toggle-switch input:disabled + .zone-toggle-track {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ============================================================
+ * DEVICE TABS IN ZONE EDITOR (issue 16)
+ * ============================================================ */
+.ha-device-tabs {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ha-device-tabs::-webkit-scrollbar { display: none; }
+.ha-device-tab {
+  background: rgba(30,30,30,0.8);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: #555;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ha-device-tab.active {
+  background: rgba(0,150,255,0.12);
+  border-color: rgba(0,150,255,0.35);
+  color: #5ac8fa;
+}
+.ha-device-tab:hover:not(.active) { color: #aaa; border-color: rgba(255,255,255,0.15); }
+.ha-tab-panel { display: block; }
+
+/* ============================================================
+ * STATUS BAR DROPDOWN (issue 20)
+ * ============================================================ */
+.status-dropdown {
+  position: fixed;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 601;
+  background: rgba(14,14,14,0.97);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+  min-width: 320px;
+  max-width: calc(100vw - 40px);
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.status-dd-header {
+  display: none; /* master row is now inside the scroll container */
+}
+.status-dd-master {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #aaa;
+  cursor: default;
+  width: 100%;
+  padding: 7px 14px;
+  box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  background: rgba(18,18,18,0.98);
+  z-index: 1;
+}
+.status-dd-zones {
+  padding: 6px 0;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.status-dd-empty {
+  padding: 12px 14px;
+  color: #444;
+  font-size: 12px;
+  font-style: italic;
+}
+.status-dd-zone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  box-sizing: border-box;
+  transition: background 0.1s;
+  cursor: pointer;
+}
+.status-dd-zone:hover { background: rgba(255,255,255,0.04); }
+.status-dd-zone.status-dd-zone-indented {
+  padding-left: 52px;
+}
+.status-dd-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  cursor: pointer;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  margin-top: 2px;
+  background: rgba(255,255,255,0.02);
+}
+.status-dd-group-header:hover { background: rgba(255,255,255,0.05); }
+.status-dd-group-header .status-dd-chevron {
+  font-size: 13px !important;
+  color: #666 !important;
+  width: 14px !important;
+  text-align: center;
+}
+.status-dd-group-header.ungrouped-header {
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin-top: 4px;
+}
+/* Polygon highlight when group selected in editor */
+.zone-polygon.group-highlight {
+  stroke-width: 2px !important;
+  opacity: 0.75 !important;
+}
+.status-dd-zname {
+  font-size: 12px;
+  color: #ccc;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-dd-state {
+  font-size: 10px;
+  font-family: monospace;
+  opacity: 0.8;
+  flex-shrink: 0;
+  min-width: 52px;  /* wide enough for "triggered" */
+  text-align: right;
+}
+
+/* Once dragged the status dropdown follows */
+.status-dropdown[style*="left:"] {
+  transform: none;
+}

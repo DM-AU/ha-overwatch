@@ -1,0 +1,328 @@
+/* HA Overwatch styles, part 1 of 9 (split from style.css): Scrollbars, form elements, main layout, floor plan, sidebar, expand button, zoom controls, status bar.
+ * Loaded in file-number order; later files win on equal specificity, as in the old single file. */
+/* ============================================================
+ * GLOBAL SCROLLBAR THEME
+ * ============================================================ */
+* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
+*::-webkit-scrollbar { width: 4px; height: 4px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
+
+/* ============================================================
+ * GLOBAL FORM ELEMENTS
+ * ============================================================ */
+select {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  color: #fff;
+  padding: 5px 28px 5px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23999' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  outline: none;
+  transition: border-color 0.15s;
+}
+select:hover  { border-color: rgba(255,255,255,0.3); }
+select:focus  { border-color: rgba(0,150,255,0.6); }
+select option { background: #1a1a1a; color: #fff; }
+
+:root {
+  --sidebar-width: 72px;
+  --sidebar-icon-size: 26px;
+  --sidebar-icon-padding: 13px;
+  --map-icon-size: 24px;
+
+  --color-bg: #111;
+  --color-sidebar: transparent;
+  --color-text: #fff;
+  --color-icon-plate: rgba(40, 40, 40, 0.92);
+  --color-icon-plate-border: rgba(255, 255, 255, 0.12);
+
+  --zone-fill: rgba(0, 150, 255, 0.25);
+  --zone-stroke: #00aaff;
+  --zone-selected-stroke: #ffcc00;
+  --zone-handle-fill: #ffcc00;
+  --zone-handle-stroke: #000;
+
+  --search-panel-width: 340px;
+  --search-accent: #ffcc00;
+
+  /* HA entity state colours — overridable via ui.yaml */
+  --color-triggered-person: #ff3b30;
+  --color-triggered-motion: #ff9500;
+  --color-triggered-door: #ff6b35;
+  --color-triggered-window: #ff9f0a;
+  --color-triggered-smoke: #ff2d55;
+  --color-triggered-co: #bf5af2;
+  --color-triggered-default: #ff3b30;
+
+  --color-zone-normal: rgba(0, 150, 255, 0.18);
+  --color-zone-triggered: rgba(255, 59, 48, 0.45);
+  --color-zone-fault: rgba(255, 149, 0, 0.45);
+  --color-zone-bypassed: rgba(100, 100, 100, 0.35);
+  --color-zone-armed: rgba(0, 200, 100, 0.25);
+
+  --color-alarm-disarmed: #32d74b;
+  --color-alarm-armed-home: #ff9500;
+  --color-alarm-armed-away: #ff3b30;
+  --color-alarm-triggered: #ff2d55;
+  --color-alarm-pending: #ff9f0a;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+}
+
+/* MAIN CONTENT */
+.main {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* FLOORPLAN */
+.floorplan-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Size matches the image at natural resolution; JS sets this after image loads */
+  transform-origin: top left;
+  touch-action: none;
+}
+
+.floorplan-wrapper img {
+  display: block;
+  user-select: none;
+  pointer-events: none;
+  max-width: none; /* allow natural size */
+}
+
+/* ZONES — sits on top of the image, same size */
+.zones-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* width/height set by JS to match image natural size */
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Outer clip container — prevents transformed content overflowing viewport */
+.main {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* ============================================================
+ * SIDEBAR
+ * ============================================================ */
+.sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 72px;
+  background: transparent;
+display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 16px;
+  border-left: none;
+  z-index: 200;
+  right: 0;
+  transition: transform 0.25s ease;
+}
+
+.sidebar.left { left: 0; right: auto; border-left: none; border-right: none; }
+.sidebar.right { right: 0; left: auto; }
+
+.sidebar.collapsed { transform: translateX(100%); }
+.sidebar.left.collapsed { transform: translateX(-100%); }
+
+/* Sidebar buttons (all same size incl collapse) */
+.icon-plate,
+.collapse-btn {
+  background: var(--color-icon-plate);
+  border: 1px solid var(--color-icon-plate-border);
+  border-radius: 12px;
+  cursor: pointer;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  width: 52px;
+  height: 52px;
+
+  margin-bottom: 10px;
+
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+
+  box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+
+.icon-plate:hover,
+.collapse-btn:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(60, 60, 60, 0.95);
+}
+
+.icon-plate:active,
+.collapse-btn:active {
+  transform: translateY(1px);
+}
+
+.icon-plate.active {
+  border-color: rgba(255, 204, 0, 0.6);
+  background: rgba(255, 204, 0, 0.12);
+}
+
+.icon {
+  width: 26px;
+  height: 26px;
+  display: block;
+  opacity: 0.85;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+}
+
+.icon-plate:hover .icon,
+.collapse-btn:hover .icon {
+  opacity: 1;
+}
+
+/* ============================================================
+ * EXPAND BUTTON (persistent, shown when sidebar collapsed)
+ * ============================================================ */
+.expand-btn {
+  position: fixed;
+  top: 16px;
+  right: 10px; /* default; JS overrides to left:10px when sidebar is left */
+  z-index: 260;
+
+  background: var(--color-icon-plate);
+  border: 1px solid var(--color-icon-plate-border);
+  border-radius: 12px;
+  width: 52px;
+  height: 52px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s, background 0.15s, opacity 0.25s, transform 0.1s;
+
+  opacity: 0;
+  pointer-events: none;
+}
+
+.expand-btn.visible {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.expand-btn:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(60, 60, 60, 0.95);
+}
+
+.expand-btn:active {
+  transform: translateY(1px);
+}
+
+/* ============================================================
+ * ZOOM CONTROLS
+ * ============================================================ */
+.zoom-controls {
+  /* Zoom buttons are now inside the sidebar — this class is kept for legacy compatibility */
+  display: none;
+}
+
+.zoom-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(30,30,30,0.88);
+  color: #fff;
+  cursor: pointer;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  box-shadow: 0 10px 18px rgba(0,0,0,0.28);
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.zoom-btn:hover { border-color: rgba(255,255,255,0.28); }
+.zoom-btn:active { transform: translateY(1px); }
+
+.zoom-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+/* ============================================================
+ * STATUS BAR
+ * ============================================================ */
+.status-bar {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(14,14,14,0.88);
+  border: 1px solid var(--color-icon-plate-border);
+  padding: 6px 16px;
+  border-radius: 10px;
+  z-index: 600; /* above sidebar (200), panels (190-500), everything */
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: default;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #32d74b;
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+
+.status-dot.triggered { background: var(--color-alarm-triggered); animation: pulse-dot 0.8s infinite; }
+.status-dot.armed-away { background: var(--color-alarm-armed-away); }
+.status-dot.armed-home { background: var(--color-alarm-armed-home); }
+.status-dot.pending { background: var(--color-alarm-pending); animation: pulse-dot 1s infinite; }
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}

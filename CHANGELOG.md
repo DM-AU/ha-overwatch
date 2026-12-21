@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.66] - 2026-12-21
+
+### Changed
+- `style.css` (about 2,700 lines) is split by section into nine files in `dashboard/styles/`, loaded in the same order (#10). The dashboard and camera pages compute exactly the same styles as before.
+
 ## [0.05.35.65] - 2026-12-21
 
 ### Fixed
