@@ -117,6 +117,8 @@
     let restarts = 0;
     let startTimer = null;
     let started = false;
+    let stage = 'requesting_stream';   // last loading step reached, for error reasons
+    let mediaRecoveries = 0;
 
     function cleanupPlayer() {
       if (hls) { try { hls.destroy(); } catch {} hls = null; }
@@ -141,7 +143,9 @@
 
     function armStartTimer() {
       clearTimeout(startTimer);
-      startTimer = setTimeout(() => { if (!started) fail('no_picture'); }, startTimeoutMs);
+      // The reason says how far loading got (e.g. no_picture@playlist_loaded
+      // or no_picture@manifest_hvc1.1.6.L153), so a failure can be traced.
+      startTimer = setTimeout(() => { if (!started) fail(`no_picture@${stage}`); }, startTimeoutMs);
     }
 
     video.addEventListener('playing', () => {
@@ -179,9 +183,31 @@
             levelLoadingTimeOut: 20000,
             fragLoadingTimeOut: 20000,
           });
+          hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+            const codecs = (data.levels && data.levels[0] && data.levels[0].attrs && data.levels[0].attrs.CODECS) || '';
+            stage = `manifest_${codecs || 'nocodecs'}`;
+            // A camera sending H.265 to a browser without H.265 support never shows a picture.
+            const MS = window.ManagedMediaSource || window.MediaSource;
+            const vcodec = codecs.split(',').map(c => c.trim()).find(c => /^(avc|hvc|hev|av01|vp09)/.test(c));
+            if (vcodec && MS && MS.isTypeSupported && !MS.isTypeSupported(`video/mp4; codecs="${vcodec}"`)) fail(`codec_unsupported_${vcodec}`);
+          });
+          hls.on(Hls.Events.LEVEL_LOADED, () => { if (!/^(frag|buffer)/.test(stage)) stage = 'playlist_loaded'; });
+          hls.on(Hls.Events.FRAG_LOADED, () => { if (stage !== 'buffered') stage = 'fragment_loaded'; });
+          hls.on(Hls.Events.FRAG_BUFFERED, () => { stage = 'buffered'; });
           hls.on(Hls.Events.ERROR, (_evt, data) => {
-            if (!data || !data.fatal) return;
-            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); return; } catch {} }
+            if (!data) return;
+            if (!data.fatal) { if (!started && data.details) stage = `${stage}+${data.details}`.slice(0, 120); return; }
+            if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR) {
+              // e.g. an H.265 camera on a browser or PC without H.265 decoding
+              const m = /CODECS[^"]*"([^"]+)"/.exec(String(data.reason || data.error?.message || ''));
+              fail(`codec_unsupported_${m ? m[1] : 'unknown'}`);
+              return;
+            }
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 1) {
+              mediaRecoveries++;
+              try { hls.recoverMediaError(); return; } catch {}
+            }
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { fail(`media_${data.details || 'error'}`); return; }
             // Network errors usually mean HA ended an idle stream: ask for a new one.
             // The reason names the failing step and HTTP status, e.g. manifestLoadError_404.
             const code = data.response && data.response.code;
