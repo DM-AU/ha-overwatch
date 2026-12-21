@@ -1,0 +1,7 @@
+"""Constants for HA Overwatch integration."""
+DOMAIN = "ha_overwatch"
+DEFAULT_URL = "http://localhost:8099"
+# Written by the add-on when it installs this integration. Sent with every
+# request so the add-on knows the caller is this integration.
+API_KEY = "__OW_INTEGRATION_KEY__"
+HEADERS = {"X-Overwatch-Key": API_KEY}

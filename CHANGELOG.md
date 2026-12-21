@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.57] - 2026-12-21
+
+### Changed
+- The Home Assistant integration (`ha_overwatch`) now lives as real Python files in `ha-overwatch/integration/` instead of as text inside `server.js` (#11). The add-on copies them into HA on start exactly as before, so nothing changes in HA. `server.js` is about 860 lines shorter.
+- Decision D-031: the integration is kept as real files, outside the served app folder.
+
+### Added
+- `scripts/check-integration.sh`: compiles the integration's Python, parses its JSON files and checks the integration key placeholder. Runs in the smoke test and CI.
+
 ## [0.05.35.56] - 2026-12-21
 
 ### Fixed
