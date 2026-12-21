@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.00] - 2026-12-21
+
+Phase 2 (split by feature) is complete, so the middle of the version number moves on.
+
+### Changed
+- The add-on's app folder `ha-overwatch/dashboard/` is renamed to `ha-overwatch/overwatch/` (#10). The Dockerfile, smoke test and docs follow. Nothing changes on the Home Assistant host: the app is still installed to `/app`, and settings and zones stay in `/config/ha-overwatch/config/`.
+- No source file is now much over 800 lines. `docs/ARCHITECTURE.md` describes the finished layout and the rules for splitting a feature.
+
 ## [0.05.35.73] - 2026-12-21
 
 ### Changed

@@ -4,7 +4,7 @@
 # Run from the repository root:  bash scripts/smoke-test.sh
 set -euo pipefail
 
-APP_DIR="ha-overwatch/dashboard"
+APP_DIR="ha-overwatch/overwatch"
 PORT="${OW_SMOKE_PORT:-18099}"
 
 echo "== Install server dependencies"
