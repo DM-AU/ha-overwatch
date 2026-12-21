@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.03] - 2026-12-21
+
+### Added
+- The daily device changes email now lists devices the zones use that are unavailable or missing in Home Assistant right now, with the zones that use them. It is also sent on days without changes while any such device is unavailable. New placeholders `{unavailable}` and `{unavailable_count}`; a body still on the old default gets the new section automatically.
+
 ## [0.05.36.02] - 2026-12-21
 
 ### Fixed
