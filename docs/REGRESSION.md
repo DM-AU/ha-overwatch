@@ -22,6 +22,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Full screen plays live video, and closing it returns the pop-up to live
 - [ ] With Camera view set to Live, grid tiles play video; set to Snapshot, tiles go back to still images
 - [ ] Each camera view shows a green dot while video plays and a camera icon otherwise; a fallback shows no pop-up
+- [ ] Live views show seconds behind real time next to the green dot (a few seconds is normal); a pause shows an amber dot and "buffering"
 - [ ] Camera grid tiles match each camera's shape (portrait narrow, 180-degree wide) with no tile spilling off screen, beside the map and on the camera page; "Equal size camera tiles" brings back the equal grid
 
 ## Home Assistant sync

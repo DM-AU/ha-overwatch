@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.05] - 2026-12-21
+
+### Added
+- Live camera video shows how far behind real time it is: the green dot on each live tile, pop-up and full screen now reads, for example, "5s". While the player waits for video (the short pauses) the dot turns amber and reads "buffering". The delay comes from the time stamps Home Assistant puts in the stream, so it covers camera to HA to screen, provided the tablet's clock is right.
 ## [0.05.36.04] - 2026-12-21
 
 ### Changed
