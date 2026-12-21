@@ -355,10 +355,19 @@ let mapLocked = localStorage.getItem('ow_map_locked') === 'true'; // prevent pan
 // Client IP — injected by server.js into the HTML as a meta tag
 const CLIENT_IP = document.querySelector('meta[name="ow-client-ip"]')?.content || '';
 
-// Allowed IPs loaded from server (config/arm_allowed_ips.json)
+// Allowed IPs (config/arm_allowed_ips.json). The server decides whether this
+// device may arm and disarm (/ow/auth/status) and enforces it on every call;
+// the list itself is only loaded for admins, to edit it in Settings.
 let _armAllowedIps = [];
+let _canArmServer = false;
+let _authStatus = null;
 
 async function loadArmAllowedIps() {
+  try {
+    const s = await fetch(apiPath('ow/auth/status') + '?v=' + Date.now(), { cache: 'no-store' });
+    if (s.ok) { _authStatus = await s.json(); _canArmServer = !!_authStatus.can_arm; }
+  } catch { _canArmServer = false; }
+  if (_authStatus?.role !== 'admin') { _armAllowedIps = []; return; }
   try {
     const r = await fetch(apiPath('ow/arm-allowed-ips') + '?v=' + Date.now());
     if (r.ok) { const d = await r.json(); _armAllowedIps = d.ips || []; }
@@ -372,12 +381,12 @@ async function saveArmAllowedIps(ipsArray) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ips: ipsArray })
   });
+  await loadArmAllowedIps();   // re-read this device's permission from the server
 }
 
-// Returns true if this device is allowed to arm/disarm zones
+// Returns true if this device is allowed to arm/disarm zones (decided by the server)
 function canArmDisarm() {
-  if (!_armAllowedIps.length) return false; // no IPs configured → no devices allowed
-  return _armAllowedIps.some(ip => CLIENT_IP === ip || CLIENT_IP.startsWith(ip));
+  return _canArmServer;
 }
 let haReconnectTimer = null;
 let haReconnectDelay = 1000;   // exponential backoff: 1s→2s→4s→8s→30s max
@@ -459,7 +468,7 @@ let lastConfigHash = "";
 
 async function loadConfig() {
   try {
-    const res = await fetch(apiPath("config/ui.yaml") + "?v=" + Date.now());
+    const res = await fetch(apiPath("ow/ui-config") + "?v=" + Date.now());
     if (!res.ok) return;
     const text = await res.text();
     // Simple hash to detect changes
@@ -792,7 +801,7 @@ function floorplanToScreen(fx, fy) {
 }
 
 /* ─── ZONES STORAGE ───────────────────────────────────────── */
-const ZONES_DIR = "config/zones/";
+const ZONES_DIR = "ow/zone-files/";   // served by /ow/zone-files/ (config files are not static)
 
 function zoneFilename(id) {
   return id.replace(/[^a-zA-Z0-9_-]/g, "_") + ".yaml";
@@ -1020,12 +1029,12 @@ function parseGroupYaml(text) {
 
 async function loadGroups() {
   try {
-    const res = await fetch(apiPath("config/zones/groups_index.json") + "?v=" + Date.now());
+    const res = await fetch(apiPath("ow/zone-files/groups_index.json") + "?v=" + Date.now());
     if (!res.ok) { groups = []; return; }
     const index = await res.json();
     const loaded = await Promise.all(index.map(async fname => {
       try {
-        const r = await fetch(apiPath("config/zones/" + fname) + "?v=" + Date.now());
+        const r = await fetch(apiPath("ow/zone-files/" + fname) + "?v=" + Date.now());
         if (!r.ok) return null;
         return parseGroupYaml(await r.text());
       } catch { return null; }
@@ -1098,7 +1107,7 @@ async function saveGroup(group) {
       body: JSON.stringify({ filename: fname, content: groupToYaml(group) })
     });
     // Update groups_index.json
-    const indexRes = await fetch(apiPath("config/zones/groups_index.json") + "?v=" + Date.now());
+    const indexRes = await fetch(apiPath("ow/zone-files/groups_index.json") + "?v=" + Date.now());
     let index = indexRes.ok ? await indexRes.json() : [];
     if (!index.includes(fname)) {
       index.push(fname);
@@ -1121,7 +1130,7 @@ async function deleteGroup(groupId) {
       body: JSON.stringify({ filename: fname })
     });
     // Remove from groups_index.json
-    const indexRes = await fetch(apiPath("config/zones/groups_index.json") + "?v=" + Date.now());
+    const indexRes = await fetch(apiPath("ow/zone-files/groups_index.json") + "?v=" + Date.now());
     let index = indexRes.ok ? await indexRes.json() : [];
     index = index.filter(f => f !== fname);
     await fetch(apiPath("ow/save-zone"), {
