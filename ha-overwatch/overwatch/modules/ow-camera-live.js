@@ -1,7 +1,7 @@
 /* HA Overwatch: live camera player (HLS through Home Assistant).
  *
- * Used by cameras.js for the camera pop-up and full-screen view. Grid tiles
- * stay on snapshots so a wall tablet never plays more than one video.
+ * Used by the camera wall for grid tiles (plain HLS), the camera pop-up and
+ * full-screen view (low-latency HLS). See D-032 and D-033.
  *
  * How it plays:
  *   1. GET ow/camera-stream/<camera>  -> the add-on asks HA to start (or
@@ -19,6 +19,12 @@
  *
  * Every camera view carries a small corner badge: a green dot while video
  * plays, a camera icon while showing snapshots. attach() keeps it up to date.
+ * While video plays the badge also shows how far behind real time the picture
+ * is ("5s"), and turns amber with "buffering" while the player waits for
+ * video. The delay is measured from the time stamps Home Assistant writes into
+ * the stream (EXT-X-PROGRAM-DATE-TIME), so it covers camera to HA to screen,
+ * given the tablet's clock is right; without them it is the player's distance
+ * from the newest video HA has.
  *
  * Plain script, no framework (CLAUDE.md: light enough for old wall tablets).
  */
@@ -93,8 +99,25 @@
     if (b.dataset.live === String(!!live)) return;
     b.dataset.live = String(!!live);
     b.classList.toggle('is-live', !!live);
-    b.innerHTML = live ? '' : CAMERA_ICON;
+    b.classList.remove('is-buffering');
+    b.innerHTML = live ? '<span class="cam-live-delay"></span>' : CAMERA_ICON;
     b.title = live ? 'Live video' : 'Snapshot';
+    delete b.dataset.info;
+  }
+
+  // Live badge text: seconds behind real time, or "buffering" while stalled.
+  function setLiveInfo(container, delaySec, buffering) {
+    const b = container && [...container.children].find(el => el.classList && el.classList.contains('cam-live-badge'));
+    if (!b || !b.classList.contains('is-live')) return;
+    const text = buffering ? 'buffering' : (delaySec == null ? '' : `${Math.round(delaySec)}s`);
+    const key = `${text}|${buffering}`;
+    if (b.dataset.info === key) return;   // touch the DOM only when it changes
+    b.dataset.info = key;
+    b.classList.toggle('is-buffering', !!buffering);
+    const span = b.querySelector('.cam-live-delay');
+    if (span) span.textContent = text;
+    b.title = buffering ? 'Live video: waiting for video'
+      : (delaySec == null ? 'Live video' : `Live video, about ${Math.round(delaySec)} seconds behind real time`);
   }
 
   function attach(container, entityId, opts = {}) {
@@ -124,6 +147,29 @@
     let started = false;
     let stage = 'requesting_stream';   // last loading step reached, for error reasons
     let mediaRecoveries = 0;
+    let buffering = false;
+    let infoTimer = null;
+
+    // Seconds behind real time, or null when it cannot be told.
+    function delaySeconds() {
+      let when = null;
+      if (hls && hls.playingDate) when = hls.playingDate.getTime();
+      else if (!hls && video.getStartDate) {
+        const start = video.getStartDate().getTime();
+        if (start > 0) when = start + video.currentTime * 1000;
+      }
+      if (when) {
+        const d = (Date.now() - when) / 1000;
+        if (d >= 0 && d < 120) return d;   // outside that the clocks disagree
+      }
+      if (hls && hls.latency > 0) return hls.latency;
+      return null;
+    }
+
+    function updateInfo() {
+      if (stopped || !started) return;
+      setLiveInfo(container, delaySeconds(), buffering);
+    }
 
     function cleanupPlayer() {
       if (hls) { try { hls.destroy(); } catch {} hls = null; }
@@ -134,6 +180,7 @@
       if (stopped) return;
       stopped = true;
       clearTimeout(startTimer);
+      clearInterval(infoTimer);
       cleanupPlayer();
       video.remove();
       setBadge(container, false);
@@ -161,8 +208,15 @@
 
     video.addEventListener('playing', () => {
       if (stopped) return;
-      if (!started) { started = true; clearTimeout(startTimer); setBadge(container, true); onPlaying(); }
+      buffering = false;
+      if (!started) {
+        started = true; clearTimeout(startTimer); setBadge(container, true); onPlaying();
+        infoTimer = setInterval(updateInfo, 2000);   // one light timer per playing video
+      }
+      updateInfo();
     });
+    // 'waiting': playback stopped for lack of video (the pauses seen on screen).
+    video.addEventListener('waiting', () => { if (started && !stopped) { buffering = true; updateInfo(); } });
 
     async function restart(reason) {
       if (stopped) return;
@@ -245,5 +299,5 @@
     return { stop, video };
   }
 
-  window.OWLive = { attach, preferredMode, setPreferredMode, setBadge };
+  window.OWLive = { attach, preferredMode, setPreferredMode, setBadge, setLiveInfo };
 })();
