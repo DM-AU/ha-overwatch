@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.61] - 2026-12-21
+
+### Changed
+- The dashboard runtime `app.js` (about 4,600 lines) is split into ten files by feature: `dashboard/core/` (state, config, HA connection, start-up) and `dashboard/features/` (zones, alarms, search, status bar), each folder with a README (#10). The code is moved unchanged and loads in the same order; the dashboard and camera pages were checked against the old version.
+
 ## [0.05.35.60] - 2026-12-21
 
 ### Fixed

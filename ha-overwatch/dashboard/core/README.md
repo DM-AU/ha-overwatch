@@ -1,0 +1,12 @@
+# Dashboard core (`core/`)
+
+The parts of the dashboard runtime (formerly `app.js`) that are not one feature. Classic scripts sharing globals with the other parts; `index.html` and `cameras.html` load them in this order, around the feature parts:
+
+| File | Contents |
+| --- | --- |
+| `ow-app-state.js` | Config defaults and shared state: zones, search, HA states; the HTML module loader |
+| `ow-app-config.js` | Flat YAML parser, loading and applying `ui.yaml`, sidebar, zoom and pan, polling, coordinate helpers |
+| `ow-ha-client.js` | The browser's connection to HA: WebSocket (admins) or direct-mode polling (paired panels), reconnect, state fetch and subscriptions, status from the alarm entity |
+| `ow-app-init.js` | Search UI and floor switcher bindings, zone editor map helpers, start-up (`init`, run on DOMContentLoaded) and view mode. Load last |
+
+Rule for every part: code that runs while a script loads (outside a function) may only use names from parts already loaded. Functions may use any part's names, because they run after everything has loaded.
