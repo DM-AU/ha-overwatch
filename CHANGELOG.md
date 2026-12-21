@@ -4,6 +4,23 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.58] - 2026-12-21
+
+### Added
+- Live camera video is back. Tapping a camera opens live video in the pop-up and in full screen, streamed through Home Assistant (HLS) instead of the old MJPEG stream that overloaded camera systems. If a camera cannot stream, or no picture arrives within about 12 seconds, the view drops back to snapshots by itself. The mode button in the pop-up switches between Live and Snapshot. Grid tiles stay on snapshots so a wall tablet plays at most one video, and video stops while the screen is off or the full-screen view is open.
+- Settings > Display: "Camera pop-up and full screen" chooses Live (default) or Snapshot for each device.
+- Decision D-032 (live video is HLS through HA), which also records the most likely reason live video was dropped before.
+
+### Changed
+- The add-on image installs `hls.js` (pinned) next to `ws`. It is served at `/ow/vendor/hls.light.min.js` and loaded only by browsers without built-in HLS, the first time live video is opened.
+
+### Fixed
+- The camera mode toggle in Settings no longer forces Snapshot whichever button is pressed.
+
+### Notes
+- Live video needs Home Assistant's `stream` integration (part of `default_config`) and a camera that offers a video stream to HA. For UniFi Protect, the camera's RTSP stream must be enabled in Protect. Cameras that only offer snapshots keep working as before.
+- Live video works in add-on mode only; a standalone server stays on snapshots.
+
 ## [0.05.35.57] - 2026-12-21
 
 ### Changed

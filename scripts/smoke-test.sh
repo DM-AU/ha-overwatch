@@ -88,6 +88,8 @@ expect 401 GET /ow/zones
 expect 401 GET /ow/states
 expect 401 GET /ow/ui-config
 expect 401 GET /img/floorplan.png
+expect 401 GET /ow/camera-stream/camera.x
+expect 401 GET /ow/hls/abcdefgh12345678/master_playlist.m3u8
 expect 401 POST /ow/call-service -H 'Content-Type: application/json' -d '{"domain":"switch","service":"turn_on","entity_id":"switch.x"}'
 expect 401 POST /ow/save-config -H 'Content-Type: application/json' -d '{"filename":"config/x.txt","content":"x"}'
 expect 401 POST /ow/arm-allowed-ips -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'
@@ -104,6 +106,11 @@ expect 403 POST /ow/auth/pair -H 'Content-Type: application/json' -d "{\"code\":
 expect 200 GET /ow/zones -b "$JAR"
 expect 200 GET /ow/ui-config -b "$JAR"
 expect 403 GET /ow/arm-allowed-ips -b "$JAR"
+echo "== Live camera routes (standalone: no HA stream, so 503; unknown tokens 404)"
+expect 503 GET /ow/camera-stream/camera.x -b "$JAR"
+expect 400 GET /ow/camera-stream/light.x -b "$JAR"
+expect 404 GET /ow/hls/abcdefgh12345678/master_playlist.m3u8 -b "$JAR"
+expect 200 GET /ow/vendor/hls.light.min.js -b "$JAR"
 expect 403 POST /ow/arm-allowed-ips -b "$JAR" -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'
 expect 403 POST /ow/save-config -b "$JAR" -H 'Content-Type: application/json' -d '{"filename":"config/x.txt","content":"x"}'
 if ! curl -s -b "$JAR" "$BASE/" | grep -q 'id="floorplanImage"'; then echo "FAIL paired / did not show the dashboard"; exit 1; fi
