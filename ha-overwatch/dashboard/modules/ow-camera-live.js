@@ -95,6 +95,11 @@
   function attach(container, entityId, opts = {}) {
     const onFallback = typeof opts.onFallback === 'function' ? opts.onFallback : () => {};
     const onPlaying  = typeof opts.onPlaying  === 'function' ? opts.onPlaying  : () => {};
+    // Low-latency HLS keeps a "blocking" playlist request open per stream. A
+    // browser allows only six connections to the add-on port, so a grid of
+    // streams must use plain HLS (short requests, a few seconds more delay).
+    const lowLatency = opts.lowLatency !== false;
+    const startTimeoutMs = opts.startTimeoutMs || START_TIMEOUT_MS;
 
     const video = document.createElement('video');
     video.className = 'cam-live-video';
@@ -136,7 +141,7 @@
 
     function armStartTimer() {
       clearTimeout(startTimer);
-      startTimer = setTimeout(() => { if (!started) fail('no_picture'); }, START_TIMEOUT_MS);
+      startTimer = setTimeout(() => { if (!started) fail('no_picture'); }, startTimeoutMs);
     }
 
     video.addEventListener('playing', () => {
@@ -165,7 +170,7 @@
         if (stopped) return;
         if (Hls && Hls.isSupported()) {
           hls = new Hls({
-            lowLatencyMode: true,          // HA serves LL-HLS by default
+            lowLatencyMode: lowLatency,    // HA serves LL-HLS; off for grid tiles (see above)
             liveSyncDurationCount: 2,
             maxLiveSyncPlaybackRate: 1.5,  // catch up after a stall instead of drifting behind
             backBufferLength: 10,          // keep memory low on old tablets
