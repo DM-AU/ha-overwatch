@@ -17,8 +17,8 @@
  *   h.stop();   // always call when the view closes: stops the download
  *   OWLive.setBadge(containerEl, false);  // snapshot-only views: show the SNAPSHOT badge
  *
- * Every camera view carries a corner badge: green LIVE while video plays,
- * grey SNAPSHOT otherwise. attach() keeps it up to date.
+ * Every camera view carries a small corner badge: a green dot while video
+ * plays, a camera icon while showing snapshots. attach() keeps it up to date.
  *
  * Plain script, no framework (CLAUDE.md: light enough for old wall tablets).
  */
@@ -29,6 +29,8 @@
   const MAX_RESTARTS     = 2;       // re-ask HA for the stream after a fatal error
 
   let hlsJsPromise = null;
+  const loggedFallbacks = new Set();
+  const CAMERA_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm8 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>';
 
   function apiPath(rel) {
     return window.OW?.apiPath ? window.OW.apiPath(rel) : rel;
@@ -78,7 +80,7 @@
     localStorage.setItem('ow_cam_mode_v6', mode === 'snapshot' ? 'snapshot' : 'live');
   }
 
-  // Corner badge (CSS .cam-live-badge): green LIVE or grey SNAPSHOT.
+  // Corner badge (CSS .cam-live-badge): green dot (live) or camera icon (snapshot).
   function setBadge(container, live) {
     if (!container) return;
     let b = null;
@@ -88,8 +90,11 @@
       b.className = 'cam-live-badge';
       container.appendChild(b);
     }
+    if (b.dataset.live === String(!!live)) return;
+    b.dataset.live = String(!!live);
     b.classList.toggle('is-live', !!live);
-    b.textContent = live ? '● LIVE' : 'SNAPSHOT';
+    b.innerHTML = live ? '' : CAMERA_ICON;
+    b.title = live ? 'Live video' : 'Snapshot';
   }
 
   function attach(container, entityId, opts = {}) {
@@ -136,7 +141,13 @@
 
     function fail(reason) {
       if (stopped) return;
-      window.OW?.logEvent?.('warn', `Live video unavailable for ${entityId} (${reason}); showing snapshots.`, 'system');
+      // Logged once per camera and reason, in the 'camera' category so it goes
+      // to the event log without a pop-up (a routine fallback is not an alarm).
+      const key = `${entityId}|${reason}`;
+      if (!loggedFallbacks.has(key)) {
+        loggedFallbacks.add(key);
+        window.OW?.logEvent?.('warn', `Live video unavailable for ${entityId} (${reason}); showing snapshots.`, 'camera');
+      }
       stop();
       onFallback(reason);
     }

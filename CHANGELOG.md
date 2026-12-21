@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.68] - 2026-12-21
+
+### Changed
+- The camera corner badge is now a small green dot when live and a small camera icon when showing snapshots, instead of LIVE/SNAPSHOT text (#51).
+- A camera falling back to snapshots no longer shows a pop-up. The reason goes to the event log once per camera and reason, under the Camera category, so it no longer repeats every couple of minutes (#52).
+
 ## [0.05.35.67] - 2026-12-21
 
 ### Fixed
