@@ -106,7 +106,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; per-device Live/Snapshot preference |
 | `app.js` (about 4,500 lines) | Everything else: config loading and polling, HA WebSocket handling, floor plan SVG, zone popups, status dropdowns, arm and disarm, IP allow-list check |
-| `cameras.js` | Camera wall: snapshot grid driven by triggered zones; pop-up and full screen show live video through `OWLive`, else snapshots |
+| `cameras.js` | Camera wall: grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles), else snapshots |
 | `automations.js` (about 2,400 lines) | Automation Editor and Alarm Response Editor (admin only) |
 | `style.css` | All styles |
 | `modules/*.html` | HTML fragments for panels |

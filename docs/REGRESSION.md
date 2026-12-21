@@ -17,6 +17,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Invalid helper entities do not raise zone or camera events
 - [ ] Tapping a camera opens live video within a few seconds on each tablet; the Live/Snapshot button switches; a camera that cannot stream shows snapshots
 - [ ] Full screen plays live video, and closing it returns the pop-up to live
+- [ ] With Camera view set to Live, grid tiles play video; set to Snapshot, tiles go back to still images
 
 ## Home Assistant sync
 
