@@ -36,6 +36,7 @@ function bumpDataVersion() { dataVersion = Date.now(); }
 
 /* ─── ACCESS CONTROL (server-modules/auth.js) ─────────────────────── */
 const { createAuth, ipAllowed } = require("./server-modules/auth");
+const { createAutomationsFileReader } = require("./server-modules/ha-automations-file");
 const IS_ADDON = !!process.env.SUPERVISOR_TOKEN;
 const auth = createAuth({
   dataDir: DATA_DIR,
@@ -1277,6 +1278,7 @@ function parseAutomationsYaml(yamlText) {
   commitBlock();
   return results;
 }
+const automationsFileReader = createAutomationsFileReader({ parseBlocks: parseAutomationsYaml });
 
 
 
@@ -2021,36 +2023,15 @@ if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
     try {
       // Strategy 1: Read automation files directly from HA config dir (add-on mode)
       // HA stores automations in /config/automations.yaml or /config/automations/*.yaml
-      const haConfigDir = process.env.SUPERVISOR_TOKEN ? "/config" : null;
+      // OW_HA_CONFIG_DIR points at a copy of HA's config folder for local tests.
+      const haConfigDir = process.env.SUPERVISOR_TOKEN ? "/config" : (process.env.OW_HA_CONFIG_DIR || null);
       let allAutomations = [];
       let readFromDisk = false;
 
       if (haConfigDir) {
-        // Try /config/automations.yaml first (single file)
-        const singleFile = path.join(haConfigDir, "automations.yaml");
-        const autoDir    = path.join(haConfigDir, "automations");
-
-        try {
-          const raw = fs.readFileSync(singleFile, "utf8");
-          // Parse YAML manually — only need to extract objects, use simple approach
-          allAutomations = parseAutomationsYaml(raw);
-          readFromDisk = true;
-        } catch {}
-
-        if (!readFromDisk) {
-          // Try /config/automations/ directory with individual files
-          try {
-            const files = fs.readdirSync(autoDir).filter(f => f.endsWith(".yaml") || f.endsWith(".yml"));
-            for (const file of files) {
-              try {
-                const raw = fs.readFileSync(path.join(autoDir, file), "utf8");
-                const autos = parseAutomationsYaml(raw);
-                allAutomations.push(...autos);
-                readFromDisk = true;
-              } catch {}
-            }
-          } catch {}
-        }
+        // Parsed in full and cached until HA rewrites the file (server-modules/ha-automations-file.js).
+        const fromDisk = automationsFileReader.read(haConfigDir);
+        if (fromDisk) { allAutomations = fromDisk.automations; readFromDisk = true; }
       }
 
       if (!readFromDisk) {
@@ -2156,7 +2137,14 @@ if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {
         } catch { return a; }
       }));
 
-      const visibleAutomations = fullAutomations.filter(a => !_isTurnOffAutomationConfig(a));
+      // On or off comes from the automation's live entity (matched by its stored id), not the file.
+      const liveStateById = new Map();
+      Object.values(serverHaStates).forEach(st => {
+        if (st?.entity_id?.startsWith("automation.") && st.attributes?.id != null) liveStateById.set(String(st.attributes.id), st.state);
+      });
+      const visibleAutomations = fullAutomations
+        .filter(a => !_isTurnOffAutomationConfig(a))
+        .map(a => { const live = liveStateById.get(String(a.id)); return live ? { ...a, state: live } : a; });
       console.log(`[OW-Auto] ha-automations: found ${visibleAutomations.length} OW parent automations (${readFromDisk?"disk":"REST"}); hidden ${fullAutomations.length - visibleAutomations.length} generated child automations`);
       json(res, visibleAutomations);
     } catch(e) {

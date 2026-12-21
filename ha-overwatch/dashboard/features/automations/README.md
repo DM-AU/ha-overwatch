@@ -15,6 +15,10 @@ Loaded by `index.html` as classic scripts, in this order (the camera wall does n
 | `ow-auto-device-tree.js` | Floor, group, zone and device tree for light and camera actions, and field wiring for triggers, conditions and actions |
 | `ow-auto-widgets.js` | Shared widgets, partial checkbox states, styles, search, start-up and the public `window.OW_Automations` object. Must load last |
 
+## Opening
+
+`open()` shows the panel at once with the list from the last open (a loading note the first time), then refreshes automations, door pins, alarms and errors from the server in the background (`refreshInBackground`). The list is redrawn when the refresh ends only if it is still on screen, never over an open editor. `AU._refreshing`, `AU._loadedOnce` and `AU._loadFailed` drive the "Refreshing from HA…" and "Could not refresh from HA" notes. The server side is `server-modules/ha-automations-file.js` (D-034).
+
 ## How the parts share state
 
 Each file is wrapped in its own function so nothing leaks into the page's globals. Shared state and every function used by another file live on one private object, `window.OW_AutoInternal`, which each file names `AU`:

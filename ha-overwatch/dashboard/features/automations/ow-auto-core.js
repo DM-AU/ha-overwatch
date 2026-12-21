@@ -71,6 +71,9 @@ AU._listSearch     = '';
 AU._collapsed      = { diagnostics:true, triggers:false, conditions:false, actions:false };
 AU._collapsedSteps = {};
 AU._parseErrors    = [];        // list of {id, name, warnings} for sidebar badge
+AU._loadedOnce     = false;     // the list has loaded from HA at least once this page load
+AU._refreshing     = false;     // a refresh from HA is running behind the open panel
+AU._loadFailed     = false;     // the last refresh could not reach HA (old list kept)
 
 /* ── Admin guard ───────────────────────────────────────────── */
 function isAdmin() { return !document.querySelector('meta[name="ow-direct"]'); }
@@ -363,10 +366,13 @@ function zoneGroupTree() {
 function notifyEntities() { return entitiesByDomain('notify'); }
 
 /* ── Storage / HA sync ─────────────────────────────────────── */
-async function loadFromHA() {
+// keepOnError: keep the list already on screen if HA cannot be reached, and
+// say so, rather than showing an empty editor.
+async function loadFromHA({ keepOnError = false } = {}) {
+  AU._loadFailed = false;
   try {
     const r = await fetch(apiPath('ow/ha-automations')+'?v='+Date.now());
-    if (!r.ok) { AU._automations=[]; return; }
+    if (!r.ok) { AU._loadFailed = true; if (!keepOnError) AU._automations=[]; return; }
     const haList = await r.json();
     AU._parseErrors = [];
     AU._automations = haList.map(ha => {
@@ -381,7 +387,7 @@ async function loadFromHA() {
     updateSidebarBadge();
     // Also sync local index
     saveLocalIndex();
-  } catch(e) { console.warn('[OW-Auto] loadFromHA:',e); AU._automations=[]; }
+  } catch(e) { console.warn('[OW-Auto] loadFromHA:',e); AU._loadFailed = true; if (!keepOnError) AU._automations=[]; }
 }
 
 async function saveLocalIndex() {
@@ -690,13 +696,33 @@ async function toggle() { if(AU._open){close();return;} await open(); }
 async function open() {
   if (!isAdmin()) return;
   AU._open=true; mountPanel();
-  // Load from HA as source of truth
-  await Promise.all([loadFromHA(), loadHAEntities(), loadDoorPins(), loadAutomationAlarms(), loadAutomationErrors()]);
-  // Pre-fetch camera services
-  loadHAServices('camera');
   document.getElementById('automationsBtn')?.classList.add('active');
+  // Show the panel at once: the list from the last open (or a loading note
+  // the first time), then refresh from HA, the source of truth, behind it.
+  const firstLoad = !AU._loadedOnce;
+  AU._refreshing = true;
   AU.renderList();
-  requestAnimationFrame(()=>{AU._panelEl.style.opacity='1';AU._panelEl.style.pointerEvents='all';});
+  requestAnimationFrame(()=>{ if(!AU._panelEl) return; AU._panelEl.style.opacity='1';AU._panelEl.style.pointerEvents='all';});
+  // Entities come from the dashboard's live state, so this is instant; the
+  // editor's pickers need them before anything is opened.
+  await loadHAEntities();
+  await refreshInBackground(firstLoad);
+}
+async function refreshInBackground(firstLoad) {
+  const run = AU._refreshRun = (AU._refreshRun || 0) + 1;
+  await Promise.all([loadFromHA({ keepOnError: !firstLoad }), loadDoorPins(), loadAutomationAlarms(), loadAutomationErrors()]);
+  loadHAServices('camera');
+  if (run !== AU._refreshRun) return;     // a newer open() took over
+  AU._refreshing = false; AU._loadedOnce = true;
+  // Redraw the list only while it is on screen, so an editor the user has
+  // already opened is never thrown away.
+  if (AU._open && !AU._editing && AU._panelEl) {
+    const search = AU._panelEl.querySelector('#owAutoListSearch');
+    const hadFocus = search && document.activeElement === search;
+    const caret = hadFocus ? search.selectionStart : null;
+    AU.renderList();
+    if (hadFocus) { const s = AU._panelEl.querySelector('#owAutoListSearch'); if (s) { s.focus(); try { s.setSelectionRange(caret, caret); } catch {} } }
+  }
 }
 function close() {
   AU._open=false;AU._editing=null;AU._draft=null;

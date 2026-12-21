@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.62] - 2026-12-21
+
+### Changed
+- The Automation Editor opens straight away. It shows the list from last time (or "Loading automations…" the first time after the page loads) and refreshes from Home Assistant behind it, with a small "Refreshing from HA…" note. Opening an automation while it refreshes is safe: your edits are not redrawn. Decision D-034.
+- The add-on now reads Home Assistant's automations file once and keeps it until HA changes it, instead of asking HA for every Overwatch automation one by one (HA re-read the whole file for each of those requests, which is what made opening slow). Adds the `yaml` package (2.9.1) to the add-on server.
+
+### Fixed
+- An automation whose condition checks for a state of "off" could show as OFF in the editor list. On and off now come from the automation's own entity in HA.
+- If Home Assistant cannot be reached, the editor keeps the last list and says "Could not refresh from HA" instead of showing no automations.
+
 ## [0.05.35.61] - 2026-12-21
 
 ### Changed

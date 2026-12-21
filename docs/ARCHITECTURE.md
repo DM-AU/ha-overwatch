@@ -74,11 +74,15 @@ Integration key: generated once into `auth.json` and written into the integratio
 
 ## Server (`dashboard/server.js`, about 4,000 lines)
 
-Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` parser; automation trace and error monitor; the request handler (one long `if` chain, about 60 routes); the custom component writer (copies `integration/ha_overwatch/` into HA); the server-side HA state listener (connection itself in `server-modules/ha-connection.js`); the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
+Sections in file order: helpers and config loading; zones; pins (lights, sirens, cameras, doors); floors and alarms storage; groups; name slugs; HA registry cache; server-side HA state refresh; camera snapshot cache; `automations.yaml` block splitter (fallback for `server-modules/ha-automations-file.js`); automation trace and error monitor; the request handler (one long `if` chain, about 60 routes); the custom component writer (copies `integration/ha_overwatch/` into HA); the server-side HA state listener (connection itself in `server-modules/ha-connection.js`); the browser WebSocket proxy; managed alarm response automations; automation action controls; HA automation config builder.
 
 ### HA connection (`dashboard/server-modules/ha-connection.js`)
 
 The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervisor token) is a small module on the `ws` library. It logs in, sends HA's `ping` every 30 s and drops the socket if no `pong` comes within 10 s, and reconnects with backoff (1 s doubling to 30 s) on every failure: refused, 502 while HA starts, hung handshake, rejected login, closed socket. After every login `startHAListener` in `server.js` resubscribes to `state_changed`, refetches all states and the registries. `/ow/health` shows `haListenerConnected` and `haListenerReconnectCount`. Tests: `scripts/test-ha-connection.js` (run by the smoke test) against a fake HA. `OW_HA_WS_URL` overrides the URL for local testing only.
+
+### Reading HA automations (`dashboard/server-modules/ha-automations-file.js`)
+
+`GET /ow/ha-automations` (the Automation Editor's list) reads HA's `automations.yaml` (or `automations/*.yaml`) from `/config` and parses it in full with the `yaml` package, cached against each file's size and modified time, so a repeat open costs a file `stat`. It used to parse only names and ids, then ask HA's REST API for each Overwatch automation separately, and HA re-reads and parses the whole file for every one of those calls (D-034). A file that will not parse in full is parsed automation by automation; any entry that still fails is fetched from HA as before. On or off comes from the automation's live entity, matched by its stored id. Without a supervisor token (local runs) the route uses HA's REST API, or `OW_HA_CONFIG_DIR` for tests.
 
 ### Live camera video (`dashboard/server-modules/camera-stream.js`)
 
