@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.04] - 2026-12-21
+
+### Changed
+- Camera grid: tiles now follow each camera's shape instead of all being the same size (#53). Cameras sit in rows, keep their order and keep their aspect ratio, so a portrait camera gets a narrow tile, a 180-degree camera a wide one, and there are no black bars inside tiles. The layout picks the row split that uses the screen best while keeping tiles fairly even. Each device learns its cameras' shapes from the first picture and remembers them. Settings > Cameras > Display has "Equal size camera tiles" to go back to the old equal grid on that device.
 ## [0.05.36.03] - 2026-12-21
 
 ### Added

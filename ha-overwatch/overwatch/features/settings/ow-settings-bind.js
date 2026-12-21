@@ -139,6 +139,11 @@ function settingsBindPanel(panel, isAdmin) {
     });
   });
 
+  document.getElementById("cfgCamEqualGrid")?.addEventListener("change", function() {
+    localStorage.setItem('ow_cam_equal_grid', this.checked ? 'true' : 'false');
+    window.OW_CamInternal?.layoutCameraGrid?.();
+  });
+
   document.getElementById("cfgAlwaysHighRes")?.addEventListener("change", function() {
     localStorage.setItem('ow_cam_always_high_res', this.checked ? 'true' : 'false');
     if (window.renderCameraStatusBar) { window.renderCameraStatusBar(); applyStatusVisibility(); }

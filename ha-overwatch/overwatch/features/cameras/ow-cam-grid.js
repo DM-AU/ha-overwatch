@@ -4,6 +4,7 @@
 const CW = window.OW_CamInternal || (window.OW_CamInternal = {});
 
 CW.renderCameraGrid = renderCameraGrid;
+CW.layoutCameraGrid = layoutCameraGrid;
 CW.stopAllTileLive = stopAllTileLive;
 CW.syncTileLive = syncTileLive;
 CW.startSnapshotRefresh = startSnapshotRefresh;
@@ -36,9 +37,7 @@ function renderCameraGrid() {
   grid.style.display  = '';
   if (empty) empty.style.display = 'none';
 
-  const { cols, rows } = CW.computeGrid(cameras.length);
-  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-  grid.style.gridTemplateRows    = `repeat(${rows}, 1fr)`;
+  watchGridShape(grid);
 
   // Build a set of current ids
   const currentIds = new Set(cameras.map(c => c.id));
@@ -96,7 +95,64 @@ function renderCameraGrid() {
     }
   });
 
+  layoutCameraGrid();
   syncTileLive();
+}
+
+/* ── Tile layout ──────────────────────────────────────────────
+ * Default: tiles follow each camera's shape (CW.computeFitLayout, #53).
+ * Settings > Cameras "Equal size camera tiles" keeps the old equal grid. */
+function camEqualGrid() { return localStorage.getItem('ow_cam_equal_grid') === 'true'; }
+
+function layoutCameraGrid() {
+  const grid = document.getElementById('cameraGrid');
+  if (!grid || grid.style.display === 'none') return;
+  const tiles = [...grid.querySelectorAll('.cam-tile')];
+  if (camEqualGrid()) {
+    grid.classList.remove('cam-grid-fit');
+    const { cols, rows } = CW.computeGrid(tiles.length);
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.style.gridTemplateRows    = `repeat(${rows}, 1fr)`;
+    tiles.forEach(t => { t.style.left = t.style.top = t.style.width = t.style.height = ''; });
+    return;
+  }
+  grid.classList.add('cam-grid-fit');
+  grid.style.gridTemplateColumns = grid.style.gridTemplateRows = '';
+  const PAD = 4, GAP = 4;
+  const W = grid.clientWidth - PAD * 2, H = grid.clientHeight - PAD * 2;
+  if (W <= 0 || H <= 0) return;
+  const boxes = CW.computeFitLayout(tiles.map(t => CW.camAspect(t.dataset.entityId)), W, H, GAP);
+  tiles.forEach((t, i) => {
+    const b = boxes[i]; if (!b) return;
+    t.style.left = (PAD + b.x) + 'px'; t.style.top = (PAD + b.y) + 'px';
+    t.style.width = b.w + 'px'; t.style.height = b.h + 'px';
+  });
+}
+
+let camLayoutTimer = null;
+function scheduleCameraLayout() {
+  clearTimeout(camLayoutTimer);
+  camLayoutTimer = setTimeout(layoutCameraGrid, 120);
+}
+
+/* Learns camera shapes from loaded snapshots and video (load and
+ * loadedmetadata do not bubble, so listen in the capture phase), and lays the
+ * grid out again when its size changes. Set up once per grid element. */
+function watchGridShape(grid) {
+  if (grid.dataset.owShapeWatch) return;
+  grid.dataset.owShapeWatch = '1';
+  const learn = (e) => {
+    const el = e.target;
+    const tile = el && el.closest && el.closest('.cam-tile');
+    if (!tile) return;
+    const w = el.tagName === 'VIDEO' ? el.videoWidth : el.naturalWidth;
+    const h = el.tagName === 'VIDEO' ? el.videoHeight : el.naturalHeight;
+    if (CW.noteCamAspect(tile.dataset.entityId, w, h) && !camEqualGrid()) scheduleCameraLayout();
+  };
+  grid.addEventListener('load', learn, true);
+  grid.addEventListener('loadedmetadata', learn, true);
+  if (window.ResizeObserver) new ResizeObserver(scheduleCameraLayout).observe(grid);
+  else window.addEventListener('resize', scheduleCameraLayout);
 }
 
 /* ── Live video on grid tiles (Settings > Display: Live) ─────────

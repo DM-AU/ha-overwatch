@@ -16,6 +16,9 @@ CW.camIsHidden = camIsHidden;
 CW.visibleZoneCameras = visibleZoneCameras;
 CW.getActiveCameras = getActiveCameras;
 CW.computeGrid = computeGrid;
+CW.computeFitLayout = computeFitLayout;
+CW.camAspect = camAspect;
+CW.noteCamAspect = noteCamAspect;
 
 /* ================================================================
  * HA-Overwatch — cameras.js
@@ -325,5 +328,105 @@ function computeGrid(n) {
   const cols = Math.ceil(Math.sqrt(n));
   const rows = Math.ceil(n / cols);
   return { cols, rows };
+}
+
+/* ── Fit-to-shape layout (#53) ─────────────────────────────────
+ * Each camera keeps its own shape: tiles sit in rows, every tile in a row
+ * has the same height and a width that follows its aspect ratio, so a
+ * portrait camera takes a narrow tile and a 180-degree camera a wide one.
+ * Cameras keep their order. Every way of breaking the list into rows is
+ * tried (a greedy split above 14 cameras) and the one with the largest
+ * product of tile areas wins: that rewards using the screen but keeps tiles
+ * fairly even, so one camera does not grow huge while the rest shrink. Shapes are learned from loaded snapshots and video and
+ * kept per device in localStorage, so the layout is right from the start
+ * next time. */
+const CAM_ASPECT_KEY = 'ow_cam_aspects';
+const CAM_DEFAULT_ASPECT = 16 / 9;
+let camAspects = null;
+
+function camAspect(entityId) {
+  if (!camAspects) {
+    try { camAspects = JSON.parse(localStorage.getItem(CAM_ASPECT_KEY) || '{}') || {}; } catch (e) { camAspects = {}; }
+  }
+  const a = Number(camAspects[entityId]);
+  return a > 0 ? a : CAM_DEFAULT_ASPECT;
+}
+
+/* Records a camera's shape from a loaded image or video. Returns true when it
+ * changed enough (over 3%) that the grid should be laid out again. */
+function noteCamAspect(entityId, w, h) {
+  if (!entityId || !(w > 16) || !(h > 16)) return false;
+  const a = w / h;
+  if (a < 0.2 || a > 8) return false;
+  const old = camAspect(entityId);
+  if (Math.abs(a - old) / old < 0.03 && entityId in camAspects) return false;
+  camAspects[entityId] = Math.round(a * 1000) / 1000;
+  try { localStorage.setItem(CAM_ASPECT_KEY, JSON.stringify(camAspects)); } catch (e) { /* storage full: keep in memory */ }
+  return Math.abs(a - old) / old >= 0.03;
+}
+
+/* aspects: width/height per camera in display order; W, H: the space; gap: px.
+ * Returns [{ x, y, w, h }] in the same order. */
+function computeFitLayout(aspects, W, H, gap) {
+  const n = aspects.length;
+  if (!n || W <= 0 || H <= 0) return [];
+  const score = (rows) => {
+    // rows: array of [start, end) index pairs
+    let sumH = 0, area = 0;  // area: sum of log(tile area), constant terms dropped
+    const hs = rows.map(([a, b]) => {
+      let S = 0; for (let i = a; i < b; i++) S += aspects[i];
+      const h = (W - gap * (b - a - 1)) / S;
+      sumH += h;
+      return { h, S };
+    });
+    const avail = H - gap * (rows.length - 1);
+    if (avail <= 0) return { area: -Infinity };
+    const s = Math.min(1, avail / sumH);
+    rows.forEach(([a, b], i) => { area += 2 * (b - a) * Math.log(hs[i].h * s); });
+    return { area, s, hs };
+  };
+  const rowsFromMask = (mask) => {
+    const rows = []; let start = 0;
+    for (let i = 1; i < n; i++) if (mask & (1 << (i - 1))) { rows.push([start, i]); start = i; }
+    rows.push([start, n]);
+    return rows;
+  };
+  const candidates = [];
+  if (n <= 14) {
+    for (let mask = 0; mask < (1 << (n - 1)); mask++) candidates.push(rowsFromMask(mask));
+  } else {
+    const total = aspects.reduce((t, a) => t + a, 0);
+    for (let k = 1; k <= n; k++) {
+      const rows = []; let start = 0, acc = 0;
+      for (let i = 0; i < n; i++) {
+        acc += aspects[i];
+        const left = n - i - 1, rowsLeft = k - rows.length - 1;
+        if (rowsLeft > 0 && left >= rowsLeft && (acc >= total * (rows.length + 1) / k)) { rows.push([start, i + 1]); start = i + 1; }
+      }
+      rows.push([start, n]);
+      candidates.push(rows);
+    }
+  }
+  let best = null, bestRows = null;
+  candidates.forEach(rows => {
+    const r = score(rows);
+    if (r.area > -Infinity && (!best || r.area > best.area + 1e-6)) { best = r; bestRows = rows; }
+  });
+  if (!best) return aspects.map(() => ({ x: 0, y: 0, w: W, h: H / n }));
+  const out = new Array(n);
+  const totalH = best.hs.reduce((t, r) => t + r.h * best.s, 0) + gap * (bestRows.length - 1);
+  let y = Math.max(0, (H - totalH) / 2);
+  bestRows.forEach(([a, b], ri) => {
+    const h = best.hs[ri].h * best.s;
+    const rowW = h * best.hs[ri].S + gap * (b - a - 1);
+    let x = Math.max(0, (W - rowW) / 2);
+    for (let i = a; i < b; i++) {
+      const w = h * aspects[i];
+      out[i] = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+      x += w + gap;
+    }
+    y += h + gap;
+  });
+  return out;
 }
 })();
