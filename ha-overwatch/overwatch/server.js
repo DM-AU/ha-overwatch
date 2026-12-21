@@ -162,3 +162,4 @@ require("./server-modules/core/http-server");
 require("./server-modules/core/ha-listener");
 require("./server-modules/core/alarm-responses");
 require("./server-modules/core/automation-builder");
+require("./server-modules/core/device-changes");

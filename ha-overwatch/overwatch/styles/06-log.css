@@ -171,6 +171,7 @@
 .log-cat-zone   { border-left: 2px solid rgba(255,204,0,0.4); }
 .log-cat-entity { border-left: 2px solid rgba(90,200,250,0.4); }
 .log-cat-ha     { border-left: 2px solid rgba(50,215,75,0.4); }
+.log-cat-devices { border-left: 2px solid rgba(191,90,242,0.4); }
 .log-cat-system { border-left: 2px solid rgba(150,150,150,0.3); }
 
 /* ============================================================

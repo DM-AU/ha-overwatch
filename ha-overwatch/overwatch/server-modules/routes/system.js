@@ -50,6 +50,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       buildId: SERVER_BUILD_ID,
       dataVersion: ctx.dataVersion,
       haRegistryRevision: haRegistry.revision || 0,
+      deviceChangesSeq: require("../core/shared").deviceChangesSeq || 0,
       isAddon,
       appDir:  APP_DIR,
       dataDir: DATA_DIR,

@@ -8,7 +8,7 @@
 const connLog = [];
 const MAX_LOG = 500;
 
-// category: "system" | "zone" | "entity" | "ha"
+// category: "system" | "zone" | "entity" | "ha" | "devices" | "camera"
 function logEvent(level, message, category = "system", meta = {}) {
   const entry = { ts: new Date(), level, message, category, meta };
   connLog.unshift(entry);
@@ -88,7 +88,7 @@ function renderLogPanel(toggle = true) {
 }
 
 function buildLogShell(panel) {
-  const catLabel = { all: "All", system: "System", zone: "Zones", entity: "Entities", ha: "HA" };
+  const catLabel = { all: "All", system: "System", zone: "Zones", entity: "Entities", ha: "HA", devices: "Devices" };
   panel.innerHTML = `
     <div class="log-titlebar" id="logTitlebar">
       <span class="log-title">Log</span>
@@ -101,7 +101,7 @@ function buildLogShell(panel) {
       <input type="text" class="log-search-input" id="logSearchInput"
         placeholder="Search log\u2026" value="" autocomplete="off">
       <div class="log-filter-tabs" id="logFilterTabs">
-        ${["all","system","zone","entity","ha"].map(cat => `
+        ${["all","system","zone","entity","ha","devices"].map(cat => `
           <button class="log-filter-tab ${logFilter === cat ? "active" : ""}" data-cat="${cat}">
             ${catLabel[cat]}
           </button>`).join("")}
@@ -303,6 +303,9 @@ async function checkServerHealth() {
       }
       _lastHARegistryRev = rev;
     }
+
+    // Devices that joined or left zones (issue #39): add new ones to the event log
+    if (typeof deviceChangesOnHealth === "function") deviceChangesOnHealth(data.deviceChangesSeq);
 
     // Detect add-on mode from health response
     if (data.isAddon && !isAddonMode) {

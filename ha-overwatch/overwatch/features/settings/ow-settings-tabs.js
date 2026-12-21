@@ -379,6 +379,7 @@ function settingsZonesTabHtml(c) {
           </div>`}
           </div><!-- /zoneColourBody -->
         </div>
+${settingsDeviceChangesHtml(c)}
       </div>
 
 `;

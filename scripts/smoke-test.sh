@@ -25,6 +25,9 @@ bash scripts/check-integration.sh
 echo "== HA connection tests"
 node scripts/test-ha-connection.js
 
+echo "== Device changes tests"
+node scripts/test-device-changes.js
+
 echo "== Start server"
 DATA_DIR="$(mktemp -d)"
 mkdir -p "$DATA_DIR/config/zones"
@@ -66,6 +69,8 @@ check /ow/zones
 check /ow/alarms
 check /ow/ui-config
 check /ow/zone-files/index.json
+check /ow/device-changes
+check /ow/device-changes/settings
 
 echo "== Config files are not served statically"
 BASE="http://localhost:$PORT"
@@ -114,6 +119,11 @@ expect 200 GET /ow/camera-stream-check/camera.x -b "$JAR"
 expect 404 GET /ow/hls/abcdefgh12345678/master_playlist.m3u8 -b "$JAR"
 expect 200 GET /ow/vendor/hls.light.min.js -b "$JAR"
 expect 403 POST /ow/arm-allowed-ips -b "$JAR" -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'
+echo "== Device changes: panels read the list, only admins see or change settings"
+expect 200 GET /ow/device-changes -b "$JAR"
+expect 403 GET /ow/device-changes/settings -b "$JAR"
+expect 403 POST /ow/device-changes/settings -b "$JAR" -H 'Content-Type: application/json' -d '{"ha_notification":true}'
+expect 403 POST /ow/device-changes/test-email -b "$JAR"
 expect 403 POST /ow/save-config -b "$JAR" -H 'Content-Type: application/json' -d '{"filename":"config/x.txt","content":"x"}'
 if ! curl -s -b "$JAR" "$BASE/" | grep -q 'id="floorplanImage"'; then echo "FAIL paired / did not show the dashboard"; exit 1; fi
 echo "ok   paired / shows the dashboard"
