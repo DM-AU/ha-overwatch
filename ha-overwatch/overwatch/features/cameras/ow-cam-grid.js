@@ -61,7 +61,7 @@ function renderCameraGrid() {
 
       const label = document.createElement('div');
       label.className = 'cam-tile-label';
-      label.textContent = CW.friendlyName(cam.id);
+      setTileLabel(label, cam.id, tileEntity);
       if (localStorage.getItem('ow_hide_cam_labels') === 'true') label.style.display = 'none';
 
       const media = document.createElement('div');
@@ -91,12 +91,29 @@ function renderCameraGrid() {
     } else {
       // Update label in case friendly name changed
       const label = tile.querySelector('.cam-tile-label');
-      if (label) label.textContent = CW.friendlyName(cam.id);
+      if (label) setTileLabel(label, cam.id, tileEntity);
     }
   });
 
   layoutCameraGrid();
   syncTileLive();
+}
+
+/* Camera name, plus a small "low res" note when the tile shows the camera's
+ * low-res stream. Touches the DOM only when the text changes. */
+function setTileLabel(label, camId, tileEntity) {
+  const name = CW.friendlyName(camId);
+  const low = tileEntity && tileEntity !== camId;
+  const key = name + '|' + low;
+  if (label.dataset.key === key) return;
+  label.dataset.key = key;
+  label.textContent = name;
+  if (low) {
+    const res = document.createElement('span');
+    res.className = 'cam-tile-res';
+    res.textContent = 'low res';
+    label.appendChild(res);
+  }
 }
 
 /* ── Tile layout ──────────────────────────────────────────────

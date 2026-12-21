@@ -12,6 +12,7 @@ CW.camSnapshotUrl = camSnapshotUrl;
 CW.isIngressBrowser = isIngressBrowser;
 CW.tileEntityFor = tileEntityFor;
 CW.friendlyName = friendlyName;
+CW.cleanCameraName = cleanCameraName;
 CW.camIsHidden = camIsHidden;
 CW.visibleZoneCameras = visibleZoneCameras;
 CW.getActiveCameras = getActiveCameras;
@@ -200,14 +201,20 @@ function tileEntityFor(highResId) {
   // Per-client choice: ow_cam_always_high_res=true forces high-res on this browser only.
   // Otherwise this browser uses camLowResMap for low-res tile entities.
   if (localStorage.getItem('ow_cam_always_high_res') === 'true') return highResId;
-  const resolved = CW.camLowResMap[highResId] || highResId;
-  if (resolved !== highResId) console.log(`[CAM] Low-res: ${highResId} → ${resolved}`);
-  return resolved;
+  return CW.camLowResMap[highResId] || highResId;
 }
 
+/* A camera's display name without the stream suffix many integrations add
+ * ("Front Entry High resolution channel" -> "Front Entry"), so a tile showing
+ * the low-res stream is not labelled "High resolution". */
+const CAM_STREAM_SUFFIX = /[\s_\-–(]*\b(high|medium|low|main|sub)[\s_-]*(res(olution)?|quality|stream)?[\s_-]*(channel|stream)?\)?\s*$/i;
+function cleanCameraName(name) {
+  const cleaned = String(name || '').replace(CAM_STREAM_SUFFIX, '').trim();
+  return cleaned || String(name || '');
+}
 function friendlyName(entityId) {
   const st = window.OW.haStates[entityId];
-  return st?.attributes?.friendly_name || entityId.split('.').pop().replace(/_/g, ' ');
+  return cleanCameraName(st?.attributes?.friendly_name || entityId.split('.').pop().replace(/_/g, ' '));
 }
 
 function camIsHidden(entityId) { return !!window.OW?.isEntityGhosted?.(entityId); }

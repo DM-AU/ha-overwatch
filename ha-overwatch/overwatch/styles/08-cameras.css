@@ -248,6 +248,8 @@
   z-index: 2;
 }
 
+.cam-tile-res { margin-left: 6px; font-size: 9px; font-weight: 500; color: rgba(255,255,255,0.55); text-transform: uppercase; letter-spacing: 0.04em; }
+
 .cam-tile-pin {
   position: absolute;
   top: 6px; right: 6px;
