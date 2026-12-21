@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.02] - 2026-12-21
+
+### Fixed
+- Zone Editor with two floors shown side by side: choosing a floor in the editor's floor list now switches the editor to that floor's zones and selects the panel showing it, instead of doing nothing (#63).
+- Zone Editor: a zone's device list (Sensors, Cameras ...) no longer jumps back to the top while you scroll it. Its scroll position is kept when the editor redraws, and while you are scrolling, sensor changes only update the state dots (#64).
+
 ## [0.05.36.01] - 2026-12-21
 
 ### Added

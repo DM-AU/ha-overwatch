@@ -82,16 +82,24 @@ function setActiveFloor(id) {
   const floor = floors.find(f => f.id === id);
   if (!floor) return;
 
-  // In multi-panel mode, update the active panel's floor assignment
+  // In multi-panel mode the chosen floor also becomes the active floor, which is the floor the
+  // Zone Editor lists and edits (issue #63). If a panel already shows it, that panel is selected;
+  // otherwise the selected panel (or the first) switches to it.
   if (getNumPanels() > 1) {
-    // Only update if a panel is actually selected
-    if (activePanelIdx >= 0) {
-      const key = activePanelIdx === 0 ? 'ow_panel_0_floor' : 'ow_panel_1_floor';
-      const current = localStorage.getItem(key);
-      if (current !== id) {
-        localStorage.setItem(key, id);
-        applyFloorPanels(); // rebuild panels with new floor assignment
-      }
+    activeFloorId = id;
+    localStorage.setItem("ow_active_floor", id);
+    const n = getNumPanels();
+    let shownIn = -1;
+    for (let i = 0; i < n; i++) if (getPanelFloor(i)?.id === id) { shownIn = i; break; }
+    if (shownIn >= 0) {
+      activePanelIdx = shownIn;
+      document.querySelectorAll('.floor-panel').forEach((el, i) => el.classList.toggle('fp-active', i === shownIn));
+      renderAllPanelZones();
+    } else {
+      const idx = activePanelIdx >= 0 ? activePanelIdx : 0;
+      activePanelIdx = idx;
+      localStorage.setItem(idx === 0 ? 'ow_panel_0_floor' : 'ow_panel_1_floor', id);
+      applyFloorPanels(); // rebuild panels with new floor assignment
     }
     return;
   }

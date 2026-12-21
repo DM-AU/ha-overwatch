@@ -42,4 +42,6 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] Clean refresh: sidebar closed, correct floor shown, layout right on the wall tablet
 - [ ] Editing a zone: other zones not clickable, no linked entities removed when aligning
+- [ ] With two floors shown, the Zone Editor floor list switches between both floors' zones
+- [ ] A long sensor list in the Zone Editor stays where it was scrolled while sensors change
 - [ ] Saved settings persist after an add-on restart
