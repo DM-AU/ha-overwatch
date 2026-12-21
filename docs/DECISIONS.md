@@ -1,0 +1,65 @@
+# HA Overwatch decision log
+
+Append-only. Each entry: date, decision, reason. To change a decision, mark the old one Superseded and add a new entry; never edit history. Entries D-001 to D-009 came from the retired `docs/copilot/DECISIONS.md` (June 2026); D-010 onwards were consolidated in December 2026 from the July 2026 handover and the owner's answers.
+
+## Workflow
+
+**D-001 Small diffs through pull requests** (2026-12-21, supersedes the June rule "full-file outputs only").
+Work happens on a branch, one task per PR, editing only what the task needs. Reason: regenerating 4,000-line files by chat silently dropped code and caused regressions.
+
+**D-002 Ask one targeted question when blocked** (2026-06). Do not guess when a missing detail changes the solution.
+
+**D-003 Stability over clever rewrites** (2026-06, reaffirmed 2026-12-21). Prefer staged refactors behind tests; no big-bang rewrite. Reason: the app runs live on wall panels and its rules exist mainly in the code.
+
+**D-009 Project memory lives in the repo** (2026-06, reaffirmed 2026-12-21). `CLAUDE.md`, this file, `docs/ROADMAP.md`, `CHANGELOG.md` and GitHub issues hold the state, not chat history.
+
+**D-013 Test on the live system** (2026-12-21). The owner is the only user and needs real devices to judge a change, so there is no staging add-on. CI must pass before merge, HA takes a backup before each update for rollback, and the PR lists which regression checks to run.
+
+**D-014 Document as we go** (2026-12-21). Every PR keeps `CHANGELOG.md` (Keep a Changelog format) and the relevant docs current.
+
+**D-015 Split code by feature** (2026-12-21). Each feature gets its own folder with its server routes, UI and README so it can be changed alone (Phase 2).
+
+## UI
+
+**D-004 Sidebar starts closed** on refresh (2026-06).
+
+**D-005 Live lookups in editor fields** (2026-06). Entity and area fields search Home Assistant as you type.
+
+**D-006 Doors can belong to several zones** (2026-06). Assign normally, optionally link more zones; keep the default simple.
+
+**D-007 Admin UI may be compact; runtime UI must be obvious** (2026-06).
+
+**D-016 Back button sits to the right of Save** in the Alarm Editor, matching Alarm Manager (2026-07).
+
+## Triggers
+
+**D-008 Filtering must not break real triggers** (2026-06). Any change to trigger-source filtering must be tested against a real door opening its zone and cameras.
+
+## Alarm model
+
+**D-010 Alarms are independent** (2026-07, confirmed by the owner 2026-12-21). Disarming one alarm never disarms a zone another Armed alarm still covers.
+
+**D-011 Bypass beats every alarm** (2026-12-21). A zone bypassed manually from the zones list stays out of watch until cleared, or until every alarm covering it is Disarmed. Arming an alarm never clears a bypass. The status bar shows the bypassed zone count.
+
+**D-012 Locked terminology** (2026-12-21). Alarm: Disarmed, Arming, Armed, Pending, Triggered. Zone: Armed, Disarmed, Bypassed. Fault for unavailable devices. No enabled/disabled or active/inactive for alarms. Follows Home Assistant's alarm panel states and standard alarm terms.
+
+**D-017 Away covers everything** (2026-12-21). The default Away alarm includes every zone and its membership cannot be edited. Home and custom alarms are editable.
+
+**D-018 Dynamic scopes** (2026-07). Selecting a floor, group or zone stores that scope, so devices added later are included automatically, in alarms and in generated automation actions.
+
+## Home Assistant
+
+**D-019 HA can fully control Overwatch alarms** with two-way sync (2026-07).
+
+**D-020 Rename propagation** (2026-07). Renaming an alarm updates its managed entity ids and generated automations, matching the Automation Editor's rename behaviour.
+
+**D-021 Never touch the owner's own automations** (2026-07). Overwatch-managed automations are identified by stored id, never by name or description matching.
+
+**D-022 Alarm responses are automations** built with the shared Alarm Response Editor, the same mechanism and UX as the Automation Editor; no duplicate editor (2026-07).
+
+**D-023 HA card decided after a scope session** (2026-12-21). Likely a custom card, or stock cards combined, that can show many zones each with its own timers and states.
+
+## Deferred
+
+- Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.
+- Live camera video was tested before and dropped for a reason not recorded; a retest is planned in Phase 5, and the result will be recorded here either way.
