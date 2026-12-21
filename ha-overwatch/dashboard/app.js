@@ -235,6 +235,37 @@ async function loadHARegistry(force = false) {
   }
 }
 
+// HA reported a registry change (server bumps haRegistryRevision; ow-log.js health check calls this).
+// Re-reads the registry, adds zones for new areas on HA-linked floors, and adds new area devices to
+// HA-linked zones. Additive only: never removes entities from a zone. Issue #8.
+let _haRegistryChangeRunning = false;
+let _haRegistryChangeQueued = false;
+async function onHARegistryChanged() {
+  if (_haRegistryChangeRunning) { _haRegistryChangeQueued = true; return; }
+  _haRegistryChangeRunning = true;
+  try {
+    // Several tablets see the same change; spread them out so they don't write the same zone at once.
+    await new Promise(r => setTimeout(r, Math.random() * 4000));
+    await loadZones(); // act on the latest saved zones, not this tablet's copy
+    const beforeZones = zones.length;
+    await loadHARegistry(false); // also runs autoAddNewHAAreas()
+    if (!_haRegistry.loaded) return;
+    const { added } = await syncHAAreaZoneEntitiesFromRegistry();
+    if (window.OW_Automations?.refreshEntityCache) await window.OW_Automations.refreshEntityCache(true).catch(() => {});
+    if (zones.length !== beforeZones) scheduleHAReload();
+    subscribeHAEntities();
+    renderZones();
+    if (editorMode) renderZonesEditorStable(true);
+    if (window._updateFloorBtn) window._updateFloorBtn();
+    logEvent('info', `HA registry changed — re-read ${(_haRegistry.areas || []).length} areas${added ? `, added ${added} new device entities to zones` : ''}.`, 'ha');
+  } catch (e) {
+    logEvent('warn', `HA registry change could not be applied: ${e.message || e}`, 'ha');
+  } finally {
+    _haRegistryChangeRunning = false;
+    if (_haRegistryChangeQueued) { _haRegistryChangeQueued = false; onHARegistryChanged(); }
+  }
+}
+
 // Check each linked floor for new HA areas and auto-create zones if ha_auto_add_areas is on
 async function autoAddNewHAAreas() {
   for (const floor of floors) {
@@ -951,25 +982,88 @@ async function loadZones() {
   }
 }
 
+// Zone saves for the same zone run one at a time, in order. Without this, rapid saves
+// (e.g. dragging points) could land out of order, and a geometry save could read the
+// zone file before an entity change had been written.
+const _zoneSaveChains = new Map();
+function queueZoneSave(zoneId, task) {
+  const prev = _zoneSaveChains.get(zoneId) || Promise.resolve();
+  const next = prev.catch(() => {}).then(task);
+  _zoneSaveChains.set(zoneId, next);
+  next.finally(() => { if (_zoneSaveChains.get(zoneId) === next) _zoneSaveChains.delete(zoneId); }).catch(() => {});
+  return next;
+}
+
+async function writeZoneFile(zone) {
+  const res = await fetch(apiPath("ow/save-zone"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename: zoneFilename(zone.id), content: zoneToYaml(zone) })
+  });
+  if (!res.ok) throw new Error(res.statusText);
+  // Update dataVersion baseline so we don't self-sync
+  try { const h = await fetch(apiPath("ow/health"),{cache:"no-store"}); const d = await h.json(); if(d.dataVersion) _lastDataVersion = d.dataVersion; } catch{}
+}
+
 async function saveZone(zone) {
   preserveEntitiesOnHAAreaAssignment(zone);
-  const filename = zoneFilename(zone.id);
+  // Snapshot now, so a later in-memory change can't alter what this save writes.
+  const snapshot = JSON.parse(JSON.stringify(zone));
+  return queueZoneSave(zone.id, async () => {
+    try {
+      await writeZoneFile(snapshot);
+    } catch {
+      localStorage.setItem("zones", JSON.stringify(zones));
+    }
+    rememberZoneEntitySnapshot(snapshot);
+    showSaveToast('Zone');
+  });
+}
+
+// Save a zone's shape only (issue #9). Moving, reshaping or adding/removing points must never
+// change the zone's sensors, cameras, lights, sirens or other settings. Reads the zone as saved
+// on the server, replaces only its points, and writes that back. Calls during a drag are
+// coalesced: only the latest shape is written, about four times a second.
+const _zoneGeometryTimers = new Map();
+function saveZoneGeometry(zone) {
+  if (!zone?.id) return;
+  const zoneId = zone.id;
+  if (_zoneGeometryTimers.has(zoneId)) return; // a write is already scheduled; it will use the latest points
+  _zoneGeometryTimers.set(zoneId, setTimeout(() => {
+    _zoneGeometryTimers.delete(zoneId);
+    queueZoneSave(zoneId, () => writeZoneGeometryNow(zoneId)).catch(() => {});
+  }, 250));
+}
+
+async function writeZoneGeometryNow(zoneId) {
+  const live = zones.find(z => z.id === zoneId);
+  if (!live) return;
+  const points = (live.points || []).map(p => ({ x: p.x, y: p.y }));
+  let saved = null;
   try {
-    const res = await fetch(apiPath("ow/save-zone"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename, content: zoneToYaml(zone) })
-    });
-    if (!res.ok) throw new Error(res.statusText);
-    // Update dataVersion baseline so we don't self-sync
-    try { const h = await fetch(apiPath("ow/health"),{cache:"no-store"}); const d = await h.json(); if(d.dataVersion) _lastDataVersion = d.dataVersion; } catch{}
-    rememberZoneEntitySnapshot(zone);
+    const r = await fetch(ZONES_DIR + zoneFilename(zoneId) + "?v=" + Date.now(), { cache: "no-store" });
+    if (r.ok) {
+      const parsed = parseZoneYaml(await r.text());
+      if (parsed?.id === zoneId) saved = parsed;
+    }
+  } catch {}
+  if (!saved) {
+    // Not on the server yet (brand-new zone) or unreadable: write the in-memory zone as is.
+    const snapshot = JSON.parse(JSON.stringify(live));
+    try { await writeZoneFile(snapshot); } catch { localStorage.setItem("zones", JSON.stringify(zones)); }
+    rememberZoneEntitySnapshot(snapshot);
     showSaveToast('Zone');
-  } catch {
-    localStorage.setItem("zones", JSON.stringify(zones));
-    rememberZoneEntitySnapshot(zone);
-    showSaveToast('Zone');
+    return;
   }
+  saved.points = points;
+  try { await writeZoneFile(saved); } catch { localStorage.setItem("zones", JSON.stringify(zones)); return; }
+  // The server copy is the truth for everything except shape: bring this tablet's copy in line,
+  // so a stale entity list here can't be written back later.
+  ZONE_ENTITY_LIST_KEYS.concat(['ha_excluded_entities']).forEach(key => {
+    if (JSON.stringify(live[key] || []) !== JSON.stringify(saved[key] || [])) live[key] = (saved[key] || []).slice();
+  });
+  rememberZoneEntitySnapshot(live);
+  showSaveToast('Zone');
 }
 
 async function deleteZoneFile(zoneId) {
@@ -1200,8 +1294,22 @@ function pushUndo() {
 function undoZones() {
   if (!undoStack.length) return;
   try {
-    zones = JSON.parse(undoStack.pop());
-    saveZones();
+    const restored = JSON.parse(undoStack.pop());
+    const currentById = new Map(zones.map(z => [z.id, z]));
+    // Undo restores shapes. A zone that still exists keeps its current devices and settings (issue #9).
+    const reshaped = new Set();
+    zones = restored.map(old => {
+      const cur = currentById.get(old.id);
+      if (!cur) return old;
+      if (JSON.stringify(cur.points || []) !== JSON.stringify(old.points || [])) reshaped.add(cur.id);
+      cur.points = old.points || [];
+      return cur;
+    });
+    zones.forEach(z => {
+      if (!currentById.has(z.id)) saveZone(z); // zone was deleted after the snapshot: put it back whole
+      else if (reshaped.has(z.id)) saveZoneGeometry(z);
+    });
+    localStorage.setItem("zones", JSON.stringify(zones));
     renderZones();
     renderZonesEditorStable();
   } catch { /* ignore */ }
@@ -2729,7 +2837,7 @@ function bindZonesSvgEvents() {
     if (isCreatingZone && currentNewZone) {
       pushUndo();
       currentNewZone.points.push({ x: fp.x, y: fp.y });
-      saveZone(currentNewZone);
+      saveZoneGeometry(currentNewZone);
       renderZones();
       const countSpan = document.querySelector(`.zones-list-item[data-zone-id="${currentNewZone.id}"] span:last-child`);
       if (countSpan) countSpan.textContent = `${currentNewZone.points.length}pts`;
@@ -2750,7 +2858,7 @@ function bindZonesSvgEvents() {
             pushUndo();
             // Insert at exact clicked position, not snapped to edge midpoint.
             zone.points.splice(info.insertAfter + 1, 0, { x: Math.round(fp.x), y: Math.round(fp.y) });
-            saveZone(zone);
+            saveZoneGeometry(zone);
             renderZones();
             renderZonesEditorStable();
             e.stopPropagation();
@@ -2826,7 +2934,7 @@ function bindZonesSvgEvents() {
       const zone = zones.find(z => z.id === draggingHandle.zoneId);
       if (!zone) return;
       zone.points[draggingHandle.idx] = screenToFloorplan(sx, sy);
-      saveZone(zone);
+      saveZoneGeometry(zone);
       renderZones();
     } else if (draggingZone && dragStart) {
       const zone = zones.find(z => z.id === draggingZone.zoneId);
@@ -2834,7 +2942,7 @@ function bindZonesSvgEvents() {
       const dxF = (sx - dragStart.x) / zoom.scale;
       const dyF = (sy - dragStart.y) / zoom.scale;
       zone.points = draggingZone.startPoints.map(p => ({ x: p.x + dxF, y: p.y + dyF }));
-      saveZone(zone);
+      saveZoneGeometry(zone);
       renderZones();
     }
   });
@@ -2851,9 +2959,10 @@ function bindZonesSvgEvents() {
   svg.addEventListener("dblclick", e => {
     if (!editorMode || !isCreatingZone || !currentNewZone) return;
     if (currentNewZone.points.length < 3) { alert("A zone needs at least 3 points."); return; }
+    const finishedZone = currentNewZone;
     isCreatingZone = false;
     currentNewZone = null;
-    saveZones();
+    saveZoneGeometry(finishedZone); // only this zone's shape changed; don't rewrite every zone (issue #9)
     renderZonesEditorStable();
     scheduleHAReload(); // zone is now complete — create HA entity
     e.stopPropagation();
@@ -2868,7 +2977,7 @@ function bindZonesSvgEvents() {
       if (!zone || zone.points.length <= 3) return;
       pushUndo();
       zone.points.splice(Number(target.dataset.index), 1);
-      saveZone(zone);
+      saveZoneGeometry(zone);
       renderZones();
       renderZonesEditorStable();
     }

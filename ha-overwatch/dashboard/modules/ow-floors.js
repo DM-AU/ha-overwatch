@@ -326,7 +326,7 @@ function bindPanelInteraction(idx) {
             if (info) {
               pushUndo();
               zone.points.splice(info.insertAfter + 1, 0, { x: Math.round(fp.x), y: Math.round(fp.y) });
-              saveZone(zone);
+              saveZoneGeometry(zone);
               renderZones();
               renderZonesEditor();
               e.stopPropagation();
@@ -364,7 +364,7 @@ function bindPanelInteraction(idx) {
       if (isCreatingZone && currentNewZone) {
         pushUndo();
         currentNewZone.points.push({ x: fp.x, y: fp.y });
-        saveZone(currentNewZone);
+        saveZoneGeometry(currentNewZone);
         renderZones();
         const countSpan = document.querySelector(`.zones-list-item[data-zone-id="${currentNewZone.id}"] span:last-child`);
         if (countSpan) countSpan.textContent = `${currentNewZone.points.length}pts`;
@@ -382,7 +382,7 @@ function bindPanelInteraction(idx) {
         const zone = zones.find(z => z.id === draggingHandle.zoneId);
         if (!zone) return;
         zone.points[draggingHandle.idx] = fp;
-        saveZone(zone);
+        saveZoneGeometry(zone);
         renderZones();
       } else if (draggingZone && dragStart) {
         const zone = zones.find(z => z.id === draggingZone.zoneId);
@@ -391,7 +391,7 @@ function bindPanelInteraction(idx) {
         const dxF = (e.clientX - dragStart.x) / z.scale;
         const dyF = (e.clientY - dragStart.y) / z.scale;
         zone.points = draggingZone.startPoints.map(p => ({ x: p.x + dxF, y: p.y + dyF }));
-        saveZone(zone);
+        saveZoneGeometry(zone);
         renderZones();
       }
     });
@@ -414,9 +414,10 @@ function bindPanelInteraction(idx) {
     panelSvg.addEventListener('dblclick', e => {
       if (!editorMode || !isCreatingZone || !currentNewZone) return;
       if (currentNewZone.points.length < 3) { alert('A zone needs at least 3 points.'); return; }
+      const finishedZone = currentNewZone;
       isCreatingZone = false;
       currentNewZone = null;
-      saveZones();
+      saveZoneGeometry(finishedZone); // only this zone's shape changed (issue #9)
       renderZonesEditor();
       scheduleHAReload();
       e.stopPropagation();
@@ -431,7 +432,7 @@ function bindPanelInteraction(idx) {
         if (!zone || zone.points.length <= 3) return;
         pushUndo();
         zone.points.splice(Number(target.dataset.index), 1);
-        saveZone(zone);
+        saveZoneGeometry(zone);
         renderZones();
         renderZonesEditor();
       }

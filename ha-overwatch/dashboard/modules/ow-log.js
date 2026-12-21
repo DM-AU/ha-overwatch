@@ -250,6 +250,7 @@ let serverCheckTimer   = null;
 let isAddonMode        = false;  // true when running as HA add-on
 let _serverBuildId     = null;   // detect server restarts for auto-reload on 8099
 let _lastDataVersion   = null;   // detect data changes from other browsers
+let _lastHARegistryRev = null;   // detect HA floor/area/device/entity registry changes (issue #8)
 
 async function checkServerHealth() {
   try {
@@ -293,6 +294,15 @@ async function checkServerHealth() {
       if (editorMode) renderZonesEditor();
     }
     if (data.dataVersion) _lastDataVersion = data.dataVersion;
+
+    // HA registry changed (new floor, area, or device moved into an area) — pick it up without a restart
+    if (typeof data.haRegistryRevision === "number") {
+      const rev = data.haRegistryRevision;
+      if (_lastHARegistryRev !== null && rev !== _lastHARegistryRev && typeof onHARegistryChanged === "function") {
+        onHARegistryChanged().catch(() => {});
+      }
+      _lastHARegistryRev = rev;
+    }
 
     // Detect add-on mode from health response
     if (data.isAddon && !isAddonMode) {

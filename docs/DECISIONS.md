@@ -69,6 +69,10 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-028 Only real switch flips cascade** (2026-12-21). Overwatch switches hold their state in HA and are always available. A master, group or floor switch cascades to its members only on a change from on to off or off to on; changes through unavailable or unknown (HA restarting, integration reloading) never cascade. Entity attributes carry no per-poll timestamps, so HA records a change only when something really changed.
 
+**D-029 Shape edits only change shape** (2026-12-21). Adding, moving or deleting a zone's points, and undo, change only the zone's points. They never add or remove its devices or change its other settings.
+
+**D-030 HA changes apply without a restart** (2026-12-21). Overwatch follows HA registry change events. Background syncing from HA areas only adds devices to zones; removing devices stays a manual Sync in the zone editor.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.

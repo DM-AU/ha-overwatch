@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.35.56] - 2026-12-21
+
+### Fixed
+- New HA floors and areas, and devices added to an area, now appear without restarting Overwatch. The add-on listens for HA registry changes, and open dashboards add new area devices to their linked zones automatically (#8).
+- Moving or reshaping a zone no longer removes its sensors, cameras, lights or sirens. Shape edits now save only the zone's points, and undo only restores shapes (#9).
+- Dragging zone points no longer sends a save on every mouse movement; saves are combined to about four a second and always land in order.
+- Refreshing the HA registry no longer empties it for a moment, and a late reply to an older refresh can no longer be mistaken for entity states.
+- Decisions D-029 (shape edits only change shape) and D-030 (HA changes apply without a restart).
+
 ## [0.05.35.55] - 2026-12-21
 
 ### Fixed

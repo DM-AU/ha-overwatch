@@ -767,9 +767,15 @@ function nameSlug(name) {
 }
 
 // Zone triggered states — written by startHAListener, read by /ow/triggered endpoint
-// HA registry cache — populated by startHAListener on auth_ok
-const haRegistry = { floors: [], areas: [], devices: [], entities: [], loaded: false, refreshing: false, refresh_id: 0, requested_at: null, completed_at: null };
-const haRegistryCallbacks = {}; // msgId -> type being fetched
+// HA registry cache — populated by startHAListener on auth_ok, and refreshed
+// whenever HA reports a floor/area/device/entity registry change (issue #8).
+// A refresh fills haRegistryPending and swaps it in only once all four lists
+// have arrived, so readers never see a half-empty registry mid-refresh.
+// `revision` goes up on every completed refresh; /ow/health reports it so
+// dashboards know to re-read the registry without an add-on restart.
+const haRegistry = { floors: [], areas: [], devices: [], entities: [], loaded: false, refreshing: false, refresh_id: 0, revision: 0, requested_at: null, completed_at: null };
+const haRegistryCallbacks = {}; // msgId -> { kind, refreshId } for registry list requests
+let haRegistryPending = null;   // { floors, areas, devices, entities } being collected for the current refresh_id
 let haMsgId = 1; // module-scoped so IDs are unique across restarts
 let haListenerSend = null; // set by startHAListener once connected — used to trigger re-fetches
 let haListenerConnected = false;
@@ -779,23 +785,64 @@ let haListenerLastFullStateAt = 0;
 let haListenerReconnectCount = 0;
 let haListenerEventCount = 0;
 
-// Trigger a fresh fetch of all registry data from HA
+// HA bus events that mean the registry has changed.
+const HA_REGISTRY_EVENTS = ["floor_registry_updated", "area_registry_updated", "device_registry_updated", "entity_registry_updated"];
+const HA_REGISTRY_DEBOUNCE_MS = 3000;   // HA fires bursts of these (e.g. adding a device); refresh once per burst
+const HA_REGISTRY_MAX_WAIT_MS = 15000;  // but never wait longer than this during a long burst
+let haRegistryDebounceTimer = null;
+let haRegistryFirstChangeAt = 0;
+
+// Called for every registry-changed event. Debounces into one refetch.
+function scheduleHARegistryRefresh(reason) {
+  const now = Date.now();
+  if (!haRegistryFirstChangeAt) haRegistryFirstChangeAt = now;
+  if (haRegistryDebounceTimer) clearTimeout(haRegistryDebounceTimer);
+  const wait = Math.max(0, Math.min(HA_REGISTRY_DEBOUNCE_MS, haRegistryFirstChangeAt + HA_REGISTRY_MAX_WAIT_MS - now));
+  haRegistryDebounceTimer = setTimeout(() => {
+    haRegistryDebounceTimer = null;
+    haRegistryFirstChangeAt = 0;
+    console.log(`[HA-Overwatch] HA registry changed (${reason}) — refreshing registry cache`);
+    refetchHARegistry();
+  }, wait);
+}
+
+// Handles a registry list response. Returns true if msg was a registry response
+// (current or superseded), so the caller does not mistake it for get_states.
+function handleHARegistryResult(msg) {
+  const cb = haRegistryCallbacks[msg.id];
+  if (!cb) return false;
+  delete haRegistryCallbacks[msg.id];
+  if (cb.refreshId !== haRegistry.refresh_id || !haRegistryPending) return true; // superseded refresh
+  haRegistryPending[cb.kind] = Array.isArray(msg.result) ? msg.result : [];
+  const p = haRegistryPending;
+  if (p.floors && p.areas && p.devices && p.entities) {
+    haRegistry.floors = p.floors; haRegistry.areas = p.areas;
+    haRegistry.devices = p.devices; haRegistry.entities = p.entities;
+    haRegistryPending = null;
+    haRegistry.loaded = true;
+    haRegistry.refreshing = false;
+    haRegistry.revision = (haRegistry.revision || 0) + 1;
+    haRegistry.completed_at = new Date().toISOString();
+    console.log(`[HA-Overwatch] Registry loaded (rev ${haRegistry.revision}): ${haRegistry.floors.length} floors, ${haRegistry.areas.length} areas, ${haRegistry.devices.length} devices, ${haRegistry.entities.length} entities`);
+  }
+  return true;
+}
+
+// Trigger a fresh fetch of all registry data from HA.
+// The previous lists stay served until the new ones are complete.
 function refetchHARegistry() {
   if (!haListenerSend) return false;
-  haRegistry.loaded = false;
   haRegistry.refreshing = true;
   haRegistry.refresh_id = (haRegistry.refresh_id || 0) + 1;
   haRegistry.requested_at = new Date().toISOString();
   haRegistry.completed_at = null;
-  haRegistry._got_floors = false; haRegistry._got_areas = false;
-  haRegistry._got_devices = false; haRegistry._got_entities = false;
-  haRegistry.floors = []; haRegistry.areas = []; haRegistry.devices = []; haRegistry.entities = [];
-  Object.keys(haRegistryCallbacks).forEach(k => delete haRegistryCallbacks[k]);
+  haRegistryPending = { floors: null, areas: null, devices: null, entities: null };
+  const refreshId = haRegistry.refresh_id;
 
   const requestRegistry = (kind, type) => {
     const msgId = haListenerSend({ type });
     if (msgId == null) return false;
-    haRegistryCallbacks[msgId] = kind;
+    haRegistryCallbacks[msgId] = { kind, refreshId };
     return true;
   };
 
@@ -808,7 +855,7 @@ function refetchHARegistry() {
 
   if (!ok) {
     haRegistry.refreshing = false;
-    haRegistry.loaded = false;
+    haRegistryPending = null;
   }
   return ok;
 }
@@ -1551,6 +1598,7 @@ const server = http.createServer(async (req, res) => {
       version: "0.10",
       buildId: SERVER_BUILD_ID,
       dataVersion,
+      haRegistryRevision: haRegistry.revision || 0,
       isAddon,
       appDir:  APP_DIR,
       dataDir: DATA_DIR,
@@ -3470,6 +3518,11 @@ function startHAListener() {
     if (zoneCacheTimer) clearInterval(zoneCacheTimer);
     zoneCacheTimer = setInterval(refreshZoneCache, 60000); // keep cache fresh
     send({ type: "subscribe_events", event_type: "state_changed" });
+    // Registry change events: new/changed floors, areas, devices and entities are picked up
+    // without restarting the add-on (issue #8).
+    HA_REGISTRY_EVENTS.forEach(event_type => send({ type: "subscribe_events", event_type }));
+    // Requests sent on a previous socket will never be answered.
+    Object.keys(haRegistryCallbacks).forEach(k => delete haRegistryCallbacks[k]);
     // Fetch all current entity states into cache for /ow/states endpoint
     send({ type: "get_states" });
     // Fetch HA registries through the same forced-refresh path used by the Sync button.
@@ -3480,20 +3533,7 @@ function startHAListener() {
     // Populate serverHaStates from get_states response
     // Also handle registry responses
     if (msg.type === "result" && Array.isArray(msg.result)) {
-      const regType = haRegistryCallbacks[msg.id];
-      if (regType) {
-        delete haRegistryCallbacks[msg.id];
-        haRegistry[regType] = msg.result;
-        // Mark loaded once we have all four responses (even if some are empty arrays)
-        haRegistry[`_got_${regType}`] = true;
-        if (haRegistry._got_floors && haRegistry._got_areas && haRegistry._got_devices && haRegistry._got_entities) {
-          haRegistry.loaded = true;
-          haRegistry.refreshing = false;
-          haRegistry.completed_at = new Date().toISOString();
-          console.log(`[HA-Overwatch] Registry loaded: ${haRegistry.floors.length} floors, ${haRegistry.areas.length} areas, ${haRegistry.devices.length} devices, ${haRegistry.entities.length} entities`);
-        }
-        return;
-      }
+      if (handleHARegistryResult(msg)) return;
       replaceServerHaStatesFromArray(msg.result, "websocket get_states");
       // Seed triggered zone state from current HA states — catches sensors already on at startup
       // Without this, zones stay un-triggered until the next state_changed event
@@ -3507,6 +3547,10 @@ function startHAListener() {
         }
       });
       if (seeded > 0) console.log(`[HA-Overwatch] Seeded triggered state for ${seeded} zone sensors`);
+      return;
+    }
+    if (msg.type === "event" && HA_REGISTRY_EVENTS.includes(msg.event?.event_type)) {
+      scheduleHARegistryRefresh(msg.event.event_type);
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === "state_changed") {

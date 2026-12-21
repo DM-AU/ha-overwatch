@@ -106,6 +106,10 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.
 
+HA registry changes (new floors and areas, devices moved into an area) are picked up without a restart. The server's HA listener subscribes to `floor_registry_updated`, `area_registry_updated`, `device_registry_updated` and `entity_registry_updated`, refetches the registry once per burst (3 s debounce, 15 s at most), and swaps the new lists in only when all four have arrived. Each completed refresh bumps `haRegistryRevision` in `/ow/health`. When a dashboard sees it change, `onHARegistryChanged()` in `app.js` re-reads the registry, creates zones for new areas on HA-linked floors, and adds new area devices to HA-linked zones. That background sync only adds; the zone editor's Sync button is still the only thing that removes.
+
+Zone saves for one zone run in order through a per-zone queue. Shape edits (adding, moving, dragging or deleting points, and undo) use `saveZoneGeometry()`, which reads the zone as saved, replaces only its points and writes it back, so a shape edit can never change a zone's devices (D-029).
+
 ## Home Assistant integration (`ha_overwatch`)
 
 Python files `__init__.py`, `const.py`, `config_flow.py`, `switch.py`, `binary_sensor.py`, `sensor.py`, embedded in `server.js` and written to `/config/custom_components/ha_overwatch`. Entities include `switch.overwatch_zone_<id>`, `switch.overwatch_zone_group_<id>`, `switch.overwatch_zone_floor_<id>`, `switch.overwatch_zone_master`, `switch.overwatch_alarm_<id>`, `switch.overwatch_camera_*`, `binary_sensor.overwatch_zone_<id>_triggered` and group and master equivalents. It polls the add-on rather than being pushed to, which is why structure changes can take up to an hour to appear in HA.
