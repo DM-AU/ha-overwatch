@@ -84,6 +84,9 @@
     .running { margin-top: 12px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
     .open { margin: 0 0 12px; font-size: 14px; }
     .entry { margin: 0 0 12px; }
+    .last { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider-color); font-size: 14px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+    .last ha-icon { --mdc-icon-size: 22px; flex-shrink: 0; }
+    .last b { color: var(--primary-text-color); }
     .running b { display: block; font-size: 40px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .stay { display: block; margin: 4px auto 0; border: 0; background: none; font-weight: 400; text-decoration: underline; }
     .empty { padding: 16px; color: var(--secondary-text-color); }`;
@@ -194,21 +197,35 @@
             ${this._steps.map(min => button("add", stepLabel(min), "", min)).join("")}
             ${canStop ? button("stop", "Stop", "stop") : ""}
           </div>
-          ${timer && a.timer === "disarm" && !timedOnly ? button("stay", "Stay Disarmed with no timer", "stay") : ""}`);
+          ${timer && a.timer === "disarm" && !timedOnly ? button("stay", "Stay Disarmed with no timer", "stay") : ""}
+          ${st.state === "triggered" || st.state === "pending" ? "" : this._last(a.last_triggered)}`);
+    }
+
+    // What set the alarm off last. It goes away when someone dismisses it on an Overwatch dashboard.
+    _last(last) {
+      if (!last?.at) return "";
+      const at = new Date(last.at);
+      const day = at.toDateString() === new Date().toDateString() ? ""
+        : `${at.toLocaleDateString(this._hass.locale?.language, { weekday: "short", day: "numeric", month: "short" })}, `;
+      const why = [...new Set((last.reasons || []).map(r => `${(TRIGGERS[r.type] || ["Trigger"])[0]} in ${r.zone}`))].join(", ");
+      return `<div class="last"><ha-icon icon="mdi:history"></ha-icon><div><b>Last triggered ${esc(day + this._clock(at))}</b>${last.count > 1 ? ` (${Number(last.count)} times)` : ""}<br>${esc(why)}</div></div>`;
+    }
+
+    _clock(time) {
+      const format = this._hass.locale?.time_format;
+      return new Date(time).toLocaleTimeString(this._hass.locale?.language,
+        { hour: "numeric", minute: "2-digit", ...(format === "12" || format === "24" ? { hour12: format === "12" } : {}) });
     }
 
     _reasons(list) {
       const rows = [...(list || [])].sort((x, y) =>
         TRIGGER_ORDER.indexOf(x.type) - TRIGGER_ORDER.indexOf(y.type) || Date.parse(x.since) - Date.parse(y.since));
       if (!rows.length) return "";
-      const format = this._hass.locale?.time_format;
-      const clock = t => new Date(t).toLocaleTimeString(this._hass.locale?.language,
-        { hour: "numeric", minute: "2-digit", ...(format === "12" || format === "24" ? { hour12: format === "12" } : {}) });
       return `<ul class="reasons">
         ${rows.slice(0, MAX_TRIGGERS).map(r => {
           const [what, icon] = TRIGGERS[r.type] || ["Triggered", "mdi:alert"];
           return `<li><ha-icon icon="${icon}"></ha-icon><div><b>${what} in ${esc(r.zone)}</b>
-            <span>${esc(r.name)}${r.since ? `, since ${esc(clock(r.since))}` : ""}</span></div></li>`;
+            <span>${esc(r.name)}${r.since ? `, since ${esc(this._clock(r.since))}` : ""}</span></div></li>`;
         }).join("")}
         ${rows.length > MAX_TRIGGERS ? `<li>and ${rows.length - MAX_TRIGGERS} more</li>` : ""}
       </ul>`;
