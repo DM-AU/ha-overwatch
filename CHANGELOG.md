@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.49] - 2026-12-22
+
+### Added
+- Automation Editor: a Notify action has the same options as an alarm's instant alerts: several people at once, critical alert, camera picture (from the zone, or a camera you choose), buttons, and "Send test". An action made before keeps sending only its words until you change who it notifies or another of these options.
+
+### Changed
+- Message presets in the Automation Editor name the zone or person instead of showing an entity id.
+
+### Fixed
+- Automation Editor: a notification to a phone could not arrive, because the list offered names that Home Assistant has no action for, and one to a group was sent to "notify.notify" instead. Open and save such an automation once to correct it.
+
 ## [0.05.36.48] - 2026-12-22
 
 ### Added

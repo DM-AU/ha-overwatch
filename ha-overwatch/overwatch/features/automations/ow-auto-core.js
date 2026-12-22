@@ -39,7 +39,6 @@ AU.camerasByGroupZone = camerasByGroupZone;
 AU.sirensByGroupZone = sirensByGroupZone;
 AU.sirenEntities = sirenEntities;
 AU.zoneGroupTree = zoneGroupTree;
-AU.notifyEntities = notifyEntities;
 AU.loadFromHA = loadFromHA;
 AU.saveLocalIndex = saveLocalIndex;
 AU.pushToHA = pushToHA;
@@ -49,6 +48,7 @@ AU.addTrigger = addTrigger;
 AU.addCondition = addCondition;
 AU.normaliseActionControls = normaliseActionControls;
 AU.actionSummary = actionSummary;
+AU.notifyOptions = notifyOptions;
 AU.actionLayoutHtml = actionLayoutHtml;
 AU.addAction = addAction;
 AU.renderEditorKeepScroll = renderEditorKeepScroll;
@@ -380,7 +380,6 @@ function zoneGroupTree() {
   return result;
 }
 
-function notifyEntities() { return entitiesByDomain('notify'); }
 
 /* ── Storage / HA sync ─────────────────────────────────────── */
 // keepOnError: keep the list already on screen if HA cannot be reached, and
@@ -628,14 +627,16 @@ function armSummary(a) {
   const what = [alarms && `${alarms} alarm${alarms === 1 ? '' : 's'}`, zones && `${zones} zone${zones === 1 ? '' : 's'} or group${zones === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || (a.entity_id ? 'alarm' : 'nothing yet');
   return `${a.service === 'turn_off' || a.service === 'alarm_disarm' ? 'Disarm' : a.service === 'toggle' ? 'Toggle' : 'Arm'} ${what}`;
 }
+// A Notify action's settings (D-053). One made before that has only a target, and sends the words.
+function notifyOptions(a) { return a.phone || { targets: a.target ? [a.target] : [], critical: false, picture: false, buttons: [], minutes: 30 }; }
 function actionSummary(a) {
-  const label = {siren:'selected sirens', light:'selected lights', camera:'selected cameras', camera_view:'selected camera views', notify:'notification target', arm:'selected arm/disarm targets', entity:'selected entity'}[a.type] || 'selected entities';
-  const verb = a.type === 'notify' ? 'Send notification' : (a.service === 'turn_off' ? 'Turn OFF' : a.service === 'toggle' ? 'Toggle' : 'Turn ON');
+  const label = {siren:'selected sirens', light:'selected lights', camera:'selected cameras', camera_view:'selected camera views', arm:'selected arm/disarm targets', entity:'selected entity'}[a.type] || 'selected entities';
+  const verb = a.service === 'turn_off' ? 'Turn OFF' : a.service === 'toggle' ? 'Toggle' : 'Turn ON';
   const count = actionEntityCount(a);
   const delay = (a.trigger_for && a.trigger_for !== '00:00:00') ? ` after ${a.trigger_for}` : ' immediately';
   const condition = actionConditionText(a);
   const off = actionTurnOffText(a);
-  const does = a.type === 'arm' ? armSummary(a) : `${verb} ${count ? count + ' ' : ''}${label}`;
+  const does = a.type === 'arm' ? armSummary(a) : a.type === 'notify' ? `Notify ${OW_NotifyOptions.summary(notifyOptions(a)) || 'nobody yet'}` : `${verb} ${count ? count + ' ' : ''}${label}`;
   return `${does}${delay}, ${condition}${off ? ', and ' + off : ''}.`;
 }
 function actionCommonControlsHtml(a) {
@@ -684,7 +685,7 @@ function addAction(type) {
   const defaults = {
     siren:  {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
     light:  {entity_ids:[],entity_ids_zone:[],entity_ids_other:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
-    notify: {target:'',message:'HA-Overwatch: Zone triggered.',title:''},
+    notify: {target:'',message:'HA-Overwatch: Zone triggered.',title:'',phone:{...OW_NotifyOptions.defaults(),buttons:['disarm_zone']}},
     arm:    {alarm_ids:[],entity_ids:[],service:'turn_on',entity_id:''},
     camera: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'snapshot',service_data:{}},
     camera_view: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},

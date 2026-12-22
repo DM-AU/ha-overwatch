@@ -60,6 +60,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With a pause set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
 - [ ] With "Ask for a PIN" on and a person added, disarming that alarm, one of its zones, its group or all zones on a dashboard asks once; Cancel puts the switch back; a wrong PIN says so; Settings lists whose PIN was used
 - [ ] With someone chosen under "Instant alerts", "Send test" reaches the phone; when the alarm goes off the words arrive at once and a camera picture follows without a second sound; tapping it opens Overwatch
+- [ ] In the Automation Editor, a Notify action to a phone arrives with a picture and the chosen buttons; one made before opens, shows who it notifies, and still sends its words
 - [ ] The notification's buttons disarm the zone, disarm the alarm for the set time and silence the sirens, and the notification then says so; after arming again, the old notification's button changes nothing
 - [ ] An alarm without "Ask for a PIN" disarms on a dashboard as before, and Home Assistant and automations disarm any alarm without a PIN
 - [ ] In the alarm editor each section opens and its summary matches; a saved alarm shows the same settings when opened again; Back asks before losing changes

@@ -113,6 +113,12 @@ async function handle(req, res, pathname, requestSearch, who) {
     return true;
   }
 
+  // Who can be notified, for the notification settings, administrators only.
+  if (pathname === "/ow/notify-targets" && req.method === "GET") {
+    try { json(res, await S.notifyTargets()); }
+    catch (e) { err(res, e.message, 502); }
+    return true;
+  }
   // "Send test" beside notification settings (D-053), administrators only.
   if (pathname === "/ow/notify-test" && req.method === "POST") {
     try { json(res, await S.testNotification(await readBody(req) || {})); }

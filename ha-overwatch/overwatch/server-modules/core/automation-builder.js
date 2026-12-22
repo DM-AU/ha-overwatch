@@ -2,8 +2,31 @@
  * Part of server.js, split out in Phase 2. Runs once, in order, when server.js loads.
  * Names shared with other parts are on S (see README.md in this folder). */
 const S = require("./shared");
+const { cleanOptions, phoneData } = require("./notify-message");
 
 S.buildHAAutomation = buildHAAutomation;
+
+/* A Notify action. Home Assistant sends the words itself, so they do not depend on the add-on; for phones it then asks
+ * Overwatch, with an event, to add the picture and buttons under the same tag (D-053, notify-send.js).
+ * An action made before D-053 has only a `target`, no `phone` settings, and sends the words. */
+function notifyAction(a) {
+  const words = { message: a.message || '', title: a.title || 'HA-Overwatch Alert' };
+  const send = (target, data) => S.serverHaStates[target]
+    ? { action:'notify.send_message', target:{ entity_id:target }, data:words }
+    : { action:`notify.${target.replace(/^notify\./, '')}`, data: data ? { ...words, data } : words };
+  if (!a.phone) return send(a.target || 'notify.notify');
+
+  const options = cleanOptions(a.phone);
+  if (!options.targets.length) return null;
+  const isPhone = t => t.startsWith('notify.mobile_app_');
+  const data = phoneData({ tag:'overwatch-{{ ow_at }}', critical:options.critical });
+  const sends = options.targets.map(t => ({ ...send(t, isPhone(t) ? data : null), continue_on_error:true }));
+  const sequence = [{ variables:{ ow_at:'{{ (as_timestamp(now()) * 1000) | int }}' } }, sends.length > 1 ? { parallel:sends } : sends[0]];
+  if (options.targets.some(isPhone)) {
+    sequence.push({ event:S.NOTIFY_REQUEST_EVENT, event_data:{ at:'{{ ow_at }}', title:words.title, message:words.message, options, camera:a.phone.camera || '', source:"{{ trigger.entity_id if trigger is defined and trigger.entity_id is defined else '' }}" } });
+  }
+  return { sequence };
+}
 
 /* ── Build HA automation config from OW draft ─────────────── */
 function buildHAAutomation(auto, allZones, allGroups) {
@@ -158,9 +181,8 @@ function buildHAAutomation(auto, allZones, allGroups) {
       const ids = uniq([...S._resolveAutomationScopedEntityIds(a, 'lights', zoneList, groupList, floorList), ...S._pruneZoneStoredEntityIds(a, 'lights', zoneList, groupList, floorList), ...(a.entity_ids_other || []), ...(a.entity_ids || [])]);
       if (ids.length) addActionBranch(a, { action:`light.${a.service || 'turn_on'}`, target: targetFor(ids) });
     } else if (a.type === 'notify') {
-      const target = a.target || 'notify.notify';
-      const svc = target.startsWith('notify.') ? target.slice(7) : target;
-      addActionBranch(a, { action:`notify.${svc}`, data:{ message:a.message || '', title:a.title || 'HA-Overwatch Alert' } });
+      const action = notifyAction(a);
+      if (action) addActionBranch(a, action);
     } else if (a.type === 'arm') {
       const { action, ids } = S._armActionFor(a);
       if (ids.length) addActionBranch(a, { action, target: targetFor(ids) });

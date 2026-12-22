@@ -76,6 +76,20 @@ server.listen(0, "127.0.0.1", async () => {
     assert.strictEqual(arm({ service: "turn_on", alarm_ids: ["deleted"] }), undefined);
     console.log("ok   an action arms alarms and zones together, and skips an alarm that no longer exists");
 
+    // Notifications (D-053): an older action is only its words; phone settings add a tag, and an event asking for the rest.
+    const notify = extra => (build({ actions: [{ id: "x", type: "notify", title: "Gate", message: "Open", ...extra }] })[0].actions[0] || {}).sequence?.[0];
+    const words = { message: "Open", title: "Gate" };
+    assert.deepStrictEqual(notify({ target: "notify.everyone" }), { action: "notify.everyone", data: words, continue_on_error: true });
+    S.serverHaStates["notify.sam"] = { state: "unknown" };
+    assert.deepStrictEqual(notify({ target: "notify.sam" }), { action: "notify.send_message", target: { entity_id: "notify.sam" }, data: words, continue_on_error: true });
+    const [vars, sends, ask] = notify({ target: "x", phone: { targets: ["notify.mobile_app_a", "notify.sam"], critical: true, picture: true, buttons: ["disarm_zone"], camera: "camera.gate" } }).sequence;
+    assert(vars.variables.ow_at); assert.strictEqual(sends.parallel[0].data.data.tag, "overwatch-{{ ow_at }}"); assert.strictEqual(sends.parallel[0].data.data.push.sound.critical, 1);
+    assert.deepStrictEqual([sends.parallel[1].action, sends.parallel[1].data.data], ["notify.send_message", undefined]);
+    assert.deepStrictEqual([ask.event, ask.event_data.camera, ask.event_data.options.buttons], [S.NOTIFY_REQUEST_EVENT, "camera.gate", ["disarm_zone"]]);
+    assert.strictEqual(notify({ phone: { targets: ["notify.everyone"] } }).sequence.length, 2, "nothing to add for a target that takes words only");
+    assert.strictEqual(notify({ target: "notify.everyone", phone: { targets: [] } }), undefined);
+    console.log("ok   notifications");
+
     const made = (id, d) => build({ id, ...d })[0];
     const own = { id: "17", alias: "Mine", triggers: [{ trigger: "state", entity_id: "switch.overwatch_alarm_front" }], actions: [] };
     write([own,

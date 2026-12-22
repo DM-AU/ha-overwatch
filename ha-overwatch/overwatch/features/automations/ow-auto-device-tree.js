@@ -105,6 +105,24 @@ function wireConditionFields(c) {
   if (c.type==='alarm') { AU.wireSearchableCheckbox(`cond-alarm-${c.id}`,ids=>c.alarm_ids=ids); AU.wireSelect(`cond-alarm-state-${c.id}`,v=>c.state=v); }
 }
 
+// Who to notify, camera and buttons (D-053). An older action keeps sending only its words until something here is changed.
+function mountNotifyOptions(a) {
+  const host = AU._panelEl?.querySelector(`#act-notify-options-${a.id}`);
+  if (!host) return;
+  const options = AU.notifyOptions(a);
+  OW_NotifyOptions.mount(host, {
+    options,
+    cameras: AU.entitiesByDomain('camera').map(e => ({ id: e.entity_id, name: e.attributes?.friendly_name || e.name || e.entity_id })).sort((x, y) => x.name.localeCompare(y.name)),
+    changed: () => {
+      a.phone = options;
+      a.target = options.targets[0] || '';
+      const el = AU._panelEl?.querySelector(`[data-step-summary="${CSS.escape(a.id)}"]`);
+      if (el) el.textContent = AU.actionSummary(a);
+    },
+    test: () => ({ automation: a.title || AU._draft.name || 'Automation', zone_ids: (AU._draft.triggers || []).flatMap(t => t.zone_ids || []), camera: options.picture ? options.camera : '' }),
+  });
+}
+
 function wireActionFields(a) {
   if (a.type==='siren') {
     wireDeviceActionTree(a.entity_ids||[], (ids,scope)=>{ a.entity_ids=ids; a.floor_ids=scope.floor_ids; a.group_ids=scope.group_ids; a.zone_ids=scope.zone_ids; }, `act-sirens-${a.id}`);
@@ -129,8 +147,7 @@ function wireActionFields(a) {
     AU.wireSelect(`act-cam-svc-${a.id}`,v=>a.service=v);
   }
   if (a.type==='notify') {
-    AU.wireSearchableCheckbox(`act-notify-target-${a.id}`,ids=>a.target=ids[0]||'',true);
-    AU.wireAutocomplete(`act-notify-ac-${a.id}`,v=>a.target=v);
+    mountNotifyOptions(a);
     const msg=AU._panelEl?.querySelector(`#act-notify-msg-${a.id}`);
     if(msg)msg.oninput=()=>{a.message=msg.value;};
     AU.wireInput(`act-notify-title-${a.id}`,v=>a.title=v);
@@ -139,11 +156,11 @@ function wireActionFields(a) {
     const pb=AU._panelEl?.querySelector(`#act-notify-presets-${a.id}`);
     if(pt&&pb){
       const presets=[
-        {label:'Zone triggered',msg:"⚠️ Zone triggered: {{ trigger.entity_id }}. Time: {{ now().strftime('%H:%M') }}."},
+        {label:'Zone triggered',msg:"⚠️ Zone triggered: {{ trigger.to_state.name.split(': ') | last }}. Time: {{ now().strftime('%H:%M') }}."},
         {label:'Zone armed',    msg:"🔐 Zone armed at {{ now().strftime('%H:%M') }}."},
-        {label:'Zone cleared',  msg:"✅ Zone cleared: {{ trigger.entity_id }}."},
-        {label:'Alarm triggered',msg:"🚨 ALARM! Zone: {{ trigger.entity_id }} at {{ now().strftime('%H:%M:%S') }}."},
-        {label:'Person home',   msg:"🏠 {{ trigger.entity_id }} home at {{ now().strftime('%H:%M') }}."},
+        {label:'Zone cleared',  msg:"✅ Zone cleared: {{ trigger.to_state.name.split(': ') | last }}."},
+        {label:'Alarm triggered',msg:"🚨 ALARM! Zone: {{ trigger.to_state.name.split(': ') | last }} at {{ now().strftime('%H:%M:%S') }}."},
+        {label:'Person home',   msg:"🏠 {{ trigger.to_state.name.split(': ') | last }} home at {{ now().strftime('%H:%M') }}."},
       ];
       pt.onclick=()=>{
         const open=pb.style.display==='none';pb.style.display=open?'block':'none';

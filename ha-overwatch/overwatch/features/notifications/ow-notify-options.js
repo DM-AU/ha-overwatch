@@ -1,63 +1,66 @@
 /* HA Overwatch: the phone notification settings shared by the alarm editor and the Automation Editor (D-053): who to notify,
  * critical alert, camera picture, buttons and "Send test". It edits an options object:
- * { targets: [notify service], critical, picture, buttons: [kind], minutes }. What they mean is in
+ * { targets: [notify action or entity], critical, picture, buttons: [kind], minutes, camera }. What they mean is in
  * server-modules/core/notify-message.js. Classic script. */
 const OW_NotifyOptions = (() => {
   const MAX_BUTTONS = 3;
   const DISARMS = ["disarm_zone", "pause", "disarm_alarm"];
   const BUTTONS = { disarm_zone: "Disarm the zone", pause: "Disarm the alarm for a while", disarm_alarm: "Disarm the alarm", silence: "Silence sirens" };
-  // Not a person or phone: a helper for other actions, and one that picks any device it likes.
-  const NOT_A_TARGET = ["send_message", "notify"];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const isPhone = t => t.startsWith("notify.mobile_app_");
   const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
-  const nameOf = t => capital(t.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " "));
+  const nameOf = t => _names[t] || capital(t.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " "));
 
   const defaults = () => ({ targets: [], critical: false, picture: true, buttons: ["disarm_zone", "pause", "silence"], minutes: 30 });
 
-  let _services = [];
+  let _targets = [], _names = {};
   // Resolves to true when Home Assistant's list is there.
   async function load() {
     try {
-      const r = await fetch(apiPath("ow/ha-services?domain=notify"), { cache: "no-store" });
-      const services = r.ok ? (await r.json()).find(d => d.domain === "notify")?.services : null;
-      if (services) _services = Object.keys(services).filter(s => !NOT_A_TARGET.includes(s)).map(s => `notify.${s}`);
+      const r = await fetch(apiPath("ow/notify-targets"), { cache: "no-store" });
+      if (r.ok) {
+        const list = await r.json();
+        _targets = list.map(t => t.id);
+        _names = Object.fromEntries(list.map(t => [t.id, t.name]));
+      }
     } catch {}
-    return _services.length > 0;
+    return _targets.length > 0;
   }
 
   const check = (attrs, on, label, off) => `<label class="own-row${off ? " off" : ""}"><input type="checkbox" ${attrs} ${on ? "checked" : ""} ${off ? "disabled" : ""}><span>${label}</span></label>`;
 
   function targetsHtml(o) {
-    const all = [...new Set([...o.targets, ..._services])].sort((a, b) => isPhone(b) - isPhone(a) || nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true }));
-    const group = (title, list) => list.length ? `<div class="own-group">${title}</div>${list.map(t => check(`data-own-target value="${esc(t)}"`, o.targets.includes(t), `<span title="${esc(t)}">${esc(nameOf(t))}</span>${_services.length && !_services.includes(t) ? " (not in Home Assistant now)" : ""}`)).join("")}` : "";
+    const all = [...new Set([...o.targets, ..._targets])].sort((a, b) => isPhone(b) - isPhone(a) || nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true }));
+    const group = (title, list) => list.length ? `<div class="own-group">${title}</div>${list.map(t => check(`data-own-target value="${esc(t)}"`, o.targets.includes(t), `<span title="${esc(t)}">${esc(nameOf(t))}</span>${_targets.length && !_targets.includes(t) ? " (not in Home Assistant now)" : ""}`)).join("")}` : "";
     return group("Phones and tablets", all.filter(isPhone)) + group("Email, groups and others: words only", all.filter(t => !isPhone(t)))
       || '<p class="own-help">Nobody to notify was found. Install the Home Assistant app on a phone and sign in, then open this again.</p>';
   }
 
   // needsPin: an alarm that asks for a PIN, which a phone notification cannot do.
-  function detailsHtml(o, needsPin) {
+  // cameras: [{ id, name }] to choose from, or left out when the picture always comes from the zone.
+  function detailsHtml(o, needsPin, cameras) {
     const allowed = kind => !(needsPin && DISARMS.includes(kind));
     const chosen = o.buttons.filter(allowed);
     return `
       ${check("data-own-critical", o.critical, "Critical alert: make a sound even when the phone is on silent or Do Not Disturb")}
       ${check("data-own-picture", o.picture, "Camera picture, and live video when opened on an iPhone")}
+      ${cameras && o.picture ? `<label class="own-field"><span>Camera</span><select data-own-camera><option value="">The camera of the zone that started it</option>${cameras.map(c => `<option value="${esc(c.id)}" ${c.id === o.camera ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
       <p class="own-help">The words are sent at once. The picture follows a moment later, without a second sound.</p>
       <div class="own-group">Buttons on the notification, up to three</div>
       ${Object.entries(BUTTONS).map(([kind, label]) => check(`data-own-button value="${kind}"`, chosen.includes(kind), label, !allowed(kind) || (chosen.length >= MAX_BUTTONS && !chosen.includes(kind)))).join("")}
       ${chosen.includes("pause") ? `<label class="own-field"><span>Minutes to disarm for</span><input type="number" min="1" max="1440" data-own-minutes value="${o.minutes || 30}"></label>` : ""}
-      <p class="own-help">${needsPin ? "This alarm asks for a PIN, which a notification cannot do, so it has no disarm buttons. " : ""}The phone must be unlocked to use a button, and buttons stop working after 30 minutes. Tapping the notification opens Overwatch.</p>`;
+      <p class="own-help">${cameras ? "Disarm and silence buttons need a zone or alarm to have started the automation. " : ""}${needsPin ? "This alarm asks for a PIN, which a notification cannot do, so it has no disarm buttons. " : ""}The phone must be unlocked to use a button, and buttons stop working after 30 minutes. Tapping the notification opens Overwatch.</p>`;
   }
 
   /* Fills `host` and keeps it up to date. opts: options (edited in place), needsPin(), changed(),
-   * test() -> { name, zone_ids } for "Send test", or left out for no test button. */
+   * cameras: [{ id, name }] to offer a choice; test() -> what else to send to /ow/notify-test, for "Send test", or left out for no test button. */
   function mount(host, opts) {
     const o = Object.assign(opts.options, { ...defaults(), ...opts.options });
     host.classList.add("own");
     host.innerHTML = `<div class="own-targets"></div><div class="own-details"></div>${opts.test ? '<button type="button" class="own-test">Send test</button> <span class="own-result" role="status"></span>' : ""}`;
     const part = c => host.querySelector(c);
     const draw = () => {
-      part(".own-details").innerHTML = o.targets.length ? detailsHtml(o, !!opts.needsPin?.()) : "";
+      part(".own-details").innerHTML = o.targets.length ? detailsHtml(o, !!opts.needsPin?.(), opts.cameras) : "";
       if (opts.test) part(".own-test").hidden = !o.targets.length;
     };
     const drawTargets = () => { part(".own-targets").innerHTML = targetsHtml(o); };
@@ -71,7 +74,8 @@ const OW_NotifyOptions = (() => {
       else if (e.type === "input") return;
       else if ("ownTarget" in d) { o.targets = ticked("[data-own-target]"); draw(); }
       else if ("ownCritical" in d) o.critical = el.checked;
-      else if ("ownPicture" in d) o.picture = el.checked;
+      else if ("ownPicture" in d) { o.picture = el.checked; draw(); host.querySelector("[data-own-picture]").focus(); }
+      else if ("ownCamera" in d) o.camera = el.value;
       else if ("ownButton" in d) { o.buttons = ticked("[data-own-button]"); draw(); host.querySelector(`[data-own-button][value="${el.value}"]`).focus(); }
       opts.changed?.();
     };
