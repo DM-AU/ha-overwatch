@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.43] - 2026-12-22
+
+### Added
+- Zone pop-up: a small column beside each sensor, door or window, light and siren shows when it was last on or detected: "now" while it is on, open or detecting, otherwise how long ago (for example 2m, 3h, 2d). Hover for the exact time. It updates every 30 seconds while the pop-up is open.
+
 ## [0.05.36.42] - 2026-12-22
 
 ### Changed

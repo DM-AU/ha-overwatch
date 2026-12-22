@@ -4,6 +4,7 @@
 let _zonePopupZoneId = null;
 let _zonePopupEl     = null;
 let _zonePopupTimer  = null; // for camera snapshot refresh
+let _zpAgoTimer      = null; // ticks the "last on / detected" column
 
 function openZonePopup(zoneId, clientX, clientY) {
   closeZonePopup();
@@ -96,6 +97,7 @@ function openZonePopup(zoneId, clientX, clientY) {
 
 function closeZonePopup() {
   if (_zonePopupTimer) { clearInterval(_zonePopupTimer); _zonePopupTimer = null; }
+  if (_zpAgoTimer) { clearInterval(_zpAgoTimer); _zpAgoTimer = null; }
   if (_zonePopupEl) {
     if (_zonePopupEl._outsideClose) {
       document.removeEventListener('pointerdown', _zonePopupEl._outsideClose, true);
@@ -105,6 +107,41 @@ function closeZonePopup() {
     _zonePopupEl = null;
   }
   _zonePopupZoneId = null;
+}
+
+// "Last on / detected" column (issue #77): "now" while the device is on, open or detecting,
+// otherwise how long ago it last changed (HA's last_changed, i.e. when it last turned off or
+// closed). The tooltip gives the exact time. Blank for a Fault or a device HA has no time for.
+function _zpAgo(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+function _zpLastSeen(entityId, activeNow) {
+  if (!entityId || isEntityFaulted(entityId)) return { text: '', title: '' };
+  if (activeNow) return { text: 'now', title: 'On now' };
+  const t = Date.parse(haStates[entityId]?.last_changed || '');
+  if (!t) return { text: '', title: '' };
+  return { text: _zpAgo(Date.now() - t), title: `Last on or detected until ${new Date(t).toLocaleString()}` };
+}
+function _zpLastSeenCell(entityId, activeNow) {
+  const v = _zpLastSeen(entityId, activeNow);
+  return `<span class="zp-last-seen" data-last-entity="${escapeHtml(entityId || '')}" title="${escapeHtml(v.title)}" style="color:#777;font-size:10px;min-width:30px;text-align:right;margin-left:6px;flex-shrink:0;">${escapeHtml(v.text)}</span>`;
+}
+// Repaints every last-seen cell from the current HA states (on refresh and every 30 s).
+function _zpPaintLastSeen(popup) {
+  popup.querySelectorAll('.zp-last-seen').forEach(el => {
+    const e = el.dataset.lastEntity;
+    const row = el.closest('[data-door-pin-id]');
+    const pin = row ? doorPins.find(p => p.id === row.dataset.doorPinId) : null;
+    const active = pin ? (pin.sensor_entity ? doorPinIsOpen(pin) : false)
+      : (haStates[e]?.state === 'on' || isEntityTriggered(e));
+    const v = _zpLastSeen(e, active);
+    if (el.textContent !== v.text) el.textContent = v.text;
+    el.title = v.title;
+  });
 }
 
 // Fault (D-012): an unavailable entity shows FAULT in orange, never on/off or closed.
@@ -204,6 +241,7 @@ function renderZonePopupContent() {
         return `<div data-sensor-id="${escapeHtml(e)}" style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
           <span class="sensor-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${v.dot};margin-right:7px;flex-shrink:0;"></span>
           <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(e.split('.').pop())}</span>
+          ${_zpLastSeenCell(e, isEntityTriggered(e))}
           <span class="sensor-state" style="color:${v.color};font-size:11px;font-weight:600;margin-left:6px;">${escapeHtml(v.text)}</span>
         </div>`;
       }).join('')}
@@ -221,6 +259,7 @@ function renderZonePopupContent() {
         return `<div class="zp-door-row" data-door-pin-id="${escapeHtml(pin.id)}" data-door-sensor-id="${escapeHtml(sensorId)}" style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);gap:6px;">
           <span class="door-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${v.dot};flex-shrink:0;"></span>
           <span title="${escapeHtml(sensorId)}" style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🚪 ${escapeHtml(label)}</span>
+          ${sensorId ? _zpLastSeenCell(sensorId, doorPinIsOpen(pin)) : ''}
           <span class="door-state" style="color:${v.color};font-size:11px;font-weight:600;margin-left:4px;">${escapeHtml(v.text)}</span>
           ${info ? `<button class="zp-door-control" data-pin-id="${escapeHtml(pin.id)}" ${isEntityFaulted(pin.control_entity) ? 'disabled title="Fault: unavailable in Home Assistant"' : ''} style="background:rgba(0,150,255,0.15);border:1px solid rgba(0,150,255,0.35);color:#4db8ff;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;flex-shrink:0;">${escapeHtml(info.label)}</button>` : ''}
         </div>`;
@@ -241,6 +280,7 @@ function renderZonePopupContent() {
       ${lights_.map(e => {
         return `<div style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
           <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">💡 ${escapeHtml(e.split('.').pop())}</span>
+          ${_zpLastSeenCell(e, haStates[e]?.state === 'on')}
           <button class="zp-light-toggle" data-entity="${escapeHtml(e)}"
             style="border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;"></button>
         </div>`;
@@ -261,6 +301,7 @@ function renderZonePopupContent() {
       ${sirens_.map(e => {
         return `<div style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
           <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🔊 ${escapeHtml(e.split('.').pop())}</span>
+          ${_zpLastSeenCell(e, haStates[e]?.state === 'on')}
           <button class="zp-siren-toggle" data-entity="${escapeHtml(e)}"
             style="border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;"></button>
         </div>`;
@@ -293,6 +334,9 @@ function renderZonePopupContent() {
   _zpPaintLitReason(popup, zone);
   _zpPaintArmed(popup, zone);
   mountZonePopupAlarms();
+  // Relative times age even with no state change: repaint the small column every 30 s.
+  if (_zpAgoTimer) clearInterval(_zpAgoTimer);
+  _zpAgoTimer = setInterval(() => { if (_zonePopupEl) _zpPaintLastSeen(_zonePopupEl); }, 30000);
 
   // ── Wire events ───────────────────────────────────────────
   popup.querySelector('#zpClose')?.addEventListener('click', closeZonePopup);
@@ -457,6 +501,7 @@ function refreshZonePopupIfOpen() {
 
   // Light and siren buttons (Fault when unavailable)
   _zpPaintToggles(popup);
+  _zpPaintLastSeen(popup);
 
   // All-on/off buttons
   const lights_ = zone.lights || [];

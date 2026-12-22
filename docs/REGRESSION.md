@@ -59,6 +59,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] In the alarm editor each section opens and its summary matches; a saved alarm shows the same settings when opened again; Back asks before losing changes
 - [ ] An alarm with a group ticked includes a zone added to that group later
 - [ ] The zone pop-up arms and disarms its zone, and lists the alarms the zone is in; their toggles and timers work there, and a view-only device cannot change them
+- [ ] The zone pop-up shows "now" beside a sensor, open door or light that is on, and a time such as 5m beside the rest; a Fault row shows no time
 - [ ] The overlay shows when and why an alarm was last triggered, until dismissed
 - [ ] Saving an alarm shows "Saving…", then "Alarm saved"; an alarm with response actions updates them in Home Assistant, and removing the actions removes their automations
 - [ ] "Overwatch alarms" is offered under Add card in Home Assistant; for a user who is not an administrator it arms, disarms, adds time, counts down and stops, and it shows Fault while the add-on is stopped
