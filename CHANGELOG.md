@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.28] - 2026-12-22
+
+Restart Home Assistant once after this update, then refresh any open Home Assistant page.
+
+### Changed
+- On the Home Assistant alarm card, each alarm's name and status now stand out in a large coloured band with an icon: red for Armed, amber for Partial, green for Disarmed, grey for Fault. Triggered flashes. Arm and Disarm are larger and have their own row.
+
+### Added
+- A Triggered alarm on the card says why: what was detected and in which zone, such as "Person in Front Yard", with an icon, the device's name and the time it started. Several are listed with the most urgent first.
+- The alarm panels in Home Assistant have the same detail in a `triggered_by` attribute, for automations and notifications.
+
 ## [0.05.36.27] - 2026-12-22
 
 Restart Home Assistant once after this update, then refresh any open Home Assistant page.
