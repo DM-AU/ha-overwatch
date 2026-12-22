@@ -6,7 +6,8 @@
  * type: custom:overwatch-alarm-card
  * title: Alarms                 (optional)
  * entities: [alarm_control_panel.overwatch_alarm_front_yard]
- * steps: 15, 30, 60             (optional: minutes on the plus buttons) */
+ * steps: 15, 30, 60             (optional: minutes on the plus buttons)
+ * timed_disarm_only: true       (optional: leave out every button that disarms, or leaves disarmed, with no end) */
 (() => {
   const TYPE = "overwatch-alarm-card";
   const DEFAULT_STEPS = [15, 30, 60];
@@ -89,15 +90,20 @@
 
   class OverwatchAlarmCard extends HTMLElement {
     static getConfigForm() {
-      const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes" };
+      const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time" };
+      const help = {
+        steps: "Up to six, such as 15, 30, 60",
+        timed_disarm_only: "Hides Disarm and Stay Disarmed, so the alarm always arms again. This changes this card only: people can still disarm elsewhere in Home Assistant.",
+      };
       return {
         schema: [
           { name: "title", selector: { text: {} } },
           { name: "entities", required: true, selector: { entity: { multiple: true, filter: { integration: "ha_overwatch", domain: "alarm_control_panel" } } } },
           { name: "steps", selector: { text: {} } },
+          { name: "timed_disarm_only", selector: { boolean: {} } },
         ],
         computeLabel: s => labels[s.name],
-        computeHelper: s => (s.name === "steps" ? "Up to six, such as 15, 30, 60" : undefined),
+        computeHelper: s => help[s.name],
       };
     }
 
@@ -168,25 +174,27 @@
       const detail = a.partial ? `Not armed: ${(a.disarmed_zones || []).join(", ")}` : "";
       const timer = a.timer && a.timer_ends_at;
       const adding = this._adding.get(id);
+      const timedOnly = this._config.timed_disarm_only === true;
+      const main = (off || st.state === "armed_custom_bypass" ? button("arm", "Arm") : "")
+        + (off || timedOnly ? "" : button("disarm", "Disarm"));
+      // Stopping a countdown to arm would leave the alarm Disarmed with no end.
+      const canStop = timer && !(timedOnly && a.timer === "arm");
       const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
       return this._shell(id, known, detail, `
           ${a.arming_ends_at ? `<div class="running entry">Time to leave<b data-ends="${esc(a.arming_ends_at)}">${timeLeft(a.arming_ends_at)}</b></div>` : ""}
           ${a.not_watched?.length ? `<div class="open">Not watched until closed: ${esc(a.not_watched.join(", "))}</div>` : ""}
           ${a.pending_ends_at ? `<div class="running entry">The alarm goes off in<b data-ends="${esc(a.pending_ends_at)}">${timeLeft(a.pending_ends_at)}</b></div>` : ""}
           ${st.state === "triggered" || st.state === "pending" ? this._reasons(a.triggered_by) : ""}
-          <div class="main">
-            ${off || st.state === "armed_custom_bypass" ? button("arm", "Arm") : ""}
-            ${off ? "" : button("disarm", "Disarm")}
-          </div>
+          ${main ? `<div class="main">${main}</div>` : ""}
           ${timer
             ? `<div class="running">${a.timer === "disarm" ? "Disarmed, arms again in" : "Arms in"}<b data-ends="${esc(a.timer_ends_at)}">${timeLeft(a.timer_ends_at)}</b>${adding ? `<div>Adding ${adding.min} min…</div>` : by}</div>`
             : adding ? `<div class="prompt">Setting ${adding.min} min…</div>`
             : `<div class="prompt">${off ? "Arm in" : "Disarm for"}</div>`}
           <div class="steps">
             ${this._steps.map(min => button("add", stepLabel(min), "", min)).join("")}
-            ${timer ? button("stop", "Stop", "stop") : ""}
+            ${canStop ? button("stop", "Stop", "stop") : ""}
           </div>
-          ${timer && a.timer === "disarm" ? button("stay", "Stay Disarmed with no timer", "stay") : ""}`);
+          ${timer && a.timer === "disarm" && !timedOnly ? button("stay", "Stay Disarmed with no timer", "stay") : ""}`);
     }
 
     _reasons(list) {
