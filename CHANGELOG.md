@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.16] - 2026-12-22
+
+### Fixed
+- Live tiles falling back to snapshots ("no_picture@fragment_loaded") after 0.05.36.15. Its reused connections to Home Assistant were capped at 32, and with several dashboards open each tile's playlist and segment requests queued behind each other. The cap is gone; connections are still reused.
+
+### Added
+- The add-on log notes (once a minute per camera) when Home Assistant takes more than 3 s to start sending a video segment, to tell a slow Home Assistant from a slow network.
+
 ## [0.05.36.15] - 2026-12-22
 
 ### Fixed

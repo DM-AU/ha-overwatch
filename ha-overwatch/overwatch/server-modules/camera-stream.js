@@ -44,7 +44,9 @@ const TOKEN_IDLE_MS = 10 * 60 * 1000;   // forget a token unused for 10 minutes
 // Reuse connections to HA: without this every playlist and segment request
 // opened a new connection (and a new TLS handshake when HA's address is https),
 // adding a wait before the first byte of every segment.
-const KEEP_ALIVE = { keepAlive: true, maxSockets: 32, maxFreeSockets: 16, timeout: 60000 };
+// No cap on open connections: with several dashboards each tile holds a playlist
+// and a segment request, and a cap made requests queue (0.05.36.15 had 32).
+const KEEP_ALIVE = { keepAlive: true, maxFreeSockets: 16 };
 const httpAgent = new http.Agent(KEEP_ALIVE);
 const httpsAgent = new https.Agent(KEEP_ALIVE);
 const UPSTREAM_TIMEOUT_MS = 30000;      // LL-HLS playlist requests block for a few seconds
@@ -184,8 +186,17 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
     }
     entry.lastUsed = Date.now();
 
+    const t0 = Date.now();
     const upReq = haHlsRequest(m[1], m[2], search, upRes => {
       const status = upRes.statusCode || 502;
+      // A segment that HA takes seconds to start sending shows up on the
+      // dashboards as buffering; log it (once a minute per camera) so the
+      // add-on log says whether HA or the network to the dashboard is slow.
+      const waitMs = Date.now() - t0;
+      if (waitMs > 3000 && !/\.m3u8$/.test(m[2]) && Date.now() - (entry.slowLoggedAt || 0) > 60000) {
+        entry.slowLoggedAt = Date.now();
+        log.warn(`[LIVE] ${entry.entity}: HA took ${(waitMs / 1000).toFixed(1)} s to start sending ${m[2]}`);
+      }
       // Not fatal on its own: HA answers 404 while a stream is still starting or
       // after it ended, and the player asks again. Logged so failures can be traced.
       if (status >= 400) log.warn(`[LIVE] ${entry.entity}: HA answered HTTP ${status} for ${m[2]}`);
