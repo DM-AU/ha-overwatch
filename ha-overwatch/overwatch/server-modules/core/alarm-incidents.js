@@ -6,18 +6,25 @@
 const QUIET_MS = 120000;        // not disarmed: over once nothing has gone off for this long
 const DISARMED_MS = 10000;      // disarmed: over almost at once, but sirens still have to stop and pictures arrive
 const PART_MS = 15 * 60000;     // still going after this long: send what there is
-const REPEAT_MS = 30000;        // the same sensor clearing and detecting again within this is one detection
-const CAMERA_GAP_MS = 20000;
+const REPEAT_MS = 10000;        // the same sensor clearing and detecting again within this is one detection
+const CAMERA_GAP_MS = 8000;
 const TRIGGER_GAP_MS = 5000;    // the moment it goes off gets its own picture, unless one was only just taken
-const MAX_PICTURES = 12;
+const MAX_PICTURES = 20;
+// While something is still detected, more pictures are taken this long after it began, then every minute, so that someone
+// walking about or leaving is seen too. They stop early enough to leave room for new detections.
+const STILL_MS = [10000, 20000, 30000, 45000, 60000];
+const STILL_GAP_MS = 8000;
+const MAX_STILL_PICTURES = 10;
 const MAX_EVENTS = 200;
 
 /* deps: load() -> saved, save(data), log(text), now()
  *       takePictures(incident id, event id, [camera ids]): the host calls addPicture() for each, with null when one failed
  *       finish(incident, part): send the report. part: true while the alarm is still going
  *       discard(incident id): nothing went off, so the pictures can go
+ *       isDetecting(entity id) -> true | false | null (not known)
  * update(alarms): alarms with the report turned on: [{ id, name, on: true | false | null, phase: null | "pending" | "triggered",
- *       since, ends_at, armedAt: ms or null, hits, zones, camerasOf(zone id) -> [ids], sirens: [{ id, name, on }] }] */
+ *       since, ends_at, armedAt: ms or null, hits, zones, camerasOf(zone id) -> [ids], zoneOn(zone id) -> true | false | null,
+ *       sirens: [{ id, name, on, uses: [{ delayMs, runs, why }] }] }]   uses: see alarmSirenPlan() in alarm-responses.js */
 function createAlarmIncidents(deps) {
   const now = deps.now || Date.now;
   let cur = deps.load()?.current || null;
@@ -30,14 +37,45 @@ function createAlarmIncidents(deps) {
     return event;
   }
 
+  const camerasFor = (cameras, gap, room) => [...new Set(cameras)].filter(c => !(now() - cur.cameraAt[c] < gap)).slice(0, Math.max(0, room));
+
   function takePictures(event, cameras, gap) {
     if (!event) return;
     const t = now();
-    const wanted = cameras.filter(c => !(t - cur.cameraAt[c] < gap)).slice(0, MAX_PICTURES - cur.asked);
+    const wanted = camerasFor(cameras, gap, MAX_PICTURES - cur.asked);
     if (!wanted.length) return;
     for (const c of wanted) cur.cameraAt[c] = t;
     cur.asked += wanted.length;
     deps.takePictures(cur.id, event.id, wanted);
+  }
+
+  // A sensor that goes on detecting: more pictures now and then.
+  function stillDetecting(d, camerasOf) {
+    const t = now(), passed = t - d.since;
+    const due = STILL_MS.filter(ms => ms <= passed).length + Math.max(0, Math.floor((passed - STILL_MS.at(-1)) / 60000));
+    if (["door", "window"].includes(d.type) || due <= d.stills) return;
+    d.stills = due;
+    const cameras = camerasFor(d.zoneIds.flatMap(camerasOf), STILL_GAP_MS, Math.min(MAX_STILL_PICTURES - (cur.askedStill || 0), MAX_PICTURES - cur.asked));
+    if (!cameras.length) return;
+    cur.askedStill = (cur.askedStill || 0) + cameras.length;
+    takePictures(addEvent("still", t, { type: d.type, name: d.name, zone: d.zone }), cameras, STILL_GAP_MS);
+  }
+
+  // What HA did with the sirens: "set" to sound, "skipped" by their "Only run" choice, or still "waiting" for their delay.
+  function checkSirens(rec, sirens) {
+    if (Array.isArray(rec.sirens)) rec.sirens = Object.fromEntries(rec.sirens.map(name => [name, { name, result: "set" }]));   // before 0.05.36.51
+    rec.sirens ||= {};
+    for (const s of sirens) {
+      const r = rec.sirens[s.id] ||= { name: s.name, result: "waiting", done: [] };
+      if (r.result === "set") continue;
+      (s.uses || []).forEach((use, i) => {
+        if (r.done.includes(i) || now() - rec.triggeredAt < use.delayMs) return;
+        r.done.push(i);
+        if (r.result === "set") return;
+        r.result = use.runs === false ? "skipped" : "set";
+        r.why = use.why;
+      });
+    }
   }
 
   function update(alarms) {
@@ -64,16 +102,31 @@ function createAlarmIncidents(deps) {
     const delays = active.filter(a => a.phase === "pending" && cur.alarms[a.id].phase === null);
     for (const [id, m] of Object.entries(seen)) {
       const last = cur.detecting[id];
-      cur.detecting[id] = { on: true, at: t };
-      if (last && (last.on || t - last.at < REPEAT_MS)) continue;
+      if (last && (last.on || t - last.at < REPEAT_MS)) {
+        const stopped = !last.on && cur.events.find(e => e.id === last.stopped);
+        if (stopped) stopped.kind = "still";   // it had not really stopped
+        Object.assign(last, { on: true, at: t, stopped: null });
+        if (last.since) stillDetecting(last, m.alarm.camerasOf);
+        continue;
+      }
       // It may have been on for hours before it counted, such as a door that was open when the alarm was armed.
       const changed = Date.parse(m.last_changed) || t;
       const at = changed >= Math.max(m.armedAt, t - 60000) && changed <= t ? changed : t;
       const event = addEvent("detected", at, { type: m.type, name: m.name || id, zone: [...m.zones.values()].join(", ") });
       if (event && delays.length) event.delay_s = Math.round((delays[0].ends_at - delays[0].since) / 1000);
-      takePictures(event, [...m.zones.keys()].flatMap(z => m.alarm.camerasOf(z)), CAMERA_GAP_MS);
+      const zoneIds = [...m.zones.keys()];
+      cur.detecting[id] = { on: true, at: t, since: t, stills: 0, type: m.type, name: m.name || id, zone: [...m.zones.values()].join(", "), zoneIds, alarm: m.alarm.id };
+      takePictures(event, zoneIds.flatMap(z => m.alarm.camerasOf(z)), CAMERA_GAP_MS);
     }
-    for (const [id, d] of Object.entries(cur.detecting)) if (d.on && !seen[id]) cur.detecting[id] = { on: false, at: t };
+    for (const [id, d] of Object.entries(cur.detecting)) {
+      if (!d.on || seen[id]) continue;
+      Object.assign(d, { on: false, at: t });
+      // A sensor in a zone that was just disarmed may still be detecting.
+      if (!d.since || deps.isDetecting?.(id) !== false) continue;
+      const event = addEvent("stopped", t, { type: d.type, name: d.name, zone: d.zone });
+      d.stopped = event?.id;
+      takePictures(event, d.zoneIds.flatMap(z => byId.get(d.alarm)?.camerasOf(z) || []), TRIGGER_GAP_MS);
+    }
 
     for (const [id, rec] of Object.entries(cur.alarms)) {
       const a = byId.get(id);
@@ -83,9 +136,15 @@ function createAlarmIncidents(deps) {
         cur.triggeredAt ||= a.since || t;
         const event = addEvent("triggered", a.since || t, { alarm: id, name: a.name, after_delay: rec.phase === "pending" });
         takePictures(event, a.zones.flatMap(z => a.camerasOf(z.zone_raw_id)), TRIGGER_GAP_MS);
-        rec.sirens = a.sirens.map(s => s.name);
+        rec.triggeredAt = a.since || t;
+        for (const r of Object.values(rec.sirens || {})) if (r.done) r.done = [];
       }
-      if (!phase && rec.phase && a?.on !== false) addEvent("cleared", t, { alarm: id, name: rec.name });
+      if (phase === "triggered") { rec.zones = Object.fromEntries(a.zones.map(z => [z.zone_raw_id, z.zone_name])); checkSirens(rec, a.sirens); }
+      if (!phase && rec.phase && a?.on !== false) {
+        const zones = Object.keys(rec.zones || {});
+        const disarmed = !!a?.zoneOn && zones.length > 0 && zones.every(z => a.zoneOn(z) === false);
+        addEvent("cleared", t, { alarm: id, name: rec.name, why: !a ? "" : disarmed ? "zone_disarmed" : "nothing_detected", ...(disarmed && { zones: Object.values(rec.zones) }) });
+      }
       if (rec.on && a?.on === false) addEvent("disarmed", t, { alarm: id, name: rec.name });
       if (a && a.on !== null) rec.on = a.on;
       rec.phase = phase;

@@ -72,6 +72,10 @@ const incidents = createAlarmIncidents({
         .then(picture => incidents.addPicture(incidentId, eventId, picture));
     }
   },
+  isDetecting(id) {
+    const st = S.serverHaStates[id];
+    return !st || ["unavailable", "unknown"].includes(st.state) ? null : S.isTriggeredStateValue(st.state);
+  },
   discard: id => S.deleteAlarmPictures(FOLDER, name => name === id),
   finish(incident, part) {
     incident.asOf = Date.now();
@@ -89,20 +93,25 @@ function stillOpen(alarmIds) {
   return [...new Set(alarmIds.flatMap(id => S.alarmArmCheck(id) || []).filter(p => p.problem === "open").map(p => p.name))];
 }
 
+let _timeZone = null;
+function learnTimeZone() { mailOptions().then(o => { _timeZone = o.timeZone; }).catch(() => {}); }   // tried again at the next check
+
 function sirensOf(alarm) {
-  return S.alarmSirenList(alarm).filter(s => s.armed).map(({ id }) => ({ id, name: S.serverHaStates[id]?.attributes?.friendly_name || id, on: S.serverHaStates[id]?.state === "on" }));
+  const clock = _timeZone && new Intl.DateTimeFormat("en-GB", { timeZone: _timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date());
+  return S.alarmSirenPlan(alarm, clock).map(({ id, uses }) => ({ id, uses, name: S.serverHaStates[id]?.attributes?.friendly_name || id, on: S.serverHaStates[id]?.state === "on" }));
 }
 
 const reports = alarm => alarm.report?.enabled === true;
-S.alarmWatchers.push(rows => {
+S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.filter(r => reports(r.alarm));
+  if (mine.length && !_timeZone) learnTimeZone();
   if (!incidents.current() && !mine.some(r => r.phase)) return;
   incidents.update(mine.map(r => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
       id: r.alarm.id, name: r.alarm.name || r.alarm.id, on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
       armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones,
-      camerasOf: zoneId => S.zoneCameraIds([zoneId]),
+      camerasOf: zoneId => S.zoneCameraIds([zoneId]), zoneOn,
       sirens: sirensOf(r.alarm),
     };
   }));
@@ -120,12 +129,15 @@ async function mailOptions() {
   return _locale;
 }
 
-// Pictures that would make the email too large are left out, those from when the alarm went off last.
+// Pictures that would make the email too large are left out: first those of something still or no longer detected, last those
+// from when the alarm went off.
 function fitPictures(incident) {
   const triggers = new Set(incident.events.filter(e => e.kind === "triggered").map(e => e.id));
   const keep = new Set();
   let total = 0;
-  for (const p of [...incident.pictures].sort((a, b) => triggers.has(b.event) - triggers.has(a.event))) {
+  const starts = new Set(incident.events.filter(e => e.kind === "detected").map(e => e.id));
+  const rank = p => (triggers.has(p.event) ? 0 : starts.has(p.event) ? 1 : 2);
+  for (const p of [...incident.pictures].sort((a, b) => rank(a) - rank(b))) {
     if (total + p.bytes > MAX_PICTURE_BYTES) continue;
     total += p.bytes;
     keep.add(p);

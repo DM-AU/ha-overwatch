@@ -118,6 +118,19 @@ server.listen(0, "127.0.0.1", async () => {
     r = await sync([alarm("f", "Front", "Hello")]);
     assert(r.ok && r.pushed.length === 1);
     console.log("ok   without the file every response is still sent");
+
+    // Whether HA would run an action now, from the same conditions.
+    const states = S.serverHaStates;
+    S.serverHaStates = { "input_boolean.quiet": { state: "on", attributes: { friendly_name: "Quiet" } }, "sun.sun": { state: "above_horizon" } };
+    const runs = (a, clock) => S.responseActionCheck(a, clock).runs;
+    const night = { condition_mode: "time", time_after: "22:00", time_before: "06:00" }, day = { condition_mode: "time", time_after: "08:00", time_before: "17:00" };
+    assert.deepStrictEqual([runs(night, "21:59:59"), runs(night, "23:00:00"), runs(night, "05:00:00"), runs(night, "06:00:00")], [false, true, true, false]);
+    assert.deepStrictEqual([runs(day, "08:00:00"), runs(day, "17:00:00"), runs(day, null), runs({}, null), runs({ condition_mode: "night" })], [true, false, null, true, false]);
+    const toggle = { condition_mode: "entity", condition_entity: "input_boolean.quiet" };
+    assert.deepStrictEqual([runs(toggle), runs({ ...toggle, condition_state: "off" }), runs({ ...toggle, condition_entity: "input_boolean.gone" })], [true, false, null]);
+    assert.strictEqual(S.responseActionCheck({ ...toggle, condition_state: "off" }).why, "Quiet was on");
+    S.serverHaStates = states;
+    console.log("ok   the check of an action follows its conditions");
   } catch (e) { console.error("FAIL", e.message); process.exitCode = 1; }
   server.close();
   server.closeAllConnections?.();

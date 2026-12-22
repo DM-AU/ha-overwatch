@@ -36,11 +36,14 @@ function buildIncidentEmail(incident, { part = false, test = false, timeZone = "
   const wentOff = recs.filter(r => r.triggered).map(r => r.name);
   const title = `${alarmTitle(wentOff.length ? wentOff : recs.map(r => r.name))} went off`;
   // Two cameras may detect at the same second: keep the order in which they were noted.
-  const events = incident.events.map((e, i) => [e, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([e]) => e);
+  const events = incident.events.filter(e => e.kind !== "still" || incident.pictures.some(p => p.event === e.id)).map((e, i) => [e, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([e]) => e);
   const detections = events.filter(e => e.kind === "detected");
   const first = detections[0];
   const what = e => ["door", "window"].includes(e.type) ? `${e.name} opened` : DETECTED[e.type] || "Something detected";
   const cause = first ? (["door", "window"].includes(first.type) ? what(first) : `${what(first)} by ${first.name}`) : "";
+  const isDoor = e => ["door", "window"].includes(e.type);
+  const lastClear = events.filter(e => e.kind === "cleared").at(-1);
+  const zoneDisarmed = e => `${list(e.zones)} ${e.zones.length > 1 ? "were" : "was"} disarmed`;
   const disarms = events.filter(e => e.kind === "disarmed");
   const lastDisarm = disarms.at(-1);
   const started = first?.at || incident.triggeredAt || incident.started;
@@ -49,16 +52,25 @@ function buildIncidentEmail(incident, { part = false, test = false, timeZone = "
     test ? "This is a test. Nothing was detected." : cause ? `${cause} at ${short(started)}, ${day(started)}.` : `${day(started)}, ${short(started)}.`,
     test ? "" : part ? "The alarm is still going. The full report follows when it is over."
       : lastDisarm ? `Disarmed at ${short(lastDisarm.at)}${lastDisarm.by ? ` ${lastDisarm.by}` : ""}.`
-      : "It cleared by itself and was not disarmed.",
+      : lastClear?.why === "zone_disarmed" ? `It ended at ${short(lastClear.at)}, when ${zoneDisarmed(lastClear)}.`
+      : `It cleared by itself${lastClear ? ` at ${short(lastClear.at)}` : ""} and was not disarmed.`,
   ].filter(Boolean).join(" ");
 
   const sirensSeen = unique(events.filter(e => e.kind === "siren_on").map(e => e.name));
-  const sirensSet = unique(recs.flatMap(r => r.sirens || [])).filter(n => !sirensSeen.includes(n));
+  // A siren of several alarms counts as set to sound when any of them did so.
+  const planned = recs.flatMap(r => Array.isArray(r.sirens) ? r.sirens.map(name => ({ name, result: "set" })) : Object.values(r.sirens || {})).filter(s => !sirensSeen.includes(s.name));
+  const sirensSet = unique(planned.filter(s => s.result === "set").map(s => s.name));
+  const quiet = {};   // why -> names
+  for (const s of planned) {
+    if (sirensSet.includes(s.name) || (s.result === "waiting" && part) || Object.values(quiet).some(names => names.includes(s.name))) continue;
+    (quiet[s.result === "waiting" ? "the alarm ended before the set delay" : s.why] ||= []).push(s.name);
+  }
   const facts = [
     ["Set off by", first && !test ? first.name : ""],
     ["Zone", list(unique(detections.map(e => e.zone)))],
     [part ? "Going for" : "Lasted", incident.triggeredAt && !test ? duration((incident.endedAt || incident.asOf || incident.triggeredAt) - incident.triggeredAt) : ""],
-    ["Sirens", [sirensSeen.length ? `${list(sirensSeen)} sounded` : "", sirensSet.length ? `${list(sirensSet)} set to sound, but did not report it` : ""].filter(Boolean).join(". ")],
+    ["Sirens", [sirensSeen.length ? `${list(sirensSeen)} sounded` : "", sirensSet.length ? `${list(sirensSet)} set to sound, but did not report it` : "",
+      ...Object.entries(quiet).map(([why, names]) => `${list(names)} not sounded: ${why}`)].filter(Boolean).join(". ")],
   ].filter(([, v]) => v);
 
   // Each picture is shown once: the one from when it went off on top, the others beside what was detected.
@@ -68,11 +80,14 @@ function buildIncidentEmail(incident, { part = false, test = false, timeZone = "
 
   const row = e => {
     if (e.kind === "armed" || e.kind === "disarmed") return [`${e.name} ${e.kind}`, e.by && e.by[0].toUpperCase() + e.by.slice(1)];
-    if (e.kind === "cleared") return [`${e.name} cleared`, "Nothing detected any more, or its zone was disarmed"];
+    if (e.kind === "cleared") return [`${e.name} cleared`, e.why === "zone_disarmed" ? zoneDisarmed(e) : e.why === "nothing_detected" ? "Nothing was detected any more" : ""];
     if (e.kind === "triggered") return [`${alarmTitle([e.name])} triggered`, e.after_delay ? "The entry delay ended" : "", true];
     if (e.kind === "siren_on") return [`${e.name} on`];
     if (e.kind === "siren_off") return [`${e.name} off`];
-    const where = ["door", "window"].includes(e.type) ? e.zone : `${e.zone}, ${e.name}`;
+    const where = isDoor(e) ? e.zone : `${e.zone}, ${e.name}`;
+    const thing = (DETECTED[e.type] || "Something detected").replace(/ detected$/, "");
+    if (e.kind === "still") return [isDoor(e) ? `${e.name} still open` : `${thing} still detected`, where];
+    if (e.kind === "stopped") return [isDoor(e) ? `${e.name} closed` : `${thing} no longer detected`, where];
     return [what(e), e.delay_s ? `${where}. Entry delay started, ${e.delay_s} seconds` : where];
   };
   const skipped = Math.max(0, events.length - MAX_ROWS) + (incident.dropped || 0);
@@ -103,9 +118,11 @@ ${main ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
     const [head, detail, red] = row(e);
     return line(clock(e.at), head, detail, red, picturesOf(e)) + (e === gapAfter ? line("", more, "", false, []) : "");
   }).join("\n"))}</td></tr>
-<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. Choose which alarms send a report, and who gets it, in the alarm editor.</td></tr>
+<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch</td></tr>
 </table></body></html>`;
 
+  // Pictures of rows that were left out are not sent either.
+  const shown = pictures.filter(p => p === main || rows.some(e => e.id === p.event));
   const subject = `${test ? "[Test] " : ""}${title}${part ? ", still going" : ""}${test ? "" : `: ${first ? `${first.name}, ` : ""}${short(started)}`}`;
   const report = {
     title: test ? `Test: ${title}` : title, summary, facts,
@@ -116,7 +133,7 @@ ${main ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
       return [{ time: clock(e.at), head, detail, red, pictures: picturesOf(e).map(withCaption) }, ...(e === gapAfter ? [{ time: "", head: more, detail: "", red: false, pictures: [] }] : [])];
     }),
   };
-  return { subject, text, html, pictures, report };
+  return { subject, text, html, pictures: shown, report };
 }
 
 module.exports = { buildIncidentEmail };

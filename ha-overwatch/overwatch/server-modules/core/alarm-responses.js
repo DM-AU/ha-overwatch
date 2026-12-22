@@ -32,6 +32,8 @@ S._armActionFor = _armActionFor;
 S.renameAlarmsInAutomations = renameAlarmsInAutomations;
 S.buildHAAutomationSet = buildHAAutomationSet;
 S.alarmSirenList = alarmSirenList;
+S.alarmSirenPlan = alarmSirenPlan;
+S.responseActionCheck = responseActionCheck;
 S.turnOffEntities = turnOffEntities;
 S.updateAlarmResponseAutomations = updateAlarmResponseAutomations;
 
@@ -136,6 +138,35 @@ function alarmSirenList(alarm) {
     }
   }
   return [...sirens.values()];
+}
+// Whether HA would run an action now, worked out from the conditions its automation gets, so both follow one rule:
+// { runs: true | false | null (cannot tell), why: what stopped it }. `clock` is the time in HA's time zone, "HH:MM:SS".
+function responseActionCheck(action, clock) {
+  for (const c of _responseActionConditions(action)) {
+    if (c.condition === "time") {
+      const full = (t, other) => (t ? `${t}:00`.slice(0, 8) : other);
+      const after = full(c.after, "00:00:00"), before = full(c.before, "24:00:00");
+      if (!clock) return { runs: null, why: "" };
+      const inside = after <= before ? clock >= after && clock < before : clock >= after || clock < before;
+      if (!inside) return { runs: false, why: "outside the set hours" };
+    } else if (c.condition === "state") {
+      const st = S.serverHaStates[c.entity_id];
+      if (!st) return { runs: null, why: "" };
+      if (![].concat(c.state).includes(st.state)) return { runs: false, why: c.entity_id === "sun.sun" ? "it was not night" : `${st.attributes?.friendly_name || c.entity_id} was ${st.state}` };
+    } else return { runs: null, why: "" };
+  }
+  return { runs: true, why: "" };
+}
+// What HA does with each siren when the alarm goes off: [{ id, uses: [{ delayMs, runs, why }] }]
+function alarmSirenPlan(alarm, clock) {
+  const plan = new Map();
+  for (const scope of ALARM_RESPONSE_SCOPES.filter(s => s !== "triggered_disarmed")) {
+    for (const action of _sirenActions(alarm, scope)) {
+      const use = { delayMs: _durationToSeconds(action.trigger_for) * 1000, ...responseActionCheck(action, clock) };
+      for (const id of _responseActionTargets(alarm, action)) plan.set(id, [...(plan.get(id) || []), use]);
+    }
+  }
+  return [...plan].map(([id, uses]) => ({ id, uses }));
 }
 // A detection that goes on after the alarm is disarmed counts as "while Disarmed" from then on. That must not start the
 // siren that disarming has just stopped: only a new detection may.
