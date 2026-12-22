@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.15] - 2026-12-22
+
+### Fixed
+- Live tiles stuck on "buffering" with the diagnostics showing a buffer below zero. The catch-up added in 0.05.36.12 jumped to the live edge, past the video already downloaded, which cancelled the segment being loaded; on a link with little spare speed the tile then never caught up. It now catches up only within the downloaded video, skips a hole when there is video after it, and reloads from live only after 20 s with nothing arriving.
+- Live video now reuses its connections to Home Assistant instead of opening a new one (and a new secure handshake) for every playlist and segment, which cuts the wait before each segment starts.
+
 ## [0.05.36.14] - 2026-12-22
 
 ### Fixed

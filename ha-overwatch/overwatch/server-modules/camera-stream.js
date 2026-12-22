@@ -41,6 +41,12 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
 // segment may start with a dot, so ".." can never appear as a path step.
 const FILE_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$/;
 const TOKEN_IDLE_MS = 10 * 60 * 1000;   // forget a token unused for 10 minutes
+// Reuse connections to HA: without this every playlist and segment request
+// opened a new connection (and a new TLS handshake when HA's address is https),
+// adding a wait before the first byte of every segment.
+const KEEP_ALIVE = { keepAlive: true, maxSockets: 32, maxFreeSockets: 16, timeout: 60000 };
+const httpAgent = new http.Agent(KEEP_ALIVE);
+const httpsAgent = new https.Agent(KEEP_ALIVE);
 const UPSTREAM_TIMEOUT_MS = 30000;      // LL-HLS playlist requests block for a few seconds
 
 function resolveHlsJs() {
@@ -105,6 +111,7 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
       port: base.port || (base.protocol === "https:" ? 443 : 80),
       path: `${base.pathname.replace(/\/$/, "")}/api/hls/${token}/${file}${search || ""}`,
       method: "GET",
+      agent: base.protocol === "https:" ? httpsAgent : httpAgent,
       headers: { "Authorization": `Bearer ${cfg.token}`, "Accept": "*/*" },
     }, onResponse);
     upReq.setTimeout(UPSTREAM_TIMEOUT_MS, () => upReq.destroy(new Error(`no answer within ${UPSTREAM_TIMEOUT_MS / 1000} s`)));
