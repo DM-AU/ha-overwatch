@@ -16,6 +16,7 @@ Run on the live system after each update. Always run the first three groups; run
 
 ## Triggers and cameras
 
+- [ ] A triggered zone shows in the armed colour when it is armed and in the disarmed colour when it is not, whatever the other zones and alarms are
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
 - [ ] A zone-triggered light automation turns its lights on within about a second of the sensor, every time
 - [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone

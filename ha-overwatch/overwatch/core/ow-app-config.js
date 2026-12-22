@@ -134,16 +134,9 @@ function applyConfig() {
     connectHA();
   }
 
-  // Re-apply alarm status in case alarm_entity or alarm_entity_inverted changed in config
   if (haConnected) {
-    const alarmEntity = uiConfig.alarm_entity;
-    if (alarmEntity && haStates[alarmEntity]) {
-      updateStatusFromAlarm(alarmEntity, haStates[alarmEntity]);
-    } else {
-      const autoAlarm = otherAlarmPanel();
-      if (autoAlarm) updateStatusFromAlarm(autoAlarm, haStates[autoAlarm]);
-    }
-    subscribeHAEntities(); // re-register alarm entity in subscription set
+    refreshMonitoringStatusBar();
+    subscribeHAEntities();
   }
 
   applyStatusVisibility();

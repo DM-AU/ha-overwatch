@@ -27,12 +27,9 @@ function checkZoneStateChanges() {
       const triggeredEntity = sensors.find(isEntityTriggered) || sensors[0];
       const type            = detectEntityType(triggeredEntity || "");
       const zoneColour      = resolveColour(entityTypeColour(type));
-      const armedStr        = isAlarmArmed()
-        ? (uiConfig.alarm_label_armed    || "Armed")
-        : (uiConfig.alarm_label_disarmed || "Disarmed");
       logEvent(
         "warn",
-        `Triggered — ${triggeredEntity || "unknown"} [${armedStr}]`,
+        `Triggered — ${triggeredEntity || "unknown"} [Armed]`,
         "zone",
         { zoneName: zone.name || zone.id, zoneColour, entityId: triggeredEntity }
       );

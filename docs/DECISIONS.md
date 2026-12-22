@@ -134,6 +134,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-059 A group on several floors is ticked floor by floor** (2026-12-22, the owner). Selectors list a group under every floor it has zones on, and each of those rows stands only for the zones on that floor. It is stored among `group_ids` as `<group id>@<floor id>`; a plain group id still means the whole group, so nothing saved before changes. `features/pickers/ow-group-floors.js` holds the rule for the browser and the server: nothing else may work out a group's zones from an id in `group_ids`. The group's switch and sensor in Home Assistant cover all its floors, so a part uses its zones' own entities, and an action uses the group's switch only when the group is ticked on every floor.
 
+**D-060 No separate alarm entity** (2026-12-23, the owner decided). Overwatch no longer follows an alarm entity from outside it, neither one named in Settings nor another alarm panel it finds in Home Assistant. That entity decided whether every triggered zone was drawn in the armed or the disarmed colour, so an armed zone could look disarmed. The colour now follows the zone's own switch (D-038). An `alarm_entity` left in an old `ui.yaml` is ignored and goes at the next save. The entity itself is the owner's and is never touched.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

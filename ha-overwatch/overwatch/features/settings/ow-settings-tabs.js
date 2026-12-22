@@ -216,50 +216,10 @@ function settingsGeneralTabHtml(c) {
 
 /* ── Alarm tab ── */
 function settingsAlarmTabHtml(c) {
-  const { isAdmin, adminBox } = c;
+  const { adminBox } = c;
   return `      <!-- ══ ALARM TAB ════════════════════════════════════════════ -->
       <div class="settings-tab-panel" data-panel="alarm">
-        <div class="settings-section-title">ALARM CONFIGURATION <span class="settings-admin-badge">ADMIN ONLY</span></div>
         ${adminBox}
-        <div class="settings-section" ${!isAdmin ? 'style="opacity:0.45;pointer-events:none;"' : ''}>
-          <div class="settings-field">
-            <label>Alarm Panel Entity</label>
-            ${isAdmin ? `
-            <div class="entity-search-wrap" style="position:relative;">
-              <input type="text" id="cfgAlarmEntity" value="${escapeHtml(uiConfig.alarm_entity || '')}"
-                placeholder="alarm_control_panel.home_alarm" autocomplete="off">
-              <div class="entity-search-results" id="alarmEntityResults" style="display:none;"></div>
-            </div>
-            <div style="font-size:11px;color:#777;margin-top:3px;">Supports alarm_control_panel, input_boolean, switch, etc.</div>
-            ` : `<div class="settings-readonly">${escapeHtml(uiConfig.alarm_entity || '—')}${
-              uiConfig.alarm_entity && haStates[uiConfig.alarm_entity]?.attributes?.friendly_name
-                ? `<span style="color:#666;font-size:11px;display:block;margin-top:2px;">${escapeHtml(haStates[uiConfig.alarm_entity].attributes.friendly_name)}</span>`
-                : ''
-            }</div>`}
-          </div>
-          <div class="settings-field">
-            <label style="display:flex;align-items:center;gap:8px;">
-              <input type="checkbox" id="cfgAlarmInverted" ${uiConfig.alarm_entity_inverted ? 'checked' : ''}
-                ${!isAdmin ? 'disabled' : ''} style="width:16px;height:16px;accent-color:#ffcc00;">
-              <span>Invert alarm entity (OFF = Armed)</span>
-            </label>
-          </div>
-          <div class="settings-field">
-            <label>Label when armed</label>
-            ${isAdmin
-              ? `<input type="text" id="cfgLabelArmed" value="${escapeHtml(uiConfig.alarm_label_armed || 'Armed')}" style="max-width:160px;">`
-              : `<div class="settings-readonly">${escapeHtml(uiConfig.alarm_label_armed || 'Armed')}</div>`}
-          </div>
-          <div class="settings-field">
-            <label>Label when disarmed</label>
-            ${isAdmin
-              ? `<input type="text" id="cfgLabelDisarmed" value="${escapeHtml(uiConfig.alarm_label_disarmed || 'Disarmed')}" style="max-width:160px;">`
-              : `<div class="settings-readonly">${escapeHtml(uiConfig.alarm_label_disarmed || 'Disarmed')}</div>`}
-          </div>
-          ${isAdmin ? `
-          <button class="settings-btn" id="settingsSaveAlarmBtn">Save Alarm Settings</button>
-          <div id="alarmSaveStatus" style="font-size:11px;color:#888;margin-top:6px;text-align:center;"></div>` : ''}
-        </div>
 ${settingsPinsHtml(c)}
       </div>
 
