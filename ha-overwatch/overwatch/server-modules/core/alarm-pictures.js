@@ -19,6 +19,7 @@ const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "web
 
 S.zoneCameraIds = zoneCameraIds;
 S.detectingCameraIds = detectingCameraIds;
+S.otherCameraIds = otherCameraIds;
 S.saveCameraPicture = saveCameraPicture;
 S.saveStreamPicture = saveStreamPicture;
 S.deleteCameraPicture = p => fs.promises.unlink(p.file).catch(() => {});
@@ -43,6 +44,14 @@ function detectingCameraIds(zoneId, sensorId) {
   const device = deviceOf(sensorId);
   const own = device && cameras.find(id => deviceOf(id) === device);   // one: the others are streams of the same picture
   return own ? [own] : cameras;
+}
+
+// The cameras of these zones apart from `seen`, one for each device: the others are streams of the same picture.
+function otherCameraIds(zoneIds, seen) {
+  const entities = S.haRegistry.entities || [];
+  const deviceOf = id => entities.find(e => e.entity_id === id)?.device_id || id;
+  const had = new Set(seen.map(deviceOf));
+  return zoneCameraIds(zoneIds).filter(id => !had.has(deviceOf(id)) && had.add(deviceOf(id)));
 }
 
 // Takes a picture now and saves it in `folder`, such as "incidents/abc". Resolves to

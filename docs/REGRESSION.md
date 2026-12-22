@@ -63,6 +63,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] In that report, the line of the detection that triggered the alarm has a picture from within a second or two; the add-on log has a "Report picture from" line for each picture with its delays
 - [ ] "Send a test report" arrives with a PDF that opens; with one of the alarm's zones disarmed, a real report names it and shows what it detected as disarmed
 - [ ] A report says who disarmed the alarm, once by a button on the dashboard inside Home Assistant and once by an automation
+- [ ] With "Also show the other cameras in the area" on, a real report has one small picture from each other camera in the zone group, below "alarm triggered", and with it off it has none
 - [ ] The link in a test report opens Home Assistant on a phone away from home, asks for a sign-in if needed, and downloads the PDF
 - [ ] Several cameras of one area that detect the same person are one entry in the timeline, with a picture from each
 - [ ] Settings > Zones > Device changes: "Send test email" still arrives

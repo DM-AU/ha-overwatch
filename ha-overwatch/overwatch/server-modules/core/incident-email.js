@@ -23,6 +23,7 @@ const NOTES = {
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+const perLine = (count, small) => (small ? 4 : count > 2 ? 2 : 1);   // pictures beside each other
 const unique = xs => [...new Set(xs)];
 
 // Zone names stand out everywhere. Z() marks one in a text, plain() takes the marks out again, and the PDF reads them too.
@@ -70,7 +71,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const wentOff = recs.filter(r => r.triggered).map(r => r.name);
   const title = `Alarm Incident Report: ${list(wentOff.length ? wentOff : recs.map(r => r.name))}`;
   // Two cameras may detect at the same second: keep the order in which they were noted.
-  const events = incident.events.filter(e => e.of || e.kind !== "still" || incident.pictures.some(p => p.event === e.id)).map((e, i) => [e, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([e]) => e);
+  const events = incident.events.filter(e => e.of || !["still", "around"].includes(e.kind) || incident.pictures.some(p => p.event === e.id)).map((e, i) => [e, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([e]) => e);
   const detections = events.filter(e => e.kind === "detected");
   const first = detections[0];
   const where = e => list(String(e.zone || "").split(", ").filter(Boolean).map(Z));
@@ -166,12 +167,13 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
     else lines.push({ at: e.at, kind: e.kind, why, names: [e.name], ids: [e.id] });
   }
   for (const d of detections) if (d.delay_s) lines.push({ at: d.at, head: `Entry delay started, ${d.delay_s} seconds`, ids: [] });
-  const ORDER = l => (l.of ? 0 : l.kind === "triggered" ? 2 : 1);
+  for (const e of events) if (e.kind === "around") lines.push({ at: e.at, kind: e.kind, head: "Other cameras at the time", around: true, ids: [e.id] });
+  const ORDER = l => (l.of ? 0 : l.kind === "triggered" ? 2 : l.around ? 3 : 1);
   const zonesIn = of => unique(of.flatMap(e => String(e.zone || "").split(", ")).filter(Boolean));
   const all = lines.sort((a, b) => a.at - b.at || ORDER(a) - ORDER(b)).map(l => {
     if (l.of) l.zones = zonesIn(l.of);
     return {
-      at: l.at, soft: l.soft, ids: l.ids,
+      at: l.at, soft: l.soft, ids: l.ids, small: !!l.around,
       tone: l.of ? `${l.how === "off" ? "good" : "bad"}${l.soft ? "_soft" : ""}` : ALARM_TONE[l.kind] || "",
       head: l.head || (l.of ? says(l, l.soft && l.of[0].disarmed ? "Disarmed" : "Armed") : ALARM[l.kind](unique(l.names)) + (l.why ? ` - ${l.why}` : "")),
       devices: l.of ? unique(l.of.map(device)).join("\n") : "",
@@ -179,10 +181,13 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   });
 
   // On top, and in the timeline as well: whoever set it off, rather a person than a door, and rather a sharp picture.
-  const pictures = incident.pictures.map((p, i) => ({ ...p, cid: `picture${i + 1}@ha-overwatch` })).sort((a, b) => a.at - b.at);
+  // Another camera's small picture is left out when it gave a sharp one too.
+  const ofOthers = new Set(events.filter(e => e.kind === "around").map(e => e.id));
+  const pictures = incident.pictures.filter(p => !(p.small && ofOthers.has(p.event) && incident.pictures.some(x => x.event === p.event && x.entity_id === p.entity_id && !x.small))).map((p, i) => ({ ...p, cid: `picture${i + 1}@ha-overwatch` })).sort((a, b) => a.at - b.at);
   const BEST = ["person", "animal", "vehicle", "motion"];
   const score = p => {
     const e = detections.find(d => d.id === p.event), i = e ? BEST.indexOf(e.type) : -1;
+    if (ofOthers.has(p.event)) return 9;
     return (e ? (i < 0 ? 5 : i) : events.some(x => x.id === p.event) ? 4 : 10) + (p.small ? 0.5 : 0);
   };
   const main = pictures.reduce((best, p) => (!best || score(p) < score(best) ? p : best), null);
@@ -196,7 +201,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const shownAt = new Map();
   for (const p of pictures) {
     if (test && p === main) continue;
-    let r = all.find(r => r.ids.includes(p.event) && p.at >= r.at - 500 && p.at - r.at <= OWN_MS);
+    let r = all.find(r => r.ids.includes(p.event) && (r.small || (p.at >= r.at - 500 && p.at - r.at <= OWN_MS)));
     if (!r) {
       const zone = zoneOfEvent(p.event);
       r = all.find(r => r.only === zone && p.at - r.at <= TOGETHER_MS);
@@ -220,7 +225,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const ranked = rows.flatMap(r => (r.pictures || []).filter(p => p.cid !== main?.cid).map(p => {
     const nth = had.get(p.name) || 0;
     had.set(p.name, nth + 1);
-    return [nth + (r.soft ? 0.5 : 0), p];
+    return [nth + (r.soft || r.small ? 0.5 : 0), p];
   })).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const chosen = new Set();
   let bytes = 0;
@@ -245,13 +250,13 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   ].join("\n").replace(/\n{3,}/g, "\n\n");
 
   const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(p.caption || caption(p))}</p>`;
-  // As wide as the email, or two beside each other when there are more than two.
-  const grid = pics => {
-    const half = pics.length > 2;
-    const cells = pics.map(p => `<td valign="top" width="${half ? "50%" : "100%"}" style="padding:0 ${half ? "6px" : "0"} 14px 0">${picture(p)}</td>`);
-    if (half && cells.length % 2) cells.push(`<td width="50%"></td>`);
+  // As wide as the email, or two beside each other when there are more than two. Those of other cameras are small.
+  const grid = (pics, small) => {
+    const across = perLine(pics.length, small);
+    const cells = pics.map(p => `<td valign="top" width="${100 / across}%" style="padding:0 ${across > 1 ? "6px" : "0"} 14px 0">${picture(p)}</td>`);
+    while (cells.length % across) cells.push(`<td width="${100 / across}%"></td>`);
     const lines = [];
-    for (let i = 0; i < cells.length; i += half ? 2 : 1) lines.push(`<tr>${cells.slice(i, i + (half ? 2 : 1)).join("")}</tr>`);
+    for (let i = 0; i < cells.length; i += across) lines.push(`<tr>${cells.slice(i, i + across).join("")}</tr>`);
     return `<tr><td colspan="2">${table(lines.join(""))}</td></tr>`;
   };
   const selected = r => (r.pictures || []).filter(p => chosen.has(p.cid));
@@ -259,7 +264,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const lineOf = r => {
     const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, bold = r.tone === "alarm" || (r.tone === "good" && !r.devices);
     const cell = `border-top:1px solid #e3e5e8;background:${back};`;
-    return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar === "#ffffff" ? back : bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${bold ? `<b>${rich(r.head)}</b>` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${selected(r).length ? `<tr><td colspan="2" style="padding:10px 0 0"></td></tr>${grid(selected(r))}` : ""}`;
+    return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar === "#ffffff" ? back : bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${bold ? `<b>${rich(r.head)}</b>` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${selected(r).length ? `<tr><td colspan="2" style="padding:10px 0 0"></td></tr>${grid(selected(r), r.small)}` : ""}`;
   };
   const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
@@ -283,4 +288,4 @@ ${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture
   return { subject, text, html, pictures: shown, report };
 }
 
-module.exports = { buildIncidentEmail, plain, TONES, ZONE };
+module.exports = { buildIncidentEmail, plain, perLine, TONES, ZONE };

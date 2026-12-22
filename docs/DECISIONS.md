@@ -144,6 +144,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-065 A report always says who armed and disarmed** (2026-12-23, the owner). `core/who-changed.js` works it out when the switch changes, from the context that HA gives: a user, or the automation or script that started just before. HA sees every dashboard, and every other add-on, as the add-ons' own user, so a press on a dashboard is sent to the server with `pressed: true`, also when the dashboard is open in Home Assistant, where the ingress proxy says who is signed in. A paired tablet has a device name, and a person only when a PIN is used. When Overwatch turns a switch itself, the reason is the change it acts on; an alarm that follows its zones has the reason of the last zone. When HA gives nothing, the report says "an unidentified source" instead of leaving it out.
 
+**D-066 The other cameras nearby, once and small** (2026-12-23, the owner, as an option to try). With `area_cameras` in the alarm's `report`, the cameras of the same zone group take one picture each when the alarm is triggered, shown four beside each other under "Other cameras at the time". Only zones that the alarm covers count, and its disarmed zones follow their own option. Without a zone group it is the other cameras of the zone itself. They take no more when the alarm triggers again in the same incident, because repeats from five cameras would bury the ones that saw something. Such a picture never holds back a detection of that camera, is never the main picture, and gives way first when the email is full; the PDF has them all.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.
