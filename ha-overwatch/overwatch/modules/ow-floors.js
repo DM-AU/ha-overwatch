@@ -159,6 +159,8 @@ function applyPanelTransform(idx) {
   const z = PANEL_ZOOMS[idx];
   wrapper.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.scale})`;
   if (editorMode) renderAllPanelZones();
+  redrawPinsAfterZoom(z.drawnScale, z.scale);
+  z.drawnScale = z.scale;
 }
 
 function fitPanelToContainer(idx) {
