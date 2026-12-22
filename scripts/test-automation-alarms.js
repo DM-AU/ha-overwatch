@@ -76,6 +76,12 @@ server.listen(0, "127.0.0.1", async () => {
     assert.strictEqual(arm({ service: "turn_on", alarm_ids: ["deleted"] }), undefined);
     console.log("ok   an action arms alarms and zones together, and skips an alarm that no longer exists");
 
+    // Only when a toggle or sensor is on or off (D-056); one saved before the choice existed means on.
+    const only = extra => build({ actions: [{ id: "x", type: "arm", service: "turn_on", alarm_ids: ["a1"], condition_mode: "entity", condition_entity: "input_boolean.holiday", ...extra }] })[0].actions[0].choose[0].conditions;
+    assert.deepStrictEqual(only({}), [{ condition: "state", entity_id: "input_boolean.holiday", state: "on" }]);
+    assert.strictEqual(only({ condition_state: "off" })[0].state, "off");
+    console.log("ok   an action can depend on a toggle being on or off");
+
     // Notifications (D-053): an older action is only its words; phone settings add a tag, and an event asking for the rest.
     const notify = extra => (build({ actions: [{ id: "x", type: "notify", title: "Gate", message: "Open", ...extra }] })[0].actions[0] || {}).sequence?.[0];
     const words = { message: "Open", title: "Gate" };

@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.51] - 2026-12-22
+
+### Changed
+- "Only run: When binary sensor is on", in the alarm editor and the Automation Editor, is now "When a toggle or sensor is on or off". It lists toggles first, then switches, then sensors, by name, and you choose on or off. Existing choices keep working.
+- Notifications on an iPhone: live video now uses the camera's low-res stream, the one chosen in the Zone Editor or else the smaller stream of the same camera, instead of the full-size one. Home Assistant is asked to start it as the notification goes out. "Send test" says when a camera has no low-res video and will be slow.
+
 ## [0.05.36.50] - 2026-12-22
 
 ### Added

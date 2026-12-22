@@ -92,12 +92,13 @@ const OW_NotifyOptions = (() => {
     };
   }
 
-  function resultText({ results, picture }) {
+  function resultText({ results, picture, live }) {
     const sent = results.filter(r => r.ok).map(r => nameOf(r.target)), failed = results.filter(r => !r.ok);
     return [
       sent.length && `Sent to ${sent.join(", ")}.`,
       ...failed.map(r => `${nameOf(r.target)} failed: ${r.error}.`),
       picture === "sent" ? "The picture was sent too." : picture === "no camera" ? "No picture: these zones have no camera." : picture && `No picture: ${picture}.`,
+      picture === "sent" && live && `Live video from ${live.camera} will be slow, because ${live.slow === "large" ? "only its full-size video was found" : "it has no live video in Home Assistant"}. Choose a low-res camera for it in the Zone Editor.`,
     ].filter(Boolean).join(" ");
   }
 

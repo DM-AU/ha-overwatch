@@ -105,6 +105,22 @@ function wireConditionFields(c) {
   if (c.type==='alarm') { AU.wireSearchableCheckbox(`cond-alarm-${c.id}`,ids=>c.alarm_ids=ids); AU.wireSelect(`cond-alarm-state-${c.id}`,v=>c.state=v); }
 }
 
+function showSummary(a) {
+  const el = AU._panelEl?.querySelector(`[data-step-summary="${CSS.escape(a.id)}"]`);
+  if (el) el.textContent = AU.actionSummary(a);
+}
+
+// The toggle or sensor an action depends on; drawn only when that is chosen, because the list can be long.
+function mountConditionPicker(a) {
+  const host = AU._panelEl?.querySelector(`#act-cond-entity-pick-${a.id}`);
+  if (!host || host.firstChild || a.condition_mode !== 'entity') return;
+  OW_OnOffPicker.mount(host, {
+    entity: a.condition_entity, state: a.condition_state, states: AU.haStates(),
+    ids: AU.entitiesByDomain(...OW_OnOffPicker.DOMAINS).map(e => e.entity_id),
+    changed: (entity, state) => { a.condition_entity = entity; a.condition_state = state; showSummary(a); },
+  });
+}
+
 // Who to notify, camera and buttons (D-053). An older action keeps sending only its words until something here is changed.
 function mountNotifyOptions(a) {
   const host = AU._panelEl?.querySelector(`#act-notify-options-${a.id}`);
@@ -116,8 +132,7 @@ function mountNotifyOptions(a) {
     changed: () => {
       a.phone = options;
       a.target = options.targets[0] || '';
-      const el = AU._panelEl?.querySelector(`[data-step-summary="${CSS.escape(a.id)}"]`);
-      if (el) el.textContent = AU.actionSummary(a);
+      showSummary(a);
     },
     test: () => ({ automation: a.title || AU._draft.name || 'Automation', zone_ids: (AU._draft.triggers || []).flatMap(t => t.zone_ids || []), camera: options.picture ? options.camera : '' }),
   });
@@ -326,10 +341,12 @@ function wireCommonActionFields(a) {
     const ew=AU._panelEl?.querySelector(`#act-cond-entity-${a.id}`);
     if(tw) tw.style.display = a.condition_mode === 'time' ? 'grid' : 'none';
     if(ew) ew.style.display = a.condition_mode === 'entity' ? 'block' : 'none';
+    mountConditionPicker(a);
+    showSummary(a);
   });
   AU.wireInput(`act-time-after-${a.id}`, v=>a.time_after=v || '00:00');
   AU.wireInput(`act-time-before-${a.id}`, v=>a.time_before=v || '23:59');
-  AU.wireAutocomplete(`act-cond-entity-ac-${a.id}`, v=>a.condition_entity=v);
+  mountConditionPicker(a);
   AU.wireSelect(`act-clear-mode-${a.id}`, v=>{
     a.clear_mode=v || 'none';
     const wrap=AU._panelEl?.querySelector(`#act-clear-for-wrap-${a.id}`);
