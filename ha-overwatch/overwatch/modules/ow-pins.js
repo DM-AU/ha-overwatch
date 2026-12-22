@@ -803,7 +803,10 @@ function startPinAnimLoop() {
         const n = getNumPanels();
         for (let i = 0; i < n; i++) renderPins(i);
       }
-      requestAnimationFrame(loop);
+      // About 10 redraws a second is smooth enough for the rings and glow;
+      // every screen frame (60 or more a second) rebuilt all pins and kept a
+      // weak PC's CPU and GPU busy.
+      setTimeout(loop, 100);
     } else {
       _pinAnimRunning = false;
     }

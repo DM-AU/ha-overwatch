@@ -389,6 +389,7 @@ function startDirectModePoller() {
             Object.entries(changes).forEach(([id, st]) => { if (st) haStates[id] = st; else delete haStates[id]; });
           }
           haLastFullStateFetchAt = Date.now();
+          haStatesLoaded = true;   // as the WebSocket path does after get_states
 
           // Like the WebSocket path: redraw only for entities the dashboard
           // shows (zone devices, Overwatch switches, cameras, alarm panels).

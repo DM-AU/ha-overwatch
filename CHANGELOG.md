@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.21] - 2026-12-22
+
+### Fixed
+- Dashboards on the direct port using a whole CPU core on a large Home Assistant, which on a weaker PC left live video stalling. Every check of whether a zone device is unavailable (each device of each zone, on every redraw of the map, about every 0.7 s) listed all Home Assistant entities first, because the direct port never marked its states as loaded. A recording from a wall PC showed this taking most of its CPU. States are now marked loaded on the direct port, and the check no longer lists every entity.
+- While a light is on, a siren sounds or a door is open, the map's pins were rebuilt on every screen frame (60 or more times a second). They now redraw about 10 times a second.
+
 ## [0.05.36.20] - 2026-12-22
 
 Restart Home Assistant once after this update to get the new alarm panels.
