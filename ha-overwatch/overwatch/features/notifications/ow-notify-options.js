@@ -43,7 +43,7 @@ const OW_NotifyOptions = (() => {
     const chosen = o.buttons.filter(allowed);
     return `
       ${check("data-own-critical", o.critical, "Critical alert: make a sound even when the phone is on silent or Do Not Disturb")}
-      ${check("data-own-picture", o.picture, "Camera picture, and live video when opened on an iPhone")}
+      ${check("data-own-picture", o.picture, "Camera picture, and live pictures when opened on an iPhone")}
       ${cameras && o.picture ? `<label class="own-field"><span>Camera</span><select data-own-camera><option value="">The camera of the zone that started it</option>${cameras.map(c => `<option value="${esc(c.id)}" ${c.id === o.camera ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
       <p class="own-help">The words are sent at once. The picture follows a moment later, without a second sound.</p>
       <div class="own-group">Buttons on the notification, up to three</div>
@@ -98,7 +98,7 @@ const OW_NotifyOptions = (() => {
       sent.length && `Sent to ${sent.join(", ")}.`,
       ...failed.map(r => `${nameOf(r.target)} failed: ${r.error}.`),
       picture === "sent" ? "The picture was sent too." : picture === "no camera" ? "No picture: these zones have no camera." : picture && `No picture: ${picture}.`,
-      picture === "sent" && live && `Live video from ${live.camera} will be slow, because ${live.slow === "large" ? "only its full-size video was found" : "it has no live video in Home Assistant"}. Choose a low-res camera for it in the Zone Editor.`,
+      picture === "sent" && live && (live.slow === "restart" ? "On an iPhone live video takes some seconds to start. Restart Home Assistant once, and the picture is there at once, followed by live pictures." : `Live video from ${live.camera} will be slow, because ${live.slow === "large" ? "only its full-size video was found" : "it has no live video in Home Assistant"}. Choose a low-res camera for it in the Zone Editor.`),
     ].filter(Boolean).join(" ");
   }
 

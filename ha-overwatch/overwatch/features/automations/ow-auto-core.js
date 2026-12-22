@@ -240,7 +240,7 @@ function rawEntities() {
     : Object.entries(haStates()).map(([id,s])=>({entity_id:id,domain:id.split('.')[0],state:s.state,name:s.attributes?.friendly_name||id.split('.').pop().replace(/_/g,' ')}));
 }
 function isAutomationEntityVisible(entityId) {
-  if (!entityId) return false;
+  if (!entityId || entityId.startsWith('camera.overwatch_alert_')) return false;   // only for phone alerts (D-064)
   if (isEntityGhostedAnywhere(entityId)) return false;
   const st = haStates()[entityId];
   if (st?.attributes?.hidden_by || st?.attributes?.disabled_by) return false;

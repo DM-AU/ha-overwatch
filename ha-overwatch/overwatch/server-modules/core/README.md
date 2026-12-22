@@ -28,7 +28,7 @@
 | `alarm-alerts.js` | When an alarm that goes off is worth an instant alert, and to whom (D-053). No I/O |
 | `notify-message.js` | What a phone notification says, its options for the phone apps, and its buttons. No I/O |
 | `notify-send.js` | Sends notifications: alarm alerts, the picture that follows, "Send test", replies to buttons |
-| `live-camera.js` | The camera a phone plays live: the low-res one when there is one, started as the notification goes out |
+| `live-camera.js` | The camera a phone plays live: the low-res one when there is one, started as the notification goes out, and the camera that shows an alert's picture first (D-064) |
 | `notify-buttons.js` | What a pressed notification button does, and when it is refused |
 | `alarm-pictures.js` | Which cameras a zone has, and saving a small picture of one in HA's media folder, for alarm messages |
 | `automation-monitor.js` | Automation trace and error monitor, the access policy sets |

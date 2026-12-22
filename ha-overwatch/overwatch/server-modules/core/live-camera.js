@@ -1,10 +1,12 @@
 /* HA Overwatch server: which camera a phone plays live when a notification is opened (D-053). The main camera can be 4K or
  * more, which takes long to start on a phone. Names shared with other parts are on S (see README.md in this folder). */
+const fs = require("fs");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
 
 S.liveCamera = liveCamera;
 S.startLiveCamera = startLiveCamera;
+S.alertCamera = alertCamera;
 
 const STREAMS = 2;   // Home Assistant's camera feature flag for live video
 const lowResMap = jsonFile("cam_low_res.json");   // chosen in the Zone Editor: { main camera: low-res camera }
@@ -41,4 +43,19 @@ function smallerSibling(main) {
 // Home Assistant stops it again by itself after about half a minute without viewers.
 function startLiveCamera(entity) {
   if (streams(entity)) S.haWsRequest({ type: "camera/stream", entity_id: entity, format: "hls" }, 15000).catch(e => console.warn(`[HA-Overwatch] Live video of ${entity} did not start: ${e.message}`));
+}
+
+/* The camera a notification names, so that an iPhone shows this picture at once and then live pictures instead of waiting for
+ * live video (D-064, integration/ha_overwatch/camera.py). null when the integration cannot, such as before Home Assistant was
+ * restarted after an update; the notification then names the live camera itself. */
+async function alertCamera(camera, live, file) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("no answer from Home Assistant")), 3000); });
+  try {
+    const picture = (await fs.promises.readFile(file)).toString("base64");
+    const r = await Promise.race([S._haApiRequest("POST", "/api/ha_overwatch/alert-camera", { camera, live, picture }), late]);
+    if (r.status !== 200) throw new Error(`Home Assistant answered ${r.status}`);
+    return JSON.parse(r.body).entity_id || null;
+  } catch (e) { console.warn(`[HA-Overwatch] The alert shows live video of ${live}, not its picture first: ${e.message}`); return null; }
+  finally { clearTimeout(timer); }
 }

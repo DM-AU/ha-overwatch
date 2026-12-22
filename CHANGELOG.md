@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.66] - 2026-12-23
+
+After this update, restart Home Assistant once. Until then, alerts on an iPhone open with live video as before.
+
+### Changed
+- Phone alerts on an iPhone: opening one shows the picture that was taken for the alert at once, followed by a new live picture about every second. Before, it waited for live video, which takes Home Assistant and the phone several seconds to start. Smooth live video is in Overwatch, which opens when the notification is tapped.
+- "Send test" says when Home Assistant still has to be restarted for this.
+
 ## [0.05.36.65] - 2026-12-23
 
 ### Fixed
