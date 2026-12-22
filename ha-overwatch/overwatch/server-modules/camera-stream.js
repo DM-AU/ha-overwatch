@@ -189,29 +189,42 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
     const t0 = Date.now();
     const upReq = haHlsRequest(m[1], m[2], search, upRes => {
       const status = upRes.statusCode || 502;
-      // A segment that HA takes seconds to start sending shows up on the
-      // dashboards as buffering; log it (once a minute per camera) so the
-      // add-on log says whether HA or the network to the dashboard is slow.
-      const waitMs = Date.now() - t0;
-      if (waitMs > 3000 && !/\.m3u8$/.test(m[2]) && Date.now() - (entry.slowLoggedAt || 0) > 60000) {
-        entry.slowLoggedAt = Date.now();
-        log.warn(`[LIVE] ${entry.entity}: HA took ${(waitMs / 1000).toFixed(1)} s to start sending ${m[2]}`);
-      }
       // Not fatal on its own: HA answers 404 while a stream is still starting or
       // after it ended, and the player asks again. Logged so failures can be traced.
       if (status >= 400) log.warn(`[LIVE] ${entry.entity}: HA answered HTTP ${status} for ${m[2]}`);
-      // HA gzips its playlists whatever the request asks for, so the encoding
-      // header must travel with the body or the browser reads gzip bytes as text.
-      const headers = {
-        "Content-Type": upRes.headers["content-type"] || "application/octet-stream",
-        "Cache-Control": "no-cache",
-        // How long HA took to start answering, shown in the stream diagnostics.
-        "X-OW-HA-Wait": String(waitMs),
+      // Answer once HA's first bytes of the body arrive, so X-OW-HA-Wait (shown
+      // in the stream diagnostics) is HA's real time to first byte, not just to
+      // its headers.
+      let started = false;
+      const start = first => {
+        if (started) return;
+        started = true;
+        const waitMs = Date.now() - t0;
+        // A segment that HA takes seconds to start sending shows up on the
+        // dashboards as buffering; log it (once a minute per camera).
+        if (waitMs > 3000 && !/\.m3u8$/.test(m[2]) && Date.now() - (entry.slowLoggedAt || 0) > 60000) {
+          entry.slowLoggedAt = Date.now();
+          log.warn(`[LIVE] ${entry.entity}: HA took ${(waitMs / 1000).toFixed(1)} s to start sending ${m[2]}`);
+        }
+        // HA gzips its playlists whatever the request asks for, so the encoding
+        // header must travel with the body or the browser reads gzip bytes as text.
+        const headers = {
+          "Content-Type": upRes.headers["content-type"] || "application/octet-stream",
+          "Cache-Control": "no-cache",
+          "X-OW-HA-Wait": String(waitMs),
+        };
+        if (upRes.headers["content-encoding"]) headers["Content-Encoding"] = upRes.headers["content-encoding"];
+        if (upRes.headers["content-length"]) headers["Content-Length"] = upRes.headers["content-length"];
+        res.writeHead(status, headers);
+        if (first) res.write(first);
       };
-      if (upRes.headers["content-encoding"]) headers["Content-Encoding"] = upRes.headers["content-encoding"];
-      if (upRes.headers["content-length"]) headers["Content-Length"] = upRes.headers["content-length"];
-      res.writeHead(status, headers);
-      upRes.pipe(res);
+      upRes.once("data", chunk => {
+        upRes.pause();
+        start(chunk);
+        upRes.pipe(res);
+        upRes.resume();
+      });
+      upRes.once("end", () => { if (!started) { start(null); res.end(); } });
     });
     if (!upReq) { sendJson(res, 503, { ok: false, reason: "ha_not_configured" }); return; }
     upReq.on("error", e => {
