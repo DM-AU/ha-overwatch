@@ -215,6 +215,8 @@ for (const [leadMs, seen] of [[undefined, ["b", "c"]], [0, ["c"]], [120000, ["a"
   assert.strictEqual(mail.report.rows.flatMap(r => r.pictures).length + 1, i.pictures.length, "the PDF has them all");
   assert(mail.text.includes(`This email shows 12 of ${i.pictures.length} pictures. The attached PDF has them all.`));
   const linked = buildIncidentEmail(i, { pdf: "link", link: "https://ha.example/overwatch-report/1/report" });
+  const none = buildIncidentEmail(i, { test: true, pdf: "test_no_link", linkNote: "There is no link, because." });
+  assert(none.html.includes("There is no link, because.") && none.text.includes("The attached PDF has them all. There is no link, because.") && !none.html.includes("Open the full report"));
   assert(linked.html.includes('href="https://ha.example/overwatch-report/1/report"') && linked.text.includes("https://ha.example/") && linked.text.includes("sign in"));
 }
 

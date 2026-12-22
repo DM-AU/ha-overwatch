@@ -157,16 +157,19 @@ async function mailOptions() {
   return _locale;
 }
 
-// The page in Home Assistant that gives the PDF after a sign-in (integration/ha_overwatch/report.py), or "" when Home
-// Assistant has no address, or has not been restarted since the integration got that page.
+// The page in Home Assistant that gives the PDF after a sign-in (integration/ha_overwatch/report.py): { link, note }. note
+// says why there is no link, or that it only works at home.
+const WHERE = "Enter it in Home Assistant under Settings, System, Network, or in the alarm editor.";
 async function reportLink(incident, name) {
   try {
     const ready = await S._haApiRequest("GET", "/api/ha_overwatch/reports");
-    if (ready.status !== 200) return "";
+    if (ready.status === 404) return { link: "", note: "There is no link to the report, because Home Assistant has not been restarted since Overwatch was updated. Restart Home Assistant once." };
+    if (ready.status !== 200) throw new Error(`Home Assistant answered ${ready.status}`);
     const config = JSON.parse((await S._haApiRequest("GET", "/api/config")).body);
-    const base = settings.link_url || config.external_url || await cloudAddress() || config.internal_url;
-    return base ? `${String(base).replace(/\/+$/, "")}/overwatch-report/${incident.id}/${name}` : "";
-  } catch (e) { log(`No link for the report: ${e.message}`); return ""; }
+    const outside = settings.link_url || config.external_url || await cloudAddress(), base = outside || config.internal_url;
+    if (!base) return { link: "", note: `There is no link to the report, because Home Assistant has no address for use away from home. ${WHERE}` };
+    return { link: `${String(base).replace(/\/+$/, "")}/overwatch-report/${incident.id}/${name}`, note: outside ? "" : `The link only works at home, because Home Assistant has no address for use away from home. ${WHERE}` };
+  } catch (e) { log(`No link for the report: ${e.message}`); return { link: "", note: `There is no link to the report: ${e.message}.` }; }
 }
 async function cloudAddress() {
   try {
@@ -180,7 +183,7 @@ async function cloudAddress() {
 async function compose(incident, { part = false, test = false, plain = false } = {}) {
   const { locale, timeZone } = await mailOptions();
   const room = settings.max_email_mb * 1e6 / ENCODING - 1e5;
-  const build = (pdf, link = "", maxBytes = Math.min(MAX_BODY_BYTES, room)) => ({ ...buildIncidentEmail(incident, { locale, timeZone, part, test, pdf, link, maxBytes }), sent: pdf });
+  const build = (pdf, link = "", linkNote = "", maxBytes = Math.min(MAX_BODY_BYTES, room)) => ({ ...buildIncidentEmail(incident, { locale, timeZone, part, test, pdf, link, linkNote, maxBytes }), sent: pdf });
   const name = part ? "report-so-far" : "report";
   let file;
   try {
@@ -191,17 +194,18 @@ async function compose(incident, { part = false, test = false, plain = false } =
     console.error("[HA-Overwatch] The PDF of the incident report could not be made:", e);
     return build(plain ? "plain" : "failed");
   }
-  const link = await reportLink(incident, name);
-  if (plain) return build("plain", link);
+  const { link, note } = await reportLink(incident, name);
+  if (note) log(note);
+  if (plain) return build("plain", link, link || test ? note : "");
 
-  const linked = () => (link ? build("link", link) : build("no_link"));
+  const linked = () => build(link ? "link" : "no_link", link, note);
   const left = room - fs.statSync(file.file).size;
   if (left < MIN_BODY_BYTES) { log(`The report is too big to attach: ${link ? "sent with a link" : "there is no link to it yet"}`); return linked(); }
   const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(incident.triggeredAt || incident.started));
   return {
-    ...build(test && link ? "test" : "attached", test ? link : "", Math.min(MAX_BODY_BYTES, left)),
+    ...build(!test ? "attached" : link ? "test" : "test_no_link", test ? link : "", test ? note : "", Math.min(MAX_BODY_BYTES, left)),
     files: [{ media_id: file.media_id, content_type: "application/pdf", filename: `Incident report ${day}.pdf` }],
-    simpler: () => (link ? build("link", link) : build("failed")),
+    simpler: () => (link ? build("link", link, note) : build("failed")),
   };
 }
 
@@ -262,7 +266,7 @@ async function sendTestReport(alarm) {
     sent.push(await send(target, await (made[plain] ||= compose(incident, { test: true, plain }))));
   }
   const emails = sent.filter(x => x !== "plain");
-  return { sent: targets.length, pictures: pictures.length, pdf: !emails.some(x => !["attached", "test"].includes(x)), link: !!(await reportLink(incident, "report")), failed };
+  return { sent: targets.length, pictures: pictures.length, pdf: !emails.some(x => !["attached", "test", "test_no_link"].includes(x)), link_note: (await reportLink(incident, "report")).note, failed };
 }
 
 function deleteOldPictures() {

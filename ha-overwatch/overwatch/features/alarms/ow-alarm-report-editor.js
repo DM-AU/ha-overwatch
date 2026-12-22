@@ -50,7 +50,7 @@ const OW_AlarmReportEditor = (() => {
       say("Taking pictures and sending…");
       try {
         const r = await api("ow/alarm-reports/test", draft);
-        say(`Test report sent with ${r.pictures} picture${r.pictures === 1 ? "" : "s"}${r.pdf ? " and the PDF" : ", but without the PDF: see the add-on log"}.${r.link ? "" : " It has no link to the report: that needs one restart of Home Assistant after this update, and an address for Home Assistant."}${r.failed.length ? ` No picture from ${r.failed.join("; ")}.` : ""}`);
+        say(`Test report sent with ${r.pictures} picture${r.pictures === 1 ? "" : "s"}${r.pdf ? " and the PDF" : ", but without the PDF: see the add-on log"}.${r.link_note ? ` ${r.link_note}` : ""}${r.failed.length ? ` No picture from ${r.failed.join("; ")}.` : ""}`);
       } catch (err) { say(`Test not sent: ${err.message}`); }
       button.disabled = false;
     };
