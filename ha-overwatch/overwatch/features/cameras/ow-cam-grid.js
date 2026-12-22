@@ -206,7 +206,13 @@ function syncTileLive() {
   if (!wantLive) return;
   // Start one tile at a time, a moment apart, so HA is not asked to open every
   // camera stream at once and the tablet's connections are not flooded.
-  const pending = tiles.filter(tile => {
+  // Settings > Cameras: at most this many live tiles on this device (0 = all).
+  // The first tiles in the grid play; the rest stay on snapshots.
+  const maxLive = parseInt(localStorage.getItem('ow_cam_max_live') || '0', 10) || 0;
+  const liveTiles = maxLive > 0 ? tiles.slice(0, maxLive) : tiles;
+  const liveIds = new Set(liveTiles.map(t => t.dataset.entityId));
+  [...CW.camTileLive.keys()].forEach(id => { if (!liveIds.has(id)) stopTileLive(id); });
+  const pending = liveTiles.filter(tile => {
     const camId = tile.dataset.entityId;
     return !CW.camTileLive.has(camId) && Date.now() - (CW.camTileLiveFailed.get(camId) || 0) >= CW.CAM_TILE_LIVE_RETRY_MS;
   });
@@ -250,7 +256,13 @@ function startSnapshotRefresh() {
     document.querySelectorAll('.cam-tile-img').forEach(img => {
       const tile = img.closest('.cam-tile');
       if (!tile) return;
-      if (CW.camTileLive.get(tile.dataset.entityId)?.playing) return; // video is showing
+      // A browser allows six connections to the add-on, shared by every
+      // snapshot and every live stream on the page. So: no snapshot for a tile
+      // whose video is playing or still starting, and no new request while the
+      // last one for this tile is still loading. Otherwise slow snapshot
+      // requests pile up, starve the video, and tiles stall or fall back.
+      if (CW.camTileLive.has(tile.dataset.entityId)) return;
+      if (!img.complete) return;
       img.src = CW.camSnapshotUrl(CW.tileEntityFor(tile.dataset.entityId));
     });
 

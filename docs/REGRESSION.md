@@ -21,6 +21,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Tapping a camera opens live video within a few seconds on each tablet; the Live/Snapshot button switches; a camera that cannot stream shows snapshots
 - [ ] Full screen plays live video, and closing it returns the pop-up to live
 - [ ] With Camera view set to Live, grid tiles play video; set to Snapshot, tiles go back to still images
+- [ ] With six or more live tiles for 10 minutes, delays stay under about 15 s and buffering clears on its own; "Live tiles on this device" limits how many play
 - [ ] Each camera view shows a green dot while video plays and a camera icon otherwise, top right; grid tiles add HD or SD, also with names hidden; a fallback shows no pop-up
 - [ ] Live views show seconds behind real time next to the green dot (a few seconds is normal); a pause shows an amber dot and "buffering"
 - [ ] Zone Editor: typing slowly in a camera's Low res box or a device search box for 30 s keeps focus and every character, also right after saving a zone
