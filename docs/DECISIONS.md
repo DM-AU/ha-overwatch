@@ -99,7 +99,9 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-043 The Home Assistant alarm card ships with the integration** (2026-12-22, the owner asked for it). A plain JavaScript dashboard card, served and loaded by the integration, so there is nothing to add under dashboard resources and card and integration always match. It uses only the alarm panels and the three timer actions (D-040, D-041) and never contacts the add-on, so Home Assistant's own users and history apply. It says Arm, Armed and Partial, not Home Assistant's "Away" and "custom bypass". Choosing alarms for a card is not a permission: any Home Assistant user who can control entities can control the others elsewhere.
 
+**D-044 Entry delay, instant zones, time Triggered and trigger notices** (2026-12-22, from the alarm spec the owner approved). All are per alarm, decided on the server and off by default, so an alarm without them is Triggered exactly while an armed zone detects something. With an entry delay a trigger makes the alarm Pending; it goes off when the delay ends even if the sensor has cleared, unless the alarm, or every zone that set it off, is disarmed. Further detections do not extend the delay, and an instant zone ends it at once. "Stay Triggered" counts from the last detection. Alarms are judged one by one: a second alarm that covers the same zone without a delay goes off at once. The `triggered_armed` sensors turn on when the alarm goes off, not while Pending, so response automations wait for the delay. A notice of the last trigger stays until dismissed. Pending, Triggered and notices survive a restart, and nothing is decided while Home Assistant has not reported the switches.
+
 ## Deferred
 
-- Entry and exit delays were deferred in July 2026; now planned in Phase 3 (timers to arm or disarm later are D-041).
+- Exit (leaving) delay was deferred in July 2026; now planned in Phase 3 (entry delay is D-044, timers to arm or disarm later are D-041).
 - Live camera video: retested and brought back in December 2026, see D-032.

@@ -162,9 +162,18 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             return AlarmControlPanelState.DISARMED
         if self._triggered.last_update_success and self._find(self._triggered).get("triggered_armed"):
             return AlarmControlPanelState.TRIGGERED
+        if self._pending_ends_at:
+            return AlarmControlPanelState.PENDING
         if self._partial:
             return AlarmControlPanelState.ARMED_CUSTOM_BYPASS
         return AlarmControlPanelState.ARMED_AWAY
+
+    @property
+    def _pending_ends_at(self) -> str | None:
+        """When the entry delay ends and the alarm goes off, unless it is disarmed."""
+        if not self._triggered.last_update_success:
+            return None
+        return self._find(self._triggered).get("pending_ends_at")
 
     @property
     def _partial(self) -> bool:
@@ -176,7 +185,7 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
         disarmed = [z["zone_name"] for z in alarm.get("suppression_reasons", [])]
         timer = alarm.get("timer") or {}
         triggered, triggered_by = [], []
-        if self.alarm_state == AlarmControlPanelState.TRIGGERED:
+        if self.alarm_state in (AlarmControlPanelState.TRIGGERED, AlarmControlPanelState.PENDING):
             for zone in self._find(self._triggered).get("triggered_zones", []):
                 if not zone.get("armed"):
                     continue
@@ -199,6 +208,7 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             "disarmed_zones": disarmed,
             "triggered_zones": triggered,
             "triggered_by": triggered_by,
+            "pending_ends_at": self._pending_ends_at if self.alarm_state == AlarmControlPanelState.PENDING else None,
             # "disarm": Disarmed for now, arms again at the end. "arm": arms at the end.
             "timer": timer.get("kind"),
             "timer_ends_at": timer.get("ends_at"),

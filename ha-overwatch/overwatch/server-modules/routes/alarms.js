@@ -11,6 +11,23 @@ function init(c) {
   ({ buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations } = c);
 }
 
+// What the dashboards poll: timers, alarms that are Pending or Triggered, and undismissed notices.
+function alarmLiveState() {
+  const triggers = [], notices = [];
+  for (const a of S.recentAlarmTriggeredState().alarms) {
+    if (a.state === "pending" || a.triggered_armed) {
+      triggers.push({
+        alarm_id: a.raw_id,
+        state: a.state === "pending" ? "pending" : "triggered",
+        ends_at: a.pending_ends_at,
+        zones: a.triggered_zones.filter(z => z.armed).map(z => z.zone_name),
+      });
+    }
+    if (a.notice) notices.push({ alarm_id: a.raw_id, ...a.notice });
+  }
+  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], triggers, notices };
+}
+
 async function handle(req, res, pathname, requestSearch, who) {
 
   /* ── /ow/alarms — alarm definitions ─────────────────────── */
@@ -37,7 +54,16 @@ async function handle(req, res, pathname, requestSearch, who) {
 
   /* ── Alarm timers. `now` lets a tablet with a wrong clock show the right countdown. ── */
   if (pathname === "/ow/alarms/timers" && req.method === "GET") {
-    json(res, { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [] });
+    json(res, alarmLiveState());
+    return true;
+  }
+  if (pathname === "/ow/alarms/notice/dismiss" && req.method === "POST") {
+    if (who.role !== "admin" && !canArm(who)) { err(res, "This device is not on the arm/disarm allow-list", 403); return true; }
+    try {
+      S.alarmTriggers.dismiss(String((await readBody(req))?.alarm_id || ""));
+      S.buildAlarmTriggeredState();
+      json(res, { ok: true, ...alarmLiveState() });
+    } catch (e) { err(res, e.message, 500); }
     return true;
   }
   if (pathname === "/ow/alarms/timer" && req.method === "POST") {
@@ -51,7 +77,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       else if (action === "stop") S.alarmTimers.stop(id);
       else if (action === "stay") S.alarmTimers.stay(id);
       else { err(res, "action must be add, stop or stay", 400); return true; }
-      json(res, { ok: true, now: new Date().toISOString(), timers: S.alarmTimers.list() });
+      json(res, { ok: true, ...alarmLiveState() });
     } catch (e) { err(res, e.message, e.status || 500); }
     return true;
   }
