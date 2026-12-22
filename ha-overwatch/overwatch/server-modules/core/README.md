@@ -8,6 +8,7 @@
 | `alarm-rules.js` | How alarms and zones change each other (D-038). No I/O; `ha-listener.js` feeds it HA events and does its writes |
 | `alarm-timers.js` | Alarm timers with saved end times (D-041). No I/O; `ha-listener.js` loads, saves and ticks it |
 | `alarm-triggers.js` | When an alarm is Pending or Triggered, and trigger notices (D-044). No I/O; `alarm-state.js` feeds it |
+| `alarm-arming.js` | What is not watched yet after arming: leaving delays, open doors (D-045). No I/O; `alarm-state.js` uses it, `ha-listener.js` reports changes |
 | `json-file.js` | Reads and safely replaces a small JSON file in `config/` |
 | `alarm-state.js` | Alarm effective and triggered state, zone groups |
 | `ha-registry-states.js` | Name slugs, HA registry cache and refresh, one-off HA WebSocket requests, the server's copy of HA states |

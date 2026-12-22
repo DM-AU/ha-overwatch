@@ -4,6 +4,18 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.31] - 2026-12-22
+
+Restart Home Assistant once after this update, then refresh any open Home Assistant page.
+
+### Added
+- Leaving delay, a setting on each alarm: after someone arms it, the alarm is Arming for that long and movement in its zones is ignored. An automation that arms it skips the delay. Zones that were already armed stay watched. Off unless you set it.
+- Arming an alarm on a dashboard while a door or window is open, or a sensor is offline, lists them first with three choices: arm anyway, wait (up to two minutes, arming as soon as all is well) or cancel.
+- The overlay, the Home Assistant alarm card and the alarm panels show Arming with its countdown, and which open doors are not being watched yet.
+
+### Changed
+- A door or window that is open when its zone is armed no longer sets the alarm off straight away. It is watched from when it closes. Movement still counts at once.
+
 ## [0.05.36.30] - 2026-12-22
 
 Restart Home Assistant once after this update, then refresh any open Home Assistant page.

@@ -14,6 +14,7 @@
     disarmed:            { label: "Disarmed",  tone: "off",   icon: "mdi:shield-off" },
     armed_away:          { label: "Armed",     tone: "on",    icon: "mdi:shield-lock" },
     armed_custom_bypass: { label: "Partial",   tone: "part",  icon: "mdi:shield-half-full" },
+    arming:              { label: "Arming",    tone: "part",  icon: "mdi:shield-sync" },
     pending:             { label: "Pending",   tone: "pend",  icon: "mdi:shield-alert" },
     triggered:           { label: "Triggered", tone: "alert", icon: "mdi:bell-ring" },
   };
@@ -80,6 +81,7 @@
     .stop { border-color: var(--primary-color); }
     .prompt { margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }
     .running { margin-top: 12px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
+    .open { margin: 0 0 12px; font-size: 14px; }
     .entry { margin: 0 0 12px; }
     .running b { display: block; font-size: 40px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .stay { display: block; margin: 4px auto 0; border: 0; background: none; font-weight: 400; text-decoration: underline; }
@@ -168,6 +170,8 @@
       const adding = this._adding.get(id);
       const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
       return this._shell(id, known, detail, `
+          ${a.arming_ends_at ? `<div class="running entry">Time to leave<b data-ends="${esc(a.arming_ends_at)}">${timeLeft(a.arming_ends_at)}</b></div>` : ""}
+          ${a.not_watched?.length ? `<div class="open">Not watched until closed: ${esc(a.not_watched.join(", "))}</div>` : ""}
           ${a.pending_ends_at ? `<div class="running entry">The alarm goes off in<b data-ends="${esc(a.pending_ends_at)}">${timeLeft(a.pending_ends_at)}</b></div>` : ""}
           ${st.state === "triggered" || st.state === "pending" ? this._reasons(a.triggered_by) : ""}
           <div class="main">

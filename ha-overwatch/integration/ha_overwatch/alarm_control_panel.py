@@ -164,6 +164,8 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             return AlarmControlPanelState.TRIGGERED
         if self._pending_ends_at:
             return AlarmControlPanelState.PENDING
+        if self._find(self.coordinator).get("arming_ends_at"):
+            return AlarmControlPanelState.ARMING
         if self._partial:
             return AlarmControlPanelState.ARMED_CUSTOM_BYPASS
         return AlarmControlPanelState.ARMED_AWAY
@@ -208,6 +210,9 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             "disarmed_zones": disarmed,
             "triggered_zones": triggered,
             "triggered_by": triggered_by,
+            "arming_ends_at": alarm.get("arming_ends_at") if self.alarm_state == AlarmControlPanelState.ARMING else None,
+            # Doors and windows that were open when their zone was armed: watched once they close.
+            "not_watched": [f"{d['name']} ({d['zone']})" for d in alarm.get("not_watched", [])],
             "pending_ends_at": self._pending_ends_at if self.alarm_state == AlarmControlPanelState.PENDING else None,
             # "disarm": Disarmed for now, arms again at the end. "arm": arms at the end.
             "timer": timer.get("kind"),

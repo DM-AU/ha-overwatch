@@ -6,6 +6,7 @@ const path    = require("path");
 const S = require("./shared");
 const { alarmStateOf } = require("./alarm-rules");
 const { createAlarmTriggers } = require("./alarm-triggers");
+const { createAlarmArming } = require("./alarm-arming");
 const { jsonFile } = require("./json-file");
 
 S.buildAlarmEffectiveState = buildAlarmEffectiveState;
@@ -14,6 +15,9 @@ S.classifyAlarmTriggerType = classifyAlarmTriggerType;
 S.buildAlarmTriggeredState = buildAlarmTriggeredState;
 S.recentAlarmTriggeredState = recentAlarmTriggeredState;
 S.scheduleAlarmTriggerCheck = scheduleAlarmTriggerCheck;
+S.noteAlarmCommand = noteAlarmCommand;
+S.noteZoneFlip = noteZoneFlip;
+S.alarmArmCheck = alarmArmCheck;
 S.loadGroups = loadGroups;
 
 function zoneIsArmed(zone) {
@@ -43,6 +47,8 @@ function buildAlarmEffectiveState() {
         role: alarm.role || null,
         builtin: !!alarm.builtin,
         timer: S.alarmTimers?.get(alarm.id) || null,
+        arming_ends_at: isOn ? isoOrNull(alarmArming.endsAt(alarm.id)) : null,
+        not_watched: isOn ? selectedZones.flatMap(zone => alarmArming.openIn(zone.id).map(id => ({ zone: zone.name || zone.id, name: entityName(id) }))) : [],
         state: alarmStateOf(isOn, selectedZones.length, activeCount),
         selected_zones: selectedZones.length,
         active_zones: activeCount,
@@ -121,6 +127,53 @@ const alarmTriggers = createAlarmTriggers({
 });
 S.alarmTriggers = alarmTriggers;
 
+// Leaving delays, and doors that were open when their zone was armed (alarm-arming.js, D-045).
+const alarmArming = createAlarmArming({
+  ...jsonFile("alarm_arming.json"),
+  log: text => console.log(`[HA-Overwatch] ${text}`),
+});
+
+const isoOrNull = ms => (ms ? new Date(ms).toISOString() : null);
+const entityName = id => S.serverHaStates[id]?.attributes?.friendly_name || id;
+
+// Open doors and windows only: someone moving in a zone while it is armed still sets it off.
+function isOpenDoor(entityId) {
+  const st = S.serverHaStates[entityId];
+  if (!st || ["unavailable", "unknown"].includes(st.state)) return null;
+  return S.isTriggeredStateValue(st.state) && ["door", "window"].includes(classifyAlarmTriggerType(entityId, st));
+}
+
+function noteAlarmCommand(alarmId, on, person) {
+  const alarm = S.loadAlarms().find(a => a.id === alarmId);
+  if (!alarm) return;
+  const zones = S.alarmSelectedZones(alarm, S.loadZones(), loadGroups(), S.loadFloors());
+  alarmArming.onCommand({
+    id: alarmId, on, person,
+    delayMs: seconds(alarm.leaving_delay_s, 600),
+    zones: zones.map(z => ({ id: z.id, on: knownOn(S.zoneSwitchEntityIds(z)) })),
+  });
+  scheduleAlarmTriggerCheck();
+}
+
+function noteZoneFlip(switchId, on) {
+  const zone = S.loadZones().find(z => S.zoneSwitchEntityIds(z).includes(switchId));
+  if (zone) alarmArming.onZoneFlip(zone.id, on, on ? (zone.sensors || []).filter(isOpenDoor) : []);
+}
+
+// What is not as expected in an alarm's zones: doors and windows that are open, and devices that are offline.
+function alarmArmCheck(alarmId) {
+  const alarm = S.loadAlarms().find(a => a.id === alarmId);
+  if (!alarm) return null;
+  const zones = S.loadZones(), groups = loadGroups();
+  const hidden = new Set(zones.flatMap(z => (z.ha_excluded_entities || []).map(String)));
+  const started = Object.keys(S.serverHaStates).length > 0;
+  return S.alarmSelectedZones(alarm, zones, groups, S.loadFloors()).flatMap(zone => (zone.sensors || []).filter(id => !hidden.has(id)).flatMap(id => {
+    const offline = started && (!S.serverHaStates[id] || S.serverHaStates[id].state === "unavailable");
+    if (!offline && !isOpenDoor(id)) return [];
+    return [{ entity_id: id, name: entityName(id), zone: zone.name || zone.id, area: groups.find(g => (g.zone_ids || []).includes(zone.id))?.name || null, problem: offline ? "offline" : "open" }];
+  }));
+}
+
 // "on" and "off" only: null while HA is starting or has not reported the switch.
 function knownOn(entityIds) {
   for (const id of entityIds) {
@@ -143,6 +196,7 @@ function buildAlarmTriggeredState() {
     const zone = zones.find(z => z.id === id);
     return zone ? knownOn(S.zoneSwitchEntityIds(zone)) : false;
   };
+  alarmArming.refresh(isOpenDoor);
   alarmTriggers.keepOnly(new Set(alarms.map(a => a.id)));
 
   const result = {
@@ -158,9 +212,14 @@ function buildAlarmTriggeredState() {
 
       if (!warn_no_filters) {
         for (const zone of S.alarmSelectedZones(alarm, zones, groups, floors)) {
-          const matches = zoneAlarmTriggerMatches(zone, enabledTypes);
-          if (!matches.length) continue;
+          let matches = zoneAlarmTriggerMatches(zone, enabledTypes);
           const armed = isOn && zoneIsArmed(zone);
+          if (armed) {
+            if (alarmArming.isLeaving(zone.id)) continue;
+            const open = alarmArming.openIn(zone.id);
+            matches = matches.filter(m => !open.includes(m.entity_id));
+          }
+          if (!matches.length) continue;
           triggered_zones.push({
             zone_id: S.nameSlug(zone.name) || zone.id,
             zone_raw_id: zone.id,
@@ -204,6 +263,7 @@ function buildAlarmTriggeredState() {
         triggered_disarmed,
         state,
         triggered_zones,
+        arming_ends_at: isOn ? isoOrNull(alarmArming.endsAt(alarm.id)) : null,
         pending_ends_at: pending ? new Date(held.ends_at).toISOString() : null,
         notice: alarmTriggers.notice(alarm.id),
       };
@@ -211,7 +271,8 @@ function buildAlarmTriggeredState() {
     generated_at: new Date().toISOString(),
   };
   _lastTriggered = { at: Date.now(), result };
-  const deadline = alarmTriggers.nextDeadline();
+  const deadlines = [alarmTriggers.nextDeadline(), alarmArming.nextDeadline()].filter(Boolean);
+  const deadline = deadlines.length ? Math.min(...deadlines) : null;
   clearTimeout(_deadlineTimer);
   if (deadline) _deadlineTimer = setTimeout(checkAlarmTriggers, deadline > Date.now() ? deadline - Date.now() + 20 : 2000);
   return result;

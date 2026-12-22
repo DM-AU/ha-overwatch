@@ -9,7 +9,7 @@ const SAME_COMMAND_MS = 1000; // one press arrives as a switch change and as a c
 
 /* deps: listAlarms() -> [{ id, entity, zones: [zone switch entity] }]
  *       getState(entity) -> "on" | "off" | null (null: HA has not reported it)
- *       write(entities, on), onCommand(alarm, on) when someone arms or disarms an alarm, now(), setTimer(fn, ms), clearTimer(handle) */
+ *       write(entities, on), onCommand(alarm, on, person) when someone arms or disarms an alarm, now(), setTimer(fn, ms), clearTimer(handle) */
 function createAlarmRules(deps) {
   const now = deps.now || Date.now;
   const setTimer = deps.setTimer || setTimeout;
@@ -26,30 +26,30 @@ function createAlarmRules(deps) {
     return !!own && own.on === on && own.until >= now();
   }
 
-  function command(entity, on) {
+  function command(entity, on, person) {
     const last = lastCommand.get(entity);
     if (last && last.on === on && now() - last.at < SAME_COMMAND_MS) return false;
     const alarm = deps.listAlarms().find(a => a.entity === entity);
     if (!alarm) return false;
     lastCommand.set(entity, { on, at: now() });
-    if (deps.onCommand) deps.onCommand(alarm, on);
+    if (deps.onCommand) deps.onCommand(alarm, on, person);
     if (alarm.zones.length) deps.write(alarm.zones, on);
     scheduleEvaluate();
     return true;
   }
 
   // The alarm switch really changed between on and off.
-  function onAlarmFlip(entity, on) {
+  function onAlarmFlip(entity, on, person) {
     if (takeOwn(ownFlips, entity, on)) return false;
     ownCommands.delete(entity);
-    return command(entity, on);
+    return command(entity, on, person);
   }
 
   // Someone called turn_on or turn_off on the alarm switch, even if it already was in that state.
   // Arming an alarm that is Partial arrives only this way.
-  function onAlarmCommand(entity, on) {
+  function onAlarmCommand(entity, on, person) {
     if (takeOwn(ownCommands, entity, on)) return false;
-    return command(entity, on);
+    return command(entity, on, person);
   }
 
   function evaluate() {

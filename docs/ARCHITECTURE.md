@@ -45,6 +45,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 | `config/floors.json` | Floors and their images |
 | `config/alarms.json` | Alarm definitions |
 | `config/alarm_timers.json` | Running alarm timers with their end times |
+| `config/alarm_arming.json` | Running leaving delays, and doors that were open when their zone was armed |
 | `config/alarm_triggers.json` | Alarms that are Pending or Triggered, and undismissed trigger notices |
 | `config/automations.json` | Overwatch-managed automation index |
 | `config/arm_allowed_ips.json` | Devices allowed to arm and disarm |
@@ -111,6 +112,8 @@ Alarm state comes from `alarm-state.js`: `/ow/alarms/effective` gives `armed`, `
 Alarm timers (D-041) are in `core/alarm-timers.js`; `ha-listener.js` checks them every second. `GET /ow/alarms/timers` lists them, and `POST /ow/alarms/timer` (`alarm_id`, `action` of `add`, `stop` or `stay`, `minutes`) changes one, under the same allow-list as arming. In HA the integration's actions `add_alarm_time`, `stop_alarm_timer` and `stay_disarmed` fire `ha_overwatch_timer_command`, which the server listens for. `/ow/alarms/effective` includes each alarm's timer, which the alarm panel shows as attributes.
 
 Pending and Triggered (D-044) are decided in `core/alarm-triggers.js`, which `buildAlarmTriggeredState()` feeds with the zones that detect something now. It runs on every request, 100 ms after a zone sensor changes, and when an entry delay ends. The settings are `entry_delay_s`, `triggered_for_s` and `instant_zone_ids` in `alarms.json`. `GET /ow/alarms/timers` also returns `triggers` and `notices` for the dashboards, and `POST /ow/alarms/notice/dismiss` (`alarm_id`) clears a notice, under the same allow-list as arming. Tests: `scripts/test-alarm-triggers.js`.
+
+What is not watched yet after arming (D-045) is in `core/alarm-arming.js`: leaving delays (`leaving_delay_s`) and doors that were open when their zone was armed. `ha-listener.js` tells it about alarm commands, with whether a person gave them (`context.user_id`), and about every zone switch change; `buildAlarmTriggeredState()` leaves out what it names. `GET /ow/alarms/arm-check?alarm_id=` lists open and offline devices, which `features/alarms/ow-arm-check.js` shows before arming. Tests: `scripts/test-alarm-arming.js`.
 
 ## Front end (`overwatch/`)
 

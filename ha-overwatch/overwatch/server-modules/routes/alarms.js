@@ -15,17 +15,18 @@ function init(c) {
 function alarmLiveState() {
   const triggers = [], notices = [];
   for (const a of S.recentAlarmTriggeredState().alarms) {
-    if (a.state === "pending" || a.triggered_armed) {
+    if (a.state === "pending" || a.triggered_armed || a.arming_ends_at) {
       triggers.push({
         alarm_id: a.raw_id,
-        state: a.state === "pending" ? "pending" : "triggered",
-        ends_at: a.pending_ends_at,
+        state: a.state === "pending" ? "pending" : a.triggered_armed ? "triggered" : "arming",
+        ends_at: a.pending_ends_at || (a.triggered_armed ? null : a.arming_ends_at),
         zones: a.triggered_zones.filter(z => z.armed).map(z => z.zone_name),
       });
     }
     if (a.notice) notices.push({ alarm_id: a.raw_id, ...a.notice });
   }
-  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], triggers, notices };
+  const not_watched = Object.fromEntries(S.buildAlarmEffectiveState().alarms.filter(a => a.not_watched.length).map(a => [a.raw_id, a.not_watched]));
+  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], triggers, notices, not_watched };
 }
 
 async function handle(req, res, pathname, requestSearch, who) {
@@ -55,6 +56,12 @@ async function handle(req, res, pathname, requestSearch, who) {
   /* ── Alarm timers. `now` lets a tablet with a wrong clock show the right countdown. ── */
   if (pathname === "/ow/alarms/timers" && req.method === "GET") {
     json(res, alarmLiveState());
+    return true;
+  }
+  // What is open or offline in an alarm's zones, asked before arming it by hand.
+  if (pathname === "/ow/alarms/arm-check" && req.method === "GET") {
+    const problems = S.alarmArmCheck(new URLSearchParams(requestSearch || "").get("alarm_id") || "");
+    if (problems) json(res, { problems }); else err(res, "No such alarm", 404);
     return true;
   }
   if (pathname === "/ow/alarms/notice/dismiss" && req.method === "POST") {
