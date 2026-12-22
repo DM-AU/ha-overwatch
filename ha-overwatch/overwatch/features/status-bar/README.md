@@ -2,6 +2,6 @@
 
 | File | Contents |
 | --- | --- |
-| `ow-status-dropdown.js` | The status bar dropdowns (zones, groups, alarms), updated in place rather than re-rendered. The alarm rows at the top come from `features/alarms/ow-alarm-rows.js` |
+| `ow-status-dropdown.js` | The status bar and its full-page overlay (D-042), updated in place rather than re-rendered. It draws the areas and zones. The alarm rows come from `features/alarms/ow-alarm-rows.js` and the camera parts from `features/cameras/ow-cam-status-bar.js` |
 
-Phase 4 reworks the status bar; that work goes here.
+The markup is `modules/status.html`. `bindStatusBar()` moves it out of the map panel, so there is one bar for every view.

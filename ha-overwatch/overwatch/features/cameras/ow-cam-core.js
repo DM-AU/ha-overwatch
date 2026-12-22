@@ -7,6 +7,7 @@ const CW = window.OW_CamInternal || (window.OW_CamInternal = {});
 CW.camUseServerState = camUseServerState;
 CW.camIsEnabled = camIsEnabled;
 CW.camSetEnabled = camSetEnabled;
+CW.camSwitchedOn = camSwitchedOn;
 CW.waitForOW = waitForOW;
 CW.camSnapshotUrl = camSnapshotUrl;
 CW.isIngressBrowser = isIngressBrowser;
@@ -94,6 +95,13 @@ function camIsEnabled(type, key) {
   return st ? st.state !== 'off' : true;
 }
 
+// A camera's own switch decides (D-042). The all, group and zone switches are commands to their cameras;
+// only a pinned camera in no zone, which they do not reach, also follows the "all cameras" switch.
+function camSwitchedOn(entityId) {
+  if (!camIsEnabled('camera', entityId)) return false;
+  return (window.OW?.zones || []).some(z => (z.cameras || []).includes(entityId)) || camIsEnabled('global', 'all');
+}
+
 // Set camera/zone toggle — calls HA switch service or writes localStorage
 async function camSetEnabled(type, key, state) {
   if (!camUseServerState()) {
@@ -159,7 +167,6 @@ CW.camLowResMap   = {};           // { highResId: lowResId }
 CW.camMaxVisible  = 0;
 CW.camSnapshotTimer = null;
 CW.camLiveRecycleTimer = null;
-CW.camStatusOpen  = localStorage.getItem('cam_status_open') !== 'false'; // default open, persisted
 CW.camModalOpen   = false;
 CW.camModalEntityId = null;
 CW.camModalMode   = 'live';       // 'live' (HLS via modules/ow-camera-live.js) or 'snapshot'
@@ -169,7 +176,6 @@ CW.camTileLiveFailed = new Map(); // entityId -> time it fell back to snapshots;
 CW.CAM_TILE_LIVE_RETRY_MS = 120000;
 CW.CAM_TILE_LIVE_STAGGER_MS = 1500;  // gap between starting each tile's stream
 CW.camTileLiveTimer = null;
-CW.camStatusBody  = null;
 
 /* ── Wait for OW to be ready ────────────────────────────────── */
 function waitForOW(cb, attempts = 0) {
@@ -249,10 +255,6 @@ function getActiveCameras() {
   const cooldownMs = (parseInt(localStorage.getItem("ow_cam_cooldown") || cfg.cam_cooldown) || 30) * 1000;
   const failHideMs = (parseInt(cfg.cam_fail_hide_seconds) || 5) * 1000;
 
-  // Global toggle — server or device mode
-  const globalOn = camIsEnabled('global', 'all');
-  if (!globalOn) return [];
-
   // Floor filter — when enabled, only show cameras whose zones are on the active floor
   const camFloorOnly  = localStorage.getItem('ow_cam_floor_only') === 'true';
   const activeFloorId = OW.activeFloorId;
@@ -269,9 +271,6 @@ function getActiveCameras() {
       if (!zFloor && !isFirstFloor) return;
     }
 
-    const zoneOn   = camIsEnabled('zone', zone.id);
-    if (!zoneOn) return;
-
     // Setting: hide cameras from zones that are alarm-disarmed
     if (localStorage.getItem('ow_hide_disarmed_cams') === 'true') {
       const haStates = OW.haStates || {};
@@ -286,8 +285,7 @@ function getActiveCameras() {
     if (!cameras.length) return;
 
     cameras.forEach(entityId => {
-      const camOn = camIsEnabled('camera', entityId);
-      if (!camOn) return;
+      if (!camSwitchedOn(entityId)) return;
       if (CW.camHidden.has(entityId)) return;
 
       if (triggered) {
@@ -303,17 +301,10 @@ function getActiveCameras() {
   });
 
   // Pinned cameras
-  const hideDisarmedCams = localStorage.getItem('ow_hide_disarmed_cams') === 'true';
   CW.camPinned.forEach(entityId => {
-    const camOn = camIsEnabled('camera', entityId);
-    if (!camOn) return;
+    if (!camSwitchedOn(entityId)) return;
     if (camIsHidden(entityId)) return;
     if (CW.camHidden.has(entityId)) return;
-    // If hide-disarmed-cams is on, skip pinned cameras from disarmed zones
-    if (hideDisarmedCams) {
-      const ownerZone = zones.find(z => (z.cameras || []).includes(entityId));
-      if (ownerZone && !camIsEnabled('zone', ownerZone.id)) return;
-    }
     if (!cameraSet.has(entityId)) {
       cameraSet.set(entityId, { lastTrigger: 0, fromZone: null, pinned: true });
     }

@@ -150,21 +150,9 @@ function applyConfig() {
 }
 
 function applyStatusVisibility() {
-  // Zone status bar + dropdown
-  const hideZone = localStorage.getItem("ow_hide_zone_status") === "true";
-  const statusBar = document.getElementById("statusBar");
-  const statusDd  = document.getElementById("statusDropdown");
-  if (statusBar) statusBar.style.display = hideZone ? "none" : "";
-  if (statusDd && hideZone) statusDd.style.display = "none";
-
-  // Camera status — button rendered by cameras.js; hide by known IDs or sibling of dropdown
-  const hideCam  = localStorage.getItem("ow_hide_camera_status") === "true";
-  const camStatusDd  = document.getElementById("camStatusDd");
-  // Try known wrapper ID first, then fall back to the dropdown's parent
-  const camStatusBar = document.getElementById("camStatusBar")
-    || (camStatusDd ? camStatusDd.previousElementSibling : null);
-  if (camStatusBar) camStatusBar.style.display = hideCam ? "none" : "";
-  if (camStatusDd) camStatusDd.style.display = hideCam ? "none" : (camStatusDd.style.display === "none" ? "none" : "");
+  const hide = localStorage.getItem("ow_hide_zone_status") === "true";
+  const container = document.getElementById("statusContainer");
+  if (container) container.style.display = hide ? "none" : "";
 }
 
 /* ─── EXPAND / COLLAPSE SIDEBAR ───────────────────────────── */

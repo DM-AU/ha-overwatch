@@ -186,11 +186,7 @@ function settingsGeneralTabHtml(c) {
           <div class="settings-field">
             <label class="settings-checkbox-row">
               <input type="checkbox" id="hideZoneStatusChk" ${localStorage.getItem('ow_hide_zone_status') === 'true' ? 'checked' : ''}>
-              Hide Zone Status <span style="font-size:11px;color:#777;margin-left:4px;">Per device info panel</span>
-            </label>
-            <label class="settings-checkbox-row" style="margin-top:8px;display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" id="hideCamStatusChk" ${localStorage.getItem('ow_hide_camera_status') === 'true' ? 'checked' : ''}>
-              Hide Camera Status <span style="font-size:11px;color:#777;margin-left:4px;">Per device info panel</span>
+              Hide the status bar <span style="font-size:11px;color:#777;margin-left:4px;">With its alarms, zones and cameras menu</span>
             </label>
           </div>
         </div>

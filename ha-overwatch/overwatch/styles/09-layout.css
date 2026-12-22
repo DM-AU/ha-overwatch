@@ -125,9 +125,9 @@ body[data-split-dir="v"] .split-handle::after { width: 40px; height: 2px; }
   top: 0; left: 0; right: 0; bottom: 0;
 }
 
-/* Centre the floorplan status bar within its panel */
+/* The status bar, centred over the whole page. Below the editors, unless its overlay is open. */
 #statusContainer {
-  position: absolute;
+  position: fixed;
   top: 0; left: 0; right: 0;
   z-index: 100;
   pointer-events: none;
@@ -135,65 +135,19 @@ body[data-split-dir="v"] .split-handle::after { width: 40px; height: 2px; }
   justify-content: center;
   padding-top: 10px;
 }
-#statusContainer > * {
-  pointer-events: all;
-}
-/* Override the fixed positioning of status-bar when inside the panel */
-#statusContainer .status-bar {
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  transform: none !important;
-}
-#statusContainer .status-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-}
+#statusContainer.open { z-index: 600; }
+#statusContainer > * { pointer-events: all; }
+#statusContainer .status-bar { position: relative; top: auto; left: auto; transform: none; z-index: 2; cursor: pointer; white-space: nowrap; }
 
 .split-panel-cam {
   position: relative;
   background: #0a0a0a;
 }
 
-/* Camera status container — floats at top of cam-main, same pattern as #statusContainer */
-#cameraStatusContainer {
-  position: absolute;
-  top: 10px; left: 0; right: 0;
-  z-index: 390;
-  pointer-events: none;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  height: 40px;  /* enough height for absolutely-positioned mode buttons */
-}
-#cameraStatusContainer > * {
-  pointer-events: all;
-}
-
-.cam-status-bar {
-  /* Render as an inline pill, not a full-width bar */
-  position: relative !important;
-  top: auto !important; left: auto !important; right: auto !important;
-  height: auto;
-  width: auto;
-  background: rgba(14,14,14,0.88);
-  border: 1px solid rgba(255,255,255,0.12);
-  border-bottom: 1px solid rgba(255,255,255,0.12);
-  border-radius: 10px;
-  padding: 6px 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
-  z-index: 390;
-  white-space: nowrap;
-}
+/* Retry button, over the camera grid on the side away from the sidebar */
+#cameraStatusContainer { position: absolute; top: 10px; left: 12px; z-index: 390; }
+#cameraStatusContainer.on-right { left: auto; right: 12px; }
+.cam-retry-btn { color: #ff9500; border-color: rgba(255,149,0,0.3); }
 
 /* ── Floating view toggle widget ──────────────────────────────
  * Sits horizontally at the same level as the sidebar collapse button.
@@ -210,23 +164,6 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
   top: 76px;
 }
 
-
-/* Camera dropdown portal — appended to body, positioned by JS, escapes all overflow:hidden */
-.cam-status-dd-portal {
-  position: fixed !important;
-  transform: translateX(-50%);
-  min-width: 280px;
-  max-width: 360px;
-  max-height: calc(100vh - 120px);
-  overflow-y: auto;
-  background: rgba(14,14,14,0.97);
-  border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 12px;
-  z-index: 9000 !important;
-  backdrop-filter: blur(10px);
-  scrollbar-gutter: stable;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.6);
-}
 
 /* ── Settings tabs ──────────────────────────────────────────── */
 .settings-tabs {

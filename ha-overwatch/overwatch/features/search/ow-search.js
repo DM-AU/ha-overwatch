@@ -115,23 +115,6 @@ function setHighlightFromDropdown(zoneId) {
   setTimeout(() => renderZones(), 15100);
 }
 
-function setGroupHighlightFromDropdown(groupId) {
-  highlightedGroupId    = groupId;
-  highlightedGroupUntil = Date.now() + 15000;
-  highlightedZoneId     = null;
-  highlightedUntil      = 0;
-  renderZones();
-  setTimeout(() => renderZones(), 15100);
-}
-
-function clearDropdownHighlight() {
-  highlightedZoneId     = null;
-  highlightedUntil      = 0;
-  highlightedGroupId    = null;
-  highlightedGroupUntil = 0;
-  renderZones();
-}
-
 function animateZoomTo(scale, x, y, durationMs) {
   const start = performance.now();
   const s0 = zoom.scale, x0 = zoom.x, y0 = zoom.y;

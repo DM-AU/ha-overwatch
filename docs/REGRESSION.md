@@ -37,7 +37,10 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] Toggling an alarm or zone in HA updates the panel within 2 s, and the reverse
 - [ ] Each alarm has an alarm panel in Home Assistant; arming and disarming it changes the alarm, its switch and its zones, a Partial alarm shows "Armed custom bypass" and lists `disarmed_zones`, pressing Away on it arms every zone, and the dashboard's status bar is unaffected
-- [ ] Status dropdown, clock button on an Armed alarm: a plus button disarms it, a second press adds time, and it arms again when the countdown ends
+- [ ] The status bar opens an overlay over the whole page, in map, split and camera view, and on a phone; ✕, Escape or tapping an empty part closes it
+- [ ] In the overlay, tapping an alarm's name lists its zones, and switching a zone there changes the alarm's state
+- [ ] Turning off one camera in the overlay leaves the other cameras in its zone on; the camera button on an area switches all of its cameras
+- [ ] Status overlay, clock button on an Armed alarm: a plus button disarms it, a second press adds time, and it arms again when the countdown ends
 - [ ] The same on a Disarmed alarm arms it at the end; Stop puts either alarm back as it was; arming the alarm by hand ends its timer
 - [ ] A timer keeps its end time through a restart of the add-on and of Home Assistant
 - [ ] `ha_overwatch.add_alarm_time` on an alarm panel starts the same timer, and the panel shows `timer_ends_at`

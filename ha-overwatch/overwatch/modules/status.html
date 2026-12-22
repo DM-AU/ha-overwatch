@@ -1,11 +1,13 @@
-<!-- STATUS BAR — top centre, floating, clickable for zone dropdown -->
-<div class="status-bar" id="statusBar">
+<!-- STATUS BAR: top centre of the page. Opens a full-page overlay with alarms, zones and cameras. -->
+<div class="status-bar" id="statusBar" role="button" tabindex="0" aria-expanded="false" aria-controls="statusDropdown">
   <div class="status-dot" id="statusDot"></div>
   <span id="statusText">HA-Overwatch</span>
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="margin-left:4px;opacity:0.5;flex-shrink:0;">
+  <span class="status-cams" id="statusCams"></span>
+  <svg class="status-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none">
     <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
 </div>
 <div class="status-dropdown" id="statusDropdown" style="display:none;">
+  <button type="button" class="status-close" id="statusClose" aria-label="Close">✕</button>
   <div id="statusDropdownBody"></div>
 </div>
