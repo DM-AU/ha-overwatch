@@ -338,9 +338,9 @@ function getActiveCameras() {
  * `grid_order`, and the floors' order in the floor list. Lower is further left.
  * Numbers may repeat and have no limit; a missing number sorts after every number.
  * Ties fall to the next rule, then to detection time, then name, so the order is
- * stable. A camera in several zones belongs to the zone that showed it (the one
- * that triggered), else the first zone that lists it; its own number comes from
- * that zone, else the lowest any of its zones gives it. Cameras that triggered at
+ * stable. A camera in several zones always belongs to one of them, whichever
+ * zone triggers it: the zone giving it the lowest Order number, else the first
+ * zone in the zone list that has it. Cameras that triggered at
  * the same moment (a zone's cameras do) always line up by their numbers. */
 const CAM_ORDER_MODES = ['earliest_first', 'recent_first', 'zone_detection', 'zone_preference'];
 function camOrderMode() {
@@ -359,18 +359,18 @@ function _camNum(v) {
 }
 
 function orderCameras(list, { mode = 'earliest_first', zones = [], groups = [], floors = [], pinned = [] } = {}) {
-  const zoneById = new Map(zones.map(z => [z.id, z]));
   const floorIdx = new Map(floors.map((f, i) => [f.id, i]));
   const groupOfZone = new Map();
   groups.forEach(g => (g.zone_ids || []).forEach(zid => { if (!groupOfZone.has(zid)) groupOfZone.set(zid, g); }));
   const name = x => String(x?.name || x?.id || '').toLowerCase();
 
   const info = list.map(cam => {
+    // A camera's home zone is fixed by the zone data, never by which zone triggered it, so a
+    // camera in several zones keeps one place while zones start and clear around it.
     const homes = zones.filter(z => (z.cameras || []).includes(cam.id));
-    const zone = zoneById.get(cam.fromZone) || homes[0] || null;
+    let zone = homes[0] || null, camPref = Infinity;
+    homes.forEach(z => { const n = _camNum(z.camera_order?.[cam.id]); if (n < camPref) { camPref = n; zone = z; } });
     const group = zone ? groupOfZone.get(zone.id) || null : null;
-    let camPref = _camNum(zone?.camera_order?.[cam.id]);
-    if (camPref === Infinity) homes.forEach(z => { camPref = Math.min(camPref, _camNum(z.camera_order?.[cam.id])); });
     return {
       cam, t: cam.lastTrigger > 0 ? cam.lastTrigger : Infinity,
       floorKey: zone ? (zone.floor_id || floors[0]?.id || '') : '~',

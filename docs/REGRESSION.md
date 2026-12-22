@@ -33,7 +33,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Zone Editor: typing slowly in a camera's Low res box or a device search box for 30 s keeps focus and every character, also right after saving a zone
 - [ ] Zone Editor > Cameras: a low-res camera picked for a camera stays in its box after the editor redraws, and grid tiles then use it (unless "Always use high resolution" is on for that device)
 - [ ] Camera tiles show the camera name without "High/Low resolution channel"; each tile says "high res" or "low res" for the stream it plays
-- [ ] Camera order: with Zone Editor Camera order numbers set, "By zone, Camera order numbers first" keeps a left zone's cameras left of a right zone's even when the right one detects first; pinned cameras stay first; a playing tile keeps playing when the order changes
+- [ ] Camera order: with Zone Editor Camera order numbers set, "By zone, Camera order numbers first" keeps a left zone's cameras left of a right zone's even when the right one detects first; pinned cameras stay first; a playing tile keeps playing when the order changes; a camera in two zones keeps its place while those zones trigger and clear
 - [ ] Camera grid tiles match each camera's shape (portrait narrow, 180-degree wide) with no tile spilling off screen, beside the map and on the camera page; "Equal size camera tiles" brings back the equal grid
 
 ## Home Assistant sync

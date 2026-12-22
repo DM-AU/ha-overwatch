@@ -52,9 +52,26 @@ const z2 = [{ id: "z", floor_id: "g", cameras: ["camera.a", "camera.b", "camera.
 const l2 = [cam("camera.a", 5, "z"), cam("camera.b", 5, "z"), cam("camera.d", 9, "z"), cam("camera.c", 9, "z")];
 assert.deepStrictEqual(CW.orderCameras(l2, { mode: "zone_preference", zones: z2, groups: [], floors }).map(c => c.id), ["camera.c", "camera.d", "camera.a", "camera.b"]);
 
-// A camera in two zones takes the zone that showed it.
-const z3 = [{ id: "x", floor_id: "g", grid_order: 1, cameras: ["camera.s"] }, { id: "y", floor_id: "g", grid_order: 2, cameras: ["camera.s", "camera.t"], camera_order: { "camera.s": 2, "camera.t": 1 } }];
-assert.deepStrictEqual(CW.orderCameras([cam("camera.s", 1, "y"), cam("camera.t", 1, "y")], { mode: "zone_preference", zones: z3, groups: [], floors }).map(c => c.id), ["camera.t", "camera.s"]);
+// A camera in several zones keeps one place whichever of its zones triggered it, in every mode:
+// its home is the zone giving it the lowest Order number, else the first zone that lists it.
+const z3 = [
+  { id: "x", name: "X", floor_id: "g", grid_order: 1, cameras: ["camera.s", "camera.u"] },
+  { id: "y", name: "Y", floor_id: "g", grid_order: 2, cameras: ["camera.s", "camera.t"], camera_order: { "camera.s": 2, "camera.t": 1 } },
+  { id: "w", name: "W", floor_id: "u", grid_order: 0, cameras: ["camera.s", "camera.v"] },
+];
+const g3 = [{ id: "gy", name: "GY", zone_ids: ["y"] }];
+for (const mode of CW.CAM_ORDER_MODES) {
+  const seen = new Set();
+  // Same detection times; only the zone that triggered (or holds the cooldown) differs.
+  for (const from of ["x", "y", "w", null]) {
+    const l = [cam("camera.s", 5, from), cam("camera.t", 5, "y"), cam("camera.u", 5, "x"), cam("camera.v", 5, "w")];
+    seen.add(CW.orderCameras(l, { mode, zones: z3, groups: g3, floors }).map(c => c.id).join());
+    seen.add(CW.orderCameras(l.slice().reverse(), { mode, zones: z3, groups: g3, floors }).map(c => c.id).join());
+  }
+  assert.strictEqual(seen.size, 1, mode + ": " + [...seen].join(" | "));
+}
+// Its home here is Y (the only zone numbering it): after T (1) there.
+assert.deepStrictEqual(CW.orderCameras([cam("camera.s", 1, "x"), cam("camera.t", 1, "y")], { mode: "zone_preference", zones: z3, groups: [], floors }).map(c => c.id), ["camera.t", "camera.s"]);
 
 // The mode setting: per device, else ui.yaml, where the old "recent_first" default no longer counts.
 window.OW = { uiConfig: { cam_sort_order: "recent_first" } };
