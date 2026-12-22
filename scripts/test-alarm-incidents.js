@@ -13,6 +13,7 @@ function setup(saved = null) {
   h.inc = createAlarmIncidents({
     load: () => h.saved, save: d => { h.saved = JSON.parse(JSON.stringify(d)); }, log() {}, now: () => h.t,
     takePictures: (id, event, cams) => h.asked.push({ id, event, cams }),
+    isDetecting: id => h.detecting?.[id] ?? null,
     finish: (i, part) => h.finished.push({ i, part }), discard: id => h.discarded.push(id),
   });
   return h;
@@ -109,6 +110,42 @@ const kinds = i => i.events.map(e => e.kind);
   h.inc.update([]);
   assert.strictEqual(h.finished.length, 1);
 }
+
+// Someone stays, then leaves: more pictures while they do, and one as they go. In and out twice is two detections.
+{
+  const h = setup(), pics = {};
+  const person = hit("Room", "cam", "person", T0), go = () => alarm({ phase: "triggered", since: T0, hits: [person], zones: [person], zoneOn: () => true });
+  h.detecting = { cam: true };
+  for (let s = 0; s <= 50; s += 5) { h.t = T0 + s * 1000; h.inc.update([go()]); }
+  h.detecting.cam = false; h.t = T0 + 52000;
+  h.inc.update([alarm({ zoneOn: () => true })]);
+  h.asked.forEach((a, i) => { pics[i] = a; if (i !== 2) h.inc.addPicture(a.id, a.event, { name: "Room camera", at: h.t, media_id: `m${i}` }); else h.inc.addPicture(a.id, a.event, null); });
+  h.t += 30000; h.inc.update([go()]);
+  h.t += 5000; h.inc.update([alarm({ zoneOn: () => false })]);
+  h.t += QUIET_MS; h.inc.update([alarm()]);
+  const i = h.finished[0].i;
+  assert.deepStrictEqual(kinds(i).filter(k => ["detected", "still", "stopped"].includes(k)), ["detected", "still", "still", "still", "still", "stopped", "detected", "stopped"]);
+  const mail = buildIncidentEmail(i, { locale: "en" });
+  assert.strictEqual(mail.report.rows.filter(r => r.head === "Person still detected").length, 3, "a row without its picture is left out");
+  const left = mail.report.rows.find(r => r.head === "Person no longer detected");
+  assert.strictEqual(left.pictures.length, 1, "the picture is beside its row");
+  assert(mail.text.includes("Nothing was detected any more") && mail.text.includes("Room was disarmed") && /It ended at .*, when Room was disarmed\./.test(mail.text), mail.text);
+  assert(!mail.html.includes("alarm editor"));
+}
+
+// Sirens: only those that were due to sound are said to be set to sound.
+{
+  const h = setup(), m = hit("Room", "cam", "person", T0);
+  const use = (delayMs, runs, why = "") => ({ delayMs, runs, why });
+  const s = (id, ...uses) => ({ id, name: id, on: false, uses });
+  const sirens = [s("Now", use(0, true)), s("Later", use(60000, true)), s("Hours", use(0, false, "outside the set hours")), s("Either", use(0, false, "x"), use(3000, true)), s("Hours2", use(0, false, "outside the set hours"))];
+  for (const sec of [0, 5]) { h.t = T0 + sec * 1000; h.inc.update([alarm({ phase: "triggered", since: T0, hits: [m], zones: [m], sirens })]); }
+  h.inc.update([alarm({ on: false, sirens })]);
+  h.t += DISARMED_MS; h.inc.update([alarm({ on: false })]);
+  const fact = buildIncidentEmail(h.finished[0].i).report.facts.find(f => f[0] === "Sirens")[1];
+  assert.strictEqual(fact, "Now and Either set to sound, but did not report it. Later not sounded: the alarm ended before the set delay. Hours and Hours2 not sounded: outside the set hours");
+}
+
 // The PDF: many rows, letters beyond Latin, a picture and one that cannot be read.
 (async () => {
   const fs = require("fs"), os = require("os");

@@ -4,6 +4,18 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.52] - 2026-12-22
+
+### Added
+- Incident report: more pictures while someone is still detected (after 10, 20, 30, 45 and 60 seconds, then every minute, up to 10) and one when they are no longer detected (unless one was only just taken), each beside its own line in the timeline. The timeline also says when a detection ended and when a door closed.
+
+### Changed
+- Incident report: a sensor that stops for 10 seconds or more and detects again is a new line in the timeline. It was 30 seconds.
+- Incident report: says whether the alarm cleared because nothing was detected any more or because its zone was disarmed. The sentence about the alarm editor at the end of the email is gone.
+
+### Fixed
+- Incident report: sirens that were not due to sound, because of their "Only run" choice or their delay, were listed as "set to sound". They are now "not sounded", with the reason.
+
 ## [0.05.36.51] - 2026-12-22
 
 ### Changed
