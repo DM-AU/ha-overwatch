@@ -79,10 +79,13 @@ function createAuth({ dataDir, isAddon, loopbackAdmin }) {
     return sock;
   }
 
+  // The name of who is signed in to HA, which the ingress proxy adds. Only for showing. Node reads headers as latin1.
+  const ingressUser = req => Buffer.from(String(req.headers["x-remote-user-display-name"] || req.headers["x-remote-user-name"] || ""), "latin1").toString("utf8").trim().slice(0, 80) || null;
+
   function identify(req) {
     const sock = normIp(req.socket?.remoteAddress);
     const ip = clientIp(req);
-    if (isAddon && sock === INGRESS_IP) return { role: "admin", via: "ingress", ip };
+    if (isAddon && sock === INGRESS_IP) return { role: "admin", via: "ingress", ip, user: ingressUser(req) };
     if (!isAddon && loopbackAdmin && (sock === "127.0.0.1" || sock === "::1")) return { role: "admin", via: "local", ip };
     const data = load();
     const key = req.headers["x-overwatch-key"];

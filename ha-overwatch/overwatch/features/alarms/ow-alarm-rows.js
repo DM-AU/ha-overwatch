@@ -33,7 +33,6 @@ function applyAlarmTimers(data) {
   owAlarmTimers = new Map((data.timers || []).map(t => [t.alarm_id, t]));
   owAlarmTriggers = new Map((data.triggers || []).map(t => [t.alarm_id, t]));
   owAlarmNotWatched = data.not_watched || {};
-  owPinsInUse = !!data.pins;
   owAlarmNotices = new Map((data.notices || []).map(n => [n.alarm_id, n]));
   // Count down once a second only while there is something to count.
   const counting = owAlarmTimers.size || alarmsCounting().length;

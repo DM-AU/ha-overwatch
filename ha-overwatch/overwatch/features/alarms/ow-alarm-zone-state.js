@@ -212,9 +212,7 @@ async function setMasterEnabled(val) {
   localStorage.setItem("masterEnabled", masterEnabled);
   if (zoneUseServerState() && val) {
     // Server mode: call HA switch, cascade to all groups and zones
-    owCallSwitch("switch.overwatch_zone_master", val);
-    for (const g of groups) owCallSwitch(`switch.overwatch_zone_group_${groupSlug(g)}`, val);
-    for (const z of zones)  owCallSwitch(`switch.overwatch_zone_${zoneSlug(z)}`, val);
+    owArmByPerson(["switch.overwatch_zone_master", ...groups.map(g => `switch.overwatch_zone_group_${groupSlug(g)}`), ...zones.map(zoneEntityId)]);
   } else if (!zoneUseServerState()) {
     // Device mode: store in localStorage
     localStorage.setItem(ZONE_LOCAL_MASTER, val ? 'true' : 'false');
@@ -235,7 +233,7 @@ async function setZonesEnabled(zoneIds, val) {
   if (!list.length) return;
   let by = "";
   if (zoneUseServerState()) {
-    if (val) list.forEach(z => owCallSwitch(zoneEntityId(z), true));
+    if (val) owArmByPerson(list.map(zoneEntityId));
     else {
       const done = await owDisarmByPerson(list.map(zoneEntityId));
       if (!done.ok) return;

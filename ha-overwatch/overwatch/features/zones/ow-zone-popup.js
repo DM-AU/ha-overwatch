@@ -322,7 +322,7 @@ function renderZonePopupContent() {
   const zSwitchId = `switch.overwatch_zone_${zoneSlug(zone)}`;
   if (canArmDisarm()) {
     popup.querySelector('#zpArm')?.addEventListener('click', () => {
-      owCallSwitch(zSwitchId, true);
+      owArmByPerson([zSwitchId]);
       if (haStates[zSwitchId]) haStates[zSwitchId] = { ...haStates[zSwitchId], state: 'on' };
       else haStates[zSwitchId] = { state: 'on' };
       refreshZonePopupIfOpen();

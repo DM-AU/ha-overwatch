@@ -38,6 +38,7 @@ node scripts/test-alarm-pins.js
 node scripts/test-notifications.js
 node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
+node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js
 
 echo "== Device changes tests"

@@ -36,7 +36,7 @@ const file = jsonFile("incident_reports.json");
 const settingsFile = jsonFile("incident_settings.json");
 // max_email_mb: the whole email. Gmail takes 25 MB, Outlook.com and iCloud about 20. link_url: "" to use Home Assistant's own.
 const settings = { keep_days: 30, max_email_mb: 20, link_url: "", ...(settingsFile.load() || {}) };
-// flips: alarm id -> its last few changes [{ on, at, user }]; uses: presses on dashboards; outbox: emails to send
+// flips: alarm id -> its last few changes [{ on, at, by, sure }]; uses: presses on dashboards; outbox: emails to send
 const state = { flips: {}, uses: [], outbox: [], last: null, ...(file.load() || {}) };
 const save = () => file.save(state);
 
@@ -59,25 +59,27 @@ function saveIncidentSettings(input) {
 }
 
 /* ── Who armed or disarmed ── */
-function noteAlarmFlip(switchId, on, userId) {
+// source: who or what did it, from who-changed.js.
+function noteAlarmFlip(switchId, on, source) {
   const alarm = S.loadAlarms().find(a => S.alarmSwitchEntityIds(a).includes(switchId));
   if (!alarm) return;
-  state.flips[alarm.id] = [...(state.flips[alarm.id] || []), { on, at: Date.now(), user: userId || null }].slice(-6);
+  state.flips[alarm.id] = [...(state.flips[alarm.id] || []), { on, at: Date.now(), ...source }].slice(-6);
   save();
 }
-// A press on a dashboard. HA only sees the add-on's own user behind it, so note the device, and the person when a PIN was used.
-function noteDashboardUse(who, person = null) {
-  state.uses = [...state.uses, { at: Date.now(), device: who.device?.name || null, person }].slice(-40);
+// A press on a dashboard. HA only sees the add-on's own user behind it, so note the device, and the person when a PIN was
+// used or the dashboard is open in Home Assistant, which says who is signed in.
+function noteDashboardUse(who, person = null, at = Date.now()) {
+  state.uses = [...state.uses, { at, device: who.device?.name || null, person: person || who.user || null }].slice(-40);
   save();
 }
 function byText(alarmId, on, at) {
   const near = xs => xs.filter(x => Math.abs(x.at - at) <= NEAR_MS).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at));
+  const flip = near((state.flips[alarmId] || []).filter(f => f.on === on))[0];
+  if (flip?.sure) return flip.by;
   const uses = near(state.uses);
   const use = uses.find(u => u.person) || uses[0];
-  if (use) return [use.person && `by ${use.person}`, use.device ? `on ${use.device}` : "in Home Assistant"].filter(Boolean).join(" ");
-  const user = near((state.flips[alarmId] || []).filter(f => f.on === on))[0]?.user;
-  const person = user && Object.values(S.serverHaStates).find(st => st.entity_id?.startsWith("person.") && st.attributes?.user_id === user);
-  return person ? `by ${person.attributes.friendly_name || person.entity_id} in Home Assistant` : "";
+  if (use) return [use.person && `by ${use.person}`, use.device ? `on ${use.device}` : "on the Overwatch dashboard in Home Assistant"].filter(Boolean).join(" ");
+  return flip?.by || "by an unidentified source";
 }
 
 /* ── Recording ── */

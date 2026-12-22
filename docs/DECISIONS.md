@@ -142,6 +142,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-063 One font, five sizes, clear section headers** (2026-12-23, the owner approved a mock-up and asked for headers that stand out). All text uses the font built into each device, so an old tablet downloads nothing, in 20, 16, 14, 13 or 12 px: the `--font` and `--text-*` variables in `styles/01-base.css`. Do not write another size; big countdowns and PIN dots are the only exceptions. A section header is 16 px bold white, centred on the `--band` colour across the full width. Devices are shown by their name in Home Assistant (`owDeviceName`), never by entity id alone; the id is in the tooltip.
 
+**D-065 A report always says who armed and disarmed** (2026-12-23, the owner). `core/who-changed.js` works it out when the switch changes, from the context that HA gives: a user, or the automation or script that started just before. HA sees every dashboard, and every other add-on, as the add-ons' own user, so a press on a dashboard is sent to the server with `pressed: true`, also when the dashboard is open in Home Assistant, where the ingress proxy says who is signed in. A paired tablet has a device name, and a person only when a PIN is used. When Overwatch turns a switch itself, the reason is the change it acts on; an alarm that follows its zones has the reason of the last zone. When HA gives nothing, the report says "an unidentified source" instead of leaving it out.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

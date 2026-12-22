@@ -19,7 +19,7 @@ async function armAlarmChecked(alarm) {
   // Not being able to ask must not keep someone from arming.
   try { problems = await armCheckProblems(alarm); } catch (e) { console.warn("[OW] arm check:", e.message); }
   const arm = !problems.length || await askArmAnyway(alarm, problems);
-  if (arm) owCallSwitch(alarmSwitchOf(alarm), true);
+  if (arm) owArmByPerson([alarmSwitchOf(alarm)]);
   return arm;
 }
 

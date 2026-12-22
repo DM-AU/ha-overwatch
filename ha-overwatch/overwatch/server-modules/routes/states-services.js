@@ -48,7 +48,7 @@ async function handle(req, res, pathname, requestSearch, who) {
     req.on("data", c => body += c);
     req.on("end", async () => {
       try {
-        const { domain, service, entity_id, pin } = JSON.parse(body);
+        const { domain, service, entity_id, pin, pressed } = JSON.parse(body), asked = Date.now();
         const ids = (Array.isArray(entity_id) ? entity_id : [entity_id]).filter(Boolean).map(String);
         if (who.role !== "admin") {
           const denied = checkPanelServiceCall(who, String(domain || ""), String(service || ""), ids);
@@ -76,7 +76,8 @@ async function handle(req, res, pathname, requestSearch, who) {
           },
         }, haRes => {
           haRes.resume();
-          if (domain === "switch" && ids.some(id => /^switch\.overwatch_(zone|alarm)_/.test(id))) S.noteDashboardUse(who, person);
+          // pressed: someone used a button. A dashboard also repeats a zone's switch by itself.
+          if (pressed && domain === "switch" && ids.some(id => /^switch\.overwatch_(zone|alarm)_/.test(id))) S.noteDashboardUse(who, person, asked);
           if (person && haRes.statusCode < 300) S.notePinUse(who, person, ids);
           json(res, { person }, haRes.statusCode);
         });
