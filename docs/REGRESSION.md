@@ -44,6 +44,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] The same on a Disarmed alarm arms it at the end; Stop puts either alarm back as it was; arming the alarm by hand ends its timer
 - [ ] A timer keeps its end time through a restart of the add-on and of Home Assistant
 - [ ] `ha_overwatch.add_alarm_time` on an alarm panel starts the same timer, and the panel shows `timer_ends_at`
+- [ ] Saving an alarm shows "Saving…", then "Alarm saved"; an alarm with response actions updates them in Home Assistant, and removing the actions removes their automations
 - [ ] "Overwatch alarms" is offered under Add card in Home Assistant; for a user who is not an administrator it arms, disarms, adds time, counts down and stops, and it shows Fault while the add-on is stopped
 - [ ] When an armed zone is triggered, that card flashes Triggered and names what was detected, the zone, the device and the time
 - [ ] Binary sensors change only on real state changes

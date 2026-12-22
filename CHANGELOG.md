@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.29] - 2026-12-22
+
+### Fixed
+- Saving an alarm was slow, because Overwatch sent Home Assistant every alarm's response automations each time. It now sends only the ones that changed (#99).
+- Pressing Save on an alarm shows "Saving…" at once and then says whether it worked. If it fails, the editor stays open with your changes. Before, a failed save looked the same as a good one.
+- If the alarm list could not be loaded, saving an alarm would have replaced all the others with the defaults. It now refuses to save.
+
 ## [0.05.36.28] - 2026-12-22
 
 Restart Home Assistant once after this update, then refresh any open Home Assistant page.

@@ -6,6 +6,7 @@ const fs      = require("fs");
 const path    = require("path");
 const https   = require("https");
 const { URL } = require("url");
+const { isDeepStrictEqual } = require("util");
 const S = require("./shared");
 
 S._haApiRequest = _haApiRequest;
@@ -218,41 +219,58 @@ async function listManagedAlarmResponseAutomationIds() {
   return [...ids];
 }
 
-async function syncAlarmResponseAutomations(alarms = S.loadAlarms()) {
+// The automations HA has now, by id, from its own file (cached, D-034). null when it cannot be read,
+// such as outside add-on mode.
+function haAutomationsById() {
+  const dir = process.env.SUPERVISOR_TOKEN ? "/config" : (process.env.OW_HA_CONFIG_DIR || null);
+  const found = dir ? S.automationsFileReader.read(dir) : null;
+  return found ? new Map(found.automations.filter(a => a.id != null).map(a => [String(a.id), a])) : null;
+}
+
+// One sync at a time: two quick saves must not write over each other.
+let _responseSync = Promise.resolve();
+function syncAlarmResponseAutomations(alarms = S.loadAlarms()) {
+  const run = _responseSync.then(() => _syncAlarmResponseAutomations(alarms));
+  _responseSync = run.catch(() => {});
+  return run;
+}
+
+// Every write makes HA re-read its whole automations file, so only differences are sent.
+async function _syncAlarmResponseAutomations(alarms) {
   const pushed = [];
   const deleted = [];
   const stale_deleted = [];
   const errors = [];
   const expectedIds = new Set();
+  const current = haAutomationsById();
+
+  async function apply(id, wanted) {
+    expectedIds.add(id);
+    try {
+      if (wanted) {
+        const same = current?.has(id) && isDeepStrictEqual(current.get(id), JSON.parse(JSON.stringify(wanted)));
+        if (!same) pushed.push(await _pushManagedAlarmAutomation(wanted));
+      } else if (!current || current.has(id)) {
+        deleted.push(await _deleteManagedAlarmAutomation(id));
+      }
+    } catch (e) {
+      console.warn(`[OW-AlarmResponse] ${id}: ${e.message}`);
+      errors.push({ id, error: e.message });
+    }
+  }
 
   for (const alarm of (alarms || [])) {
     for (const scope of ALARM_RESPONSE_SCOPES) {
-      const autoId = alarmResponseAutomationId(alarm, scope);
-      const cleanupId = alarmCleanupAutomationId(alarm, scope);
-      expectedIds.add(autoId);
-      expectedIds.add(cleanupId);
-      const haAuto = buildAlarmResponseAutomation(alarm, scope);
-      const cleanupAuto = buildAlarmCleanupAutomation(alarm, scope);
-      try {
-        if (haAuto) pushed.push(await _pushManagedAlarmAutomation(haAuto));
-        else deleted.push(await _deleteManagedAlarmAutomation(autoId));
-      } catch (e) {
-        console.warn(`[OW-AlarmResponse] ${autoId}: ${e.message}`);
-        errors.push({ id: autoId, error: e.message });
-      }
-      try {
-        if (cleanupAuto) pushed.push(await _pushManagedAlarmAutomation(cleanupAuto));
-        else deleted.push(await _deleteManagedAlarmAutomation(cleanupId));
-      } catch (e) {
-        console.warn(`[OW-AlarmResponse] ${cleanupId}: ${e.message}`);
-        errors.push({ id: cleanupId, error: e.message });
-      }
+      await apply(alarmResponseAutomationId(alarm, scope), buildAlarmResponseAutomation(alarm, scope));
+      await apply(alarmCleanupAutomationId(alarm, scope), buildAlarmCleanupAutomation(alarm, scope));
     }
   }
 
   // Delete generated alarm response automations for alarms that no longer exist, or old IDs left behind after rename.
   try {
-    const existingGeneratedIds = await listManagedAlarmResponseAutomationIds();
+    const existingGeneratedIds = current
+      ? [...current].filter(([id, a]) => isManagedAlarmResponseAutomationId(id) || a.variables?.ow_type === "alarm_response").map(([id]) => id)
+      : await listManagedAlarmResponseAutomationIds();
     for (const id of existingGeneratedIds) {
       if (expectedIds.has(id)) continue;
       try {
@@ -267,7 +285,7 @@ async function syncAlarmResponseAutomations(alarms = S.loadAlarms()) {
     errors.push({ id: "stale_alarm_response_cleanup", error: e.message });
   }
 
-  await _reloadHAAutomations();
+  if (pushed.length || deleted.length || stale_deleted.length) await _reloadHAAutomations();
   return { ok: errors.length === 0, pushed, deleted, stale_deleted, errors };
 }
 

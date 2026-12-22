@@ -28,6 +28,7 @@ node scripts/test-ha-connection.js
 echo "== Alarm rules tests"
 node scripts/test-alarm-rules.js
 node scripts/test-alarm-timers.js
+node scripts/test-alarm-responses.js
 
 echo "== Device changes tests"
 node scripts/test-device-changes.js
