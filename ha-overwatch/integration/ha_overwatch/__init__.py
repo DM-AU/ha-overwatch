@@ -11,6 +11,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from .const import DOMAIN, HEADERS
+from .card import async_register_card
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SWITCH, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.ALARM_CONTROL_PANEL]
@@ -34,6 +35,7 @@ async def _fetch_json(hass: HomeAssistant, url: str, timeout: int):
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    await async_register_card(hass)
     return True
 
 

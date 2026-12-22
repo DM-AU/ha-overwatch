@@ -97,6 +97,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-042 One status bar, and each camera decides for itself** (2026-12-22, the owner asked for the joined bar). Alarms, zones and cameras share one status bar that opens a full-page overlay: alarms, each expandable to its zones, and areas with their zones and cameras. A camera shows or not by its own switch. The "all cameras", group and zone camera switches are commands to their cameras, as with zones in D-038; their own state is not consulted, except that a pinned camera in no zone also follows "all cameras", because that command does not reach it.
 
+**D-043 The Home Assistant alarm card ships with the integration** (2026-12-22, the owner asked for it). A plain JavaScript dashboard card, served and loaded by the integration, so there is nothing to add under dashboard resources and card and integration always match. It uses only the alarm panels and the three timer actions (D-040, D-041) and never contacts the add-on, so Home Assistant's own users and history apply. It says Arm, Armed and Partial, not Home Assistant's "Away" and "custom bypass". Choosing alarms for a card is not a permission: any Home Assistant user who can control entities can control the others elsewhere.
+
 ## Deferred
 
 - Entry and exit delays were deferred in July 2026; now planned in Phase 3 (timers to arm or disarm later are D-041).
