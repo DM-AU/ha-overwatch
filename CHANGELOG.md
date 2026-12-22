@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.36.52] - 2026-12-22
+## [0.05.36.53] - 2026-12-22
 
 ### Added
 - Incident report: more pictures while someone is still detected (after 10, 20, 30, 45 and 60 seconds, then every minute, up to 10) and one when they are no longer detected (unless one was only just taken), each beside its own line in the timeline. The timeline also says when a detection ended and when a door closed.
@@ -15,6 +15,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 - Incident report: sirens that were not due to sound, because of their "Only run" choice or their delay, were listed as "set to sound". They are now "not sounded", with the reason.
+
+## [0.05.36.52] - 2026-12-22
+
+### Fixed
+- A siren set to silence when the alarm clears now always does. Before, it kept sounding until you disarmed the alarm if its "Only run" toggle, sensor or time no longer matched by then. Existing alarms are updated once, after the add-on starts.
 
 ## [0.05.36.51] - 2026-12-22
 

@@ -75,6 +75,15 @@ server.listen(0, "127.0.0.1", async () => {
       return JSON.stringify(read().find(x => x.id === "ow_alarm_cond_triggered_armed_response")).match(/"entity_id":"input_boolean.holiday","state":"(\w+)"/)?.[1];
     };
     assert.deepStrictEqual([await only(undefined), await only("off"), await only("on")], ["on", "off", "on"]);
+    // A siren's stop does not depend on it, because the toggle can change while it sounds; a light's does.
+    const stop = async type => {
+      const a = sirenAlarm("d", "Stops");
+      Object.assign(a.responses.triggered_armed.actions[0], { type, entities: [`${type}.x`], condition_mode: "entity", condition_entity: "input_boolean.holiday" });
+      S.haRegistry.entities.push({ entity_id: "light.x" });
+      await sync([a]);
+      return ["", "_cleanup"].map(kind => JSON.stringify(read().find(x => x.id === `ow_alarm_stops_triggered_armed${kind}_response`)).includes("input_boolean.holiday"));
+    };
+    assert.deepStrictEqual([await stop("siren"), await stop("light")], [[true, false], [true, true]]);
     write(before);
     console.log("ok   an action can depend on a toggle being on or off");
 
