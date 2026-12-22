@@ -94,6 +94,9 @@ function startHAListener() {
     // switch, also when the switch already was in that state.
     send({ type: "subscribe_events", event_type: COMMAND_EVENT });
     send({ type: "subscribe_events", event_type: TIMER_EVENT });
+    // Buttons pressed on phone notifications, and automations asking for a picture and buttons (D-053).
+    send({ type: "subscribe_events", event_type: S.NOTIFY_BUTTON_EVENT });
+    send({ type: "subscribe_events", event_type: S.NOTIFY_REQUEST_EVENT });
     // Requests sent on a previous socket will never be answered.
     Object.keys(S.haRegistryCallbacks).forEach(k => delete S.haRegistryCallbacks[k]);
     // Fetch all current entity states into cache for /ow/states endpoint
@@ -137,6 +140,14 @@ function startHAListener() {
     }
     if (msg.type === "event" && msg.event?.event_type === TIMER_EVENT) {
       onTimerCommand(msg.event.data || {});
+      return;
+    }
+    if (msg.type === "event" && msg.event?.event_type === S.NOTIFY_BUTTON_EVENT) {
+      S.onNotifyButton(msg.event.data || {}, msg.event.context);
+      return;
+    }
+    if (msg.type === "event" && msg.event?.event_type === S.NOTIFY_REQUEST_EVENT) {
+      S.onNotifyRequest(msg.event.data || {});
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === "state_changed") {
@@ -275,6 +286,7 @@ function startHAListener() {
   }
 
   // Call a HA switch service via supervisor REST API (fire-and-forget), for one entity or a list
+  S.setOverwatchSwitches = callHASwitch;
   function callHASwitch(entityIds, on) {
     if (!process.env.SUPERVISOR_TOKEN) return;
     // Update local cache immediately so next /ow/states poll reflects it

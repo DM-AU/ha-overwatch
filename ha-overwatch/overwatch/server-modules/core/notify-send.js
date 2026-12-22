@@ -1,0 +1,186 @@
+/* HA Overwatch server: sends phone notifications through HA's notify services (D-053): an alarm's instant alerts, and the
+ * picture and buttons of an Automation Editor notification. What they say is in notify-message.js, when an alarm alerts in
+ * alarm-alerts.js, and what a button does in notify-buttons.js. Names shared with other parts are on S (see README.md).
+ *
+ * The words always go out at once. A phone then gets the same notification again with a picture, silently and only once the
+ * picture is saved, so a slow or offline camera never delays an alert. */
+const http = require("http");
+const S = require("./shared");
+const { createAlarmAlerts } = require("./alarm-alerts");
+const { cleanOptions, alarmText, makeButtons, phoneData, BUTTON_MS } = require("./notify-message");
+const { jsonFile } = require("./json-file");
+
+const RETRY_MS = [3000, 15000];
+const TIMEOUT_MS = 20000;
+const PICTURE_SOON_MS = 1500;              // an automation's buttons wait this long for the picture, to arrive together
+const KEEP_PICTURES_MS = 7 * 86400000;
+
+S.NOTIFY_REQUEST_EVENT = "ha_overwatch_notify";   // fired by generated automations (automation-builder.js)
+S.onNotifyRequest = data => { answerRequest(data).catch(e => console.error("[HA-Overwatch] Notification failed:", e)); };
+S.testNotification = testNotification;
+S.replyToNotification = replyToNotification;
+
+const log = text => console.log(`[HA-Overwatch] ${text}`);
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const isPhone = target => target.startsWith("notify.mobile_app_");
+const tagOf = at => `overwatch-${at}`;
+
+// Who got which notification, to tell the same phones what a button did.
+const recent = new Map();
+function remember(at, title, targets, buttons) {
+  for (const old of recent.keys()) if (Date.now() - old > BUTTON_MS) recent.delete(old);
+  recent.set(at, { title, phones: targets.filter(isPhone), buttons });
+}
+
+const alerts = createAlarmAlerts(jsonFile("alarm_alerts.json"));
+S.alarmWatchers.push(rows => {
+  for (const alert of alerts.update(rows)) sendAlert(alert).catch(e => console.error("[HA-Overwatch] Alarm alert failed:", e));
+});
+
+let _lastAt = 0;
+const newStamp = () => (_lastAt = Math.max(Date.now(), _lastAt + 1));   // also the tag, so never the same twice
+
+async function post(target, payload) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("no answer from Home Assistant"), { late: true })), TIMEOUT_MS); });
+  try {
+    const r = await Promise.race([S._haApiRequest("POST", `/api/services/notify/${target.slice("notify.".length)}`, payload), late]);
+    if (r.status >= 300) throw Object.assign(new Error(`Home Assistant answered ${r.status}`), { status: r.status });
+  } finally { clearTimeout(timer); }
+}
+
+// A notify service that refuses the phone options still gets the words. One that never answered may have sent it, so it is not
+// asked again.
+async function deliver(target, payload, retries) {
+  let body = payload;
+  for (let i = 0; ;) {
+    try { await post(target, body); return; }
+    catch (e) {
+      if (e.status && body.data && !isPhone(target)) { body = { title: body.title, message: body.message }; continue; }
+      if (e.late || e.status === 400 || i >= retries.length) throw e;
+      await wait(retries[i++]);
+    }
+  }
+}
+
+async function sendAlert(alert, { test = false } = {}) {
+  const { alarms, zones, options } = alert;
+  const at = newStamp();
+  const [time, url, blocked] = await Promise.all([clockTime(), overwatchPage(), test ? new Set() : S.buttonsNeedingPin(zones.map(z => z.zone_raw_id), alarms.map(a => a.id))]);
+  const text = alarmText(alert, time);
+  if (test) text.title = `Test: ${text.title}`;
+  const buttons = makeButtons({ options, zones: zones.map(z => ({ id: z.zone_raw_id, name: z.zone_name })), alarms, at, blocked, test });
+  const look = { tag: tagOf(at), url, critical: options.critical, buttons };
+  remember(at, text.title, options.targets, buttons);
+  // Taken meanwhile, and added phone by phone: one that cannot be reached holds up nobody else.
+  let picture = null;   // for the test: what became of the picture, or null when not wanted or nobody can get one
+  const shot = options.picture && options.targets.some(isPhone)
+    ? takePicture(zoneCameras(zones)).then(s => { picture = s ? "sent" : "no camera"; return s; }, e => { console.warn(`[HA-Overwatch] Alert picture not sent: ${e.message}`); picture = e.message; return null; })
+    : Promise.resolve(null);
+  const results = await Promise.all(options.targets.map(async target => {
+    try { await deliver(target, { ...text, data: phoneData(look) }, test ? [] : RETRY_MS); }
+    catch (e) { console.error(`[HA-Overwatch] Alert to ${target} failed: ${e.message}`); return { target, ok: false, error: e.message }; }
+    const s = isPhone(target) && await shot;
+    if (s) await update([target], text, { ...look, ...s });
+    return { target, ok: true };
+  }));
+  log(`Alert sent to ${results.filter(r => r.ok).length} of ${results.length}: ${text.title}`);
+  return { results, picture: results.some(r => r.ok && isPhone(r.target)) ? picture : null };
+}
+
+// The same notification again, silently, unless a button on it has been used meanwhile.
+async function update(phones, text, look) {
+  if (recent.get(Number(look.tag.slice(tagOf("").length)))?.answered) return;
+  await Promise.all(phones.map(target => post(target, { ...text, data: phoneData({ ...look, quiet: true }) }).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
+}
+
+/* A generated automation has sent the words itself and asks for the rest: { at, title, message, options, source, camera }.
+ * source is the entity that started it, which gives the zone and the alarms; camera is one chosen in the editor. */
+async function answerRequest({ at, title, message, options: raw, source, camera }) {
+  const options = cleanOptions(raw), phones = options.targets.filter(isPhone);
+  at = Number(at);
+  if (!phones.length || !(Math.abs(Date.now() - at) < 60000)) return;
+  const { zones, alarms } = S.zonesAndAlarmsOf(String(source || ""));
+  const blocked = await S.buttonsNeedingPin(zones.map(z => z.id), alarms.map(a => a.id));
+  const buttons = makeButtons({ options, zones, alarms, at, blocked });
+  const text = { title: String(title || ""), message: String(message || "") };
+  const look = { tag: tagOf(at), url: await overwatchPage(), critical: options.critical, buttons };
+  remember(at, text.title, phones, buttons);
+
+  const cameras = /^camera\.[a-z0-9_]+$/.test(camera || "") ? [camera] : zoneCameras(zones.map(z => ({ zone_raw_id: z.id, matches: [{ entity_id: source }] })));
+  const shot = options.picture ? takePicture(cameras).catch(e => { console.warn(`[HA-Overwatch] Notification picture not sent: ${e.message}`); return null; }) : Promise.resolve(null);
+  const soon = await Promise.race([shot, wait(PICTURE_SOON_MS).then(() => "later")]);
+  if (soon === "later" || !soon) await update(phones, text, look);
+  const late = soon === "later" ? await shot : soon;
+  if (late) await update(phones, text, { ...look, ...late });
+}
+
+// Says on the same phones what a button did, in place of the notification it was on. keep(button id): buttons that stay.
+async function replyToNotification(at, message, { failed = false, keep = () => false } = {}) {
+  const sent = recent.get(at);
+  log(`Notification button: ${message}`);
+  if (!sent) return;   // the add-on restarted since
+  if (!failed) sent.answered = true;
+  const data = phoneData({ tag: tagOf(at), url: await overwatchPage(), quiet: !failed, buttons: sent.buttons.filter(b => keep(b.action)) });
+  await Promise.all(sent.phones.map(target => post(target, { title: sent.title, message, data }).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
+}
+
+// Cameras of these zones: first one that is part of the device that detected something, then the others.
+function zoneCameras(zones) {
+  const entities = S.haRegistry.entities || [];
+  const deviceOf = id => entities.find(e => e.entity_id === id)?.device_id;
+  const seenBy = new Set(zones.flatMap(z => z.matches.map(m => deviceOf(m.entity_id))).filter(Boolean));
+  const usable = S.zoneCameraIds(zones.map(z => z.zone_raw_id)).filter(id => S.serverHaStates[id]?.state !== "unavailable");
+  return [...usable.filter(id => seenBy.has(deviceOf(id))), ...usable.filter(id => !seenBy.has(deviceOf(id)))].slice(0, 3);
+}
+
+// The first of these cameras that gives a picture, or null when there is none. Rejects when all of them fail.
+async function takePicture(cameras) {
+  if (!cameras.length) return null;
+  S.deleteAlarmPictures("alerts", (name, modified) => Date.now() - modified > KEEP_PICTURES_MS);
+  let failed;
+  for (const camera of cameras) {
+    try {
+      const { media_id } = await S.saveCameraPicture(camera, `alerts/${Date.now()}`);
+      // Needs a sign-in to Home Assistant, which its phone app has.
+      return { camera, image: media_id.replace("media-source://media_source/", "/media/") };
+    } catch (e) { failed = e; }
+  }
+  throw failed;
+}
+
+async function clockTime() {
+  return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: await S.haTimeZone() });
+}
+
+// Where Overwatch opens inside Home Assistant, for a tap on a notification. Asked once.
+let _page = null;
+async function overwatchPage() {
+  if (_page !== null || !process.env.SUPERVISOR_TOKEN) return _page || "";
+  try {
+    const { slug, ingress_panel } = (await supervisorSelf()).data;
+    const [year, month] = (JSON.parse((await S._haApiRequest("GET", "/api/config")).body).version || "").split(".").map(Number);
+    _page = ingress_panel ? `/${slug}` : year > 2026 || (year === 2026 && month >= 2) ? `/app/${slug}` : `/hassio/ingress/${slug}`;
+  } catch (e) { console.warn("[HA-Overwatch] Notifications will not open Overwatch when tapped:", e.message); }
+  return _page || "";
+}
+function supervisorSelf() {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ hostname: "supervisor", path: "/addons/self/info", timeout: 3000, headers: { Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}` } }, res => {
+      let body = "";
+      res.on("data", c => body += c).on("end", () => { try { resolve(JSON.parse(body)); } catch (e) { reject(e); } });
+    });
+    req.on("timeout", () => req.destroy(new Error("no answer from the Supervisor"))).on("error", reject);
+  });
+}
+
+// The "Send test" button: the settings as they are on screen, saved or not. Its buttons do nothing.
+async function testNotification({ name, zone_ids, options: raw }) {
+  const options = cleanOptions(raw);
+  if (!options.targets.length) throw Object.assign(new Error("Choose who to notify first"), { status: 400 });
+  const ids = (Array.isArray(zone_ids) ? zone_ids : []).map(String);
+  const own = S.loadZones().filter(z => ids.includes(z.id));
+  const zone = own.find(z => S.zoneCameraIds([z.id]).length) || own[0] || { id: "none", name: "a zone" };
+  const zones = [{ zone_raw_id: zone.id, zone_name: zone.name || zone.id, matches: [{ type: "person", name: "This is only a test" }] }];
+  return sendAlert({ alarms: [{ id: "test", name: String(name || "Alarm") }], zones, options }, { test: true });
+}
