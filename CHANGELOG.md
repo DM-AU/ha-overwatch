@@ -4,6 +4,21 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.55] - 2026-12-22
+
+After this update, restart Home Assistant once. Until then, links to reports are not available.
+
+### Added
+- Incident report: when it is too big to email, the email has a link to the full PDF instead. The link opens Home Assistant and needs a sign-in; nothing is public. The largest email (20 MB unless changed) and the address for links are settings in the alarm editor. A test report has such a link too, so you can try it.
+- Incident report: how many minutes before the alarm to include from its other zones is a setting on each alarm. It is 1 minute unless changed (it was always 5), and 0 leaves out anything before the alarm.
+
+### Changed
+- Incident report: pictures are taken at the moments that matter: when a detection starts and ends, when something new is detected or a door opens, and once a minute while it goes on. A sensor that keeps going on and off gets fewer.
+- Incident report: when a camera made the detection, only that camera takes the picture. For other sensors, the cameras of the zone do.
+- Incident report: several cameras in one area (a zone group, or else a zone) that detect something shortly after each other are one entry in the timeline, with a picture from each.
+- Incident report: the PDF has every picture, in a higher resolution. The email shows a selection and says how many there are in all.
+- The limit of 20 pictures for each report is now 200, only there to protect the disk. All reports together take at most 2 GB; the oldest are deleted first.
+
 ## [0.05.36.54] - 2026-12-22
 
 ### Added

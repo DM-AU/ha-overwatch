@@ -6,10 +6,18 @@ const DETECTED = {
   person: "Person detected", animal: "Animal detected", vehicle: "Vehicle detected", motion: "Motion detected",
   door: "opened", window: "opened", smoke: "Smoke detected", gas: "Gas detected",
 };
-const MAX_ROWS = 40;
-const MAX_ASIDE_LINES = 8, MAX_ASIDE_ROWS = 10;
+const TOGETHER_MS = 10000, MAX_TOGETHER_MS = 60000;   // detections in one area that follow each other are one entry, for a minute at most
+const MAX_ROWS = 40;                          // in the email; the PDF has them all
+const MAX_PICTURES = 16;                      // in the email, so that it stays readable
+const MAX_LINES = 8, MAX_ASIDE_ROWS = 10;
 const MAX_ZONES = 8;
-const NO_PDF = "The PDF copy of this report could not be attached. The reason is in the add-on's log.";
+const NOTES = {
+  failed: "The PDF copy of this report could not be attached. The reason is in the add-on's log.",
+  no_link: "The PDF copy of this report is too big to email. Restart Home Assistant once, so that the next report can have a link to it.",
+  plain: "The full report, with its pictures, is in Home Assistant, which asks you to sign in.",
+  test: "A report that is too big to email has a link like this one instead of the PDF. It opens Home Assistant, which asks you to sign in.",
+  link: "The full report, with every picture, is too big to email. The link opens Home Assistant, which asks you to sign in.",
+};
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -28,9 +36,12 @@ function alarmTitle(names) {
 
 /* incident: as recorded, with `by` text on armed and disarmed events, and open: [names of doors still open]
  * options: { part, test, timeZone, locale }
- * pdfFailed: say that the PDF is missing
- * Returns { subject, text, html, pictures: [{ ...picture, cid }], report }. report holds the same content for the PDF. */
-function buildIncidentEmail(incident, { part = false, test = false, pdfFailed = false, timeZone = "UTC", locale = "en" } = {}) {
+ * pdf: "attached", "link" (with `link`, its address), "no_link" (too big, and no address for it yet), "failed", "test" (attached,
+ *      and a link to try) or "plain" (a message without pictures, with a link if there is one)
+ * maxBytes: how much the pictures in the email may be together
+ * Returns { subject, text, html, pictures: [{ ...picture, cid }], report }. report holds everything for the PDF; the
+ * email shows a selection of the pictures. */
+function buildIncidentEmail(incident, { part = false, test = false, pdf = "attached", link = "", maxBytes = Infinity, timeZone = "UTC", locale = "en" } = {}) {
   const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(new Date(ms)).replace(/\u202f/g, " "); };
   const clock = format({ hour: "numeric", minute: "2-digit", second: "2-digit" });
   const short = format({ hour: "numeric", minute: "2-digit" });
@@ -44,7 +55,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdfFailed = 
   const detections = events.filter(e => e.kind === "detected");
   const first = detections[0];
   const what = e => ["door", "window"].includes(e.type) ? `${e.name} opened` : DETECTED[e.type] || "Something detected";
-  const cause = first ? (["door", "window"].includes(first.type) ? what(first) : `${what(first)} by ${first.name}`) : "";
+  const cause = first ? (["door", "window"].includes(first.type) ? what(first) : first.name.toLowerCase().includes(what(first).toLowerCase()) ? first.name : `${what(first)} by ${first.name}`) : "";
   const isDoor = e => ["door", "window"].includes(e.type);
   const lastClear = events.filter(e => e.kind === "cleared").at(-1);
   const zoneDisarmed = e => `${list(e.zones)} ${e.zones.length > 1 ? "were" : "was"} disarmed`;
@@ -83,10 +94,10 @@ function buildIncidentEmail(incident, { part = false, test = false, pdfFailed = 
 
   // Each picture is shown once: the one from when it went off on top, the others beside what was detected.
   const pictures = incident.pictures.map((p, i) => ({ ...p, cid: `picture${i + 1}@ha-overwatch` }));
-  const triggerIds = events.filter(e => e.kind === "triggered").map(e => e.id);
+  const trigger = events.find(e => e.kind === "triggered")?.id;
   const asides = [...(incident.aside || [])].sort((a, b) => a.at - b.at);
   const ofOther = p => asides.some(o => o.id === p.event);
-  const main = pictures.find(p => triggerIds.includes(p.event)) || pictures.find(p => !ofOther(p)) || pictures[0];
+  const main = pictures.find(p => p.event === trigger) || pictures.find(p => !ofOther(p)) || pictures[0];
 
   const simple = e => {
     if (e.kind === "armed" || e.kind === "disarmed") return [`${e.name} ${e.kind}`, e.by && e.by[0].toUpperCase() + e.by.slice(1)];
@@ -100,76 +111,117 @@ function buildIncidentEmail(incident, { part = false, test = false, pdfFailed = 
   };
   const where = e => isDoor(e) ? e.zone : `${e.zone}, ${e.name}`;
 
-  /* One row for each detection, from start to end: the pictures taken while it went on, and the alarms it set off or let
-   * clear at the same moment. A row is { at, head, detail (may have line breaks), red, soft, ids: its events }. */
+  /* One row for each detection, from start to end, or for several that began shortly after each other in one area, such as
+   * five cameras that see the same person: the pictures taken while they went on, and the alarms they set off or let clear
+   * at the same moment. A door has its own row. A row is { at, head, detail (may have line breaks), red, soft, ids: its events }. */
   const together = (e, at) => Math.abs(e.at - at) <= 1000;
+  const endOf = d => events.findLast(e => e.of === d.id && e.kind === "stopped");
+  const bursts = [];
+  for (const d of detections) {
+    const area = d.area || d.zone;
+    const last = isDoor(d) ? null : bursts.findLast(b => b.area === area);
+    if (last && d.at - last.latest <= TOGETHER_MS && d.at - last.found[0].at <= MAX_TOGETHER_MS) {
+      last.found.push(d);
+      last.latest = Math.max(last.latest, d.at, endOf(d)?.at || 0);
+    } else bursts.push({ area: isDoor(d) ? null : area, found: [d], latest: Math.max(d.at, endOf(d)?.at || 0) });
+  }
+  const span = (from, to) => to ? `${clock(from)} to ${clock(to)}` : clock(from);
+  const nameOf = (e, says) => isDoor(e) ? says : e.name.toLowerCase().includes(says.toLowerCase()) ? e.name : `${says}, ${e.name}`;
+  const limited = lines => lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), `${lines.length - MAX_LINES} more not shown`] : lines;
   const taken = new Set();
-  const detectionRow = d => {
-    const more = events.filter(e => e.of === d.id);
-    const end = more.findLast(e => e.kind === "stopped");
-    const triggers = events.filter(e => e.kind === "triggered" && !e.after_delay && !taken.has(e) && together(e, d.at));
+  const detectionRow = found => {
+    const d = found[0], ids = found.map(e => e.id);
+    const more = events.filter(e => ids.includes(e.of));
+    const ends = found.map(endOf), end = ends.every(Boolean) ? ends.reduce((a, b) => (b.at > a.at ? b : a)) : null;
+    const triggers = events.filter(e => e.kind === "triggered" && !e.after_delay && !taken.has(e) && found.some(f => together(e, f.at)));
     const clears = end ? events.filter(e => e.kind === "cleared" && e.why === "nothing_detected" && !taken.has(e) && together(e, end.at)) : [];
-    const joined = [...more, ...triggers, ...clears];
+    // It cleared and went off again in between: not worth a line of its own.
+    const between = found.length > 1 && end ? events.filter(e => e.kind === "cleared" && e.why === "nothing_detected" && !taken.has(e) && !clears.includes(e) && e.at > d.at && e.at < end.at) : [];
+    const joined = [...more, ...triggers, ...clears, ...between];
     for (const e of joined) taken.add(e);
-    const names = unique(triggers.map(e => e.name));
+    const sensors = unique(found.map(e => e.entity || e.name));
+    const types = unique(found.map(what)).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t).replace(/ detected$/, ""));
+    const head = types.length > 1 ? `${list(types)} detected` : what(d);
+    const until = end ? `${isDoor(d) ? "Closed at" : "Until"} ${clock(end.at)} (${duration(end.at - d.at)})${clears.length ? `, then ${list(unique(clears.map(e => e.name)))} cleared` : ""}` : "";
     return {
-      at: d.at, red: triggers.length > 0, ids: [d.id, ...joined.map(e => e.id)],
-      head: triggers.length ? `${what(d)}, ${alarmTitle(names)} triggered` : what(d),
+      at: d.at, red: triggers.length > 0, ids: [...ids, ...joined.map(e => e.id)],
+      head: triggers.length ? `${head}, ${alarmTitle(unique(triggers.map(e => e.name)))} triggered` : head,
       detail: [
-        d.delay_s ? `${where(d)}. Entry delay started, ${d.delay_s} seconds` : where(d),
-        end ? `${isDoor(d) ? "Closed at" : "Until"} ${clock(end.at)} (${duration(end.at - d.at)})${clears.length ? `, then ${list(clears.map(e => e.name))} cleared` : ""}` : "",
+        ...(sensors.length === 1 ? [where(d) + (found.length > 1 ? `, ${found.length} times` : "")] : [
+          list(unique(found.map(e => e.zone))),
+          ...limited(sensors.map(id => {
+            const mine = found.filter(e => (e.entity || e.name) === id);
+            return `${clock(mine[0].at)}: ${nameOf(mine[0], what(mine[0]))}${mine.length > 1 ? `, ${mine.length} times` : ""}`;
+          })),
+        ]),
+        d.delay_s ? `Entry delay started, ${d.delay_s} seconds` : "",
+        until,
       ].filter(Boolean).join("\n"),
     };
   };
-  // What another zone of the alarm detected: one row for all of it, one line for each sensor.
+  // What the alarm's other zones in one area detected: one row for all of it, one line for each sensor.
   const asideRow = found => {
-    const { zone, disarmed } = found[0];
+    const { disarmed } = found[0], zones = unique(found.map(o => o.zone));
     const lines = unique(found.map(o => o.entity)).map(entity => {
       const mine = found.filter(o => o.entity === entity), o = mine[0], last = mine.at(-1);
-      const says = what(o), name = isDoor(o) ? says : o.name.toLowerCase().includes(says.toLowerCase()) ? o.name : `${says}, ${o.name}`;
       const times = mine.reduce((n, x) => n + x.times, 0), old = o.at < incident.started - 3600000;
-      const span = old ? `Until ${clock(last.until)}` : last.until && !last.became ? `${clock(o.at)} to ${clock(last.until)}` : clock(o.at);
-      return `${span}: ${name}${times > 1 ? `, ${times} times` : ""}`;
+      return `${old ? `Until ${clock(last.until)}` : span(o.at, !last.became && last.until)}: ${nameOf(o, what(o))}${times > 1 ? `, ${times} times` : ""}`;
     });
-    const shown = lines.length > MAX_ASIDE_LINES ? [...lines.slice(0, MAX_ASIDE_LINES), `${lines.length - MAX_ASIDE_LINES} more not shown`] : lines;
     return {
-      at: found[0].at < incident.started - 3600000 ? found[0].until : found[0].at, soft: true, ids: found.map(o => o.id), detail: shown.join("\n"),
-      head: `Also in ${zone}${disarmed ? ", which was disarmed" : ""}`,
+      at: found[0].at < incident.started - 3600000 ? found[0].until : found[0].at, soft: true, ids: found.map(o => o.id), detail: limited(lines).join("\n"),
+      head: `Also in ${list(zones)}${disarmed ? `, which ${zones.length > 1 ? "were" : "was"} disarmed` : ""}`,
     };
   };
   const mainRows = [
-    ...detections.map(detectionRow),
+    ...bursts.map(b => detectionRow(b.found)),
     ...events.filter(e => !taken.has(e) && e.kind !== "detected").map(e => {
       const [head, detail = ""] = simple(e);
       return { at: e.at, head, detail, red: e.kind === "triggered", ids: [e.id] };
     }),
   ];
-  // Rows of other zones stand between the main rows, in order of time. When that gives too many, each zone gets one row,
+  // Rows of other zones stand between the main rows, in order of time. When that gives too many, each area gets one row,
   // or two: before it began and after.
   const groups = key => Object.values(asides.reduce((all, o) => { (all[key(o)] ||= []).push(o); return all; }, {}));
-  const zoneOf = o => `${o.zone}/${o.disarmed}`;
+  const zoneOf = o => `${o.area || o.zone}/${o.disarmed}`;
   let asideGroups = groups(o => `${zoneOf(o)}/${o.at < started}/${mainRows.filter(r => r.at <= o.at).length}`);
   if (asideGroups.length > MAX_ASIDE_ROWS) asideGroups = groups(o => `${zoneOf(o)}/${o.at < started}`);
   const all = [...mainRows, ...asideGroups.map(asideRow)];
   const place = r => (r.ids.length ? Math.min(...r.ids.map(id => events.findIndex(e => e.id === id))) : events.length);
   all.sort((a, b) => a.at - b.at || place(a) - place(b));
 
-  const skipped = Math.max(0, all.length - MAX_ROWS) + (incident.dropped || 0);
-  const more = { head: `${skipped} more not shown`, detail: "", ids: [] };
-  const rows = all.length > MAX_ROWS ? [...all.slice(0, MAX_ROWS - 10), more, ...all.slice(-10)] : skipped ? [...all, more] : all;
+  const dropped = n => ({ head: `${n} more not shown`, detail: "", ids: [] });
+  if (incident.dropped) all.push(dropped(incident.dropped));
   const oneCamera = unique(pictures.map(p => p.name)).length < 2;
   const caption = p => `${p.name}, ${clock(p.at)}`;
-  for (const r of rows) {
+  for (const r of all) {
     r.time = r.at ? clock(r.at) : "";
     r.pictures = pictures.filter(p => p !== main && r.ids.includes(p.event)).sort((a, b) => a.at - b.at)
       .map(p => ({ ...p, caption: oneCamera ? clock(p.at) : caption(p) }));
   }
 
+  // The email shows the start and end of a long timeline, and a selection of the pictures: the main one, then one from each
+  // camera when it went off, then the first of each row, then the rest.
+  const rows = all.length > MAX_ROWS ? [...all.slice(0, MAX_ROWS - 10), dropped(all.length - MAX_ROWS), ...all.slice(-10)] : all;
+  const rank = (r, i) => (r.red && i < unique(r.pictures.map(p => p.name)).length ? 0 : i + 1) + (r.soft ? 0.5 : 0);
+  const chosen = new Set();
+  let bytes = 0;
+  for (const p of [main, ...rows.flatMap(r => (r.pictures || []).map((p, i) => [rank(r, i), p])).sort((a, b) => a[0] - b[0]).map(x => x[1])]) {
+    if (!p || chosen.size >= MAX_PICTURES || bytes + (p.bytes || 0) > maxBytes) continue;
+    bytes += p.bytes || 0;
+    chosen.add(p.cid);
+  }
+  const shown = pictures.filter(p => chosen.has(p.cid));
+  const some = pdf !== "plain" && shown.length < pictures.length ? `This email shows ${shown.length} of ${pictures.length} pictures.` : "";
+  const notes = [
+    some && `${some}${["attached", "test"].includes(pdf) ? " The attached PDF has them all." : ""}`,
+    pdf === "plain" && !link ? "" : NOTES[pdf],
+  ].filter(Boolean).join(" ");
+
   const text = [
     title, "", summary, incident.open?.length ? `\nStill open: ${list(incident.open)}` : "", "",
     ...facts.map(([k, v]) => `${k}: ${v}`), "", "What happened:",
     ...rows.map(r => `${r.time || "..."}  ${r.head}${r.detail ? ` (${r.detail.replace(/\n/g, "; ")})` : ""}`),
-    "", pdfFailed ? NO_PDF : "", "Sent by HA Overwatch.",
+    "", notes, link, "", "Sent by HA Overwatch.",
   ].join("\n").replace(/\n{3,}/g, "\n\n");
 
   const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(p.caption || caption(p))}</p>`;
@@ -182,26 +234,26 @@ function buildIncidentEmail(incident, { part = false, test = false, pdfFailed = 
     for (let i = 0; i < cells.length; i += 2) lines.push(`<tr>${cells.slice(i, i + 2).join("")}</tr>`);
     return `<tr><td colspan="2">${table(lines.join(""))}</td></tr>`;
   };
-  const lineOf = r => `<tr><td valign="top" style="${FONT}width:78px;padding:14px 0;font-size:14px;line-height:21px;color:#555b61;border-top:1px solid #e3e5e8;white-space:nowrap">${esc(r.time)}</td><td valign="top" style="${FONT}padding:14px 0 14px 12px;font-size:16px;line-height:22px;color:#17191c;border-top:1px solid #e3e5e8"><b style="color:${r.red ? "#b3141d" : r.soft ? "#555b61" : "#17191c"}">${esc(r.head)}</b>${r.detail ? `<br><span style="font-size:14px;line-height:20px;color:#454a50">${r.detail.split("\n").map(esc).join("<br>")}</span>` : ""}</td></tr>${r.pictures.length ? grid(r.pictures, r.soft) : ""}`;
+  const selected = r => (r.pictures || []).filter(p => chosen.has(p.cid));
+  const lineOf = r => `<tr><td valign="top" style="${FONT}width:78px;padding:14px 0;font-size:14px;line-height:21px;color:#555b61;border-top:1px solid #e3e5e8;white-space:nowrap">${esc(r.time)}</td><td valign="top" style="${FONT}padding:14px 0 14px 12px;font-size:16px;line-height:22px;color:#17191c;border-top:1px solid #e3e5e8"><b style="color:${r.red ? "#b3141d" : r.soft ? "#555b61" : "#17191c"}">${esc(r.head)}</b>${r.detail ? `<br><span style="font-size:14px;line-height:20px;color:#454a50">${r.detail.split("\n").map(esc).join("<br>")}</span>` : ""}</td></tr>${selected(r).length ? grid(selected(r), r.soft) : ""}`;
   const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td style="${FONT}background:#b3141d;color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:28px;line-height:34px;color:#ffffff">${esc(test ? `Test: ${title}` : title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(summary)}</p></td></tr>
 ${incident.open?.length ? `<tr><td style="${FONT}background:#fff3d1;padding:14px 24px;font-size:16px;line-height:23px;color:#3d2c00"><b>Still open when this was sent:</b> ${esc(list(incident.open))}</td></tr>` : ""}
 ${facts.length ? `<tr><td style="padding:18px 24px 10px">${table(facts.map(([k, v]) => `<tr><td valign="top" style="${FONT}width:104px;padding:5px 0;font-size:14px;line-height:22px;color:#555b61">${esc(k)}</td><td style="${FONT}padding:5px 0;font-size:16px;line-height:22px;color:#17191c">${esc(v)}</td></tr>`).join(""))}</td></tr>` : ""}
-${main ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
+${notes ? `<tr><td style="${FONT}padding:6px 24px 14px;font-size:14px;line-height:21px;color:#454a50">${link ? `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:#b3141d;color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open the full report</a><br>` : ""}${esc(notes)}</td></tr>` : ""}
+${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
 <tr><td style="padding:20px 24px 24px"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">What happened</h2>${table(rows.map(lineOf).join("\n"))}</td></tr>
-<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">${pdfFailed ? `<b style="color:#17191c">${esc(NO_PDF)}</b><br>` : ""}Sent by HA Overwatch</td></tr>
+<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch</td></tr>
 </table></body></html>`;
 
-  // Pictures of rows that were left out are not sent either.
-  const shown = pictures.filter(p => p === main || rows.some(r => r.ids.includes(p.event)));
   const subject = `${test ? "[Test] " : ""}${title}${part ? ", still going" : ""}${test ? "" : `: ${first ? `${first.name}, ` : ""}${short(started)}`}`;
   const report = {
     title: test ? `Test: ${title}` : title, summary, facts,
     open: incident.open?.length ? `Still open when this was sent: ${list(incident.open)}` : "",
     main: main && { ...main, caption: caption(main) },
-    rows,
+    rows: all,
   };
   return { subject, text, html, pictures: shown, report };
 }

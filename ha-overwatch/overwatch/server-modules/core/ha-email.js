@@ -11,6 +11,7 @@ const S = require("./shared");
 S.sendHaMessage = sendHaMessage;
 S.messageTargets = messageTargets;
 S.isPlainMessageTarget = isPlainMessageTarget;
+S.isEmailTarget = isEmailTarget;
 
 const registry = () => (S.haRegistry?.entities || []).filter(e => e.entity_id.startsWith("notify.") && !e.disabled_by);
 const label = e => S.serverHaStates[e.entity_id]?.attributes?.friendly_name || e.name || e.original_name || e.entity_id;
@@ -29,6 +30,12 @@ function smtpEntitiesFor(action) {
 // Whether a target takes no options, only words: a notify entity, or an old SMTP action.
 function isPlainMessageTarget(target) {
   return !!S.serverHaStates[target] || registry().some(e => e.entity_id === target) || smtpEntitiesFor(target).length > 0;
+}
+
+// Whether a target gets the HTML, pictures and files.
+function isEmailTarget(target) {
+  const entity = registry().find(e => e.entity_id === target);
+  return entity ? entity.platform === "smtp" : smtpEntitiesFor(target).length > 0;
 }
 
 // message: { subject, text, html, pictures: [{ media_id, content_type, cid }], files: [{ media_id, content_type, filename }] }
