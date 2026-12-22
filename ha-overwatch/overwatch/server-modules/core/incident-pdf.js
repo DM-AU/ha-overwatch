@@ -3,12 +3,14 @@
  * fonts built into PDF do not. */
 const fs   = require("fs");
 const path = require("path");
+const { ensureTextDecoder } = require("./text-decoder");
 
 const INK = "#17191c", SOFT = "#555b61", RED = "#b3141d", LINE = "#d5d8dc";
-const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40;
+const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40, GAP = 10;
 
 /* report: from buildIncidentEmail().report; its pictures need `file`. paper: "A4" or "LETTER". Resolves to a Buffer. */
 async function incidentPdf(report, { paper = "A4" } = {}) {
+  ensureTextDecoder();
   const PDFDocument = require("pdfkit");
   const fonts = path.join(path.dirname(require.resolve("dejavu-fonts-ttf/package.json")), "ttf");
   const doc = new PDFDocument({ size: paper, margin: 0, bufferPages: true, info: { Title: report.title, Creator: "HA Overwatch" } });
@@ -74,17 +76,23 @@ async function incidentPdf(report, { paper = "A4" } = {}) {
   write("What happened", "bold", 14, INK, MARGIN, width);
   y += 8;
   const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH;
+  const cell = (pictures, row) => (pictures.length > 1 || row.soft ? (w - GAP) / 2 : w);
   for (const row of report.rows) {
     const pictures = row.pictures.map(open).filter(Boolean);
     const words = height(row.head, "bold", 10.5, w) + (row.detail ? height(row.detail, "text", 9.5, w) + 2 : 0);
-    room(words + 20 + (pictures[0] ? pictureHeight(pictures[0].image, w) : 0));   // keep words and first picture together
+    room(words + 20 + (pictures[0] ? pictureHeight(pictures[0].image, cell(pictures, row)) : 0));   // keep words and first picture together
     doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.7).strokeColor(LINE).stroke();
     y += 9;
     doc.font("text").fontSize(9).fillColor(SOFT).text(row.time, MARGIN, y + 1, { width: TIME_WIDTH, height: 13, lineBreak: false });
-    write(row.head, "bold", 10.5, row.red ? RED : INK, x, w);
+    write(row.head, "bold", 10.5, row.red ? RED : row.soft ? SOFT : INK, x, w);
     if (row.detail) { y += 2; write(row.detail, "text", 9.5, SOFT, x, w); }
     y += 9;
-    for (const p of pictures) picture(p, x, w);
+    for (let i = 0; i < pictures.length; i += 2) {   // two beside each other
+      const pair = pictures.slice(i, i + 2), cw = cell(pictures, row);
+      room(Math.max(...pair.map(p => pictureHeight(p.image, cw))));
+      const top = y, ends = pair.map((p, k) => { y = top; picture(p, x + k * (cw + GAP), cw); return y; });
+      y = Math.max(...ends);
+    }
   }
 
   const { start, count } = doc.bufferedPageRange();

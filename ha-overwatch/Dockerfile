@@ -1,8 +1,9 @@
 ARG BUILD_FROM
 FROM $BUILD_FROM
 
-# Install Node.js (LTS)
-RUN apk add --no-cache nodejs npm
+# Install Node.js (LTS). Without icu-data-full it only knows US and UK English, so
+# dates in reports and messages would ignore Home Assistant's language and country.
+RUN apk add --no-cache nodejs npm icu-data-full
 
 # Server dependencies (the ws WebSocket client) are installed outside /app so
 # they are never served as static files. NODE_PATH lets server.js find them.

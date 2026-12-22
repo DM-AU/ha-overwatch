@@ -114,22 +114,23 @@ const kinds = i => i.events.map(e => e.kind);
 // Someone stays, then leaves: more pictures while they do, and one as they go. In and out twice is two detections.
 {
   const h = setup(), pics = {};
-  const person = hit("Room", "cam", "person", T0), go = () => alarm({ phase: "triggered", since: T0, hits: [person], zones: [person], zoneOn: () => true });
+  const person = hit("Room", "cam", "person", T0), go = (since = T0) => alarm({ phase: "triggered", since, hits: [person], zones: [person], zoneOn: () => true });
   h.detecting = { cam: true };
   for (let s = 0; s <= 50; s += 5) { h.t = T0 + s * 1000; h.inc.update([go()]); }
   h.detecting.cam = false; h.t = T0 + 52000;
   h.inc.update([alarm({ zoneOn: () => true })]);
   h.asked.forEach((a, i) => { pics[i] = a; if (i !== 2) h.inc.addPicture(a.id, a.event, { name: "Room camera", at: h.t, media_id: `m${i}` }); else h.inc.addPicture(a.id, a.event, null); });
-  h.t += 30000; h.inc.update([go()]);
+  h.t += 30000; h.inc.update([go(h.t)]);
   h.t += 5000; h.inc.update([alarm({ zoneOn: () => false })]);
   h.t += QUIET_MS; h.inc.update([alarm()]);
   const i = h.finished[0].i;
   assert.deepStrictEqual(kinds(i).filter(k => ["detected", "still", "stopped"].includes(k)), ["detected", "still", "still", "still", "still", "stopped", "detected", "stopped"]);
   const mail = buildIncidentEmail(i, { locale: "en" });
-  assert.strictEqual(mail.report.rows.filter(r => r.head === "Person still detected").length, 3, "a row without its picture is left out");
-  const left = mail.report.rows.find(r => r.head === "Person no longer detected");
-  assert.strictEqual(left.pictures.length, 1, "the picture is beside its row");
-  assert(mail.text.includes("Nothing was detected any more") && mail.text.includes("Room was disarmed") && /It ended at .*, when Room was disarmed\./.test(mail.text), mail.text);
+  assert.deepStrictEqual(mail.report.rows.map(r => [r.head, r.pictures.length]), [
+    ["Night armed", 0], ["Person detected, Night alarm triggered", 4], ["Person detected, Night alarm triggered", 0], ["Night cleared", 0],
+  ], "one row for each detection, with its pictures; the first picture is on top");
+  assert(/Until .* \(52 s\), then Night cleared/.test(mail.report.rows[1].detail), mail.report.rows[1].detail);
+  assert(mail.text.includes("Room was disarmed") && /It ended at .*, when Room was disarmed\./.test(mail.text), mail.text);
   assert(!mail.html.includes("alarm editor"));
 }
 
@@ -146,6 +147,51 @@ const kinds = i => i.events.map(e => e.kind);
   assert.strictEqual(fact, "Now and Either set to sound, but did not report it. Later not sounded: the alarm ended before the set delay. Hours and Hours2 not sounded: outside the set hours");
 }
 
+// A partly armed alarm: its disarmed zones are named, and what they detect, before and during, is shown but never the cause.
+{
+  const h = setup(), person = hit("Room", "cam", "person", T0), off = (...hits) => hits.map(z => ({ ...z, disarmed: true }));
+  const a = o => alarm({ disarmedZones: ["Garage", "Shed"], zoneOn: z => z === "Room", ...o });
+  const go = (...others) => a({ phase: "triggered", since: T0, hits: [person], zones: [person], others: off(...others) });
+  const old = hit("Shed", "shed", "door", T0 - 7200000), walk = hit("Garage", "pir", "motion", T0 - 600000);
+  const at = (s, row) => { h.t = T0 + s * 1000; h.inc.update([row]); };
+  at(-600, a({ others: off(old, walk) }));                   // ten minutes before: too early
+  at(-590, a({ others: off(old) }));
+  const pir = s => hit("Garage", "pir", "motion", T0 + s * 1000), screen = s => hit("Garage", "screen", "door", T0 + s * 1000);
+  at(-120, a({ others: off(old, pir(-120)) }));
+  at(-110, a({ others: off(old) }));
+  at(-90, a({ others: off(old, pir(-90)) }));                // the same sensor again within a minute: one line
+  at(-80, a({ others: off(old) }));
+  at(-10, a({ others: off(old, screen(-10)) }));
+  h.detecting = { cam: true };
+  at(1, go(old, screen(-10)));
+  at(20, go(old));
+  at(30, go(old, hit("Garage", "car", "vehicle", T0 + 30000)));
+  h.detecting.cam = false;
+  at(40, a({ others: off(old) }));
+  h.asked.forEach((x, i) => h.inc.addPicture(x.id, x.event, { name: x.cams[0], at: T0 + i, media_id: `m${i}` }));
+  at(41 + QUIET_MS / 1000, a({ others: off(old) }));
+  const mail = buildIncidentEmail(h.finished[0].i, { locale: "en" });
+  assert(mail.subject.includes("cam") && !mail.subject.includes("screen"), mail.subject);
+  assert.deepStrictEqual(mail.report.facts.slice(0, 3), [["Set off by", "cam"], ["Partly armed", "Garage and Shed were disarmed"], ["Zone", "Room"]]);
+  const rows = mail.report.rows.filter(r => r.soft);
+  assert.deepStrictEqual(rows.map(r => [r.head, r.detail.split("\n").length, r.pictures.length]), [["Also in Garage, which was disarmed", 2, 1], ["Also in Garage, which was disarmed", 1, 1]]);
+  assert(/^2:12:00.AM to 2:12:40.AM: Motion detected, pir, 2 times\n2:13:50.AM to 2:14:20.AM: screen opened$/.test(rows[0].detail), rows[0].detail);
+  assert(!mail.text.includes("shed"), "a door left open is not news");
+  assert(mail.report.main.name === "camera.Room" && h.asked[0].cams[0] === "camera.Room", "the armed zone comes first");
+  const failed = buildIncidentEmail(h.finished[0].i, { pdfFailed: true });
+  assert(!mail.html.includes("could not be attached") && failed.html.includes("could not be attached") && failed.text.includes("could not be attached"));
+}
+
+// Disarmed while the door is still open: the door is the cause, not also something from a disarmed zone.
+{
+  const h = setup(), door = hit("Garage", "door", "door", T0);
+  h.inc.update([alarm({ phase: "triggered", since: T0, hits: [door], zones: [door] })]);
+  h.t += 5000; h.inc.update([alarm({ on: false, others: [door] })]);
+  h.t += 1000; h.inc.update([alarm({ on: false, others: [{ ...door, disarmed: true }] })]);
+  h.t += DISARMED_MS; h.inc.update([alarm({ on: false, others: [{ ...door, disarmed: true }] })]);
+  assert.deepStrictEqual(h.finished[0].i.aside, []);
+}
+
 // The PDF: many rows, letters beyond Latin, a picture and one that cannot be read.
 (async () => {
   const fs = require("fs"), os = require("os");
@@ -156,7 +202,16 @@ const kinds = i => i.events.map(e => e.kind);
   const events = Array.from({ length: 60 }, (_, k) => ({ id: k + 1, kind: k === 1 ? "triggered" : "detected", at: T0 + k * 1000, type: "motion", name: k === 1 ? "Noc" : "Čidlo Ω Датчик", zone: "Zahrada", alarm: "n" }));
   const picture = (event, file) => ({ event, file, name: "Kamera", at: T0, media_id: "media-source://x/a.png", bytes: 10 });
   const mail = buildIncidentEmail({ id: "1", started: T0, triggeredAt: T0, endedAt: T0, alarms: { n: { name: "Noc", triggered: true, on: false } }, events, pictures: [picture(1, icon), picture(2, bad), picture(3, icon)], open: ["Vrata"] }, { locale: "cs" });
+  // The add-on image's Node knows only Unicode text: "ascii" and the like throw.
+  const Full = globalThis.TextDecoder;
+  globalThis.TextDecoder = class extends Full {
+    constructor(label = "utf-8", o) {
+      if (!/^utf-?(8|16)/i.test(label)) throw new RangeError(`The "${label}" encoding is not supported`);
+      super(label, o);
+    }
+  };
   const pdf = await incidentPdf(mail.report);
+  globalThis.TextDecoder = Full;
   assert(pdf.subarray(0, 5).toString() === "%PDF-" && pdf.length > 10000);
   assert((pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length > 1, "runs on to more pages");
   if (process.env.OW_PDF_OUT) fs.writeFileSync(process.env.OW_PDF_OUT, pdf);
