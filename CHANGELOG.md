@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.35] - 2026-12-22
+
+### Changed
+- The alarm editor is tidier. Its settings are in sections that open when tapped (Zones, What sets it off, Delays, What happens when it goes off, Timer buttons, Description), each with a short summary, so an alarm can be read at a glance. The text is easier to read, and leaving with unsaved changes asks first.
+- The Alarm Manager list shows each alarm's state in plain words with the same toggle as elsewhere, and names the zones that are not armed.
+- Ticking a floor or group in an alarm now stores the floor or group, so zones added to it later are included; there is also "Everywhere". Alarms you already have keep the zones they list until you tick a floor or group. Before, the editor turned every choice into a fixed list of zones, for all alarms, each time one was saved.
+
+### Fixed
+- The Away alarm covers every zone, including new ones, and its zones can no longer be changed in the editor. If yours was missing zones, saving it once includes them.
+
 ## [0.05.36.34] - 2026-12-22
 
 Restart Home Assistant once after this update, then refresh any open Home Assistant page.

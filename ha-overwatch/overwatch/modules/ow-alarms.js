@@ -48,11 +48,9 @@
   const canToggle = () => { try { return typeof window.canArmDisarm === 'function' ? window.canArmDisarm() : false; } catch { return false; } };
 
   function m(a) { a.members ||= {}; a.members.floor_ids ||= []; a.members.group_ids ||= []; a.members.zone_ids ||= []; return a.members; }
-  const hasWildcard = mem => [mem?.floor_ids, mem?.group_ids, mem?.zone_ids].some(arr => Array.isArray(arr) && arr.includes('*'));
-  const explicitZoneIds = mem => new Set((mem.zone_ids || []).filter(x => x !== '*'));
-  function setExplicitZoneIds(mem, ids) { mem.floor_ids = []; mem.group_ids = []; mem.zone_ids = [...new Set(ids)].filter(Boolean); }
+  const home = () => ({ zones: zones(), groups: groups(), floors: floors() });
   const allZoneIds = () => zones().map(z => z.id);
-  const zoneName = id => zones().find(z => z.id === id)?.name || id;
+
 
   const TRIGGER_FILTER_KEYS = ['person','animal','motion','door','window','vehicle','smoke','gas'];
   const TRIGGER_FILTER_LABELS = { person:'Person', animal:'Animal', motion:'Motion', door:'Door', window:'Window', vehicle:'Vehicle', smoke:'Smoke', gas:'Gas / CO' };
@@ -156,14 +154,13 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
   function ungroupedZonesForFloor(fid) { const grouped = new Set(groups().flatMap(g => g.zone_ids || [])); return zonesForFloor(fid).filter(z => !grouped.has(z.id)); }
 
   function ensureDefaults() {
-    if (!alarms.some(a => a.role === 'away')) alarms.unshift({ id:'away', name:'Away', role:'away', builtin:true, default_armed:true, members:{ floor_ids:[], group_ids:[], zone_ids: allZoneIds() }});
+    if (!alarms.some(a => a.role === 'away')) alarms.unshift({ id:'away', name:'Away', role:'away', builtin:true, default_armed:true, members:{ floor_ids:[], group_ids:[], zone_ids:['*'] }});
     if (!alarms.some(a => a.role === 'home')) alarms.unshift({ id:'home', name:'Home', role:'home', builtin:true, default_armed:false, configured:false, members:{ floor_ids:[], group_ids:[], zone_ids: allZoneIds() }});
     alarms.forEach(a => {
       a.id ||= uid();
       a.name ||= a.id;
       const mem = m(a);
-      if (hasWildcard(mem)) setExplicitZoneIds(mem, allZoneIds());
-      if ((a.role === 'home' || a.role === 'away') && !a.configured && !mem.floor_ids.length && !mem.group_ids.length && !mem.zone_ids.length) setExplicitZoneIds(mem, allZoneIds());
+      if ((a.role === 'home' || a.role === 'away') && !a.configured && !mem.floor_ids.length && !mem.group_ids.length && !mem.zone_ids.length) mem.zone_ids = allZoneIds();
       a.description = (a.description == null ? '' : String(a.description));
       ensureTriggerFilters(a);
       ensureResponses(a);
@@ -214,12 +211,8 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
   }
 
   function resolveAlarmZones(a) {
-    const mem = m(a), out = new Map();
-    if (hasWildcard(mem)) return zones().slice();
-    (mem.floor_ids || []).forEach(fid => zonesForFloor(fid).forEach(z => out.set(z.id, z)));
-    (mem.group_ids || []).forEach(gid => zonesForGroup(gid).forEach(z => out.set(z.id, z)));
-    (mem.zone_ids || []).forEach(zid => { const z = zones().find(x => x.id === zid); if (z) out.set(z.id, z); });
-    return [...out.values()];
+    const covered = OW_AlarmMembers.covered(m(a), home());
+    return zones().filter(z => covered.has(z.id));
   }
 
   function getAlarmEffectiveState(a) {
@@ -351,26 +344,11 @@ document.head.appendChild(s);
 
   function toggle() { openState ? close() : open(); }
 
-  function pill(status) {
-    if (status === 'armed') return '<span class="owa-pill" style="background:rgba(255,69,58,.15);border-color:rgba(255,69,58,.38);color:#ff453a">Armed</span>';
-    if (status === 'partial') return '<span class="owa-pill" style="background:rgba(255,149,0,.15);border-color:rgba(255,149,0,.38);color:#ff9500">Partial</span>';
-    return '<span class="owa-pill" style="background:rgba(50,215,75,.14);border-color:rgba(50,215,75,.34);color:#32d74b">Disarmed</span>';
-  }
-
   function sortLabel() {
     if (sortMode === 'name') return sortReverse ? 'Name Z-A' : 'Name A-Z';
     if (sortMode === 'active') return sortReverse ? 'Most Armed Zones' : 'Fewest Armed Zones';
     if (sortMode === 'suppressed') return sortReverse ? 'Most Disarmed Zones' : 'Fewest Disarmed Zones';
     return sortReverse ? 'Armed → Disarmed' : 'Disarmed → Armed';
-  }
-
-  function suppressionSummaryHtml(eff, max = 3) {
-    if (!eff.suppressions.length) return '';
-    const unique = [], seen = new Set();
-    eff.suppressions.forEach(s => { const key = `${s.zoneId}|${s.reason}|${s.source}`; if (!seen.has(key)) { seen.add(key); unique.push(s); } });
-    const shown = unique.slice(0, max);
-    const more = unique.length > max ? `<li>+ ${unique.length - max} more</li>` : '';
-    return `<div class="owa-supp"><b>Disarmed zones:</b><ul>${shown.map(s => `<li>${esc(s.label)}</li>`).join('')}${more}</ul></div>`;
   }
 
   function renderList(resetScroll) {
@@ -379,13 +357,12 @@ document.head.appendChild(s);
     const displayAlarms = sortAlarmsForDisplay(alarms);
 
     panel.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 14px;border-bottom:1px solid rgba(255,255,255,.07)">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 14px;border-bottom:1px solid rgba(255,255,255,.07)">
         <div style="display:flex;align-items:center;gap:12px;min-width:0">
           <span style="font-weight:700;font-size:15px">Alarm Manager</span>
           <span class="owa-muted">${alarms.length} alarms</span>
-          <span style="font-size:10px;color:#ff9500">Admin only</span>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="owa-sortbar">
             <span class="owa-sortlabel">Sort</span>
             <select id="owaSortMode" class="owa-select" title="Sort alarms">
@@ -397,7 +374,7 @@ document.head.appendChild(s);
             <button id="owaSortReverse" class="owa-btn" title="Reverse sort order">${sortReverse ? '↓' : '↑'} ${esc(sortLabel())}</button>
           </div>
           <button id="owaNew" class="owa-btn primary">+ New</button>
-          <button id="owaClose" class="owa-btn">✕ Close</button>
+          <button id="owaClose" class="owa-btn">Close</button>
         </div>
       </div>
       <div data-owa-list style="flex:1;overflow:auto;padding:14px 20px 20px">${displayAlarms.map(cardHtml).join('') || '<div class="owa-muted">No alarms configured.</div>'}</div>`;
@@ -405,40 +382,101 @@ document.head.appendChild(s);
     panel.querySelector('#owaClose').onclick = close;
     panel.querySelector('#owaSortMode').onchange = e => { sortMode = e.target.value; persistSort(); renderList(true); };
     panel.querySelector('#owaSortReverse').onclick = () => { sortReverse = !sortReverse; persistSort(); renderList(false); };
-    panel.querySelector('#owaNew').onclick = () => { editingId = 'new'; draft = { id:uid(), name:'New Alarm', description:'', role:'custom', builtin:false, default_armed:false, configured:true, trigger_filters: defaultTriggerFilters(), members:{ floor_ids:[], group_ids:[], zone_ids:[] } }; expanded.floors.clear(); expanded.groups.clear(); renderEditor(); };
-    panel.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const a = alarms.find(x => x.id === el.dataset.edit); if (!a) return; editingId = a.id; draft = JSON.parse(JSON.stringify(a)); ensureDraftExplicit(); expanded.floors.clear(); expanded.groups.clear(); renderEditor(); });
-    panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onclick = e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; const done = alarmArmed(a) ? Promise.resolve(window.owCallSwitch?.(alarmSwitchId(a), false)) : armAlarmChecked(a); done.then(() => setTimeout(() => renderList(false), 250)); });
+    panel.querySelector('#owaNew').onclick = () => { editingId = 'new'; draft = { id:uid(), name:'', description:'', role:'custom', builtin:false, default_armed:false, configured:true, trigger_filters: defaultTriggerFilters(), members:{ floor_ids:[], group_ids:[], zone_ids:[] } }; startEditing(); };
+    panel.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const a = alarms.find(x => x.id === el.dataset.edit); if (!a) return; editingId = a.id; draft = JSON.parse(JSON.stringify(a)); startEditing(); });
+    panel.querySelectorAll('.owa-card .zone-toggle-switch').forEach(el => { el.onclick = e => e.stopPropagation(); });
+    panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onchange = () => { const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; const done = alarmArmed(a) ? Promise.resolve(window.owCallSwitch?.(alarmSwitchId(a), false)) : armAlarmChecked(a); done.then(() => setTimeout(() => renderList(false), 250)); });
     panel.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.delete); if (!a || a.builtin) return; if (!confirm(`Delete ${a.name}?`) || !await canSave()) return; const before = alarms; btn.disabled = true; btn.textContent = '…'; alarms = alarms.filter(x => x.id !== a.id); try { await saveAlarms(); } catch (err) { alarms = before; window.showToast?.(`Could not delete the alarm: ${err.message}`, 'error'); } renderList(true); });
     const list = panel.querySelector('[data-owa-list]');
     if (list && !resetScroll) list.scrollTop = scrollTop;
   }
 
+  const STATE_LOOK = { armed: ['Armed', '#ff6b61'], partial: ['Partial', '#ff9f0a'], disarmed: ['Disarmed', '#32d74b'] };
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
   function cardHtml(a) {
     const eff = getAlarmEffectiveState(a);
-    const dDisabled = a.builtin ? 'disabled' : '';
-    return `<div class="owa-card" data-edit="${esc(a.id)}"><div style="width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;flex:0 0 auto">🛡️</div><div style="flex:1;min-width:0"><div style="display:flex;gap:10px;align-items:center"><b>${esc(a.name)}</b>${pill(eff.state)}</div><div class="owa-counts"><span class="owa-count selected">Selected ${eff.selectedZoneIds.length}</span><span class="owa-count active">Armed ${eff.activeZoneIds.length}</span><span class="owa-count suppressed">Disarmed ${eff.suppressedZoneIds.length}</span></div>${suppressionSummaryHtml(eff)}</div><div style="display:flex;gap:6px;flex:0 0 auto"><button class="owa-btn" data-toggle="${esc(a.id)}" ${canToggle() ? '' : 'disabled'}>${alarmArmed(a) ? 'ON' : 'OFF'}</button><button class="owa-btn" data-delete="${esc(a.id)}" ${dDisabled}>🗑</button></div></div>`;
+    const [label, colour] = STATE_LOOK[eff.state];
+    const total = eff.selectedZoneIds.length;
+    const off = eff.suppressions.map(s => s.label);
+    const detail = off.length
+      ? `${eff.activeZoneIds.length} of ${plural(total, 'zone')} armed. Not armed: ${off.slice(0, 3).join(', ')}${off.length > 3 ? ` and ${off.length - 3} more` : ''}`
+      : plural(total, 'zone');
+    const id = esc(a.id), name = esc(a.name);
+    return `<div class="owa-card" data-edit="${id}">
+      <button type="button" class="owa-card-name"><b>${name}</b><span class="owa-muted">${esc(detail)}</span></button>
+      <span class="ow-alarm-state" style="color:${colour}">${label}</span>
+      <label class="zone-toggle-switch"><input type="checkbox" data-toggle="${id}" aria-label="Arm ${name}" ${alarmArmed(a) ? 'checked' : ''} ${canToggle() ? '' : 'disabled'}><span class="zone-toggle-track"></span></label>
+      ${a.builtin ? '' : `<button class="owa-btn" data-delete="${id}" aria-label="Delete ${name}">🗑</button>`}
+    </div>`;
   }
 
-  function ensureDraftExplicit() {
-    const mem = m(draft);
-    if (hasWildcard(mem)) setExplicitZoneIds(mem, allZoneIds());
-    setExplicitZoneIds(mem, new Set(resolveAlarmZones(draft).map(z => z.id)));
+  // Editing starts with every section closed, so the summaries give the overview; a new alarm starts at its zones.
+  let openSections = new Set();
+  let draftBefore = '';
+  function startEditing() {
+    openSections = new Set(editingId === 'new' ? ['zones'] : []);
+    expanded.floors.clear();
+    expanded.groups.clear();
+    m(draft);
+    ensureResponses(draft);
+    ensureTriggerFilters(draft);
+    draft.description ||= '';
+    draftBefore = JSON.stringify(draft);
+    renderEditor();
   }
 
-  function draftEffectivePreview() {
-    if (!draft) return null;
-    const i = alarms.findIndex(a => a.id === editingId);
-    const original = i >= 0 ? alarms[i] : null;
-    if (i >= 0) alarms[i] = draft; else alarms.push(draft);
-    const eff = getAlarmEffectiveState(draft);
-    if (i >= 0) alarms[i] = original; else alarms = alarms.filter(a => a.id !== draft.id);
-    return eff;
+  const secondsText = s => (s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${s} s`);
+  // What each section says about itself beside its title.
+  const SECTION_SUMMARY = {
+    zones() {
+      const count = plural(resolveAlarmZones(draft).length, 'zone'), mem = m(draft);
+      if (draft.role === 'away' || OW_AlarmMembers.isAll(mem)) return `Everywhere (${plural(zones().length, 'zone')})`;
+      const names = [[floors(), mem.floor_ids], [groups(), mem.group_ids], [zones(), mem.zone_ids]]
+        .flatMap(([list, ids]) => ids.map(id => list.find(x => x.id === id)?.name)).filter(Boolean);
+      return names.length ? `${count}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}` : 'None chosen yet';
+    },
+    filters() {
+      const on = TRIGGER_FILTER_KEYS.filter(k => draft.trigger_filters[k]);
+      return on.length === TRIGGER_FILTER_KEYS.length ? 'Anything detected' : on.map(k => TRIGGER_FILTER_LABELS[k]).join(', ') || 'Nothing, so this alarm never goes off';
+    },
+    timing() {
+      const parts = [
+        draft.leaving_delay_s && `Leaving ${secondsText(draft.leaving_delay_s)}`,
+        draft.entry_delay_s && `Entry ${secondsText(draft.entry_delay_s)}`,
+        draft.triggered_for_s && `Stays Triggered ${secondsText(draft.triggered_for_s)}`,
+      ].filter(Boolean);
+      return parts.join(', ') || 'None';
+    },
+    timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min',
+    actions() {
+      const n = Object.values(draft.responses).reduce((sum, set) => sum + set.actions.length, 0);
+      return n ? plural(n, 'action') : 'None';
+    },
+    details: () => draft.description || alarmSwitchId(draft),
+  };
+  const sectionHtml = (id, title, body) => `
+    <details class="owa-part" data-part="${id}" ${openSections.has(id) ? 'open' : ''}>
+      <summary><b>${title}</b><span data-part-summary="${id}"></span></summary>
+      <div class="owa-part-body">${body}</div>
+    </details>`;
+  function updateSummaries() {
+    panel?.querySelectorAll('[data-part-summary]').forEach(el => { el.textContent = SECTION_SUMMARY[el.dataset.partSummary](); });
+  }
+
+  function leaveEditor() {
+    readResponseDraft();
+    if (JSON.stringify(draft) !== draftBefore && !confirm('Leave without saving your changes?')) return;
+    draft = null;
+    editingId = null;
+    renderList(true);
+    startDynamicRefresh();
   }
 
   // Leaving delay (D-045), entry delay, instant zones and how long the alarm stays Triggered (D-044). 0 or empty means none.
   function timingHtml() {
     const field = (id, label, value, help, max) => `<label style="flex:1 1 220px"><span class="owa-muted">${label}</span><input id="${id}" class="owa-input" type="number" min="0" max="${max}" step="any" placeholder="0" value="${value || ''}"><span class="owa-muted">${help}</span></label>`;
-    return `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px">${
+    return `<div class="owa-fields">${
       field('owaLeaving', 'Leaving delay (seconds)', draft.leaving_delay_s, 'Time to get out after someone arms it. Automations arm at once.', 600)}${
       field('owaEntry', 'Entry delay (seconds)', draft.entry_delay_s, 'Time to disarm after a trigger before the alarm goes off. 0 is none.', 600)}${
       field('owaHold', 'Stay Triggered (minutes)', (draft.triggered_for_s || 0) / 60, 'How long after the last detection. 0 is until the sensor clears.', 1440)}</div>
@@ -468,27 +506,45 @@ document.head.appendChild(s);
     stopDynamicRefresh();
     ensureResponses(draft);
     ensureTriggerFilters(draft);
-    const eff = draftEffectivePreview();
-    panel.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 12px;border-bottom:1px solid rgba(255,255,255,.07)"><div style="display:flex;gap:10px;align-items:center"><b>${editingId === 'new' ? 'New Alarm' : 'Edit Alarm'}</b>${eff ? pill(eff.state) : ''}</div><div style="display:flex;gap:8px;align-items:center"><button id="owaSave" class="owa-btn primary">💾 Save</button><button id="owaBack" class="owa-btn">← Back</button></div></div><div id="owaEditorBody" style="flex:1;overflow:auto;padding:16px 18px 40px"><label class="owa-muted">Alarm Name</label><input id="owaName" class="owa-input" value="${esc(draft.name)}"><label class="owa-muted" style="margin-top:12px">Description</label><textarea id="owaDesc" class="owa-input" rows="2" placeholder="Optional description" style="resize:vertical;min-height:52px">${esc(draft.description || '')}</textarea><label class="owa-muted" style="margin-top:12px">Timer buttons (minutes, up to six)</label><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}">${timingHtml()}<div class="owa-muted" style="margin-top:6px">HA entity: ${esc(alarmSwitchId(draft))}</div>${eff ? effectiveDetailHtml(eff) : ''}${triggerFiltersHtml()}<h3 style="font-size:13px;margin:18px 0 6px">Members</h3><div class="owa-muted" style="margin-bottom:8px">Floors/groups are batch selectors only. Selecting a parent writes explicit zones so members can be unticked afterwards.</div><div id="owaTree" class="owa-tree"></div>${responseProfileHtml()}</div>`;
-    panel.querySelector('#owaBack').onclick = () => { draft = null; editingId = null; renderList(true); startDynamicRefresh(); };
-    panel.querySelector('#owaName').oninput = e => { draft.name = e.target.value; };
-    const descEl = panel.querySelector('#owaDesc');
-    if (descEl) descEl.oninput = e => { draft.description = e.target.value; };
+    panel.innerHTML = `
+      <div class="owa-editor-head">
+        <b>${editingId === 'new' ? 'New alarm' : 'Edit alarm'}</b>
+        <div><button id="owaSave" class="owa-btn primary">Save</button><button id="owaBack" class="owa-btn">Back</button></div>
+      </div>
+      <div id="owaEditorBody"><div class="owa-editor">
+        <label class="owa-field"><span>Name</span><input id="owaName" class="owa-input" placeholder="Front Yard" value="${esc(draft.name)}"></label>
+        ${sectionHtml('zones', 'Zones', draft.role === 'away'
+          ? '<p class="owa-muted">This alarm always covers every zone, including zones added later.</p>'
+          : '<p class="owa-muted">Tick a floor or group to include zones added to it later. Tick zones one by one to choose only those.</p><div id="owaTree" class="owa-tree"></div>')}
+        ${sectionHtml('filters', 'What sets it off', triggerFiltersHtml())}
+        ${sectionHtml('timing', 'Delays', timingHtml())}
+        ${sectionHtml('actions', 'What happens when it goes off', responseProfileHtml())}
+        ${sectionHtml('timer', 'Timer buttons', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}
+        ${sectionHtml('details', 'Description and Home Assistant name', `<label class="owa-field"><span>Description</span><textarea id="owaDesc" class="owa-input" rows="2" placeholder="Optional">${esc(draft.description)}</textarea></label><p class="owa-muted">In Home Assistant: <span id="owaEntity">${esc(alarmSwitchId(draft))}</span></p>`)}
+      </div></div>`;
+    panel.querySelectorAll('[data-part]').forEach(el => { el.ontoggle = () => el.open ? openSections.add(el.dataset.part) : openSections.delete(el.dataset.part); });
+    // Any change in a field, box or button can change a summary; the handlers below run first.
+    const body = panel.querySelector('#owaEditorBody');
+    ['input', 'change', 'click'].forEach(type => body.addEventListener(type, () => setTimeout(() => draft && updateSummaries())));
+    updateSummaries();
+    panel.querySelector('#owaBack').onclick = leaveEditor;
+    panel.querySelector('#owaName').oninput = e => { draft.name = e.target.value; panel.querySelector('#owaEntity').textContent = alarmSwitchId(draft); };
+    panel.querySelector('#owaDesc').oninput = e => { draft.description = e.target.value; };
     // Amounts for the plus buttons on this alarm's timer; empty means 15, 30 and 60.
     panel.querySelector('#owaTimerSteps').oninput = e => { draft.timer_steps = (e.target.value.match(/\d+/g) || []).map(Number).filter(n => n > 0 && n <= 1440).slice(0, 6); };
     wireTiming();
-    renderTree(panel.querySelector('#owaTree'));
+    const tree = panel.querySelector('#owaTree');
+    if (tree) renderTree(tree);
     wireResponseControls();
-    panel.querySelectorAll('[data-eff-tab]').forEach(btn => { btn.onclick = () => { const tab = btn.dataset.effTab; const p = panel.querySelector(`[data-eff-panel="${CSS.escape(tab)}"]`); const isOpen = p && p.style.display !== 'none'; panel.querySelectorAll('[data-eff-panel]').forEach(x => x.style.display = 'none'); if (p && !isOpen) p.style.display = ''; }; });
-    panel.querySelectorAll('[data-trigfilter]').forEach(cb => cb.onchange = () => { const k = cb.dataset.trigfilter; ensureTriggerFilters(draft)[k] = !!cb.checked; const warn = panel.querySelector('.owa-warn'); const any = TRIGGER_FILTER_KEYS.some(x => ensureTriggerFilters(draft)[x]); if (warn) warn.style.display = any ? 'none' : ''; else if (!any) { const host = panel.querySelector('#owaTrigFilters'); if (host) host.insertAdjacentHTML('afterend', '<div class="owa-warn"><b>Warning:</b> No trigger filters are enabled. This alarm will never enter a triggered state until at least one filter is selected.</div>'); } });
+    panel.querySelectorAll('[data-trigfilter]').forEach(cb => cb.onchange = () => { const k = cb.dataset.trigfilter; ensureTriggerFilters(draft)[k] = !!cb.checked; const warn = panel.querySelector('.owa-warn'); const any = TRIGGER_FILTER_KEYS.some(x => ensureTriggerFilters(draft)[x]); if (warn) warn.style.display = any ? 'none' : ''; else if (!any) { const host = panel.querySelector('#owaTrigFilters'); if (host) host.insertAdjacentHTML('afterend', '<div class="owa-warn">Tick at least one, or this alarm never goes off.</div>'); } });
     panel.querySelector('#owaSave').onclick = async e => {
       const btn = e.currentTarget;
-      if (!(draft.name || '').trim()) return alert('Enter an alarm name.');
+      if (!(draft.name || '').trim()) { window.showToast?.('Give the alarm a name first.', 'error'); panel.querySelector('#owaName').focus(); return; }
       draft.configured = true;
       readResponseDraft();
       draft.description = String(draft.description || '').trim();
       ensureTriggerFilters(draft);
-      ensureDraftExplicit();
+      if (draft.role === 'away') draft.members = { floor_ids:[], group_ids:[], zone_ids:['*'] };
       if (!await canSave()) return;
       const before = alarms;
       alarms = editingId === 'new' ? [...alarms, draft] : alarms.map(a => a.id === editingId ? draft : a);
@@ -501,7 +557,7 @@ document.head.appendChild(s);
       } catch (err) {
         alarms = before;
         btn.disabled = false;
-        btn.textContent = '💾 Save';
+        btn.textContent = 'Save';
         window.showToast?.(`Could not save the alarm: ${err.message}`, 'error');
         return;
       } finally {
@@ -578,7 +634,12 @@ function isDevCollapsed(key) { try { return sessionStorage.getItem('owa_dev_' + 
   function searchResponseHtml(scope, action, label, hint, domains) { const base = `${scope}.${action.id}`; const selected = new Set(action.entities || []); const entities = haEntityOptions(domains).map(eid => ({ entity_id:eid, label:entityLabel(eid) })); return `<div class="owa-muted" style="margin-bottom:7px">${esc(hint || '')}</div><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter ${esc(label.toLowerCase())}…"><div class="owa-devtree" data-response-selected="${base}" style="max-height:240px">${entities.map(e => `<label class="owa-devrow" data-response-filter-label="${esc(e.label.toLowerCase())}"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(e.entity_id)}" ${selected.has(e.entity_id) ? 'checked' : ''}><span class="name">${esc(e.label)}</span></label>`).join('') || `<div class="owa-response-empty">No ${esc(label.toLowerCase())} found.</div>`}</div>`; }
   function notifyResponseHtml(scope, action) { const base = `${scope}.${action.id}`; const targets = new Set(action.targets || []); return `<div class="owa-muted" style="margin-bottom:7px">Search/tick multiple notify recipients, or add manual targets one per line.</div><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter notify targets…"><div class="owa-devtree" style="max-height:180px">${notifyTargets.map(t => `<label class="owa-devrow" data-response-filter-label="${esc(t.toLowerCase())}"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-notify-target="${base}" value="${esc(t)}" ${targets.has(t) ? 'checked' : ''}><span class="name">${esc(t)}</span></label>`).join('') || `<div class="owa-response-empty">No notify services found. Manual targets still work.</div>`}</div><label class="owa-muted">Title</label><input class="owa-input" data-response-field="${base}.title" value="${esc(action.title || '')}" placeholder="HA-Overwatch - Alarm - {{ alarm_name }}" style="margin:5px 0 8px"><label class="owa-muted">Message</label><textarea class="owa-input" data-response-field="${base}.message" rows="3" placeholder="Alarm {{ alarm_name }} triggered ({{ trigger_scope }})" style="resize:vertical;min-height:58px;margin:5px 0 8px">${esc(action.message || '')}</textarea><label class="owa-muted">Manual targets</label><textarea class="owa-input" data-response-list="${base}.targets" rows="3" placeholder="notify.mobile_app_phone" style="resize:vertical;min-height:58px;margin-top:5px">${esc(arrayToLines(action.targets))}</textarea><div class="owa-muted" style="margin-top:6px">Placeholders: {{ alarm_name }}, {{ trigger_scope }}</div>`; }
   function responseSetHtml(scope, title, description, set) { const actions = set.actions || []; return `<div class="owa-section" data-response-scope="${scope}"><div style="font-weight:700;margin-bottom:4px">${esc(title)}</div><div class="owa-muted" style="margin-bottom:8px">${esc(description)}</div>${actions.map((a,i) => responseActionCardHtml(scope, a, i)).join('') || `<div class="owa-response-empty">No response actions yet.</div>`}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="owa-btn" data-response-add="${scope}.siren">+ Siren</button><button class="owa-btn" data-response-add="${scope}.light">+ Light</button><button class="owa-btn" data-response-add="${scope}.notify">+ Notify</button><button class="owa-btn" data-response-add="${scope}.script">+ HA Script</button><button class="owa-btn" data-response-add="${scope}.automation">+ HA Automation</button></div></div>`; }
-  function responseProfileHtml() { const r = ensureResponses(draft); return `<h3 style="font-size:13px;margin:18px 0 6px">Response Profile</h3><div class="owa-muted" style="margin-bottom:8px">Add only the response actions you need. Each action can have its own trigger delay, precondition, and response-specific reset behaviour.</div>${responseSetHtml('shared', 'Triggered Armed & Disarmed', 'Actions that run for both armed and disarmed trigger states.', r.shared)}${responseSetHtml('triggered_armed', 'Triggered Armed Only', 'Actions that only run while the alarm is armed.', r.triggered_armed)}${responseSetHtml('triggered_disarmed', 'Triggered Disarmed Only', 'Actions that only run while the alarm is disarmed.', r.triggered_disarmed)}`; }
+  function responseProfileHtml() {
+    const r = ensureResponses(draft);
+    return responseSetHtml('triggered_armed', 'While armed', 'When something is detected in one of its armed zones and the alarm goes off.', r.triggered_armed)
+      + responseSetHtml('triggered_disarmed', 'While disarmed', 'When something is detected while the alarm or that zone is Disarmed, such as a light coming on.', r.triggered_disarmed)
+      + responseSetHtml('shared', 'Either way', 'Whether the alarm is armed or not.', r.shared);
+  }
   function renderEditorPreserveScroll() { const body = panel?.querySelector('#owaEditorBody'); const top = body ? body.scrollTop : 0; renderEditor(); requestAnimationFrame(() => { const next = panel?.querySelector('#owaEditorBody'); if (next) next.scrollTop = top; }); }
   function wireResponseControls() { panel.querySelectorAll('[data-response-add]').forEach(btn => btn.onclick = () => { const [scope,type] = btn.dataset.responseAdd.split('.'); addResponseAction(scope,type); }); panel.querySelectorAll('[data-response-remove-action]').forEach(btn => btn.onclick = () => { const [scope,id] = btn.dataset.responseRemoveAction.split('.'); removeResponseAction(scope,id); }); panel.querySelectorAll('[data-response-step-collapse]').forEach(btn => btn.onclick = () => { const id = btn.dataset.responseStepCollapse; const collapsed = sessionStorage.getItem('owa_resp_step_' + id) === '1'; sessionStorage.setItem('owa_resp_step_' + id, collapsed ? '0' : '1'); readResponseDraft(); renderEditorPreserveScroll(); }); panel.querySelectorAll('[data-dev-collapse]').forEach(btn => btn.onclick = e => { e.preventDefault(); e.stopPropagation(); const key = btn.dataset.devCollapse; const child = panel.querySelector(`[data-dev-children="${CSS.escape(key)}"]`); const collapse = child && child.style.display !== 'none'; try { sessionStorage.setItem('owa_dev_' + key, collapse ? '1' : '0'); } catch {} if (child) child.style.display = collapse ? 'none' : ''; btn.textContent = collapse ? '▶' : '▼'; }); panel.querySelectorAll('[data-response-parent]').forEach(cb => { cb.indeterminate = cb.dataset.mixed === 'true'; cb.onchange = () => { const key = cb.dataset.responseParent; const ids = (cb.dataset.responseIds || '').split('|').filter(Boolean); ids.forEach(id => panel.querySelectorAll(`[data-response-entity-check="${CSS.escape(key)}"][value="${CSS.escape(id)}"]`).forEach(child => child.checked = cb.checked)); updateResponseParentStates(key); readResponseDraft(); updateResponseCardState(key); }; }); panel.querySelectorAll('[data-response-entity-check]').forEach(cb => cb.onchange = () => { updateResponseParentStates(cb.dataset.responseEntityCheck); readResponseDraft(); updateResponseCardState(cb.dataset.responseEntityCheck); }); panel.querySelectorAll('[data-response-notify-target]').forEach(cb => cb.onchange = () => { readResponseDraft(); updateResponseCardState(cb.dataset.responseNotifyTarget); }); panel.querySelectorAll('[data-response-condition-mode]').forEach(sel => sel.onchange = () => { const base = sel.dataset.responseConditionMode; panel.querySelectorAll(`[data-condition-panel^="${CSS.escape(base)}."]`).forEach(p => p.style.display = 'none'); const target = panel.querySelector(`[data-condition-panel="${CSS.escape(base)}.${CSS.escape(sel.value)}"]`); if (target) target.style.display = ''; readResponseDraft(); updateResponseCardState(base); }); panel.querySelectorAll('[data-response-list],[data-response-field],[data-response-auto-zones],[data-response-clear-mode],[data-response-duration],[data-response-time-after],[data-response-time-before],[data-response-condition-entity]').forEach(el => el.oninput = el.onchange = () => { readResponseDraft(); const key = el.dataset.responseList || el.dataset.responseField || el.dataset.responseAutoZones || el.dataset.responseClearMode || el.dataset.responseDuration || el.dataset.responseTimeAfter || el.dataset.responseTimeBefore || el.dataset.responseConditionEntity; updateResponseCardState(key?.split('.').slice(0,2).join('.')); if (el.dataset.responseClearMode) updateResponseClearDelay(el.dataset.responseClearMode, el.value || 'none', el.dataset.responseClearOff || 'Turn OFF'); }); panel.querySelectorAll('[data-response-filter],[data-response-filter-other]').forEach(inp => { inp.oninput = () => { const q = inp.value.toLowerCase().trim(); const root = inp.nextElementSibling || inp.parentElement; root.querySelectorAll('[data-response-filter-label]').forEach(row => row.style.display = !q || row.dataset.responseFilterLabel.includes(q) ? '' : 'none'); }; inp.onkeydown = e => e.stopPropagation(); }); }
   function updateResponseCardState(base) { if (!base) return; const [scope,id] = base.split('.'); const a = responseActionById(scope,id); const card = panel.querySelector(`[data-response-action-card="${CSS.escape(scope)}.${CSS.escape(id)}"]`); if (!a || !card) return; const configured = responseActionConfigured(a); card.classList.toggle('disabled', !configured); const count = card.querySelector(`[data-response-card-count="${CSS.escape(scope)}.${CSS.escape(id)}"]`); if (count) count.textContent = responseActionCountText(a); const summary = card.querySelector(`[data-response-card-summary="${CSS.escape(scope)}.${CSS.escape(id)}"]`); if (summary) summary.textContent = responseActionSummary(a); }
@@ -587,80 +648,48 @@ function isDevCollapsed(key) { try { return sessionStorage.getItem('owa_dev_' + 
 function triggerFiltersHtml() {
     const f = ensureTriggerFilters(draft);
     const any = TRIGGER_FILTER_KEYS.some(k => f[k]);
-    const warn = !any ? `<div class="owa-warn"><b>Warning:</b> No trigger filters are enabled. This alarm will never enter a triggered state until at least one filter is selected.</div>` : '';
-    return `<h3 style="font-size:13px;margin:18px 0 6px">Trigger Filters</h3>` +
-      `<div class="owa-muted" style="margin-bottom:8px">Alarm will only trigger when the triggering entity type matches a checked filter. If none are selected, it will never trigger.</div>` +
-      `<div class="owa-section" id="owaTrigFilters" style="display:flex;flex-wrap:wrap;gap:10px">` +
-      `${TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;gap:8px;align-items:center;min-width:140px"><input type="checkbox" data-trigfilter="${k}" ${f[k] ? 'checked' : ''}> ${esc(TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}` +
+    const warn = !any ? `<div class="owa-warn">Tick at least one, or this alarm never goes off.</div>` : '';
+    return `<div id="owaTrigFilters" class="owa-checks">` +
+      `${TRIGGER_FILTER_KEYS.map(k => `<label><input type="checkbox" data-trigfilter="${k}" ${f[k] ? 'checked' : ''}> ${esc(TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}` +
       `</div>` + warn;
   }
 
 
-  function zoneFloorName(z) { const first = floors()[0]?.id; const fid = z?.floor_id || first || 'floor_default'; return floors().find(f => f.id === fid)?.name || 'Ground Floor'; }
-  function zoneGroupName(z) { const g = groups().find(g => (g.zone_ids || []).includes(z?.id)); return g?.name || 'Ungrouped'; }
-  function zonesGroupedHtml(zoneIds, emptyText = 'No zones.') {
-    const wanted = new Set(zoneIds || []);
-    const rows = zones().filter(z => wanted.has(z.id)).sort((a,b) => (zoneFloorName(a)+'|'+zoneGroupName(a)+'|'+(a.name||a.id)).localeCompare(zoneFloorName(b)+'|'+zoneGroupName(b)+'|'+(b.name||b.id), undefined, {sensitivity:'base',numeric:true}));
-    if (!rows.length) return `<div class="owa-muted" style="padding:8px 0">${esc(emptyText)}</div>`;
-    let curFloor = '', curGroup = '', html = '<div style="padding:8px 0 2px">';
-    rows.forEach(z => {
-      const f = zoneFloorName(z), g = zoneGroupName(z);
-      if (f !== curFloor) { curFloor = f; curGroup = ''; html += `<div style="font-weight:800;color:#aaa;margin:8px 0 4px;text-transform:uppercase;font-size:10px;letter-spacing:.08em">${esc(f)}</div>`; }
-      if (g !== curGroup) { curGroup = g; html += `<div style="font-weight:700;color:#ccc;margin:5px 0 3px 12px">${esc(g)}</div>`; }
-      html += `<div style="margin:2px 0 2px 24px;color:#d8d8d8">• ${esc(z.name || z.id)}</div>`;
-    });
-    return html + '</div>';
-  }
-  function suppressionsGroupedHtml(eff) {
-    if (!eff.suppressions.length) return '<div class="owa-muted" style="padding:8px 0">No disarmed zones.</div>';
-    const byZone = new Map();
-    eff.suppressions.forEach(s => { if (!byZone.has(s.zoneId)) byZone.set(s.zoneId, []); byZone.get(s.zoneId).push(s); });
-    const rows = [...byZone.entries()].map(([zoneId, list]) => ({ zone: zones().find(z => z.id === zoneId), list })).filter(x => x.zone).sort((a,b) => (zoneFloorName(a.zone)+'|'+zoneGroupName(a.zone)+'|'+(a.zone.name||a.zone.id)).localeCompare(zoneFloorName(b.zone)+'|'+zoneGroupName(b.zone)+'|'+(b.zone.name||b.zone.id), undefined, {sensitivity:'base',numeric:true}));
-    let curFloor = '', curGroup = '', html = '<b>Disarmed zones:</b>';
-    rows.forEach(({zone, list}) => {
-      const f = zoneFloorName(zone), g = zoneGroupName(zone);
-      if (f !== curFloor) { curFloor = f; curGroup = ''; html += `<div style="font-weight:800;margin:8px 0 4px;text-transform:uppercase;font-size:10px;letter-spacing:.08em">${esc(f)}</div>`; }
-      if (g !== curGroup) { curGroup = g; html += `<div style="font-weight:700;margin:5px 0 3px 12px">${esc(g)}</div>`; }
-      list.forEach(s => html += `<div style="margin:2px 0 2px 24px">• ${esc(s.label)}</div>`);
-    });
-    return html;
-  }
-
-function effectiveDetailHtml(eff) {
-    const defaultTab = eff.suppressedZoneIds.length ? 'suppressed' : 'selected';
-    const selectedHtml = zonesGroupedHtml(eff.selectedZoneIds, 'No selected zones.');
-    const activeHtml = zonesGroupedHtml(eff.activeZoneIds, 'No armed zones.');
-    const suppressedHtml = suppressionsGroupedHtml(eff);
-    return `<div class="owa-section" id="owaEffState"><div style="font-weight:700;margin-bottom:6px">Effective state</div><div class="owa-counts"><button class="owa-count selected" data-eff-tab="selected">Selected ${eff.selectedZoneIds.length}</button><button class="owa-count active" data-eff-tab="active">Armed ${eff.activeZoneIds.length}</button><button class="owa-count suppressed" data-eff-tab="suppressed">Disarmed ${eff.suppressedZoneIds.length}</button></div><div class="owa-eff-panel selected" data-eff-panel="selected" style="display:${defaultTab === 'selected' ? '' : 'none'}">${selectedHtml}</div><div class="owa-eff-panel active" data-eff-panel="active" style="display:${defaultTab === 'active' ? '' : 'none'}">${activeHtml}</div><div class="owa-eff-panel suppressed" data-eff-panel="suppressed" style="display:${defaultTab === 'suppressed' ? '' : 'none'}">${suppressedHtml}</div></div>`;
-  }
-
-  const selectedSet = () => explicitZoneIds(m(draft));
-  const allSelected = ids => { const sel = selectedSet(); return ids.length > 0 && ids.every(id => sel.has(id)); };
-  const someSelected = ids => { const sel = selectedSet(); return ids.some(id => sel.has(id)); };
-  function setZoneIds(ids, checked) { const sel = selectedSet(); ids.forEach(id => checked ? sel.add(id) : sel.delete(id)); setExplicitZoneIds(m(draft), sel); draft.configured = true; }
-
   function renderTree(host) {
-    let html = '';
-    const fs = floors().length ? floors() : [{ id:'floor_default', name:'Ground Floor' }];
-    fs.forEach(f => {
-      const fids = zonesForFloor(f.id).map(z => z.id);
-      html += row('floor', f.id, f.name || f.id, allSelected(fids), someSelected(fids), 0, expanded.floors.has(f.id), true);
+    const mem = m(draft), at = home();
+    const grouped = new Set(groups().flatMap(g => g.zone_ids || []));
+    const line = (type, id, label, pad, isExpanded) => row(type, id, label, OW_AlarmMembers.state(mem, at, type, id), pad, isExpanded);
+    const zoneLine = pad => z => line('zone', z.id, z.name || z.id, pad);
+    let html = line('all', '', 'Everywhere', 0);
+    floors().forEach(f => {
+      html += line('floor', f.id, f.name || f.id, 0, expanded.floors.has(f.id));
       if (!expanded.floors.has(f.id)) return;
       groupRowsForFloor(f.id).forEach(({ g, zs }) => {
-        const gids = zs.map(z => z.id);
-        html += row('group', g.id, g.name || g.id, allSelected(gids), someSelected(gids), 22, expanded.groups.has(g.id), true);
-        if (expanded.groups.has(g.id)) zs.forEach(z => html += row('zone', z.id, z.name || z.id, selectedSet().has(z.id), false, 44, false, false));
+        html += line('group', g.id, g.name || g.id, 22, expanded.groups.has(g.id));
+        if (expanded.groups.has(g.id)) html += zs.map(zoneLine(44)).join('');
       });
-      ungroupedZonesForFloor(f.id).forEach(z => html += row('zone', z.id, z.name || z.id, selectedSet().has(z.id), false, 22, false, false));
+      html += ungroupedZonesForFloor(f.id).map(zoneLine(22)).join('');
     });
-    host.innerHTML = html || '<div class="owa-muted">No zones configured.</div>';
+    if (!floors().length) {
+      groups().forEach(g => {
+        html += line('group', g.id, g.name || g.id, 0, expanded.groups.has(g.id));
+        if (expanded.groups.has(g.id)) html += zonesForGroup(g.id).map(zoneLine(22)).join('');
+      });
+      html += zones().filter(z => !grouped.has(z.id)).map(zoneLine(0)).join('');
+    }
+    host.innerHTML = zones().length ? html : '<div class="owa-muted">No zones configured.</div>';
     host.querySelectorAll('[data-expand]').forEach(btn => btn.onclick = e => { e.preventDefault(); e.stopPropagation(); const set = btn.dataset.type === 'floor' ? expanded.floors : expanded.groups; set.has(btn.dataset.id) ? set.delete(btn.dataset.id) : set.add(btn.dataset.id); renderTree(host); });
-    host.querySelectorAll('input[data-type]').forEach(cb => { cb.indeterminate = cb.dataset.mixed === 'true'; cb.onchange = () => { const type = cb.dataset.type, id = cb.dataset.id; if (type === 'floor') setZoneIds(zonesForFloor(id).map(z => z.id), cb.checked); else if (type === 'group') setZoneIds(zonesForGroup(id).map(z => z.id), cb.checked); else setZoneIds([id], cb.checked); renderTree(host); }; });
+    host.querySelectorAll('input[data-type]').forEach(cb => {
+      cb.indeterminate = cb.dataset.mixed === 'true';
+      cb.onchange = () => { OW_AlarmMembers.set(mem, at, cb.dataset.type, cb.dataset.id, cb.checked); draft.configured = true; renderTree(host); };
+    });
   }
 
-  function row(type, id, label, checked, mixed, pad, isExpanded, expandable) {
-    const symbol = expandable ? (isExpanded ? '▾' : '▸') : '•';
-    return `<label class="owa-row" style="padding-left:${pad}px"><button class="owa-exp ${expandable ? '' : 'leaf'}" data-expand="1" data-type="${esc(type)}" data-id="${esc(id)}">${symbol}</button><input type="checkbox" data-type="${esc(type)}" data-id="${esc(id)}" data-mixed="${mixed && !checked ? 'true' : 'false'}" ${checked ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+  // isExpanded is undefined for a row with nothing under it.
+  function row(type, id, label, state, pad, isExpanded) {
+    const expander = isExpanded === undefined ? '<span class="owa-exp"></span>'
+      : `<button type="button" class="owa-exp" data-expand data-type="${type}" data-id="${esc(id)}" aria-expanded="${isExpanded}" aria-label="Show what is in ${esc(label)}">${isExpanded ? '▾' : '▸'}</button>`;
+    return `<label class="owa-row" style="padding-left:${pad}px">${expander}<input type="checkbox" data-type="${type}" data-id="${esc(id)}" data-mixed="${state === 'some'}" ${state === 'on' ? 'checked' : ''}><span>${esc(label)}</span></label>`;
   }
 
   window.OW_Alarms = { open, close, toggle, getAlarmEffectiveState };
