@@ -100,6 +100,8 @@ function startHAListener() {
     send({ type: "get_states" });
     // Fetch HA registries through the same forced-refresh path used by the Sync button.
     S.refetchHARegistry();
+    // Once everything above has arrived.
+    setTimeout(() => S.updateAlarmResponseAutomations().catch(e => console.warn("[OW-AlarmResponse] update failed:", e.message)), 60000);
   }
 
   function handleMsg(msg) {
@@ -250,8 +252,11 @@ function startHAListener() {
 
   // Called before the new state is stored, so our own writes and HA's report of them count once.
   function noteZoneSwitch(entityId, state) {
-    if (!entityId.startsWith('switch.overwatch_zone_') || isZoneScopeSwitch(entityId)) return;
-    if (S.isSwitchFlip(S.serverHaStates[entityId]?.state, state)) S.noteZoneFlip(entityId, state === 'on');
+    const isZone = entityId.startsWith('switch.overwatch_zone_') && !isZoneScopeSwitch(entityId);
+    if (!isZone && !isAlarmSwitch(entityId)) return;
+    if (!S.isSwitchFlip(S.serverHaStates[entityId]?.state, state)) return;
+    if (isZone) S.noteZoneFlip(entityId, state === 'on');
+    S.scheduleAlarmTriggerCheck();   // disarming stops an alarm's sirens, so do not wait for the next poll
   }
 
   const isAlarmSwitch = id => id.startsWith('switch.overwatch_alarm_');

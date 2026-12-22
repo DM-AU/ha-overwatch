@@ -50,6 +50,23 @@ server.listen(0, "127.0.0.1", async () => {
   const sync = async alarms => { calls = []; const r = await S.syncAlarmResponseAutomations(alarms); return r; };
   const reload = "POST /api/services/automation/reload";
   try {
+    // One-time update after starting (D-050): only what HA has, nothing added or deleted.
+    S.haRegistry = { entities: [{ entity_id: "siren.x" }] };
+    S.serverHaStates = {};
+    const sirenAlarm = (id, name) => ({ ...alarm(id, name), responses: { triggered_armed: { actions: [{ id: "s", type: "siren", enabled: true, entities: ["siren.x"], clear_mode: "when_alarm_clears" }] } } });
+    const two = [sirenAlarm("a", "One"), sirenAlarm("b", "Two")];
+    S.loadAlarms = () => two;
+    const before = read();
+    const cleanup = "ow_alarm_one_triggered_armed_cleanup_response";
+    write([...before, { id: cleanup, alias: "Made by an older version" }]);
+    await S.updateAlarmResponseAutomations();
+    assert.deepStrictEqual(read().map(a => a.id), [...before.map(a => a.id), cleanup]);
+    const off = read().find(a => a.id === cleanup).actions[0].choose[0].sequence;
+    assert.strictEqual(off[0].if[0].conditions[0].entity_id, "binary_sensor.overwatch_alarm_two_triggered_armed");
+    calls = []; await S.updateAlarmResponseAutomations(); assert.deepStrictEqual(calls, []);
+    write(before);
+    console.log("ok   an update rewrites existing automations once; a siren another alarm uses stays on while that one is Triggered");
+
     const many = Array.from({ length: 10 }, (_, i) => alarm(`p${i}`, `Plain ${i}`));
     let r = await sync([...many, alarm("f", "Front", "Hello")]);
     assert(r.ok && r.pushed.length === 1 && r.stale_deleted.length === 1, JSON.stringify(r));

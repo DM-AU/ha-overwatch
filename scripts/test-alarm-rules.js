@@ -111,7 +111,7 @@ home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed",
     alarmSelectedZones: a => zones.filter(z => a.zone_ids.includes(z.id)),
     zoneSwitchEntityIds: z => [sw(`zone_${z.id}`)], alarmSwitchEntityIds: a => [sw(`alarm_${a.id}`)],
     stateEntityOnAny: (ids, fallback) => S.serverHaStates[ids[0]] ? S.serverHaStates[ids[0]].state === "on" : fallback,
-    ghostedEntityIds: () => new Set(), isTriggeredStateValue: v => v === "on",
+    ghostedEntityIds: () => new Set(), isTriggeredStateValue: v => v === "on", alarmSirenList: () => [],
   });
   const states = on => {
     S.serverHaStates = {};

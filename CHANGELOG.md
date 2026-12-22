@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.39] - 2026-12-22
+
+### Changed
+- Disarming an alarm after it went off now stops its sirens at once, however it is disarmed: on a dashboard, in Home Assistant, by an automation, with a timer, or by disarming the zone that set it off. Before, a siren kept sounding for the "Silence after" time, and one set to "Do not silence automatically" did not stop at all. That option is now called "Only when the alarm is disarmed".
+- A siren that another alarm uses keeps sounding while that alarm is still Triggered, and a siren that was already on before the alarm went off is left on.
+- A siren under "While disarmed" or "Either way" is not started again by a detection that was already going on when you disarmed, only by a new one.
+
+### Fixed
+- Disarming a zone or using "disarm for" could take up to 5 seconds to end Triggered. It is now immediate.
+
 ## [0.05.36.38] - 2026-12-22
 
 Restart Home Assistant once after this update.

@@ -47,6 +47,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] `ha_overwatch.add_alarm_time` on an alarm panel starts the same timer, and the panel shows `timer_ends_at`
 - [ ] An alarm with no entry delay triggers at once and clears with its sensor, as before
 - [ ] With an entry delay the alarm counts down as Pending, disarming cancels it, and otherwise it goes off and runs its actions; an instant zone goes off at once
+- [ ] With a siren sounding for a Triggered alarm, disarming stops it within a second or two: the alarm, its zone, "disarm for", and the panel in Home Assistant
+- [ ] A siren set to silence when the alarm clears still stops by itself after its set time
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
 - [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed
