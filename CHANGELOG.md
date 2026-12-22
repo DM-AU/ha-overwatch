@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.50] - 2026-12-22
+
+### Added
+- The incident report is also attached to its email as a PDF, with the same timeline and pictures. Test reports have it too. If the PDF cannot be made or sent, the email still goes out without it.
+
 ## [0.05.36.49] - 2026-12-22
 
 ### Added

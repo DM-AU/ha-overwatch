@@ -109,4 +109,19 @@ const kinds = i => i.events.map(e => e.kind);
   h.inc.update([]);
   assert.strictEqual(h.finished.length, 1);
 }
-console.log("Incident report tests passed");
+// The PDF: many rows, letters beyond Latin, a picture and one that cannot be read.
+(async () => {
+  const fs = require("fs"), os = require("os");
+  const { incidentPdf } = require(path.join(core, "incident-pdf"));
+  const icon = path.join(__dirname, "..", "ha-overwatch", "icon.png");
+  const bad = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ow-pdf-")), "bad.jpg");
+  fs.writeFileSync(bad, "not a picture");
+  const events = Array.from({ length: 60 }, (_, k) => ({ id: k + 1, kind: k === 1 ? "triggered" : "detected", at: T0 + k * 1000, type: "motion", name: k === 1 ? "Noc" : "Čidlo Ω Датчик", zone: "Zahrada", alarm: "n" }));
+  const picture = (event, file) => ({ event, file, name: "Kamera", at: T0, media_id: "media-source://x/a.png", bytes: 10 });
+  const mail = buildIncidentEmail({ id: "1", started: T0, triggeredAt: T0, endedAt: T0, alarms: { n: { name: "Noc", triggered: true, on: false } }, events, pictures: [picture(1, icon), picture(2, bad), picture(3, icon)], open: ["Vrata"] }, { locale: "cs" });
+  const pdf = await incidentPdf(mail.report);
+  assert(pdf.subarray(0, 5).toString() === "%PDF-" && pdf.length > 10000);
+  assert((pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length > 1, "runs on to more pages");
+  if (process.env.OW_PDF_OUT) fs.writeFileSync(process.env.OW_PDF_OUT, pdf);
+  console.log("Incident report tests passed");
+})().catch(e => { console.error(e); process.exit(1); });

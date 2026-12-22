@@ -12,6 +12,7 @@
 | `alarm-arming.js` | What is not watched yet after arming: leaving delays, open doors (D-045). No I/O; `alarm-state.js` uses it, `ha-listener.js` reports changes |
 | `alarm-incidents.js` | Records an incident from the first detection until every alarm in it is over (D-054). No I/O; `incident-reports.js` feeds it |
 | `incident-email.js` | An incident as subject, text and HTML. No I/O |
+| `incident-pdf.js` | The same content as a PDF, drawn with `pdfkit` |
 | `incident-reports.js` | Joins the two to alarms, cameras and HA: who armed and disarmed, sending and retrying, the test report, deleting old pictures |
 | `ha-email.js` | Sends a message to an HA notify entity or action, with HTML and pictures for SMTP (D-055) |
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |

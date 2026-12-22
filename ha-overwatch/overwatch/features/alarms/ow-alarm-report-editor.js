@@ -8,9 +8,9 @@ const OW_AlarmReportEditor = (() => {
 
   const html = draft => `
       <label class="owa-row"><input type="checkbox" id="owaReport" ${draft.report?.enabled ? "checked" : ""}><span>Email a report when this alarm has gone off</span></label>
-      <p class="owa-muted">It says what set the alarm off, what was detected and when, and who disarmed it, with camera pictures from those zones. It is sent when the alarm is over: just after it is disarmed, or once it has been clear for two minutes. If it is still going after 15 minutes, you get what there is so far, and the full report at the end. Alarms that go off together share one report.</p>
+      <p class="owa-muted">It says what set the alarm off, what was detected and when, and who disarmed it, with camera pictures from those zones. The same report is attached as a PDF. It is sent when the alarm is over: just after it is disarmed, or once it has been clear for two minutes. If it is still going after 15 minutes, you get what there is so far, and the full report at the end. Alarms that go off together share one report.</p>
       <fieldset class="owa-pick"><legend>Send it to</legend><div class="owa-tree" id="owaReportTargets"><div class="owa-muted">Loading…</div></div></fieldset>
-      <label class="owa-field" style="margin-top:10px"><span>Days to keep the pictures, for every alarm</span><input id="owaReportDays" class="owa-input" type="number" min="1" max="365" disabled></label>
+      <label class="owa-field" style="margin-top:10px"><span>Days to keep the pictures and PDFs, for every alarm</span><input id="owaReportDays" class="owa-input" type="number" min="1" max="365" disabled></label>
       <button type="button" class="owa-btn" id="owaReportTest" style="margin:10px 0">Send a test report</button>
       <p class="owa-muted" id="owaReportStatus" role="status"></p>`;
 
@@ -38,7 +38,7 @@ const OW_AlarmReportEditor = (() => {
       say("Taking pictures and sending…");
       try {
         const r = await api("ow/alarm-reports/test", draft);
-        say(`Test report sent with ${r.pictures} picture${r.pictures === 1 ? "" : "s"}.${r.failed.length ? ` No picture from ${r.failed.join("; ")}.` : ""}`);
+        say(`Test report sent with ${r.pictures} picture${r.pictures === 1 ? "" : "s"}${r.pdf ? " and the PDF" : ", but without the PDF: see the add-on log"}.${r.failed.length ? ` No picture from ${r.failed.join("; ")}.` : ""}`);
       } catch (err) { say(`Test not sent: ${err.message}`); }
       button.disabled = false;
     };
@@ -63,7 +63,7 @@ const OW_AlarmReportEditor = (() => {
     days.value = data.keep_days;
     days.disabled = false;
     days.onchange = async () => {
-      try { await api("ow/alarm-reports", { keep_days: days.value }); say(`Pictures are kept for ${days.value} days.`); }
+      try { await api("ow/alarm-reports", { keep_days: days.value }); say(`Pictures and PDFs are kept for ${days.value} days.`); }
       catch (err) { say(`Not saved: ${err.message}`); }
     };
     if (data.last && !data.last.ok) say(`The last report could not be sent (${new Date(data.last.at).toLocaleString()}): ${data.last.error}${data.waiting ? " Overwatch keeps trying for a day." : ""}`);
