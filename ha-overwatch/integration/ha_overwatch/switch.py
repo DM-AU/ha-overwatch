@@ -16,7 +16,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from .const import DOMAIN
+from .const import DOMAIN, EVENT_COMMAND
 from . import ZoneCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -103,6 +103,10 @@ class OWSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):
     of device name or HA naming conventions.
     """
     _attr_should_poll = False
+    # Switches that stand for a set of zones tell the add-on about every turn_on
+    # and turn_off. HA reports a state change only when the state differs, so
+    # arming an alarm that is already on (Partial) would otherwise go unnoticed.
+    _announce_commands = False
 
     def __init__(self, coordinator, entity_id: str, unique_id: str, name: str, icon: str = "mdi:shield"):
         super().__init__(coordinator)
@@ -136,10 +140,17 @@ class OWSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):
     async def async_turn_on(self, **kwargs) -> None:
         self._is_on = True
         self.async_write_ha_state()
+        self._announce(True)
 
     async def async_turn_off(self, **kwargs) -> None:
         self._is_on = False
         self.async_write_ha_state()
+        self._announce(False)
+
+    def _announce(self, on: bool) -> None:
+        if self._announce_commands:
+            self.hass.bus.async_fire(
+                EVENT_COMMAND, {"entity_id": self.entity_id, "on": on}, context=self._context)
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -148,6 +159,8 @@ class OWSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):
 
 
 class OverwatchMasterSwitch(OWSwitch):
+    _announce_commands = True
+
     def __init__(self, c):
         super().__init__(c,
             entity_id="switch.overwatch_zone_master",
@@ -157,6 +170,8 @@ class OverwatchMasterSwitch(OWSwitch):
 
 
 class OverwatchAlarmSwitch(OWSwitch):
+    _announce_commands = True
+
     def __init__(self, c, a):
         aid = a["id"]
         super().__init__(c,
@@ -164,9 +179,13 @@ class OverwatchAlarmSwitch(OWSwitch):
             unique_id=f"overwatch_alarm_{aid}",
             name=f"Alarm: {a.get('name', aid)}",
             icon="mdi:shield-alert")
+        # Only for a switch HA has no saved state for: a new or renamed alarm.
+        self._is_on = bool(a.get("armed", False))
 
 
 class OverwatchGroupSwitch(OWSwitch):
+    _announce_commands = True
+
     def __init__(self, c, g):
         gid = g["id"]
         super().__init__(c,
@@ -187,6 +206,8 @@ class OverwatchZoneSwitch(OWSwitch):
 
 
 class OverwatchZoneFloorSwitch(OWSwitch):
+    _announce_commands = True
+
     def __init__(self, c, f):
         fid = f["id"]
         super().__init__(c,

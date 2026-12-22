@@ -2,6 +2,7 @@
 /* HA Overwatch server routes: alarms, effective and triggered alarm state, automation error acknowledge, automation on/off, alarm response sync.
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
+const S = require("../core/shared");
 let ctx;
 let buildAlarmEffectiveState, buildAlarmTriggeredState, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations;
 
@@ -22,6 +23,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       const body = await readBody(req);
       const alarms = Array.isArray(body) ? body : (body?.alarms || []);
       saveAlarms(alarms);
+      S.alarmRules?.scheduleEvaluate();
       let response_sync = null;
       try { response_sync = await syncAlarmResponseAutomations(alarms); }
       catch (syncErr) {

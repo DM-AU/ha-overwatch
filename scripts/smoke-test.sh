@@ -25,6 +25,9 @@ bash scripts/check-integration.sh
 echo "== HA connection tests"
 node scripts/test-ha-connection.js
 
+echo "== Alarm rules tests"
+node scripts/test-alarm-rules.js
+
 echo "== Device changes tests"
 node scripts/test-device-changes.js
 

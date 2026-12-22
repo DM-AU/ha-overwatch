@@ -2,6 +2,7 @@
 /* HA Overwatch server routes: zone feed for the HA integration, camera snapshot cache, live camera streams, retired camera proxy.
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
+const S = require("../core/shared");
 let ctx;
 let SNAPSHOT_CACHE_TTL_MS, SNAPSHOT_GLOBAL_CONCURRENCY, SNAPSHOT_MAX_BYTES, SNAPSHOT_STALE_TTL_MS, cameraBackoff, cameraSnapshotCache, cameraSnapshotInflight, cameraStreams, err, json, loadAlarms, loadFloors, loadGroups, loadZones, refreshSnapshotSingleFlight, resolveCameraEntityIdFromSnapshotKey, sendSnapshotBuffer, sendSnapshotPlaceholder, snapshotCorsHeaders, snapshotQueue;
 // Read through ctx because server.js reassigns them: snapshotActiveFetches
@@ -53,6 +54,8 @@ async function handle(req, res, pathname, requestSearch, who) {
           raw_id:   a.id,
           builtin:  !!a.builtin,
           role:     a.role || null,
+          // Starting state of a new switch, which a renamed alarm gets too. HA keeps it after that.
+          armed:    S.alarmRules?.wasOn(a.id) ?? a.default_armed === true,
         })),
         camera_groups: groups
           .filter(g => (g.zone_ids || []).some(zid =>

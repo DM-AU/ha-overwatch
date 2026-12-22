@@ -210,7 +210,7 @@ function renderStatusDropdown() {
     const storageKey  = "ddGroup___ungrouped";
     const collapsed   = localStorage.getItem(storageKey) !== "expanded";
     const allArmed    = ungroupedZones.length > 0 && ungroupedZones.every(z => getZoneState(z) !== 'disabled');
-    const allDisarmed = ungroupedZones.every(z => z.enabled === false || !masterEnabled);
+    const allDisarmed = ungroupedZones.every(z => !zoneIsArmed(z));
     const anyTriggered = ungroupedZones.some(z => getZoneState(z) === "triggered");
     const someArmed   = !allArmed && !allDisarmed;
     const allHidn     = ungroupedZones.length > 0 && ungroupedZones.every(z => z.hidden);
@@ -258,7 +258,7 @@ function renderStatusDropdown() {
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${allHidden ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
         >${allHidden ? eyeClosed : eyeOpen}</button>
         <label class="zone-toggle-switch" style="flex-shrink:0;${!canArmDisarm() ? 'opacity:0.4;pointer-events:none;' : ''}">
-          <input type="checkbox" id="masterToggleChk" ${masterEnabled ? "checked" : ""} ${!canArmDisarm() ? "disabled" : ""}>
+          <input type="checkbox" id="masterToggleChk" ${masterSwitchEnabled() ? "checked" : ""} ${!canArmDisarm() ? "disabled" : ""}>
           <span class="zone-toggle-track"></span>
         </label>
       </div>
