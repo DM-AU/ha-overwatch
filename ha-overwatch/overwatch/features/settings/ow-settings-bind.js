@@ -177,13 +177,8 @@ function settingsBindPanel(panel, isAdmin) {
 
   // ── Status panel visibility ───────────────────────────────────
   const hideZoneChk = document.getElementById("hideZoneStatusChk");
-  const hideCamChk  = document.getElementById("hideCamStatusChk");
   if (hideZoneChk) hideZoneChk.onchange = () => {
     localStorage.setItem("ow_hide_zone_status", hideZoneChk.checked);
-    applyStatusVisibility();
-  };
-  if (hideCamChk) hideCamChk.onchange = () => {
-    localStorage.setItem("ow_hide_camera_status", hideCamChk.checked);
     applyStatusVisibility();
   };
 

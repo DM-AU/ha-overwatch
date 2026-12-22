@@ -4,6 +4,21 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.25] - 2026-12-22
+
+### Changed
+- The alarm status and camera menus are now one. A single bar at the top of the page shows the alarm state, any running timer and how many cameras are on. It opens an overlay across the whole page, with alarms on one side and areas on the other. Each area lists its zones with their cameras. It uses more columns on a wide screen, one on a phone, and scrolls when needed.
+- Areas start open; each device remembers the ones you fold away. Tapping a zone's name closes the overlay and highlights the zone on the map. Opening an area no longer highlights it on the map, which is covered.
+- The camera button on an area, on a zone with more than one camera, or on "All zones" turns all of those cameras on or off.
+- Settings has one "Hide the status bar" option for the joined bar, in place of one each for zones and cameras. "Hide Camera Status" no longer does anything.
+
+### Added
+- Tap an alarm's name in the overlay to see its zones, each with its state and a switch.
+
+### Fixed
+- Turning off one camera also stopped the other cameras in its zone from showing, or turned them off.
+- Turning one camera on after turning all cameras off had no effect.
+
 ## [0.05.36.24] - 2026-12-22
 
 Restart Home Assistant once after this update.

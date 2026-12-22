@@ -57,12 +57,6 @@ function bindSidebarToggle() {
     const settingsPanel = document.getElementById("settingsPanel");
     if (settingsPanel) settingsPanel.remove();
     if (editorMode) { editorMode = false; renderZonesEditor(); renderZones(); }
-    // Close camera dropdown if open
-    const camDd = document.getElementById("camStatusDd");
-    if (camDd && camDd.style.display !== "none") {
-      camDd.style.display = "none";
-      localStorage.setItem("cam_status_open", "false");
-    }
   }
 
   function expand() {

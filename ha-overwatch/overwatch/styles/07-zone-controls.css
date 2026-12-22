@@ -80,48 +80,59 @@
 .ha-tab-panel { display: block; }
 
 /* ============================================================
- * STATUS BAR DROPDOWN (issue 20)
+ * STATUS OVERLAY: opens from the status bar and covers the page
  * ============================================================ */
 .status-dropdown {
   position: fixed;
-  top: 50px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 601;
-  background: rgba(14,14,14,0.97);
-  border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0,0,0,0.6);
-  min-width: 320px;
-  max-width: calc(100vw - 40px);
-  overflow: hidden;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(10,10,11,0.97); /* no blur: too slow on old tablets */
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
-.status-dd-header {
-  display: none; /* master row is now inside the scroll container */
+.status-close { position: fixed; top: 6px; right: 16px; width: 44px; height: 44px; border-radius: 10px; border: 1px solid #3a3d41; background: #1a1c1e; color: #fff; font-size: 16px; cursor: pointer; z-index: 3; }
+.status-dd-zones { max-width: 1700px; margin: 0 auto; padding: 60px 16px 24px; box-sizing: border-box; display: flex; align-items: flex-start; gap: 20px; }
+.status-dd-zones h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #a9adb2; }
+.ow-dd-alarms { flex: 0 0 380px; min-width: 0; }
+.ow-dd-areas { flex: 1; min-width: 0; }
+.ow-areas { column-width: 340px; column-gap: 12px; }
+.ow-area, .status-dd-master, #statusDdAlarms:not(:empty) { background: #141617; border: 1px solid #2a2c2f; border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.ow-area:empty { display: none; }
+.ow-area-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ow-area-title { padding: 8px 14px 4px; font-size: 12px; font-weight: 700; color: #a9adb2; }
+@media (max-width: 800px) {
+  .status-dd-zones { display: block; padding: 76px 10px 24px; }
 }
+@media (max-width: 600px) {
+  #statusContainer .status-bar { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 140px); box-sizing: border-box; }
+}
+
+/* Cameras in the overlay and the status bar (features/cameras/ow-cam-status-bar.js) */
+.status-cams { display: flex; align-items: center; gap: 5px; padding-left: 10px; margin-left: 4px; border-left: 1px solid #3a3d41; font-size: 12px; color: #d5d8db; }
+.status-cams:empty { display: none; }
+.status-cams.live { color: #ff6b61; }
+.status-cams.off, .ow-cam-all.off, .ow-cam-row.off { color: #8b9095; }
+.status-chevron { margin-left: 4px; opacity: 0.5; flex-shrink: 0; transition: transform 0.2s; }
+#statusContainer.open .status-chevron { transform: rotate(180deg); }
+.ow-cam-all { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid #3a3d41; background: none; color: #d5d8db; font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; }
+.ow-cam-all.some { color: #ff9f0a; }
+.ow-cam-all:disabled { opacity: 0.5; cursor: default; }
+.ow-cam-row { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 34px; color: #d5d8db; }
+.ow-cam-row svg { flex-shrink: 0; }
+/* Blue, because red and green mean Armed and Disarmed */
+.ow-cam-row .zone-toggle-switch input:checked + .zone-toggle-track { background: rgba(10,120,209,0.55); }
+.ow-cam-row .zone-toggle-switch input:checked + .zone-toggle-track::after { background: #8fc1ea; }
+.ow-cam-row .zone-toggle-switch input:not(:checked) + .zone-toggle-track { background: #33363a; }
+.ow-cam-row .zone-toggle-switch input:not(:checked) + .zone-toggle-track::after { background: #a9adb2; }
+.ow-cam-name { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ow-cam-state { font-size: 11px; color: #a9adb2; }
+.ow-cam-state.live { color: #ff6b61; font-weight: 700; }
+
 .status-dd-master {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #aaa;
-  cursor: default;
-  width: 100%;
-  padding: 7px 14px;
-  box-sizing: border-box;
-  position: sticky;
-  top: 0;
-  background: rgba(18,18,18,0.98);
-  z-index: 1;
-}
-.status-dd-zones {
-  padding: 6px 0;
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  min-height: 48px;
+  padding: 0 14px;
 }
 .status-dd-empty {
   padding: 12px 14px;
@@ -133,25 +144,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
+  min-height: 40px;
+  padding: 0 14px;
   box-sizing: border-box;
   transition: background 0.1s;
   cursor: pointer;
 }
 .status-dd-zone:hover { background: rgba(255,255,255,0.04); }
-.status-dd-zone.status-dd-zone-indented {
-  padding-left: 52px;
-}
 .status-dd-group-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  min-height: 48px;
+  padding: 0 14px;
   box-sizing: border-box;
   cursor: pointer;
-  border-top: 1px solid rgba(255,255,255,0.06);
-  margin-top: 2px;
-  background: rgba(255,255,255,0.02);
+  background: rgba(255,255,255,0.03);
 }
 .status-dd-group-header:hover { background: rgba(255,255,255,0.05); }
 .status-dd-group-header .status-dd-chevron {
@@ -160,43 +168,39 @@
   width: 14px !important;
   text-align: center;
 }
-.status-dd-group-header.ungrouped-header {
-  border-top: 1px solid rgba(255,255,255,0.08);
-  margin-top: 4px;
-}
 /* Polygon highlight when group selected in editor */
 .zone-polygon.group-highlight {
   stroke-width: 2px !important;
   opacity: 0.75 !important;
 }
 .status-dd-zname {
-  font-size: 12px;
-  color: #ccc;
+  font-size: 13px;
+  color: #e4e6e8;
   flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .status-dd-state {
-  font-size: 10px;
-  font-family: monospace;
-  opacity: 0.8;
+  font-size: 12px;
+  font-weight: 700;
   flex-shrink: 0;
-  min-width: 52px;  /* wide enough for "triggered" */
-  text-align: right;
+  text-transform: capitalize;
 }
+.status-dd-state.armed, .status-dd-state.triggered { color: #ff6b61; }
+.status-dd-state.disarmed { color: #32d74b; }
+.status-dd-state.fault { color: #ff9f0a; }
 
-/* Once dragged the status dropdown follows */
-.status-dropdown[style*="left:"] {
-  transform: none;
-}
-
-/* Alarms at the top of the status dropdown, with their timers */
-#statusDdAlarms:not(:empty) { border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 4px; }
+/* Alarms in the status overlay, with their zones and timers */
 .ow-alarm-row { border-top: 1px solid rgba(255,255,255,0.05); }
 .ow-alarm-row:first-child { border-top: none; }
 .ow-alarm-head { display: flex; align-items: center; gap: 8px; padding: 2px 14px; min-height: 44px; }
-.ow-alarm-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: #eee; }
+.ow-alarm-name { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; font-size: 14px; font-weight: 600; font-family: inherit; color: #eee; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.ow-alarm-name svg { color: #a9adb2; flex-shrink: 0; transition: transform 0.2s; }
+.ow-alarm-name[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ow-alarm-zones { padding: 0 0 8px; background: rgba(255,255,255,0.02); }
+.ow-alarm-zone { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 24px; }
+.ow-alarm-zone-name { flex: 1; min-width: 0; font-size: 13px; color: #e4e6e8; }
 .ow-alarm-name small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: #a9adb2; }
 .ow-alarm-state { font-size: 12px; font-weight: 700; }
 .ow-alarm-clock { width: 40px; height: 40px; padding: 0; border: 0; background: none; color: #c4c8cc; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }

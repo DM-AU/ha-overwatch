@@ -95,6 +95,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-041 Alarm timers run in the add-on** (2026-12-22, the owner). A timer belongs to one alarm and is saved with its end time in `alarm_timers.json`, not as a Home Assistant timer helper, so nobody has to create helpers and it survives a restart of either side. The first press disarms an alarm that is on, to arm again later, or sets a time to arm a Disarmed one; each press adds its amount. Stop returns the alarm to how it was before the timer, including which zones of a Partial alarm were Armed. A newer instruction to the same alarm cancels its timer; disarming a different alarm that shares zones does not. A timer that ends while Home Assistant is away waits for it to return. Home Assistant sees and controls timers through the alarm panels and three actions.
 
+**D-042 One status bar, and each camera decides for itself** (2026-12-22, the owner asked for the joined bar). Alarms, zones and cameras share one status bar that opens a full-page overlay: alarms, each expandable to its zones, and areas with their zones and cameras. A camera shows or not by its own switch. The "all cameras", group and zone camera switches are commands to their cameras, as with zones in D-038; their own state is not consulted, except that a pinned camera in no zone also follows "all cameras", because that command does not reach it.
+
 ## Deferred
 
 - Entry and exit delays were deferred in July 2026; now planned in Phase 3 (timers to arm or disarm later are D-041).

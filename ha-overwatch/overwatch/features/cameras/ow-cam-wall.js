@@ -9,78 +9,7 @@ CW.camUpdateInterval = null;
 function camUpdate() {
   CW.renderCameraGrid();
 
-  const OW       = window.OW;
-  if (!OW) return;
-  const zones    = OW.zones || [];
-  const groups   = OW.groups || [];
-  const activeCams = CW.getActiveCameras();
-  const activeIds  = new Set(activeCams.map(c => c.id));
-
-  // ── Master dot (in status pill) ────────────────────────────
-  const allCams = zones.flatMap(z => z.cameras || []);
-  const mDot    = CW.camsDotState(allCams, activeIds);
-  const masterDotEl = document.querySelector('#camStatusToggle .zone-list-dot');
-  if (masterDotEl) {
-    masterDotEl.style.background = mDot.dim ? '#555' : mDot.colour;
-    masterDotEl.style.opacity    = mDot.dim ? '0.35' : '1';
-    masterDotEl.classList.toggle('flashing', !mDot.dim && mDot.flash);
-  }
-
-  // ── Dropdown dots (only if open) ───────────────────────────
-  const dd = document.getElementById('camStatusDd');
-  if (!dd || dd.style.display === 'none') return;
-
-  // Master dot inside dropdown
-  const ddMasterDot = dd.querySelector('.cam-status-master .zone-list-dot');
-  if (ddMasterDot) {
-    ddMasterDot.style.background = mDot.dim ? '#555' : mDot.colour;
-    ddMasterDot.style.opacity    = mDot.dim ? '0.35' : '1';
-    ddMasterDot.classList.toggle('flashing', !mDot.dim && mDot.flash);
-  }
-
-  // Group dots
-  dd.querySelectorAll('.cam-dd-group-header').forEach(hdr => {
-    const gid   = hdr.dataset.groupId;
-    const group = groups.find(g => g.id === gid);
-    if (!group) return;
-    const gDot  = CW.groupDotState(group, zones, activeIds);
-    const dot   = hdr.querySelector('.zone-list-dot');
-    if (dot) {
-      dot.style.background = gDot.dim ? '#555' : gDot.colour;
-      dot.style.opacity    = gDot.dim ? '0.35' : '1';
-      dot.classList.toggle('flashing', !gDot.dim && gDot.flash);
-    }
-  });
-
-  // Zone dots
-  dd.querySelectorAll('.cam-dd-zone-header').forEach(hdr => {
-    const zid  = hdr.dataset.zoneId;
-    const zone = zones.find(z => z.id === zid);
-    if (!zone) return;
-    const zDot = CW.zoneDotState(zone, activeIds);
-    const dot  = hdr.querySelector('.zone-list-dot');
-    if (dot) {
-      dot.style.background = zDot.dim ? (zone.colorHex || '#0096ff') : zDot.colour;
-      dot.style.opacity    = zDot.dim ? '0.35' : '1';
-      dot.classList.toggle('flashing', !zDot.dim && zDot.flash);
-    }
-  });
-
-  // Camera dots
-  dd.querySelectorAll('.cam-dd-cam-row').forEach(row => {
-    const toggle = row.querySelector('.cam-entity-toggle');
-    if (!toggle) return;
-    const camId  = toggle.dataset.camId;
-    const camOn  = CW.camIsEnabled('camera', camId);
-    const isActive = activeIds.has(camId);
-    const cDot   = CW.camDotColour(camOn, isActive && camOn);
-    const dot    = row.querySelector('.zone-list-dot');
-    if (dot) {
-      dot.style.background = cDot.colour;
-      dot.style.opacity    = camOn ? '1' : '0.3';
-      dot.classList.toggle('flashing', cDot.flash);
-    }
-  });
+  CW.renderCameraStatusBar();
 }
 
 /* ── Modal bindings ─────────────────────────────────────────── */
@@ -277,18 +206,6 @@ async function initCameraPage() {
 
   // Poll every 2s for zone state changes
   CW.camUpdateInterval = setInterval(camUpdate, 2000);
-
-  // Close camera dropdown when clicking outside it
-  document.addEventListener('pointerdown', e => {
-    const dd = document.getElementById('camStatusDd');
-    const bar = document.getElementById('camStatusToggle');
-    if (!dd || dd.style.display === 'none') return;
-    if (!dd.contains(e.target) && !bar?.contains(e.target)) {
-      CW.camStatusOpen = false;
-      dd.style.display = 'none';
-      localStorage.setItem('cam_status_open', 'false');
-    }
-  });
 
   // Pause camera updates when tab is hidden — reduces HA/Protect load significantly
   document.addEventListener('visibilitychange', () => {

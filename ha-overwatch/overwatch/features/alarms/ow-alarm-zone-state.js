@@ -144,7 +144,6 @@ function refreshMonitoringStatusBar() {
   if (masterState) {
     masterState.textContent = eff.label.toLowerCase().replace(" ", "_");
     masterState.style.color = eff.colour;
-    masterState.style.opacity = "0.85";
   }
 }
 

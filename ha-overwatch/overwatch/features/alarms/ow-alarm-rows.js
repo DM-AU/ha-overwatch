@@ -1,4 +1,4 @@
-/* HA Overwatch: alarms in the status dropdown, each with its state, a toggle and a timer (D-041).
+/* HA Overwatch: alarms in the status overlay, each with its state, its zones, a toggle and a timer (D-041).
  * Classic script sharing globals with the dashboard runtime; loaded after ow-alarm-zone-state.js.
  * The timers themselves run on the server (server-modules/core/alarm-timers.js); this only shows them
  * and passes on button presses. */
@@ -10,6 +10,7 @@ let owAlarmTimers = new Map();   // alarm id -> { kind: "disarm" | "arm", ends_a
 let owAlarmClockOffset = 0;      // server clock minus this device's clock
 let owAlarmTicker = null;
 const owAlarmOpen = new Set();   // alarms whose timer buttons are showing
+const owAlarmZonesOpen = new Set(); // alarms whose zones are showing
 
 async function loadAlarmRows() {
   try {
@@ -70,6 +71,36 @@ function alarmStepLabel(min) {
   return min >= 60 && min % 60 === 0 ? `+${min / 60} h` : `+${min} min`;
 }
 
+// An alarm's zones by group, each with its own toggle. A zone switched here changes every alarm it is in (D-038).
+function alarmZonesHtml(alarm, zoneIds, lock) {
+  const byName = (a, b) => (a.name || a.id).localeCompare(b.name || b.id);
+  const own = zones.filter(z => zoneIds.includes(z.id)).sort(byName);
+  if (!own.length) return `<div class="ow-alarm-zones"><div class="ow-area-title">No zones in this alarm</div></div>`;
+  const grouped = new Set(groups.flatMap(g => g.zone_ids || []));
+  const parts = [...groups].sort(byName)
+    .map(g => ({ name: g.name || g.id, zones: own.filter(z => (g.zone_ids || []).includes(z.id)) }))
+    .concat({ name: "Ungrouped", zones: own.filter(z => !grouped.has(z.id)) })
+    .filter(p => p.zones.length);
+  const row = z => {
+    const armed = zoneIsArmed(z), st = getZoneState(z);
+    const label = st === "triggered" ? "Triggered" : st === "fault" ? "Fault" : armed ? "Armed" : "Disarmed";
+    const colour = { Triggered: "#ff6b61", Fault: "#ff9f0a", Armed: "#ff6b61", Disarmed: "#32d74b" }[label];
+    const name = escapeHtml(z.name || z.id);
+    return `
+      <div class="ow-alarm-zone">
+        <span class="zone-list-dot${st === "triggered" ? " flashing" : ""}" style="background:${colour};flex-shrink:0;"></span>
+        <span class="ow-alarm-zone-name">${name}</span>
+        <span class="ow-alarm-state" style="color:${colour}">${label}</span>
+        <label class="zone-toggle-switch" style="flex-shrink:0;${lock ? "opacity:0.4;" : ""}">
+          <input type="checkbox" data-alarm-zone="${escapeHtml(z.id)}" aria-label="Arm ${name}" ${armed ? "checked" : ""} ${lock}>
+          <span class="zone-toggle-track"></span>
+        </label>
+      </div>`;
+  };
+  return `<div class="ow-alarm-zones">${parts.map(p =>
+    (parts.length > 1 ? `<div class="ow-area-title">${escapeHtml(p.name)}</div>` : "") + p.zones.map(row).join("")).join("")}</div>`;
+}
+
 const ALARM_ROW_COLOURS = { armed: "#ff6b61", partial: "#ff9f0a", disarmed: "#32d74b" };
 
 function alarmRowHtml(alarm) {
@@ -81,9 +112,12 @@ function alarmRowHtml(alarm) {
   const id = escapeHtml(alarm.id), name = escapeHtml(alarm.name || alarm.id);
   const lock = canArmDisarm() ? "" : "disabled";
   const open = owAlarmOpen.has(alarm.id);
+  const zonesOpen = owAlarmZonesOpen.has(alarm.id);
+  const total = eff.selectedZoneIds.length;
   const detail = timer
     ? `${timer.kind === "disarm" ? "Arms again in" : "Arms in"} <span data-alarm-left="${id}">${alarmTimeLeft(timer)}</span>`
-    : eff.state === "partial" ? `${eff.activeZoneIds.length} of ${eff.selectedZoneIds.length} zones armed` : "";
+    : eff.state === "partial" ? `${eff.activeZoneIds.length} of ${total} zones armed`
+    : `${total} zone${total === 1 ? "" : "s"}`;
   const panel = !open ? "" : `
     <div class="ow-alarm-timer">
       ${timer
@@ -99,7 +133,10 @@ function alarmRowHtml(alarm) {
     <div class="ow-alarm-row" data-alarm-id="${id}">
       <div class="ow-alarm-head">
         <span class="zone-list-dot" style="background:${colour};flex-shrink:0;"></span>
-        <span class="ow-alarm-name">${name}${detail ? `<small>${detail}</small>` : ""}</span>
+        <button type="button" class="ow-alarm-name" data-alarm-act="zones" aria-expanded="${zonesOpen}" title="Show the zones">
+          <span>${name}<small>${detail}</small></span>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
         <span class="ow-alarm-state" style="color:${colour}">${label}</span>
         <button type="button" class="ow-alarm-clock${timer ? " on" : ""}" data-alarm-act="open" aria-expanded="${open}" aria-label="Timer for ${name}">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>
@@ -108,7 +145,7 @@ function alarmRowHtml(alarm) {
           <input type="checkbox" data-alarm-toggle aria-label="Arm ${name}" ${off ? "" : "checked"} ${lock}>
           <span class="zone-toggle-track"></span>
         </label>
-      </div>${panel}
+      </div>${panel}${zonesOpen ? alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
     </div>`;
 }
 
@@ -155,12 +192,17 @@ function mountAlarmRows() {
     if (btn.dataset.alarmAct === "open") {
       if (!owAlarmOpen.delete(id)) owAlarmOpen.add(id);
       renderAlarmRows();
+    } else if (btn.dataset.alarmAct === "zones") {
+      if (!owAlarmZonesOpen.delete(id)) owAlarmZonesOpen.add(id);
+      renderAlarmRows();
     } else if (canArmDisarm()) {
       sendAlarmTimer(id, btn.dataset.alarmAct, Number(btn.dataset.min) || undefined);
     }
   });
   host.addEventListener("change", e => {
-    if (!e.target.matches("[data-alarm-toggle]") || !canArmDisarm()) return;
+    if (!canArmDisarm()) return;
+    if (e.target.dataset.alarmZone) setZoneEnabled(e.target.dataset.alarmZone, e.target.checked);
+    if (!e.target.matches("[data-alarm-toggle]")) return;
     const id = e.target.closest("[data-alarm-id]").dataset.alarmId;
     const alarm = owAlarmList.find(a => a.id === id);
     if (alarm) owCallSwitch(`switch.overwatch_alarm_${nameSlug(alarm.name) || alarm.id}`, e.target.checked);
