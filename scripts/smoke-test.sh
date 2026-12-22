@@ -96,6 +96,10 @@ check /ow/zone-files/index.json
 check /ow/device-changes
 check /ow/device-changes/settings
 
+echo "== Idle connections outlive the integration's 5 s poll"
+curl -s -D - -o /dev/null "http://localhost:$PORT/ow/health" | grep -qi '^keep-alive: timeout=65' || { echo "FAIL keep-alive timeout is not 65 s"; exit 1; }
+echo "ok   keep-alive"
+
 echo "== Config files are not served statically"
 BASE="http://localhost:$PORT"
 expect 404 GET /config/ui.yaml

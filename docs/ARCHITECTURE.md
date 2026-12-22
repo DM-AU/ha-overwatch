@@ -21,6 +21,7 @@ server.js  (Node, inside the add-on container)
 Home Assistant (Supervisor API at http://supervisor/core, token from SUPERVISOR_TOKEN)
    ^
    |  HTTP polling: /ow/zones hourly, /ow/triggered every 5 s
+   |  (the server keeps idle connections open for 65 s; it must stay well above the poll interval)
    |  events on HA's bus: the add-on fires ha_overwatch_zones_triggered when a zone starts or stops detecting
 ha_overwatch custom integration (Python, runs inside HA)
    creates switch.overwatch_*, binary_sensor.overwatch_*, sensor.overwatch_* entities
