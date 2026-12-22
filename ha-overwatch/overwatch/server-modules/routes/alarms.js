@@ -103,6 +103,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       else if (action === "stop") S.alarmTimers.stop(id);
       else if (action === "stay") S.alarmTimers.stay(id);
       else { err(res, "action must be add, stop or stay", 400); return true; }
+      S.noteDashboardUse(who, person);
       if (person) {
         const alarm = loadAlarms().find(a => a.id === id);
         S.notePinUse(who, person, S.alarmSwitchEntityIds(alarm).slice(0, 1), action === "stay" ? " until armed again" : first ? ` for ${minutes} min` : ` for ${minutes} min more`);
@@ -121,6 +122,23 @@ async function handle(req, res, pathname, requestSearch, who) {
       else await S.alarmPins.savePerson(body);
       json(res, { ok: true, ...S.alarmPins.list() });
     } catch (e) { err(res, e.message, e.status || 500); }
+    return true;
+  }
+
+  /* ── Incident reports (D-054), administrators only ── */
+  if (pathname === "/ow/alarm-reports" && req.method === "GET") {
+    try { json(res, { ...S.incidentSettings(), targets: await S.messageTargets() }); }
+    catch (e) { err(res, e.message, 500); }
+    return true;
+  }
+  if (pathname === "/ow/alarm-reports" && req.method === "POST") {
+    try { S.saveIncidentSettings(await readBody(req)); json(res, S.incidentSettings()); }
+    catch (e) { err(res, e.message, 400); }
+    return true;
+  }
+  if (pathname === "/ow/alarm-reports/test" && req.method === "POST") {
+    try { json(res, await S.sendTestReport(await readBody(req))); }
+    catch (e) { err(res, e.message, 502); }
     return true;
   }
 

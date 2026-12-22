@@ -47,7 +47,7 @@ function settingsDeviceChangesHtml(c) {
           <div class="settings-field">
             <label>Daily email through</label>
             <select id="devChgService"><option value="">Off (no email)</option></select>
-            <div style="font-size:10px;color:#555;margin-top:2px;">Lists Home Assistant's notify services, such as an SMTP or Google Mail integration. Sent only on days with changes, or while a zone device is unavailable.</div>
+            <div style="font-size:10px;color:#555;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. Sent only on days with changes, or while a zone device is unavailable.</div>
           </div>
           <div class="settings-field">
             <label>Send at</label>
@@ -78,18 +78,18 @@ async function settingsBindDeviceChanges() {
   const $ = id => document.getElementById(id);
   const status = (msg, colour = '#888') => { const s = $('devChgStatus'); if (s) { s.textContent = msg; s.style.color = colour; } };
 
-  const [settings, services, list] = await Promise.all([
+  const [settings, reports, list] = await Promise.all([
     fetch(apiPath('ow/device-changes/settings'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
-    fetch(apiPath('ow/ha-services') + '?domain=notify', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch(apiPath('ow/alarm-reports'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
     fetch(apiPath('ow/device-changes'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
   ]);
   if (!document.body.contains(section)) return; // Settings closed meanwhile
 
   const select = $('devChgService');
-  const names = [];
-  (Array.isArray(services) ? services : []).forEach(d => Object.keys(d?.services || {}).forEach(n => names.push('notify.' + n)));
-  if (settings?.email_service && !names.includes(settings.email_service)) names.push(settings.email_service);
-  names.sort().forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; select.appendChild(o); });
+  const targets = reports?.targets || [];
+  const chosen = settings?.email_service;
+  if (chosen && !targets.some(t => t.id === chosen)) targets.push({ id: chosen, name: chosen });
+  targets.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.email ? `Email: ${t.name}` : t.name; select.appendChild(o); });
 
   if (settings) {
     $('devChgHaNotify').checked = settings.ha_notification === true;
@@ -131,7 +131,7 @@ async function settingsBindDeviceChanges() {
     catch (e) { status('Not saved: ' + e.message, '#ff3b30'); }
   });
   $('devChgTest').addEventListener('click', async () => {
-    if (!select.value) { status('Choose a notify service first.', '#ff9500'); return; }
+    if (!select.value) { status('Choose who gets it first.', '#ff9500'); return; }
     status('Sending…');
     try {
       await save();

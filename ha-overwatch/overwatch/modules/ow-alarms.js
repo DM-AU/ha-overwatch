@@ -449,6 +449,7 @@ document.head.appendChild(s);
       return parts.join(', ') || 'None';
     },
     pause: () => OW_AlarmPauseEditor.summary(draft, haStates()),
+    report: () => OW_AlarmReportEditor.summary(draft),
     pin: () => draft.ask_pin ? 'Asked for when disarming on a dashboard' : 'Not asked for',
     timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min',
     actions() {
@@ -524,6 +525,7 @@ document.head.appendChild(s);
         ${sectionHtml('pin', 'PIN', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
           <p class="owa-muted">Also for its zones while the alarm is on, and for "disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
         ${sectionHtml('actions', 'What happens when it goes off', responseProfileHtml())}
+        ${sectionHtml('report', 'Incident report by email', OW_AlarmReportEditor.html(draft))}
         ${sectionHtml('timer', 'Timer buttons', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}
         ${sectionHtml('details', 'Description and Home Assistant name', `<label class="owa-field"><span>Description</span><textarea id="owaDesc" class="owa-input" rows="2" placeholder="Optional">${esc(draft.description)}</textarea></label><p class="owa-muted">In Home Assistant: <span id="owaEntity">${esc(alarmSwitchId(draft))}</span></p>`)}
       </div></div>`;
@@ -540,6 +542,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaAskPin').onchange = e => { draft.ask_pin = e.target.checked; };
     wireTiming();
     OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft);
+    OW_AlarmReportEditor.wire(panel.querySelector('[data-part=report]'), draft);
     const tree = panel.querySelector('#owaTree');
     if (tree) renderTree(tree);
     wireResponseControls();

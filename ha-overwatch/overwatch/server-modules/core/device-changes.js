@@ -11,7 +11,7 @@
  * Where changes go:
  *   - every dashboard's event log (Devices category), via /ow/device-changes and the health check,
  *   - an optional HA notification (persistent_notification, one card replaced on each change),
- *   - a daily email at a set time through an HA notify service, only on days with changes,
+ *   - a daily email at a set time through an HA notify entity or action (ha-email.js), only on days with changes,
  *     from an editable subject and body template.
  */
 const fs   = require("fs");
@@ -32,7 +32,7 @@ const KEEP_DAYS    = 30;
 
 const DEFAULT_SETTINGS = {
   ha_notification: false,       // HA notification bell, off by default
-  email_service: "",            // e.g. "notify.smtp"; empty = no email
+  email_service: "",            // a notify entity or action; empty = no email
   email_time: "08:00",          // local time (HA's time zone)
   email_subject: "HA Overwatch: device changes for {date}",
   email_body: "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n",
@@ -61,7 +61,7 @@ function saveDeviceChangeSettings(input) {
   if ("ha_notification" in input) next.ha_notification = input.ha_notification === true;
   if ("email_service" in input) {
     const svc = String(input.email_service || "").trim();
-    if (svc && !/^notify\.[a-z0-9_]+$/.test(svc)) throw new Error("Email service must be a notify service, such as notify.smtp");
+    if (svc && !/^notify\.[a-z0-9_]+$/.test(svc)) throw new Error("The email must go to a notify entity or action, such as notify.smtp");
     next.email_service = svc;
   }
   if ("email_time" in input) {
@@ -315,9 +315,7 @@ async function sendDeviceChangesEmail({ test = false } = {}) {
   const sample = pending.length ? pending : [];
   const title = (test ? "[Test] " : "") + renderDeviceChangesTemplate(settings.email_subject, sample, date, unavailable);
   const message = renderDeviceChangesTemplate(settings.email_body, sample, date, unavailable);
-  const service = settings.email_service.replace(/^notify\./, "");
-  const r = await S._haApiRequest("POST", `/api/services/notify/${encodeURIComponent(service)}`, { title, message });
-  if (r.status < 200 || r.status >= 300) throw new Error(`HA answered ${r.status}: ${String(r.body || "").slice(0, 200)}`);
+  await S.sendHaMessage(settings.email_service, { subject: title, text: message });
   if (!test) {
     const fresh = loadDeviceChanges();
     fresh.last_email_seq = Math.max(fresh.last_email_seq, 0, ...pending.map(c => c.seq));

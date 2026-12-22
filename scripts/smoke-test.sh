@@ -35,6 +35,7 @@ node scripts/test-alarm-members.js
 node scripts/test-alarm-pause.js
 node scripts/test-alarm-pins.js
 node scripts/test-alarm-sirens.js
+node scripts/test-alarm-incidents.js
 node scripts/test-automation-alarms.js
 
 echo "== Device changes tests"
@@ -153,6 +154,8 @@ expect 200 GET /ow/vendor/hls.light.min.js -b "$JAR"
 expect 403 POST /ow/arm-allowed-ips -b "$JAR" -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'
 echo "== PINs: only admins list or add people"
 expect 403 GET /ow/alarm-pins -b "$JAR"
+expect 403 GET /ow/alarm-reports -b "$JAR"
+expect 403 POST /ow/alarm-reports/test -b "$JAR" -H 'Content-Type: application/json' -d '{}'
 expect 403 POST /ow/alarm-pins -b "$JAR" -H 'Content-Type: application/json' -d '{"name":"x","pin":"1234"}'
 expect 403 POST /ow/alarm-pins/remove -b "$JAR" -H 'Content-Type: application/json' -d '{"id":"x"}'
 echo "== Device changes: panels read the list, only admins see or change settings"
