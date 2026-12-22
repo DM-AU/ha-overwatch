@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.27] - 2026-12-22
+
+Restart Home Assistant once after this update, then refresh any open Home Assistant page.
+
+### Added
+- An alarm card for Home Assistant dashboards, for people who use Home Assistant rather than an Overwatch dashboard. It shows each alarm you choose as Armed, Partial, Disarmed or Triggered, with Arm and Disarm buttons, plus buttons that disarm for a time (or arm in a while), the running countdown, who started it, and Stop. To add it, edit a dashboard, choose Add card and search for "Overwatch alarms". The alarms, title and plus amounts are in the card's settings. There is nothing else to install.
+
 ## [0.05.36.26] - 2026-12-22
 
 ### Changed

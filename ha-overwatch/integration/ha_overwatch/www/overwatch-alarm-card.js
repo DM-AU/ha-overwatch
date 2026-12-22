@@ -1,0 +1,204 @@
+/* Overwatch alarm card for Home Assistant dashboards (D-043).
+ * Shows chosen Overwatch alarms with Arm / Disarm, "plus" timer buttons, the countdown and Stop. It talks only to
+ * the alarm panel entities and actions in Home Assistant, so a person needs no Overwatch dashboard to use it, and
+ * Home Assistant records who pressed what. The integration loads this file on every dashboard (card.py).
+ *
+ * type: custom:overwatch-alarm-card
+ * title: Alarms                 (optional)
+ * entities: [alarm_control_panel.overwatch_alarm_front_yard]
+ * steps: 15, 30, 60             (optional: minutes on the plus buttons) */
+(() => {
+  const TYPE = "overwatch-alarm-card";
+  const DEFAULT_STEPS = [15, 30, 60];
+  const STATES = {
+    disarmed:            { label: "Disarmed",  tone: "off" },
+    armed_away:          { label: "Armed",     tone: "on" },
+    armed_custom_bypass: { label: "Partial",   tone: "part" },
+    triggered:           { label: "Triggered", tone: "alert" },
+  };
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+  const parseSteps = value => {
+    const list = (Array.isArray(value) ? value : String(value ?? "").split(/[\s,]+/))
+      .map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 1440);
+    return list.length ? list.slice(0, 6) : DEFAULT_STEPS;
+  };
+  const stepLabel = min => (min >= 60 && min % 60 === 0 ? `+${min / 60} h` : `+${min} min`);
+  const timeLeft = endsAt => {
+    const s = Math.max(0, Math.ceil((Date.parse(endsAt) - Date.now()) / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, "0");
+    return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+  };
+  const alarmName = (st, id) => (st?.attributes.friendly_name || id).replace(/^.*?Alarm: /, "");
+  const isOverwatchPanel = st => st.entity_id.startsWith("alarm_control_panel.overwatch_alarm_");
+
+  const STYLE = `
+    .alarm { padding: 12px 16px; border-top: 1px solid var(--divider-color); }
+    .alarm:first-of-type { border-top: 0; }
+    .head { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+    .name { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+    .name small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
+    .state { font-weight: 700; }
+    .on, .alert { color: var(--error-color); } .part { color: var(--warning-color); } .off { color: var(--success-color); }
+    button { min-height: 48px; padding: 0 14px; border: 1px solid var(--divider-color); border-radius: 10px;
+      background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    .steps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .steps button { flex: 1 1 72px; white-space: nowrap; }
+    .stop { border-color: var(--primary-color); }
+    .prompt { margin-top: 8px; font-size: 13px; color: var(--secondary-text-color); }
+    .running { margin-top: 8px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
+    .running b { display: block; font-size: 40px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+    .stay { display: block; margin: 4px auto 0; border: 0; background: none; font-weight: 400; text-decoration: underline; }
+    .empty { padding: 16px; color: var(--secondary-text-color); }`;
+
+  class OverwatchAlarmCard extends HTMLElement {
+    static getConfigForm() {
+      const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes" };
+      return {
+        schema: [
+          { name: "title", selector: { text: {} } },
+          { name: "entities", required: true, selector: { entity: { multiple: true, filter: { integration: "ha_overwatch", domain: "alarm_control_panel" } } } },
+          { name: "steps", selector: { text: {} } },
+        ],
+        computeLabel: s => labels[s.name],
+        computeHelper: s => (s.name === "steps" ? "Up to six, such as 15, 30, 60" : undefined),
+      };
+    }
+
+    static getStubConfig(hass) {
+      const first = Object.values(hass.states).find(isOverwatchPanel);
+      return { title: "Alarms", entities: first ? [first.entity_id] : [], steps: DEFAULT_STEPS.join(", ") };
+    }
+
+    setConfig(config) {
+      if (config.entities !== undefined && !Array.isArray(config.entities)) throw new Error("entities must be a list of Overwatch alarm panels");
+      this._config = config;
+      this._steps = parseSteps(config.steps);
+      this._busy = new Map();    // entity id -> its state object when Arm, Disarm, Stop or Stay was pressed
+      this._adding = new Map();  // entity id -> { min, ends }: time pressed but not yet in the countdown
+      this._key = null;
+      this._render();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this._render();
+    }
+
+    connectedCallback() {
+      this._ticker = setInterval(() => this._tick(), 1000);
+      this._tick();
+    }
+    disconnectedCallback() { clearInterval(this._ticker); }
+
+    getCardSize() { return 1 + 2 * (this._config?.entities?.length || 1); }
+    getGridOptions() { return { columns: 12, min_columns: 6 }; }
+
+    _tick() {
+      this.shadowRoot?.querySelectorAll("[data-ends]").forEach(el => { el.textContent = timeLeft(el.dataset.ends); });
+    }
+
+    _render() {
+      if (!this._hass || !this._config) return;
+      const ids = this._config.entities || [];
+      for (const [id, before] of this._busy) if (this._hass.states[id] !== before) this._busy.delete(id);
+      for (const [id, add] of this._adding) if ((this._hass.states[id]?.attributes.timer_ends_at ?? null) !== add.ends) this._adding.delete(id);
+      // Home Assistant sets hass on every change of any entity: draw only when one of ours changed.
+      const key = JSON.stringify([ids.map(id => [this._hass.states[id]?.state, this._hass.states[id]?.attributes]), [...this._busy.keys()], [...this._adding]]);
+      if (key === this._key) return;
+      this._key = key;
+      if (!this.shadowRoot) {
+        this.attachShadow({ mode: "open" });
+        this.shadowRoot.addEventListener("click", e => this._press(e.target.closest("button")));
+      }
+      const focus = this.shadowRoot.activeElement?.dataset;
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+        <ha-card ${this._config.title ? `header="${esc(this._config.title)}"` : ""}>
+          ${ids.map(id => this._alarm(id)).join("") || `<div class="empty">Choose one or more Overwatch alarms in this card's settings.</div>`}
+        </ha-card>`;
+      if (focus?.act) this.shadowRoot.querySelector(`button[data-id="${focus.id}"][data-act="${focus.act}"][data-min="${focus.min || ""}"]`)?.focus();
+    }
+
+    _alarm(id) {
+      const st = this._hass.states[id];
+      const known = STATES[st?.state];
+      if (!known) {
+        return `<div class="alarm"><div class="head"><div class="name">${esc(alarmName(st, id))}
+          <small>${st ? "Overwatch is not answering, so this alarm can't be changed now." : "This alarm was not found. It may have been renamed."}</small></div>
+          <span class="state part">Fault</span></div></div>`;
+      }
+      const a = st.attributes, off = st.state === "disarmed", name = esc(alarmName(st, id));
+      const lock = this._busy.has(id) ? "disabled" : "";
+      const button = (act, label, cls = "", min = "") =>
+        `<button type="button" class="${cls}" data-id="${esc(id)}" data-act="${act}" data-min="${min}" ${lock}>${label}</button>`;
+      const detail = st.state === "triggered" ? (a.triggered_zones || []).join(", ")
+        : a.partial ? `Not armed: ${(a.disarmed_zones || []).join(", ")}` : "";
+      const timer = a.timer && a.timer_ends_at;
+      const adding = this._adding.get(id);
+      const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
+      return `
+        <div class="alarm" role="group" aria-label="${name}">
+          <div class="head">
+            <div class="name">${name}${detail ? `<small>${esc(detail)}</small>` : ""}</div>
+            <span class="state ${known.tone}">${known.label}</span>
+            ${off || st.state === "armed_custom_bypass" ? button("arm", "Arm") : ""}
+            ${off ? "" : button("disarm", "Disarm")}
+          </div>
+          ${timer
+            ? `<div class="running">${a.timer === "disarm" ? "Disarmed, arms again in" : "Arms in"}<b data-ends="${esc(a.timer_ends_at)}">${timeLeft(a.timer_ends_at)}</b>${adding ? `<div>Adding ${adding.min} min…</div>` : by}</div>`
+            : adding ? `<div class="prompt">Setting ${adding.min} min…</div>`
+            : `<div class="prompt">${off ? "Arm in" : "Disarm for"}</div>`}
+          <div class="steps">
+            ${this._steps.map(min => button("add", stepLabel(min), "", min)).join("")}
+            ${timer ? button("stop", "Stop", "stop") : ""}
+          </div>
+          ${timer && a.timer === "disarm" ? button("stay", "Stay Disarmed with no timer", "stay") : ""}
+        </div>`;
+    }
+
+    async _press(btn) {
+      if (!btn || btn.disabled) return;
+      const { id, act, min } = btn.dataset;
+      const [domain, service, data] = {
+        arm:    ["alarm_control_panel", "alarm_arm_away"],
+        disarm: ["alarm_control_panel", "alarm_disarm"],
+        add:    ["ha_overwatch", "add_alarm_time", { minutes: Number(min) }],
+        stop:   ["ha_overwatch", "stop_alarm_timer"],
+        stay:   ["ha_overwatch", "stay_disarmed"],
+      }[act];
+      // Plus buttons stay usable, so time can be added with quick taps. The others wait for the alarm to answer.
+      const before = this._hass.states[id];
+      let done;
+      if (act === "add") {
+        const add = this._adding.get(id) || { min: 0, ends: before.attributes.timer_ends_at ?? null };
+        this._adding.set(id, { ...add, min: add.min + Number(min) });
+        clearTimeout(this._addingTimeout);
+        this._addingTimeout = setTimeout(() => { this._adding.clear(); this._render(); }, 6000);
+        done = () => this._adding.delete(id);
+      } else {
+        this._busy.set(id, before);
+        done = () => { if (this._busy.get(id) === before) this._busy.delete(id); };
+        setTimeout(() => { done(); this._render(); }, 2500);
+      }
+      this._render();
+      try {
+        await this._hass.callService(domain, service, data || {}, { entity_id: id }); // shows its own error message
+      } catch (e) {
+        done();
+        this._render();
+      }
+    }
+  }
+
+  // Home Assistant replaces window.customElements while it starts and forgets cards defined before that, so wait
+  // for its own element first.
+  customElements.whenDefined("home-assistant").then(() => {
+    if (!window.customElements.get(TYPE)) window.customElements.define(TYPE, OverwatchAlarmCard);
+  });
+  window.customCards = window.customCards || [];
+  if (!window.customCards.some(c => c.type === TYPE)) {
+    window.customCards.push({ type: TYPE, name: "Overwatch alarms", description: "Arm, disarm and timers for HA Overwatch alarms", preview: true });
+  }
+})();
