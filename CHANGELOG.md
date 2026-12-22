@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.42] - 2026-12-22
+
+### Changed
+- Daily device email: unavailable devices are listed under each zone, sorted by type (door, motion, light and so on) and then name. The word "unavailable" is no longer repeated on every line; only a device missing from Home Assistant altogether says so.
+
 ## [0.05.36.41] - 2026-12-22
 
 ### Fixed

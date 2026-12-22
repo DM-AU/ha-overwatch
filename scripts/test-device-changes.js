@@ -80,7 +80,16 @@ const unav = S.unavailableZoneDevices(
 );
 assert.deepStrictEqual(unav.map(u => `${u.entity_id}:${u.state}`), ["binary_sensor.b:unavailable", "binary_sensor.c:missing", "binary_sensor.door:unavailable"]);
 const unavText = S.renderDeviceChangesTemplate("{unavailable_count}\n{unavailable}", [], "2026-12-21", unav);
-assert.ok(unavText.startsWith("3\n- Bee (binary_sensor.b): unavailable, zone Hallway"), unavText);
+assert.ok(!/: unavailable/.test(unavText), unavText);   // every entry is unavailable: not repeated
+assert.ok(unavText.includes("- binary_sensor: Bee (binary_sensor.b)"), unavText);
+assert.ok(unavText.includes("binary_sensor.c, not found in Home Assistant"), unavText);
+// Grouped by zone (sorted), then type, then name.
+const multi = S.renderDeviceChangesTemplate("{unavailable}", [], "2026-12-21", [
+  { entity_id: "light.z", name: "Zed", state: "unavailable", type: "light", zones: ["Back"] },
+  { entity_id: "binary_sensor.m", name: "Motion", state: "unavailable", type: "motion", zones: ["Back", "Alpha"] },
+  { entity_id: "binary_sensor.d", name: "Door", state: "unavailable", type: "door", zones: ["Back"] },
+]);
+assert.strictEqual(multi, "Alpha:\n- motion: Motion (binary_sensor.m)\n\nBack:\n- door: Door (binary_sensor.d)\n- light: Zed (light.z)\n- motion: Motion (binary_sensor.m)");
 assert.ok(S.loadDeviceChangeSettings().email_body.includes("{unavailable}"));
 
 // Settings validation.
