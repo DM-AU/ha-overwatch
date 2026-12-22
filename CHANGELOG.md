@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.52] - 2026-12-22
+
+### Fixed
+- A siren set to silence when the alarm clears now always does. Before, it kept sounding until you disarmed the alarm if its "Only run" toggle, sensor or time no longer matched by then. Existing alarms are updated once, after the add-on starts.
+
 ## [0.05.36.51] - 2026-12-22
 
 ### Changed

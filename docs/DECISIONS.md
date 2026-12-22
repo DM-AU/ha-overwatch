@@ -121,7 +121,7 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-055 Email goes through Home Assistant's notify entities** (2026-12-22). HA's SMTP integration has an entity for each recipient and `smtp.send_message`, which takes HTML and pictures; its old `notify.<name>` actions stop working in HA 2027.3. Everything Overwatch emails goes through `core/ha-email.js`, which sends an old action that is still in the settings to the entities that replaced it. Other notify entities and actions get plain text.
 
-**D-056 An action can depend on a toggle** (2026-12-22, the owner expected a toggle there). "Only run" in the alarm editor and the Automation Editor offers toggles, switches and sensors, and whether it must be on or off. An action saved with only `condition_entity` still means on. An entity that is unavailable or gone is neither, so the action does not run. Turning a light or siren off again never depends on it.
+**D-056 An action can depend on a toggle** (2026-12-22, the owner expected a toggle there). "Only run" in the alarm editor and the Automation Editor offers toggles, switches and sensors, and whether it must be on or off. An action saved with only `condition_entity` still means on. An entity that is unavailable or gone is neither, so the action does not run. It decides whether a siren starts, not whether it stops: an alarm that clears silences its sirens whatever the toggle or the time says by then. An alarm's lights are turned off again only if it still holds, so a light turned on by hand is left on.
 
 ## Deferred
 
