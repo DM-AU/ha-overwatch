@@ -81,4 +81,5 @@ function renderSettingsPanel() {
   if (!isAdmin) return;
   settingsBindAdmin();
   settingsBindDeviceChanges();
+  settingsBindPins();
 }

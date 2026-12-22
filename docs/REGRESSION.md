@@ -50,6 +50,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
 - [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed
 - [ ] With a pause set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
+- [ ] With "Ask for a PIN" on and a person added, disarming that alarm, one of its zones, its group or all zones on a dashboard asks once; Cancel puts the switch back; a wrong PIN says so; Settings lists whose PIN was used
+- [ ] An alarm without "Ask for a PIN" disarms on a dashboard as before, and Home Assistant and automations disarm any alarm without a PIN
 - [ ] In the alarm editor each section opens and its summary matches; a saved alarm shows the same settings when opened again; Back asks before losing changes
 - [ ] An alarm with a group ticked includes a zone added to that group later
 - [ ] The zone pop-up arms and disarms its zone, and lists the alarms the zone is in; their toggles and timers work there, and a view-only device cannot change them

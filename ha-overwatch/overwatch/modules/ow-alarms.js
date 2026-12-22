@@ -385,7 +385,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaNew').onclick = () => { editingId = 'new'; draft = { id:uid(), name:'', description:'', role:'custom', builtin:false, default_armed:false, configured:true, trigger_filters: defaultTriggerFilters(), members:{ floor_ids:[], group_ids:[], zone_ids:[] } }; startEditing(); };
     panel.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const a = alarms.find(x => x.id === el.dataset.edit); if (!a) return; editingId = a.id; draft = JSON.parse(JSON.stringify(a)); startEditing(); });
     panel.querySelectorAll('.owa-card .zone-toggle-switch').forEach(el => { el.onclick = e => e.stopPropagation(); });
-    panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onchange = () => { const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; const done = alarmArmed(a) ? Promise.resolve(window.owCallSwitch?.(alarmSwitchId(a), false)) : armAlarmChecked(a); done.then(() => setTimeout(() => renderList(false), 250)); });
+    panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onchange = () => { const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; const done = alarmArmed(a) ? disarmAlarm(a) : armAlarmChecked(a); done.then(() => setTimeout(() => renderList(false), 250)); });
     panel.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.delete); if (!a || a.builtin) return; if (!confirm(`Delete ${a.name}?`) || !await canSave()) return; const before = alarms; btn.disabled = true; btn.textContent = '…'; alarms = alarms.filter(x => x.id !== a.id); try { await saveAlarms(); } catch (err) { alarms = before; window.showToast?.(`Could not delete the alarm: ${err.message}`, 'error'); } renderList(true); });
     const list = panel.querySelector('[data-owa-list]');
     if (list && !resetScroll) list.scrollTop = scrollTop;
@@ -449,6 +449,7 @@ document.head.appendChild(s);
       return parts.join(', ') || 'None';
     },
     pause: () => OW_AlarmPauseEditor.summary(draft, haStates()),
+    pin: () => draft.ask_pin ? 'Asked for when disarming on a dashboard' : 'Not asked for',
     timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min',
     actions() {
       const n = Object.values(draft.responses).reduce((sum, set) => sum + set.actions.length, 0);
@@ -520,6 +521,8 @@ document.head.appendChild(s);
         ${sectionHtml('filters', 'What sets it off', triggerFiltersHtml())}
         ${sectionHtml('timing', 'Delays', timingHtml())}
         ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
+        ${sectionHtml('pin', 'PIN', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
+          <p class="owa-muted">Also for its zones while the alarm is on, and for "disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
         ${sectionHtml('actions', 'What happens when it goes off', responseProfileHtml())}
         ${sectionHtml('timer', 'Timer buttons', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}
         ${sectionHtml('details', 'Description and Home Assistant name', `<label class="owa-field"><span>Description</span><textarea id="owaDesc" class="owa-input" rows="2" placeholder="Optional">${esc(draft.description)}</textarea></label><p class="owa-muted">In Home Assistant: <span id="owaEntity">${esc(alarmSwitchId(draft))}</span></p>`)}
@@ -534,6 +537,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaDesc').oninput = e => { draft.description = e.target.value; };
     // Amounts for the plus buttons on this alarm's timer; empty means 15, 30 and 60.
     panel.querySelector('#owaTimerSteps').oninput = e => { draft.timer_steps = (e.target.value.match(/\d+/g) || []).map(Number).filter(n => n > 0 && n <= 1440).slice(0, 6); };
+    panel.querySelector('#owaAskPin').onchange = e => { draft.ask_pin = e.target.checked; };
     wireTiming();
     OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft);
     const tree = panel.querySelector('#owaTree');

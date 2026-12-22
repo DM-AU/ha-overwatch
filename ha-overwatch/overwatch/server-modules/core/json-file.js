@@ -3,7 +3,8 @@ const fs   = require("fs");
 const path = require("path");
 const S = require("./shared");
 
-function jsonFile(name) {
+// mode: file permissions, for a file that only the server should read.
+function jsonFile(name, mode) {
   const file = () => path.join(S.DATA_DIR, "config", name);
   return {
     load() {
@@ -16,7 +17,7 @@ function jsonFile(name) {
     save(data) {
       try {
         fs.mkdirSync(path.dirname(file()), { recursive: true });
-        fs.writeFileSync(file() + ".tmp", JSON.stringify(data, null, 2), "utf8");
+        fs.writeFileSync(file() + ".tmp", JSON.stringify(data, null, 2), { encoding: "utf8", mode });
         fs.renameSync(file() + ".tmp", file());
       } catch (e) { console.error(`[HA-Overwatch] ${name} could not be saved:`, e.message); }
     },

@@ -321,8 +321,8 @@ function renderZonePopupContent() {
       else haStates[zSwitchId] = { state: 'on' };
       refreshZonePopupIfOpen();
     });
-    popup.querySelector('#zpDisarm')?.addEventListener('click', () => {
-      owCallSwitch(zSwitchId, false);
+    popup.querySelector('#zpDisarm')?.addEventListener('click', async () => {
+      if (!(await owDisarmByPerson([zSwitchId])).ok) return;
       if (haStates[zSwitchId]) haStates[zSwitchId] = { ...haStates[zSwitchId], state: 'off' };
       else haStates[zSwitchId] = { state: 'off' };
       refreshZonePopupIfOpen();

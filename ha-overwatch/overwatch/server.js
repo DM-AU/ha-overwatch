@@ -158,6 +158,7 @@ require("./server-modules/core/alarm-state");
 require("./server-modules/core/ha-registry-states");
 require("./server-modules/core/camera-snapshots");
 require("./server-modules/core/automation-monitor");
+require("./server-modules/core/alarm-pin-guard");
 require("./server-modules/core/http-server");
 require("./server-modules/core/ha-listener");
 require("./server-modules/core/alarm-responses");

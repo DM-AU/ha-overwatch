@@ -235,5 +235,11 @@
 .ow-arm-check div { display: flex; gap: 10px; }
 .ow-arm-check button { flex: 1; min-height: 50px; border-radius: 10px; border: 1px solid #50545a; background: #26292c; color: #fff; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; }
 .ow-arm-check [data-arm="yes"] { border-color: #ff6b61; background: #9c231b; }
+.ow-pin { width: min(340px, calc(100vw - 32px)); text-align: center; }
+.ow-pin .ow-pin-dots { display: block; height: 30px; font-size: 24px; letter-spacing: 6px; }
+.ow-pin .ow-pin-problem { min-height: 1.45em; margin: 0 0 8px; color: #ff9f0a; }
+.ow-pin .ow-pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+.ow-pin .ow-pin-keys button { min-height: 56px; font-size: 20px; }
+.ow-pin button:disabled { opacity: 0.45; cursor: default; }
 #statusTimer.pending { color: #ffb340; font-weight: 700; }
 #statusTimer { margin-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -260,6 +260,7 @@ function settingsAlarmTabHtml(c) {
           <button class="settings-btn" id="settingsSaveAlarmBtn">Save Alarm Settings</button>
           <div id="alarmSaveStatus" style="font-size:11px;color:#888;margin-top:6px;text-align:center;"></div>` : ''}
         </div>
+${settingsPinsHtml(c)}
       </div>
 
 `;
