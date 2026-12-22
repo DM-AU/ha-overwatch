@@ -1,6 +1,6 @@
 /* HA Overwatch: the "Incident report by email" section of the alarm editor (D-054). It edits draft.report:
  * { enabled, targets: [notify entity or action], disarmed_zones: false to leave those out,
- * lead_min: minutes before the alarm that are included }. The server records and sends (server-modules/core/incident-reports.js).
+ * area_cameras: true for a picture from the other cameras nearby when the alarm is triggered, lead_min: minutes before the alarm that are included }. The server records and sends (server-modules/core/incident-reports.js).
  * How long pictures are kept, the largest email and the address for links are settings for every alarm, saved as soon as they are changed.
  * Classic script; loaded before modules/ow-alarms.js, which calls it. */
 const OW_AlarmReportEditor = (() => {
@@ -13,6 +13,8 @@ const OW_AlarmReportEditor = (() => {
       <fieldset class="owa-pick"><legend>Send it to</legend><div class="owa-tree" id="owaReportTargets"><div class="owa-muted">Loading…</div></div></fieldset>
       <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportDisarmed" ${draft.report?.disarmed_zones === false ? "" : "checked"}><span>Include this alarm's disarmed zones</span></label>
       <p class="owa-muted">What they detected, marked as disarmed. Camera pictures are only from when the alarm was triggered.</p>
+      <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportAround" ${draft.report?.area_cameras ? "checked" : ""}><span>Also show the other cameras in the area</span></label>
+      <p class="owa-muted">One small picture from each, at the moment the alarm is triggered. The area is the zone group where it was triggered, as far as this alarm covers it. After that, those cameras only take a picture when they detect something themselves.</p>
       <label class="owa-field" style="margin-top:10px"><span>Minutes before the alarm to include from its other zones. 0 leaves out anything before the alarm.</span><input id="owaReportLead" class="owa-input" type="number" min="0" max="60" value="${esc(draft.report?.lead_min ?? 1)}"></label>
       <label class="owa-field" style="margin-top:10px"><span>Days to keep the pictures and PDFs, for every alarm</span><input id="owaReportDays" class="owa-input" type="number" min="1" max="365" disabled></label>
       <label class="owa-field" style="margin-top:10px"><span>Largest email in MB, for every alarm. A bigger report is sent as a link. Gmail accepts 25 MB, many others 20.</span><input id="owaReportMax" class="owa-input" type="number" min="5" max="50" disabled></label>
@@ -39,6 +41,7 @@ const OW_AlarmReportEditor = (() => {
     const report = () => (draft.report ||= { enabled: false, targets: [] });
     $("#owaReport").onchange = e => { report().enabled = e.target.checked; };
     $("#owaReportDisarmed").onchange = e => { report().disarmed_zones = e.target.checked; };
+    $("#owaReportAround").onchange = e => { report().area_cameras = e.target.checked; };
     $("#owaReportLead").onchange = e => {
       const min = Math.round(Number(e.target.value));
       report().lead_min = e.target.value === "" || !(min >= 0) ? 1 : Math.min(min, 60);

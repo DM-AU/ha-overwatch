@@ -6,7 +6,7 @@
  * to the alarms, the cameras and Home Assistant, notes who armed and disarmed, retries an email that could not be sent, and
  * deletes old pictures. A report that is too big to email gets a link that needs a Home Assistant sign-in (D-057). An alarm reports when its `report` setting says so: { enabled, targets: [notify entity or action],
  * disarmed_zones: false to leave out what its disarmed zones detected, lead_min: minutes before it that its other zones
- * are included, 1 when not set }. */
+ * are included, 1 when not set, area_cameras: true for a picture from the other cameras nearby when it is triggered }. */
 const fs = require("fs");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
@@ -159,9 +159,15 @@ S.alarmWatchers.push((rows, zoneOn) => {
   if (!incidents.current() && !mine.length) return;
   // The smallest zone group a zone is in, such as "Driveway".
   let groups;
-  const areaOf = zoneId => {
+  const groupOf = zoneId => {
     groups ||= S.loadGroups().filter(g => g?.name).sort((a, b) => a.zone_ids.length - b.zone_ids.length);
-    return groups.find(g => g.zone_ids.includes(zoneId))?.name || null;
+    return groups.find(g => g.zone_ids.includes(zoneId));
+  };
+  const areaOf = zoneId => groupOf(zoneId)?.name || null;
+  // The other cameras in the zone group of these zones, as far as the alarm covers it, or of the zone itself without a group.
+  const camerasAround = alarm => (zoneIds, seen) => {
+    const near = new Set(zoneIds.flatMap(id => [id, ...(groupOf(id)?.zone_ids || [])]));
+    return S.otherCameraIds(zonesOf(alarm).map(z => z.id).filter(id => near.has(id) && (zoneOn(id) !== false || alarm.report.disarmed_zones !== false)), seen);
   };
   incidents.update(mine.map(r => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
@@ -169,7 +175,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
       id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
       armedAt: armed?.on ? armed.at : null, hits: r.hits.map(membersOf), zones: r.zones.map(membersOf), others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(membersOf),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
-      camerasOf: S.detectingCameraIds, areaOf, zoneOn,
+      camerasOf: S.detectingCameraIds, areaOf, zoneOn, around: r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
       get sirens() { return sirensOf(r.alarm); },
     };
   }));

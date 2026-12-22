@@ -4,7 +4,7 @@
 const fs   = require("fs");
 const path = require("path");
 const { ensureTextDecoder } = require("./text-decoder");
-const { plain, TONES, ZONE } = require("./incident-email");
+const { plain, perLine, TONES, ZONE } = require("./incident-email");
 
 const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
 const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40, GAP = 10;
@@ -103,12 +103,13 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
   for (const row of report.rows) {
     const pictures = row.pictures.map(open).filter(Boolean);
-    const perLine = many || pictures.length > 2 ? 2 : 1, cw = (width - GAP * (perLine - 1)) / perLine;
+    const across = perLine(many ? 3 : pictures.length, row.small), cw = (width - GAP * (across - 1)) / across;
+    const captions = row.small ? CAPTION + 11 : CAPTION;   // a name may need two lines there
     const tallest = some => Math.max(...some.map(p => pictureSize(p.image, cw)[1]));
     const tone = TONES[row.tone] || {}, font = row.tone === "alarm" || (row.tone === "good" && !row.devices) ? "bold" : "text";
     const words = richHeight(row.head, 10.5, w) + (row.devices ? height(row.devices, "text", 9, w) + 2 : 0) + 14;
-    const first = pictures.length ? tallest(pictures.slice(0, perLine)) : 0;
-    room(words + (first ? 6 + first * shrink(first, words + 6) + CAPTION - 1 : 0));   // keep words and first picture together
+    const first = pictures.length ? tallest(pictures.slice(0, across)) : 0;
+    room(words + (first ? 6 + first * shrink(first, words + 6) + captions - 1 : 0));   // keep words and first picture together
     if (tone.back) doc.rect(MARGIN, y, width, words).fill(tone.back);
     if (tone.bar) doc.rect(MARGIN, y, 4, words).fill(tone.bar);
     doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.7).strokeColor(LINE).stroke();
@@ -118,9 +119,9 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     if (row.devices) { y += 2; write(row.devices, "text", 9, DARK, x, w); }
     y += 7;
     if (pictures.length) y += 6;
-    for (let i = 0; i < pictures.length; i += perLine) {
-      const some = pictures.slice(i, i + perLine), h = tallest(some), scale = shrink(h);
-      room(h * scale + CAPTION - 1);
+    for (let i = 0; i < pictures.length; i += across) {
+      const some = pictures.slice(i, i + across), h = tallest(some), scale = shrink(h);
+      room(h * scale + captions - 1);
       const top = y, ends = some.map((p, k) => { y = top; picture(p, MARGIN + k * (cw + GAP), cw, scale); return y; });
       y = Math.max(...ends);
     }

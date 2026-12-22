@@ -41,6 +41,7 @@ const MAX_ASIDE_PICTURES = 60;  // not counted in MAX_PICTURES, so armed zones k
  * update(alarms): alarms with the report turned on: [{ id, name, on: true | false | null, phase: null | "pending" | "triggered",
  *       since, ends_at, armedAt: ms or null, hits, zones, camerasOf(zone id, sensor id) -> [ids],
  *       areaOf(zone id) -> name of its zone group or null, zoneOn(zone id) -> true | false | null,
+ *       around(zone ids, [camera ids]) -> the other cameras near them, one picture each when the alarm is triggered; null: not wanted,
  *       leadMs: how long before the incident its other zones count,
  *       others: its other zones that detect something, like hits, with disarmed, disarmedZones: names of its disarmed zones,
  *       sirens: [{ id, name, on, uses: [{ delayMs, runs, why }] }] }]   uses: see alarmSirenPlan() in alarm-responses.js */
@@ -67,6 +68,19 @@ function createAlarmIncidents(deps) {
     for (const c of wanted) cur.cameraAt[c] = cur.keptAt[c] = t;
     if (aside) cur.askedAside = (cur.askedAside || 0) + wanted.length; else cur.asked += wanted.length;
     deps.takePictures(cur.id, eventId, wanted, { at, cause: !aside });
+  }
+  // One picture from each other camera nearby when an alarm goes off (D-066). They saw nothing, so this is not a picture of
+  // a detection: one a moment later still gets its own.
+  function takeAround(a, at) {
+    const own = a.zones.flatMap(z => z.matches.flatMap(m => a.camerasOf(z.zone_raw_id, m.entity_id)));
+    const cameras = (a.around?.(a.zones.map(z => z.zone_raw_id), own) || [])
+      .filter(c => !cur.around?.includes(c) && !(now() - cur.keptAt[c] < CAMERA_GAP_MS)).slice(0, Math.max(0, MAX_PICTURES - cur.asked));
+    const event = cameras.length && addEvent("around", at, {});
+    if (!event) return;
+    cur.around = [...(cur.around || []), ...cameras];
+    for (const c of cameras) cur.cameraAt[c] = now();
+    cur.asked += cameras.length;
+    deps.takePictures(cur.id, event.id, cameras, { at });
   }
   // d: a detection that began, { type, cameras, back }
   function begin(d, eventId, aside) {
@@ -246,13 +260,15 @@ function createAlarmIncidents(deps) {
       const a = byId.get(id);
       const phase = a?.phase || null;   // an alarm that was deleted, or no longer reports, is over
       if (phase === "triggered" && rec.phase !== "triggered") {
-        if (!rec.triggered) rec.disarmedZones = a.disarmedZones || [];
+        const again = rec.triggered;
+        if (!again) rec.disarmedZones = a.disarmedZones || [];
         rec.triggered = true;
         cur.triggeredAt ||= a.since || t;
         const delayed = rec.phase === "pending";
         const event = addEvent("triggered", a.since || t, { alarm: id, name: a.name, after_delay: delayed });
         // Without a delay, the detection that set it off has just had its picture.
         if (delayed) takePictures(event?.id, a.zones.flatMap(z => z.matches.flatMap(m => a.camerasOf(z.zone_raw_id, m.entity_id))), TRIGGER_GAP_MS);
+        if (!again) takeAround(a, a.since || t);
         rec.triggeredAt = a.since || t;
         for (const r of Object.values(rec.sirens || {})) if (r.done) r.done = [];
       }

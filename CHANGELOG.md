@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.68] - 2026-12-23
+
+### Added
+- Incident report: "Also show the other cameras in the area", an option in the alarm editor that is off by default. The report then has one small picture from each other camera in the same zone group, taken when the alarm was triggered. Those cameras take no more pictures unless they detect something themselves.
+
 ## [0.05.36.67] - 2026-12-23
 
 ### Changed

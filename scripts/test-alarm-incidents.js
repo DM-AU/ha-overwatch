@@ -148,6 +148,40 @@ const kinds = i => i.events.map(e => e.kind);
   assert.strictEqual(mail.report.rows[1].pictures[0].at, T0, "the main picture is in the timeline too, where it belongs");
 }
 
+// The other cameras nearby: one picture each when the alarm goes off, in a row of their own, and never again. One that
+// detects something a moment later still takes its own.
+{
+  const h = setup(), yard = hit("Yard", "Yard Animal", "animal", T0), side = hit("Side", "Side Person", "person", T0 + 3000), asked = [];
+  const go = (hits, o = {}) => h.inc.update([alarm({ phase: hits.length ? "triggered" : null, since: h.t, hits, zones: hits, around: (zones, seen) => { asked.push([zones, seen]); return ["camera.Side", "camera.Gate"]; }, ...o })]);
+  go([yard]);
+  assert.deepStrictEqual(asked, [[["Yard"], ["camera.Yard"]]]);
+  assert.deepStrictEqual(h.asked.map(a => a.cams), [["camera.Yard"], ["camera.Side", "camera.Gate"]], "what set it off comes first");
+  h.t += 3000; go([yard, side]);
+  assert.deepStrictEqual(h.asked.at(-1).cams, ["camera.Side"], "its own detection is not held back");
+  const around = h.asked[1];
+  h.inc.addPicture(h.asked[0].id, h.asked[0].event, { entity_id: "camera.Yard", name: "Yard", at: T0 + 300 });
+  h.inc.addPicture(around.id, around.event, { entity_id: "camera.Side", name: "Side", at: T0 + 200, small: true });
+  h.inc.addPicture(around.id, around.event, { entity_id: "camera.Side", name: "Side", at: T0 + 400 });
+  h.inc.addPicture(around.id, around.event, { entity_id: "camera.Gate", name: "Gate", at: T0 + 9000 });
+  h.t += 20000; h.inc.update([alarm()]); h.t += 20000; go([yard]);
+  assert.strictEqual(asked.length, 1, "not when it goes off again");
+  h.t += 1000; h.inc.update([alarm({ on: false })]); h.t += DISARMED_MS; h.inc.update([alarm({ on: false })]);
+  const { report, html } = buildIncidentEmail(h.finished[0].i, { locale: "en-GB" });
+  const at = report.rows.findIndex(r => r.small), row = report.rows[at];
+  assert.strictEqual(line(row), "2:14:00 Other cameras at the time");
+  assert.strictEqual(line(report.rows[at - 1]), "2:14:00 Night alarm triggered");
+  assert.deepStrictEqual(row.pictures.map(p => p.caption), ["Side", "Gate, 2:14:09"], "a late one says so");
+  assert.strictEqual(report.main.name, "Yard");
+  assert.strictEqual((html.match(/width="25%"/g) || []).length, 4);
+
+  // None wanted, or none answered: no line.
+  const none = setup();
+  none.inc.update([alarm({ phase: "triggered", since: T0, hits: [yard], zones: [yard], around: () => ["camera.Gate"] })]);
+  none.inc.addPicture(none.asked[1].id, none.asked[1].event, null, "camera.Gate");
+  none.inc.update([alarm({ on: false })]); none.t += DISARMED_MS; none.inc.update([alarm({ on: false })]);
+  assert(!buildIncidentEmail(none.finished[0].i).report.rows.some(r => r.small));
+}
+
 // Sirens: only those that were due to sound are said to be set to sound.
 {
   const h = setup(), m = hit("Room", "cam", "person", T0);
