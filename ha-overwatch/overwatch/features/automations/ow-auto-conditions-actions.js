@@ -71,7 +71,7 @@ function conditionCard(c) {
   }
   if (c.type === 'alarm') {
     const alarms = AU.alarmOptions();
-    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(c.alarm_ids||[], alarms, `cond-alarm-${c.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Must be</label>${AU.alarmStateSelect(`cond-alarm-state-${c.id}`, c.state, 'condition')}<div style="font-size:10px;color:#777;margin-top:4px;">With more than one alarm: all of them, except that one alarm is enough for Triggered and for a detection.</div></div>`;
+    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(c.alarm_ids||[], alarms, `cond-alarm-${c.id}`) : '<div style="color:#a9adb2;font-size:var(--text-note);">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Must be</label>${AU.alarmStateSelect(`cond-alarm-state-${c.id}`, c.state, 'condition')}<div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">With more than one alarm: all of them, except that one alarm is enough for Triggered and for a detection.</div></div>`;
   }
 const labels = {time:'Time of Day', entity:'Entity State', person:'Person', device:'Device Tracker', zone_arm:'Zone Arm/Disarm', alarm:'Alarm'};
   return AU.stepCard(c.id, labels[c.type]||c.type, inner, 'cond');
@@ -85,9 +85,9 @@ function actionCard(a, idx, total) {
   const moveControls = `
     <div style="display:flex;gap:4px;margin-left:8px;">
       <button data-action-up="${AU.escH(a.id)}" ${idx===0?'disabled':''} title="Move up"
-        style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:4px;color:${idx===0?'#333':'#666'};cursor:${idx===0?'default':'pointer'};font-size:11px;padding:1px 6px;line-height:1.4;">↑</button>
+        style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:4px;color:${idx===0?'#333':'#666'};cursor:${idx===0?'default':'pointer'};font-size:var(--text-note);padding:1px 6px;line-height:1.4;">↑</button>
       <button data-action-down="${AU.escH(a.id)}" ${idx===total-1?'disabled':''} title="Move down"
-        style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:4px;color:${idx===total-1?'#333':'#666'};cursor:${idx===total-1?'default':'pointer'};font-size:11px;padding:1px 6px;line-height:1.4;">↓</button>
+        style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:4px;color:${idx===total-1?'#333':'#666'};cursor:${idx===total-1?'default':'pointer'};font-size:var(--text-note);padding:1px 6px;line-height:1.4;">↓</button>
     </div>`;
 
   if (a.type === 'siren') {
@@ -97,7 +97,7 @@ function actionCard(a, idx, total) {
     inner = `
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">Sirens</label>
-        ${sirenTree.length ? AU.deviceActionTree(sirenTree, a.entity_ids||[], `act-sirens-${a.id}`, a) : '<div style="color:#555;font-size:11px;margin-bottom:6px;">No sirens in zones.</div>'}
+        ${sirenTree.length ? AU.deviceActionTree(sirenTree, a.entity_ids||[], `act-sirens-${a.id}`, a) : '<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:6px;">No sirens in zones.</div>'}
         ${extraSirens.length ? `<div style="margin-top:6px;"><label style="${AU.labelStyle}">Other sirens</label>${AU.searchableCheckboxList(a.entity_ids_extra||[],extraSirens,`act-sirens-extra-${a.id}`)}</div>` : ''}
       </div>
       <div><label style="${AU.labelStyle}">Action</label>
@@ -118,12 +118,12 @@ function actionCard(a, idx, total) {
       ${tree.length ? AU.deviceActionTree(tree, a.entity_ids_zone||[], `act-light-${a.id}`, a) : ''}
       ${otherLights.length ? '<div style="margin-bottom:10px;">' +
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">' +
-        '<button id="act-light-other-toggle-' + AU.escH(a.id) + '" style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:5px;color:#555;cursor:pointer;font-size:11px;padding:2px 8px;">▶ Other lights from HA (' + otherLights.length + ')</button>' +
+        '<button id="act-light-other-toggle-' + AU.escH(a.id) + '" style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:5px;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:2px 8px;">▶ Other lights from HA (' + otherLights.length + ')</button>' +
         '</div>' +
         '<div id="act-light-other-wrap-' + AU.escH(a.id) + '" style="display:none;max-height:180px;overflow-y:auto;border-radius:8px;">' +
         AU.searchableCheckboxList([...new Set([...(a.entity_ids_other||[]), ...(a.entity_ids_zone||[]).filter(id=>otherLights.some(l=>l.entity_id===id))])], otherLights, 'act-light-other-' + a.id) +
         '</div></div>' : ''}
-      ${!tree.length&&!otherLights.length?`<div style="color:#555;font-size:11px;margin-bottom:8px;">No lights found in zones.</div>`:''}
+      ${!tree.length&&!otherLights.length?`<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:8px;">No lights found in zones.</div>`:''}
       <div><label style="${AU.labelStyle}">Action</label>
         <select id="act-light-svc-${a.id}" style="${AU.selectStyle}">
           <option value="turn_on"  ${a.service==='turn_on' ?'selected':''}>Turn ON</option>
@@ -145,7 +145,7 @@ function actionCard(a, idx, total) {
     inner = `
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">Cameras</label>
-        ${camTree.length ? AU.deviceActionTree(camTree, a.entity_ids||[], `act-cam-${a.id}`, a) : `<div style="color:#555;font-size:11px;margin-bottom:6px;">No cameras in zones — search HA:</div>${AU.entityAutocomplete(`act-cam-ac-${a.id}`,a.entity_ids?.[0]||'','camera.*',null,['camera'])}`}
+        ${camTree.length ? AU.deviceActionTree(camTree, a.entity_ids||[], `act-cam-${a.id}`, a) : `<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:6px;">No cameras in zones — search HA:</div>${AU.entityAutocomplete(`act-cam-ac-${a.id}`,a.entity_ids?.[0]||'','camera.*',null,['camera'])}`}
       </div>
       <div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Action</label>
         <select id="act-cam-svc-${a.id}" style="${AU.selectStyle}">
@@ -159,7 +159,7 @@ function actionCard(a, idx, total) {
       <div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Message</label>
         <textarea id="act-notify-msg-${a.id}" rows="3" style="${AU.inputStyle}resize:vertical;"
           placeholder="Alert message… ({{ trigger.to_state.name }} is the name of what started it)">${AU.escH(a.message||'')}</textarea>
-        <div style="font-size:10px;color:#444;margin-top:3px;">💡 <code style="color:#555;">{{ trigger.to_state.name }}</code> · <code style="color:#555;">{{ states('x') }}</code> · <span id="act-notify-template-${a.id}" style="color:#0064d2;cursor:pointer;">📋 Presets ▾</span></div>
+        <div style="font-size:var(--text-note);color:#a9adb2;margin-top:3px;">💡 <code style="color:#a9adb2;">{{ trigger.to_state.name }}</code> · <code style="color:#a9adb2;">{{ states('x') }}</code> · <span id="act-notify-template-${a.id}" style="color:#0064d2;cursor:pointer;">📋 Presets ▾</span></div>
         <div id="act-notify-presets-${a.id}" style="display:none;margin-top:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:7px;padding:8px;"></div>
       </div>
       <div><label style="${AU.labelStyle}">Title (optional)</label><input id="act-notify-title-${a.id}" type="text" value="${AU.escH(a.title||'')}" placeholder="HA-Overwatch Alert" style="${AU.inputStyle}"/></div>
@@ -178,7 +178,7 @@ function actionCard(a, idx, total) {
         const isSel = (a.entity_ids||[]).includes(masterSwitch.entity_id);
         rows += '<label style="display:flex;align-items:center;gap:8px;padding:5px 6px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,0.04);margin-bottom:4px;">' +
           '<input type="checkbox" data-arm-cb value="' + AU.escH(masterSwitch.entity_id) + '" ' + (isSel?'checked':'') + ' style="accent-color:#0064d2;">' +
-          '<span style="font-size:12px;font-weight:600;color:#ccc;">All Zones (master)</span>' +
+          '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">All Zones (master)</span>' +
           AU.stateBadge(false, masterSwitch.state==='on', 'normal', 'arm') + '</label>';
       }
       tree.forEach(node=>{
@@ -191,10 +191,10 @@ function actionCard(a, idx, total) {
           const fAllSel = allFloorEids.length && allFloorEids.every(e=>(a.entity_ids||[]).includes(e));
           rows += '<div>' +
             '<div style="display:flex;align-items:center;gap:5px;padding:4px 6px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;">' +
-            '<button data-armf-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#666;cursor:pointer;font-size:10px;padding:0 2px;">' + (fCollapsed?'▶':'▼') + '</button>' +
+            '<button data-armf-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">' + (fCollapsed?'▶':'▼') + '</button>' +
             '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
             '<input type="checkbox" data-armf-cb value="' + AU.escH(node.id) + '" ' + (fAllSel?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-            '<span style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.06em;">' + AU.escH(node.name) + '</span>' +
+            '<span style="font-size:var(--text-note);font-weight:700;color:#aaa;">' + AU.escH(node.name) + '</span>' +
             '</label></div>';
           const armFlCh = (node.groups||[]).map(g=>buildGroupArmRow(g,12,node.id)).join('')+(node.ungrouped||[]).map(z=>buildZoneArmRow(z,12)).join('');
           rows += '<div data-ow-children="armf-' + AU.escH(node.id) + '"' + (fCollapsed?' style="display:none"':'') + '>' + armFlCh + '</div>';
@@ -222,10 +222,10 @@ function actionCard(a, idx, total) {
       const zoneRows = memberZones.map(z=>buildZoneArmRow(z, indent, OW_GroupFloors.split(AU.home(), g.id).group)).join('');
       return '<div data-arm-group="'+AU.escH(armGroupKey)+'">' +
         '<div style="display:flex;align-items:center;gap:5px;padding:3px 6px;padding-left:'+indent+'px;">' +
-        (memberZones.length ? '<button data-armg-collapse="'+AU.escH(gKey)+'" style="background:none;border:none;color:#555;cursor:pointer;font-size:9px;padding:0 2px;">'+(gC?'▶':'▼')+'</button>' : '<span style="width:14px;flex-shrink:0;"></span>') +
+        (memberZones.length ? '<button data-armg-collapse="'+AU.escH(gKey)+'" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">'+(gC?'▶':'▼')+'</button>' : '<span style="width:14px;flex-shrink:0;"></span>') +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
         '<input type="checkbox" data-arm-grp-cb="'+AU.escH(armGroupKey)+'" data-arm-grp-eid="'+AU.escH(geid)+'" '+( isSel?'checked':'')+' style="accent-color:#0064d2;flex-shrink:0;">' +
-        '<span style="font-size:12px;font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
+        '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
         AU.stateBadge(false, g.armed, 'normal', 'arm') +
         '</label></div>' +
         '<div data-ow-children="'+AU.escH(gKey)+'"' + (gC?' style="display:none"':'') + '>' + zoneRows + '</div>' +
@@ -244,7 +244,7 @@ function actionCard(a, idx, total) {
         '<span style="width:14px;flex-shrink:0;"></span>' +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
         '<input type="checkbox" data-arm-zone-cb="'+AU.escH(eid)+'" data-arm-group-id="'+AU.escH(groupId||'')+'" '+( isSel?'checked':'')+' style="accent-color:#0064d2;flex-shrink:0;">' +
-        '<span style="font-size:11px;color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
+        '<span style="font-size:var(--text-note);color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
         AU.stateBadge(false, AU.zoneArmed(z), 'normal', 'arm') +
         '</label></div>';
     }
@@ -253,13 +253,13 @@ function actionCard(a, idx, total) {
     inner = `
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">Alarms</label>
-        ${alarms.length ? AU.searchableCheckboxList(a.alarm_ids||[], alarms, `act-arm-alarms-${a.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}
-        <div style="font-size:10px;color:#777;margin-top:4px;">Arming or disarming an alarm does the same to every zone in it.</div>
+        ${alarms.length ? AU.searchableCheckboxList(a.alarm_ids||[], alarms, `act-arm-alarms-${a.id}`) : '<div style="color:#a9adb2;font-size:var(--text-note);">No alarms configured.</div>'}
+        <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">Arming or disarming an alarm does the same to every zone in it.</div>
       </div>
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">Zones and groups</label>
         <div id="act-arm-zones-${a.id}" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:8px;">
-          ${buildArmRows(armTree)||'<div style="color:#555;font-size:11px;">No OW zone switches found.</div>'}
+          ${buildArmRows(armTree)||'<div style="color:#a9adb2;font-size:var(--text-note);">No OW zone switches found.</div>'}
         </div>
       </div>
       <div>
@@ -302,7 +302,7 @@ function actionCard(a, idx, total) {
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">Camera views (HA-Overwatch switches)</label>
         <div id="act-camview-zones-${a.id}" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:6px;">
-          ${masterSw ? `<label style="display:flex;align-items:center;gap:8px;padding:4px 6px;cursor:pointer;border-radius:4px;background:rgba(255,255,255,0.04);margin-bottom:4px;">${renderCamCb(masterSw.entity_id, selected.includes(masterSw.entity_id), 'data-cv-master-cb')}<span style="font-size:12px;font-weight:600;color:#ccc;">All cameras (master)</span></label>` : ''}
+          ${masterSw ? `<label style="display:flex;align-items:center;gap:8px;padding:4px 6px;cursor:pointer;border-radius:4px;background:rgba(255,255,255,0.04);margin-bottom:4px;">${renderCamCb(masterSw.entity_id, selected.includes(masterSw.entity_id), 'data-cv-master-cb')}<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">All cameras (master)</span></label>` : ''}
           ${floorRows.map(fl=>{
             const fCollapsed=!!AU._collapsedSteps['cvf-'+fl.id];
             const fVal = fl.sw?.entity_id || '';
@@ -315,14 +315,14 @@ function actionCard(a, idx, total) {
                 const zC = AU._collapsedSteps['cvz-'+z.id]!==false;
                 const zVal = z.sw?.entity_id || '';
                 const zChecked = gChecked || (zVal && selected.includes(zVal));
-                const camsHtml = z.cameras.map(cam => `<div data-cv-camera-row style="display:flex;align-items:center;padding:2px 6px 2px 46px;"><span style="width:12px;flex-shrink:0;"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${renderCamCb(cam.entity_id, zChecked || selected.includes(cam.entity_id), 'data-cv-camera-cb')}<span style="font-size:11px;color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(cam.name)}</span>${AU.entityStateBadge(cam.entity_id, cam.state, 'small')}</label></div>`).join('');
-                return `<div data-cv-zone="${AU.escH(z.id)}"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px 2px 30px;">${z.cameras.length?`<button data-cvz-collapse="${AU.escH(z.id)}" style="background:none;border:none;color:#555;cursor:pointer;font-size:9px;padding:0 2px;">${zC?'▶':'▼'}</button>`:'<span style="width:12px;"></span>'}<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${zVal?renderCamCb(zVal, zChecked, 'data-cv-zone-cb'):'<input type="checkbox" data-cv-zone-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:11px;color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(z.name)}</span>${zVal?'<span style="font-size:10px;color:#444;">zone</span>':''}</label></div><div data-ow-children="cvz-${AU.escH(z.id)}"${zC?' style="display:none"':''}>${camsHtml}</div></div>`;
+                const camsHtml = z.cameras.map(cam => `<div data-cv-camera-row style="display:flex;align-items:center;padding:2px 6px 2px 46px;"><span style="width:12px;flex-shrink:0;"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${renderCamCb(cam.entity_id, zChecked || selected.includes(cam.entity_id), 'data-cv-camera-cb')}<span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(cam.name)}</span>${AU.entityStateBadge(cam.entity_id, cam.state, 'small')}</label></div>`).join('');
+                return `<div data-cv-zone="${AU.escH(z.id)}"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px 2px 30px;">${z.cameras.length?`<button data-cvz-collapse="${AU.escH(z.id)}" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">${zC?'▶':'▼'}</button>`:'<span style="width:12px;"></span>'}<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${zVal?renderCamCb(zVal, zChecked, 'data-cv-zone-cb'):'<input type="checkbox" data-cv-zone-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(z.name)}</span>${zVal?'<span style="font-size:var(--text-note);color:#a9adb2;">zone</span>':''}</label></div><div data-ow-children="cvz-${AU.escH(z.id)}"${zC?' style="display:none"':''}>${camsHtml}</div></div>`;
               }).join('');
-              return `<div data-cv-group="${AU.escH(g.id)}"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px 2px 14px;">${g.zones.length?`<button data-cvg-collapse="${AU.escH(fl.id+'-'+g.id)}" style="background:none;border:none;color:#555;cursor:pointer;font-size:9px;padding:0 2px;">${gC?'▶':'▼'}</button>`:'<span style="width:12px;"></span>'}<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${gVal?renderCamCb(gVal, gChecked, 'data-cv-group-cb'):'<input type="checkbox" data-cv-group-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:11px;font-weight:600;color:#ccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(g.name)}</span>${gVal?'<span style="font-size:10px;color:#444;">group</span>':''}</label></div><div data-ow-children="cvg-${AU.escH(fl.id+'-'+g.id)}"${gC?' style="display:none"':''}>${zonesHtml}</div></div>`;
+              return `<div data-cv-group="${AU.escH(g.id)}"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px 2px 14px;">${g.zones.length?`<button data-cvg-collapse="${AU.escH(fl.id+'-'+g.id)}" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">${gC?'▶':'▼'}</button>`:'<span style="width:12px;"></span>'}<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${gVal?renderCamCb(gVal, gChecked, 'data-cv-group-cb'):'<input type="checkbox" data-cv-group-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:var(--text-note);font-weight:600;color:#ccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(g.name)}</span>${gVal?'<span style="font-size:var(--text-note);color:#a9adb2;">group</span>':''}</label></div><div data-ow-children="cvg-${AU.escH(fl.id+'-'+g.id)}"${gC?' style="display:none"':''}>${zonesHtml}</div></div>`;
             }).join('');
-            return `<div data-cv-floor="${AU.escH(fl.id)}"><div style="display:flex;align-items:center;gap:5px;padding:3px 6px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;"><button data-cvf-collapse="${AU.escH(fl.id)}" style="background:none;border:none;color:#666;cursor:pointer;font-size:10px;padding:0 2px;">${fCollapsed?'▶':'▼'}</button><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${fVal?renderCamCb(fVal, fChecked, 'data-cv-floor-cb'):'<input type="checkbox" data-cv-floor-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.06em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(fl.name)}</span>${fVal?'<span style="font-size:10px;color:#444;">floor</span>':''}</label></div><div data-ow-children="cvf-${AU.escH(fl.id)}"${fCollapsed?' style="display:none"':''}>${groupsHtml}</div></div>`;
+            return `<div data-cv-floor="${AU.escH(fl.id)}"><div style="display:flex;align-items:center;gap:5px;padding:3px 6px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;"><button data-cvf-collapse="${AU.escH(fl.id)}" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">${fCollapsed?'▶':'▼'}</button><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${fVal?renderCamCb(fVal, fChecked, 'data-cv-floor-cb'):'<input type="checkbox" data-cv-floor-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:var(--text-note);font-weight:700;color:#aaa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(fl.name)}</span>${fVal?'<span style="font-size:var(--text-note);color:#a9adb2;">floor</span>':''}</label></div><div data-ow-children="cvf-${AU.escH(fl.id)}"${fCollapsed?' style="display:none"':''}>${groupsHtml}</div></div>`;
           }).join('')}
-          ${!floorRows.length && !masterSw ? '<div style="color:#555;font-size:11px;">No OW camera view switches found.</div>' : ''}
+          ${!floorRows.length && !masterSw ? '<div style="color:#a9adb2;font-size:var(--text-note);">No OW camera view switches found.</div>' : ''}
         </div>
       </div>
       <div><label style="${AU.labelStyle}">Action</label><select id="act-camview-svc-${a.id}" style="${AU.selectStyle}"><option value="turn_on"  ${a.service==='turn_on' ||!a.service?'selected':''}>Turn ON (show cameras)</option><option value="turn_off" ${a.service==='turn_off'?'selected':''}>Turn OFF (hide cameras)</option><option value="toggle"   ${a.service==='toggle'  ?'selected':''}>Toggle</option></select></div>`;

@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.64] - 2026-12-23
+
+### Changed
+- Settings, the Zone Editor, the Automation Editor, the Alarm Manager, floor settings and the log use the same font and text sizes as the wall panel, and dim grey text is lighter.
+- Settings: each section has a clear header band. Settings and the Zone Editor are a little larger.
+
+### Fixed
+- Zone Editor: the Doors & Windows tab was cut off, and so was the zone search box of a door.
+
 ## [0.05.36.63] - 2026-12-23
 
 ### Changed

@@ -7,8 +7,11 @@
   position: fixed;
   top: 70px;
   left: 20px;
-  width: 560px;
-  height: 420px;
+  width: 600px;
+  height: 560px;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - 90px);
+  box-sizing: border-box;
   min-width: 220px;
   min-height: 280px;
   background: rgba(14, 14, 14, 0.97);
@@ -18,7 +21,7 @@
   z-index: 170;
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: var(--text-small);
   box-shadow: 0 20px 50px rgba(0,0,0,0.6);
   overflow: hidden;
 }
@@ -37,7 +40,7 @@
 .zones-editor-titlebar:active { cursor: grabbing; }
 .zones-editor-titlebar h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #eee;
@@ -75,7 +78,7 @@
   flex-shrink: 0;
 }
 .zed-actions button {
-  font-size: 11px;
+  font-size: var(--text-note);
   padding: 4px 8px;
   border-radius: 7px;
   border: 1px solid rgba(255,255,255,0.12);
@@ -123,8 +126,8 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  font-size: 12px;
-  color: #444;
+  font-size: var(--text-small);
+  color: #a9adb2;
 }
 
 /* Resize handle */
@@ -153,7 +156,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--text-main);
   line-height: 1;
   transition: border-color 0.15s, color 0.15s;
 }
@@ -163,7 +166,7 @@
 .zones-editor select,
 .zones-editor input,
 .zones-editor textarea {
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 /* Dark-themed select for zone editor (floor selector etc.) */
@@ -173,7 +176,7 @@
   border: 1px solid rgba(255,255,255,0.14);
   border-radius: 8px;
   padding: 5px 8px;
-  font-size: 12px;
+  font-size: var(--text-small);
   cursor: pointer;
   outline: none;
   -webkit-appearance: none;
@@ -208,7 +211,7 @@
 .zones-editor-row label:not(.zone-toggle-switch) {
   flex: 0 0 58px;
   color: #aaa;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .zones-editor-row input[type="text"],
@@ -287,13 +290,12 @@
   min-height: 62px;
   resize: vertical;
   box-sizing: border-box;
-  font-family: monospace;
-  font-size: 11px;
+  font-size: var(--text-note);
   line-height: 1.5;
 }
 
 .zone-mode-hint {
-  font-size: 11px;
+  font-size: var(--text-note);
   color: #ffcc00;
   background: rgba(255,204,0,0.08);
   border: 1px solid rgba(255,204,0,0.2);
@@ -327,11 +329,9 @@
 }
 
 .ha-section-label {
-  font-size: 11px;
+  font-size: var(--text-note);
   color: #888;
   margin-bottom: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .ha-entity-list {
@@ -349,8 +349,7 @@
   border: 1px solid #222;
   border-radius: 8px;
   padding: 5px 8px;
-  font-size: 11px;
-  font-family: monospace;
+  font-size: var(--text-note);
 }
 
 .ha-entity-state {
@@ -374,17 +373,17 @@
 }
 
 .ha-entity-type {
-  color: #666;
-  font-size: 10px;
+  color: #a9adb2;
+  font-size: var(--text-note);
 }
 
 /* One light icon for a zone (D-062) */
 .ow-map-light { color-scheme: dark; margin: 8px 0 12px; padding: 0; border: 0; min-width: 0; }
-.ow-map-light legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; color: #fff; }
-.ow-map-light button { display: block; width: 100%; min-height: 52px; margin-bottom: 6px; padding: 8px 12px; border: 1px solid #3a3d41; border-radius: 8px; background: #26292c; color: #fff; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.ow-map-light legend { padding: 0; margin-bottom: 6px; font-size: var(--text-main); font-weight: 600; color: #fff; }
+.ow-map-light button { display: block; width: 100%; min-height: 52px; margin-bottom: 6px; padding: 8px 12px; border: 1px solid #3a3d41; border-radius: 8px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-main); font-weight: 600; text-align: left; cursor: pointer; }
 .ow-map-light button[aria-pressed="true"] { border-color: #8fc1ea; background: #17344b; }
 .ow-map-light button:disabled { opacity: 0.55; cursor: default; }
-.ow-map-light small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: #c4c8cc; }
-.ow-map-light p { margin: 6px 0 4px; font-size: 13px; color: #c4c8cc; }
-.ow-map-light label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; color: #fff; cursor: pointer; overflow-wrap: anywhere; }
+.ow-map-light small { display: block; margin-top: 2px; font-size: var(--text-small); font-weight: 400; color: #c4c8cc; }
+.ow-map-light p { margin: 6px 0 4px; font-size: var(--text-small); color: #c4c8cc; }
+.ow-map-light label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: var(--text-main); color: #fff; cursor: pointer; overflow-wrap: anywhere; }
 .ow-map-light input { width: 18px; height: 18px; flex: none; accent-color: #4db8ff; }

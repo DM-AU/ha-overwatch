@@ -52,17 +52,14 @@
  * ============================================================ */
 .ha-device-tabs {
   display: flex;
-  gap: 3px;
+  gap: 4px;
   margin-bottom: 8px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
 }
-.ha-device-tabs::-webkit-scrollbar { display: none; }
 .ha-device-tab {
   background: rgba(30,30,30,0.8);
   border: 1px solid rgba(255,255,255,0.08);
-  color: #555;
+  color: #a9adb2;
   border-radius: 6px;
   padding: 3px 9px;
   font-size: var(--text-note);
@@ -136,7 +133,7 @@
 }
 .status-dd-empty {
   padding: 12px 14px;
-  color: #444;
+  color: #a9adb2;
   font-size: var(--text-main);
   font-style: italic;
 }

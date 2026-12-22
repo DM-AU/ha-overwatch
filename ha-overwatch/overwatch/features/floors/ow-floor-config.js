@@ -45,46 +45,46 @@ function openFloorConfigPanel(floorId) {
     // Titlebar content
     titlebar.innerHTML = `
       <div>
-        <div style="font-size:13px;font-weight:700;color:#fff;">Floor Configuration</div>
-        <div style="font-size:11px;color:#666;margin-top:1px;" id="owFloorConfigFloorName">${escapeHtml(floor.name)}</div>
+        <div style="font-size:var(--text-small);font-weight:700;color:#fff;">Floor Configuration</div>
+        <div style="font-size:var(--text-note);color:#a9adb2;margin-top:1px;" id="owFloorConfigFloorName">${escapeHtml(floor.name)}</div>
       </div>
-      <button id="owFloorConfigClose" style="background:none;border:none;color:#555;cursor:pointer;font-size:18px;padding:0 4px;line-height:1;">✕</button>
+      <button id="owFloorConfigClose" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-title);padding:0 4px;line-height:1;">✕</button>
     `;
     titlebar.querySelector('#owFloorConfigClose').onclick = () => panel.remove();
 
     // Body content
     body.innerHTML = `
       <div style="margin-bottom:12px;">
-        <label style="font-size:11px;color:#888;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">Floor Name</label>
-        <input id="owFloorNameInput" type="text" value="${escapeHtml(floor.name)}" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;border-radius:8px;padding:7px 10px;font-size:13px;outline:none;box-sizing:border-box;">
+        <label style="font-size:var(--text-note);color:#888;display:block;margin-bottom:4px;">Floor Name</label>
+        <input id="owFloorNameInput" type="text" value="${escapeHtml(floor.name)}" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;border-radius:8px;padding:7px 10px;font-size:var(--text-small);outline:none;box-sizing:border-box;">
       </div>
 
       <div style="margin-bottom:12px;">
-        <label style="font-size:11px;color:#888;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">Floorplan Image</label>
+        <label style="font-size:var(--text-note);color:#888;display:block;margin-bottom:4px;">Floorplan Image</label>
         <div style="display:flex;gap:6px;align-items:center;">
           <input id="owFloorFpInput" type="text" value="${escapeHtml(floor.floorplan||'')}" placeholder="img/floorplan.png"
-            style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ccc;border-radius:8px;padding:7px 10px;font-size:12px;outline:none;">
-          <label style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:12px;color:#aaa;flex-shrink:0;">↑ Upload<input type="file" id="owFloorFpFile" accept="image/*" style="display:none;"></label>
+            style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ccc;border-radius:8px;padding:7px 10px;font-size:var(--text-small);outline:none;">
+          <label style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:var(--text-small);color:#aaa;flex-shrink:0;">↑ Upload<input type="file" id="owFloorFpFile" accept="image/*" style="display:none;"></label>
         </div>
-        ${floor.floorplan ? `<div style="font-size:10px;color:#555;margin-top:3px;">${floorZones.length} zone${floorZones.length!==1?'s':''} on this floor</div>` : ''}
+        ${floor.floorplan ? `<div style="font-size:var(--text-note);color:#a9adb2;margin-top:3px;">${floorZones.length} zone${floorZones.length!==1?'s':''} on this floor</div>` : ''}
       </div>
 
       <div style="height:1px;background:rgba(255,255,255,0.07);margin:14px 0;"></div>
 
       <div style="margin-bottom:10px;">
-        <label style="font-size:11px;color:#888;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">HA Floor Link <span style="color:#555;font-weight:400;text-transform:none;">(optional)</span></label>
-        <select id="owFloorHASelect" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ccc;border-radius:8px;padding:7px 10px;font-size:13px;outline:none;">
+        <label style="font-size:var(--text-note);color:#888;display:block;margin-bottom:4px;">HA Floor Link <span style="color:#a9adb2;font-weight:400;text-transform:none;">(optional)</span></label>
+        <select id="owFloorHASelect" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ccc;border-radius:8px;padding:7px 10px;font-size:var(--text-small);outline:none;">
           <option value="">— Not linked —</option>
           ${haFloors.map(hf => `<option value="${escapeHtml(hf.floor_id)}" ${floor.ha_floor_id === hf.floor_id ? 'selected' : ''}>${escapeHtml(hf.name)}</option>`).join('')}
         </select>
-        ${!_haRegistry.loaded ? '<div style="font-size:11px;color:#f90;margin-top:4px;">⚠ HA registry not loaded — open in HA add-on mode</div>' : ''}
+        ${!_haRegistry.loaded ? '<div style="font-size:var(--text-note);color:#f90;margin-top:4px;">⚠ HA registry not loaded — open in HA add-on mode</div>' : ''}
       </div>
 
       ${floor.ha_floor_id ? `
         <div style="margin-bottom:12px;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-            <label style="font-size:11px;color:#888;text-transform:uppercase;letter-spacing:0.05em;">HA Areas → OW Zones</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:#666;cursor:pointer;">
+            <label style="font-size:var(--text-note);color:#888;">HA Areas → OW Zones</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:var(--text-note);color:#a9adb2;cursor:pointer;">
               <input type="checkbox" id="owFloorAutoAdd" ${autoAdd?'checked':''} style="accent-color:#0064d2;">
               Auto-add new areas
             </label>
@@ -95,18 +95,18 @@ function openFloorConfigPanel(floorId) {
               const existingZone = zones.find(z => z.ha_area_id === area.area_id);
               return `<label style="display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;border-bottom:1px solid rgba(255,255,255,0.04);">
                 <input type="checkbox" class="ow-area-chk" data-area-id="${escapeHtml(area.area_id)}" data-area-name="${escapeHtml(area.name)}" ${isLinked?'checked':''} style="accent-color:#0064d2;flex-shrink:0;">
-                <span style="flex:1;font-size:12px;color:#ccc;">${escapeHtml(area.name)}</span>
-                ${existingZone ? `<span style="font-size:10px;color:#4db8ff;background:rgba(0,100,255,0.1);padding:2px 6px;border-radius:4px;">${escapeHtml(existingZone.name)}</span>` : '<span style="font-size:10px;color:#444;">no zone yet</span>'}
+                <span style="flex:1;font-size:var(--text-small);color:#ccc;">${escapeHtml(area.name)}</span>
+                ${existingZone ? `<span style="font-size:var(--text-note);color:#4db8ff;background:rgba(0,100,255,0.1);padding:2px 6px;border-radius:4px;">${escapeHtml(existingZone.name)}</span>` : '<span style="font-size:var(--text-note);color:#a9adb2;">no zone yet</span>'}
               </label>`;
-            }).join('') : '<div style="padding:12px;color:#555;font-size:12px;text-align:center;">No areas on this HA floor</div>'}
+            }).join('') : '<div style="padding:12px;color:#a9adb2;font-size:var(--text-small);text-align:center;">No areas on this HA floor</div>'}
           </div>
         </div>
       ` : ''}
 
       <div style="display:flex;gap:8px;margin-top:14px;">
-        <button id="owFloorRegistryRefresh" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#666;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:12px;">↻ Refresh HA</button>
-        <button id="owFloorDeleteBtn" style="background:rgba(255,59,48,0.1);border:1px solid rgba(255,59,48,0.25);color:#ff3b30;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:12px;">Delete Floor</button>
-        <button id="owFloorSaveBtn" style="margin-left:auto;background:rgba(0,100,210,0.2);border:1px solid rgba(0,100,210,0.4);color:#4db8ff;border-radius:8px;padding:7px 16px;cursor:pointer;font-size:12px;font-weight:600;">Save</button>
+        <button id="owFloorRegistryRefresh" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#a9adb2;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:var(--text-small);">↻ Refresh HA</button>
+        <button id="owFloorDeleteBtn" style="background:rgba(255,59,48,0.1);border:1px solid rgba(255,59,48,0.25);color:#ff3b30;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:var(--text-small);">Delete Floor</button>
+        <button id="owFloorSaveBtn" style="margin-left:auto;background:rgba(0,100,210,0.2);border:1px solid rgba(0,100,210,0.4);color:#4db8ff;border-radius:8px;padding:7px 16px;cursor:pointer;font-size:var(--text-small);font-weight:600;">Save</button>
       </div>
     `;
 

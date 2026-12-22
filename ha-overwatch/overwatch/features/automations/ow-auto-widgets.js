@@ -21,11 +21,11 @@ AU.updateIndeterminateStates = updateIndeterminateStates;
  * SHARED WIDGETS
  * ═══════════════════════════════════════════════════════════ */
 function searchableCheckboxList(selectedIds, entities, id, singleSelect=false) {
-  if (!entities.length) return `<div style="color:#555;font-size:11px;">No entities found</div>`;
+  if (!entities.length) return `<div style="color:#a9adb2;font-size:var(--text-note);">No entities found</div>`;
   // Sort: checked items first, then alphabetical. Hide ghosted entities unless already selected in this draft.
   const sel = selectedIds||[];
   const visibleEntities = [...entities].filter(e => !AU.isEntityGhostedAnywhere(e.entity_id) || sel.includes(e.entity_id));
-  if (!visibleEntities.length) return `<div style="color:#555;font-size:11px;">No entities found</div>`;
+  if (!visibleEntities.length) return `<div style="color:#a9adb2;font-size:var(--text-note);">No entities found</div>`;
   const sorted = visibleEntities.sort((a,b)=>{
     const aChk = sel.includes(a.entity_id)?0:1;
     const bChk = sel.includes(b.entity_id)?0:1;
@@ -36,7 +36,7 @@ function searchableCheckboxList(selectedIds, entities, id, singleSelect=false) {
     <div style="position:relative;border-bottom:1px solid rgba(255,255,255,0.06);">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);opacity:0.35;pointer-events:none;"><circle cx="11" cy="11" r="7" stroke="white" stroke-width="2.5"/><path d="M16 16L21 21" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
       <input type="text" placeholder="Filter…" autocomplete="off"
-        style="width:100%;background:none;border:none;color:#ccc;padding:7px 10px 7px 28px;font-size:12px;outline:none;box-sizing:border-box;"
+        style="width:100%;background:none;border:none;color:#ccc;padding:7px 10px 7px 28px;font-size:var(--text-small);outline:none;box-sizing:border-box;"
         data-scbl-filter="1"/>
     </div>
     <div style="padding:4px;">
@@ -44,7 +44,7 @@ function searchableCheckboxList(selectedIds, entities, id, singleSelect=false) {
         const state=e.state??AU.haStates()[e.entity_id]?.state;
         const badge=state!==undefined?AU.entityStateBadge(e.entity_id,state,'small'):'';
         const isChecked = sel.includes(e.entity_id);
-        return `<label data-scbl-item data-scbl-label="${AU.escH((e.name||e.entity_id)+' '+e.entity_id)}" style="display:flex;align-items:center;gap:8px;padding:5px 6px;cursor:pointer;border-radius:5px;${isChecked?'background:rgba(0,100,210,0.08);':''}" onmouseenter="this.style.background='rgba(255,255,255,0.04)'" onmouseleave="this.style.background='${isChecked?'rgba(0,100,210,0.08)':''}'">\n          <input type="${singleSelect?'radio':'checkbox'}" name="${singleSelect?AU.escH(id):''}" value="${AU.escH(e.entity_id)}" ${isChecked?'checked':''} style="accent-color:#0064d2;flex-shrink:0;">\n          <span style="flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.name||e.entity_id.split('.').pop())}</span>\n          <span style="font-size:10px;color:#444;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.entity_id.includes('.') ? AU.escH(e.entity_id) : ''}</span>\n          ${badge}\n        </label>`;
+        return `<label data-scbl-item data-scbl-label="${AU.escH((e.name||e.entity_id)+' '+e.entity_id)}" style="display:flex;align-items:center;gap:8px;padding:5px 6px;cursor:pointer;border-radius:5px;${isChecked?'background:rgba(0,100,210,0.08);':''}" onmouseenter="this.style.background='rgba(255,255,255,0.04)'" onmouseleave="this.style.background='${isChecked?'rgba(0,100,210,0.08)':''}'">\n          <input type="${singleSelect?'radio':'checkbox'}" name="${singleSelect?AU.escH(id):''}" value="${AU.escH(e.entity_id)}" ${isChecked?'checked':''} style="accent-color:#0064d2;flex-shrink:0;">\n          <span style="flex:1;font-size:var(--text-small);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.name||e.entity_id.split('.').pop())}</span>\n          <span style="font-size:var(--text-note);color:#a9adb2;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.entity_id.includes('.') ? AU.escH(e.entity_id) : ''}</span>\n          ${badge}\n        </label>`;
       }).join('')}
     </div>
   </div>`;
@@ -61,7 +61,7 @@ function entityAutocomplete(id, value, placeholder, hint, filterDomains) {
   return `<div data-entity-autocomplete data-ac-id="${AU.escH(id)}" data-filter-domains="${AU.escH(filterDomains?filterDomains.join(','):'')}" style="position:relative;">
     <input id="${AU.escH(id)}" type="text" value="${AU.escH(value)}" placeholder="${AU.escH(placeholder)}" autocomplete="off" spellcheck="false" style="${AU.inputStyle}"/>
     <div id="${AU.escH(id)}-dd" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:10000;background:#141416;border:1px solid rgba(255,255,255,0.12);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.6);"></div>
-    ${hint?`<div style="font-size:10px;color:#444;margin-top:3px;">${AU.escH(hint)}</div>`:''}
+    ${hint?`<div style="font-size:var(--text-note);color:#a9adb2;margin-top:3px;">${AU.escH(hint)}</div>`:''}
   </div>`;
 }
 
@@ -85,10 +85,10 @@ function bindEntityAutocomplete(wrapEl) {
     dd.innerHTML=h.map(e=>{
       const state=e.state??AU.haStates()[e.entity_id]?.state;
       const badge=state!==undefined?AU.stateBadge(state==='on',null,'small'):'';
-      return `<div data-val="${AU.escH(e.entity_id)}" style="display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;font-size:12px;border-bottom:1px solid rgba(255,255,255,0.04);" onmouseenter="this.style.background='rgba(255,255,255,0.07)'" onmouseleave="this.style.background=''">
-        <span style="font-size:10px;color:#555;width:80px;flex-shrink:0;">${AU.escH(e.domain)}</span>
+      return `<div data-val="${AU.escH(e.entity_id)}" style="display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;font-size:var(--text-small);border-bottom:1px solid rgba(255,255,255,0.04);" onmouseenter="this.style.background='rgba(255,255,255,0.07)'" onmouseleave="this.style.background=''">
+        <span style="font-size:var(--text-note);color:#a9adb2;width:80px;flex-shrink:0;">${AU.escH(e.domain)}</span>
         <span style="flex:1;color:#ddd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.name||e.entity_id.split('.').pop())}</span>
-        <span style="font-size:10px;color:#444;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.entity_id)}</span>
+        <span style="font-size:var(--text-note);color:#a9adb2;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.entity_id)}</span>
         ${badge}
       </div>`;
     }).join('');
@@ -123,11 +123,11 @@ function stepCard(stepId, label, inner, removeType, extraControls='', summary=''
   const collapsed=!!AU._collapsedSteps[stepId];
   return `<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-left:3px solid ${color};border-radius:8px;padding:10px 12px;margin-bottom:7px;">
     <div style="display:flex;align-items:center;${collapsed?'':'margin-bottom:10px;'}">
-      <button data-step-collapse="${AU.escH(stepId)}" style="background:none;border:none;color:${color};cursor:pointer;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;padding:0;text-align:left;flex:1;">${collapsed?'▶':'▼'} ${AU.escH(label)}</button>
+      <button data-step-collapse="${AU.escH(stepId)}" style="background:none;border:none;color:${color};cursor:pointer;font-size:var(--text-note);font-weight:600;padding:0;text-align:left;flex:1;">${collapsed?'▶':'▼'} ${AU.escH(label)}</button>
       ${extraControls}
-      <button ${ra} style="background:none;border:none;color:#3a3a3a;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;margin-left:8px;" onmouseenter="this.style.color='#ff453a'" onmouseleave="this.style.color='#3a3a3a'">✕</button>
+      <button ${ra} style="background:none;border:none;color:#3a3a3a;cursor:pointer;font-size:var(--text-main);padding:0 2px;line-height:1;margin-left:8px;" onmouseenter="this.style.color='#ff453a'" onmouseleave="this.style.color='#3a3a3a'">✕</button>
     </div>
-    ${summary ? `<div data-step-summary="${AU.escH(stepId)}" style="font-size:12px;color:#cfcfcf;line-height:1.4;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07);border-radius:7px;padding:8px 9px;${collapsed?'':'margin-bottom:10px;'}">${AU.escH(summary)}</div>` : ''}
+    ${summary ? `<div data-step-summary="${AU.escH(stepId)}" style="font-size:var(--text-small);color:#cfcfcf;line-height:1.4;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07);border-radius:7px;padding:8px 9px;${collapsed?'':'margin-bottom:10px;'}">${AU.escH(summary)}</div>` : ''}
     ${collapsed?'':`<div>${inner}</div>`}
   </div>`;
 }
@@ -136,22 +136,22 @@ function stepCard(stepId, label, inner, removeType, extraControls='', summary=''
 function editorSection(icon,title,subtitle,key,collapsed,body,addBtns) {
   return `<div style="padding:16px 0 0;border-top:1px solid rgba(255,255,255,0.05);margin-top:14px;">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:${collapsed?'0':'8px'};">
-      <span style="font-size:15px;">${icon}</span>
-      <span style="font-size:13px;font-weight:600;flex:1;">${title}</span>
-      <button data-section-toggle="${key}" style="background:none;border:1px solid rgba(255,255,255,0.08);border-radius:5px;color:#555;cursor:pointer;font-size:11px;padding:2px 8px;">${collapsed?'▶ Expand':'▼ Collapse'}</button>
+      <span style="font-size:var(--text-main);">${icon}</span>
+      <span style="font-size:var(--text-small);font-weight:600;flex:1;">${title}</span>
+      <button data-section-toggle="${key}" style="background:none;border:1px solid rgba(255,255,255,0.08);border-radius:5px;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:2px 8px;">${collapsed?'▶ Expand':'▼ Collapse'}</button>
     </div>
-    ${!collapsed?`<div style="font-size:11px;color:#555;margin-bottom:8px;">${subtitle}</div><div>${body}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${addBtns}</div>`:''}
+    ${!collapsed?`<div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:8px;">${subtitle}</div><div>${body}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${addBtns}</div>`:''}
   </div>`;
 }
 
-function emptyStepMsg(msg){return `<div style="color:#444;font-size:12px;padding:5px 0;">${msg}</div>`;}
-function timeModeBtn(active){return `background:${active?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};border:1px solid ${active?'rgba(0,100,210,0.5)':'rgba(255,255,255,0.1)'};color:${active?'#4db8ff':'#888'};border-radius:6px;padding:4px 11px;cursor:pointer;font-size:11px;font-weight:600;`;}
+function emptyStepMsg(msg){return `<div style="color:#a9adb2;font-size:var(--text-small);padding:5px 0;">${msg}</div>`;}
+function timeModeBtn(active){return `background:${active?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};border:1px solid ${active?'rgba(0,100,210,0.5)':'rgba(255,255,255,0.1)'};color:${active?'#4db8ff':'#888'};border-radius:6px;padding:4px 11px;cursor:pointer;font-size:var(--text-note);font-weight:600;`;}
 
 /* ── Styles ─────────────────────────────────────────────────── */
-AU.labelStyle  = 'display:block;font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#555;margin-bottom:4px;';
-AU.selectStyle = `background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:#e0e0e0;padding:7px 10px;font-size:12px;width:100%;outline:none;`;
-AU.inputStyle  = `width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:#fff;padding:7px 10px;font-size:12px;outline:none;box-sizing:border-box;`;
-function btnStyle(bg,border,ghost=false){return `background:${bg};border:1px solid ${ghost?'rgba(255,255,255,0.1)':border};color:${ghost?'#aaa':'#fff'};border-radius:8px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:600;`;}
+AU.labelStyle  = 'display:block;font-size:var(--text-note);color:#a9adb2;margin-bottom:4px;';
+AU.selectStyle = `background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:#e0e0e0;padding:7px 10px;font-size:var(--text-small);width:100%;outline:none;`;
+AU.inputStyle  = `width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:#fff;padding:7px 10px;font-size:var(--text-small);outline:none;box-sizing:border-box;`;
+function btnStyle(bg,border,ghost=false){return `background:${bg};border:1px solid ${ghost?'rgba(255,255,255,0.1)':border};color:${ghost?'#aaa':'#fff'};border-radius:8px;padding:7px 14px;cursor:pointer;font-size:var(--text-small);font-weight:600;`;}
 
 /* ════════════════════════════════════════════════════════════
  * INDETERMINATE (PARTIAL) CHECKBOX STATE
@@ -195,7 +195,7 @@ function injectStyles(){
   if(document.getElementById('ow-auto-styles'))return;
   const s=document.createElement('style');s.id='ow-auto-styles';
   s.textContent=`
-    .ow-add-btn{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#aaa;border-radius:7px;padding:5px 12px;cursor:pointer;font-size:12px;transition:background 0.1s,color 0.1s;}
+    .ow-add-btn{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#aaa;border-radius:7px;padding:5px 12px;cursor:pointer;font-size:var(--text-small);transition:background 0.1s,color 0.1s;}
     .ow-add-btn:hover{background:rgba(255,255,255,0.1);color:#fff;}
     @keyframes ow-blink{0%,100%{opacity:1}50%{opacity:0.3}}
     input[type=checkbox]:indeterminate { accent-color: #ff9500; outline: none; }
