@@ -253,7 +253,7 @@
 
 .cam-tile-pin {
   position: absolute;
-  top: 6px; right: 6px;
+  top: 30px; right: 8px;   /* below the live / HD badge */
   color: #ff9500;
   z-index: 3;
   opacity: 0.85;
@@ -361,7 +361,7 @@
 .cam-live-badge {
   position: absolute;
   top: 8px;
-  left: 8px;
+  right: 8px;   /* right side: camera overlays usually put their clock top left */
   z-index: 3;
   width: 18px;
   height: 18px;
@@ -378,7 +378,12 @@
 .cam-live-badge.is-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #30d158; flex: none; }
 .cam-live-badge.is-live.is-buffering::before { background: #ff9f0a; }
 .cam-live-delay:empty { display: none; }
-.cam-fs-media > .cam-live-badge { top: auto; bottom: 16px; left: 16px; }
+.cam-fs-media > .cam-live-badge { top: auto; bottom: 16px; right: 16px; }
+/* HD / SD chip inside the badge: which stream a grid tile plays */
+.cam-live-badge.has-res { width: auto; height: 16px; padding: 0 5px; gap: 4px; border-radius: 8px; }
+.cam-res-chip { font-size: 9px; font-weight: 700; letter-spacing: 0.03em; line-height: 12px; padding: 0 3px; border-radius: 3px; border: 1px solid currentColor; }
+.cam-res-chip.is-hd { color: #64b4ff; }
+.cam-res-chip.is-sd { color: rgba(255,255,255,0.7); }
 
 /* Live camera video (modules/ow-camera-live.js), pop-up and full screen */
 .cam-live-video {

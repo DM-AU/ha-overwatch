@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.11] - 2026-12-22
+
+### Changed
+- The live / snapshot badge on camera views moved to the top right corner, away from the clock most cameras print top left (bottom right in full screen). The pinned-camera star sits just below it.
+- Grid tiles show an HD or SD chip in that badge for the stream they play (SD = the mapped low-res camera), so the stream is visible with camera names hidden.
 ## [0.05.36.10] - 2026-12-21
 
 ### Fixed

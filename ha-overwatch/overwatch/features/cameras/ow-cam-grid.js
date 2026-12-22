@@ -73,6 +73,7 @@ function renderCameraGrid() {
       img.alt = '';
       attachFailureHandler(img, cam.id);
       media.appendChild(img);
+      media.dataset.res = tileEntity !== cam.id ? 'SD' : 'HD';
       window.OWLive?.setBadge(media, false);
 
       if (cam.pinned) {
@@ -105,6 +106,14 @@ function renderCameraGrid() {
 function setTileLabel(label, camId, tileEntity) {
   const name = CW.friendlyName(camId);
   const low = tileEntity && tileEntity !== camId;
+  // HD / SD chip in the corner badge, shown even with names hidden.
+  const media = label.parentElement?.querySelector('.cam-tile-media');
+  const chip = low ? 'SD' : 'HD';
+  if (media && media.dataset.res !== chip) {
+    media.dataset.res = chip;
+    const badge = media.querySelector('.cam-live-badge');
+    if (badge) { delete badge.dataset.res; window.OWLive?.setBadge(media, badge.classList.contains('is-live')); }
+  }
   const key = name + '|' + low;
   if (label.dataset.key === key) return;
   label.dataset.key = key;
