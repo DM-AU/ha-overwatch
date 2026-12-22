@@ -4,6 +4,19 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.59] - 2026-12-23
+
+### Changed
+- Incident report: the title and email subject are "Alarm Incident Report: <alarm>", and the wording is more formal throughout.
+- Incident report: the summary starts with the zone, then what triggered the alarm, the time and the alarm status.
+- Incident report: each line of the timeline says in which zone it happened and whether that zone was armed, with the devices below it. Zone names stand out everywhere. Detections are light red and what ended is light green, paler for disarmed zones; the words say the same for a print without colours.
+- Incident report: motion sensors in disarmed zones add one picture a minute at most. People, animals and vehicles there are still followed.
+- The camera that set off the alarm goes before the pictures dashboards ask for. When its picture fails it is asked for again, and when it is slow a second one is taken from the live video. The add-on log says how long each picture took.
+
+### Fixed
+- Incident report: the picture from the moment the alarm was triggered was only at the top, not in the timeline, so the first one there could be from much later. It is in both now.
+- Incident report: a picture could stand below a line about another zone. One that was taken later has its own line, with its zone and time.
+
 ## [0.05.36.58] - 2026-12-22
 
 ### Fixed

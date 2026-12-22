@@ -12,6 +12,7 @@ const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { createAlarmIncidents } = require("./alarm-incidents");
 const { buildIncidentEmail } = require("./incident-email");
+const { firstPicture } = require("./first-picture");
 const { incidentPdf } = require("./incident-pdf");
 
 const FOLDER = "incidents";
@@ -84,20 +85,23 @@ const smallCameras = new Set();   // these only give Home Assistant small pictur
 const incidents = createAlarmIncidents({
   ...jsonFile("alarm_incident.json"),
   log,
-  takePictures(incidentId, eventId, cameras) {
-    const folder = `${FOLDER}/${incidentId}`, add = picture => incidents.addPicture(incidentId, eventId, picture);
+  takePictures(incidentId, eventId, cameras, { at, cause }) {
+    const folder = `${FOLDER}/${incidentId}`, held = eventId === "held", s = ms => (ms / 1000).toFixed(1);
     for (const camera of cameras) {
-      const small = smallCameras.has(camera), sharp = () => S.saveStreamPicture(camera, folder);
-      const now = () => S.saveCameraPicture(camera, folder, PICTURE_SIZE);
-      // A held picture may come from the live video, which then runs already. The first ones are taken at once as well.
-      (small && eventId === "held" ? sharp().catch(now) : now())
-        .then(picture => {
-          add(picture);
-          if (!picture.small) return;
-          smallCameras.add(camera);
-          if (eventId !== "held") return sharp().then(add, e => log(`No sharp picture for the report from ${camera}: ${e.message}`));
-        })
-        .catch(e => { log(`No picture for the report from ${camera}: ${e.message}`); add(null); });
+      const asked = Date.now();
+      const add = picture => {
+        if (!held) log(`Report picture from ${camera}${picture.small ? " (small)" : ""}${cause ? ", which set the alarm off" : ""}: asked ${s(asked - (at || asked))} s after the detection, taken ${s(picture.at - asked)} s later, here after ${s(Date.now() - asked)} s`);
+        incidents.addPicture(incidentId, eventId, picture);
+        return picture;
+      };
+      const now = () => S.saveCameraPicture(camera, folder, PICTURE_SIZE, !!cause);
+      const sharp = () => S.saveStreamPicture(camera, folder);
+      // A held picture may come from the live video, which then runs already.
+      if (held) { (smallCameras.has(camera) ? sharp().catch(now) : now()).then(add).catch(e => log(`No picture for the report from ${camera}: ${e.message}`)); continue; }
+      firstPicture({ now, sharp, add, log: text => log(`${text} (${camera})`) }).then(got => {
+        if (!got.length) incidents.addPicture(incidentId, eventId, null, camera);
+        if (got.some(p => p.small)) smallCameras.add(camera);
+      });
     }
   },
   deletePicture: S.deleteCameraPicture,

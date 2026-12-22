@@ -47,10 +47,11 @@ function detectingCameraIds(zoneId, sensorId) {
 
 // Takes a picture now and saves it in `folder`, such as "incidents/abc". Resolves to
 // { entity_id, name, at, file, media_id, content_type, bytes }. Rejects when the camera or the media folder fails.
-async function saveCameraPicture(entity, folder, size = SIZE) {
+// first: before the pictures that dashboards ask for.
+async function saveCameraPicture(entity, folder, size = SIZE, first = false) {
   if (!fs.existsSync(MEDIA_DIR)) throw new Error("Home Assistant's media folder is not available");
   const at = Date.now();
-  const { buf, contentType } = await S.fetchSnapshotFromHA(entity, size);
+  const { buf, contentType } = await S.fetchSnapshotFromHA(entity, size, first ? {} : null);
   return savePicture(entity, folder, at, buf, contentType);
 }
 
