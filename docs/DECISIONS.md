@@ -109,6 +109,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-048 A PIN for each person** (2026-12-22, from the alarm spec the owner approved). Which alarms ask is set per alarm and nobody is asked until someone has a PIN, so nothing changes until both are set. The server decides and checks: a PIN is needed when a dashboard request would take an Armed zone out of an alarm that asks and is on, whichever switch is used for it (alarm, zone, group, floor, all zones or another alarm), or would keep such an alarm Disarmed for longer. More time on the same alarm within a minute of the PIN does not ask again. A PIN is an addition to pairing and the allow-list (D-026), not instead of them. Because the PIN says who it is, no two people can have the same one. It covers Overwatch's own dashboards only: Home Assistant has its own users, so its panels, card, automations and actions do not ask, and someone signed in to Home Assistant can disarm there without one. PINs are stored as salted hashes, never returned, and guesses are limited per device.
 
+**D-049 Zone triggers are pushed to Home Assistant** (2026-12-22). The zone trigger sensors were only as fresh as the integration's 5-second poll, so every automation started by a zone was up to 5 seconds late. The add-on now fires an event on Home Assistant's bus, over the connection it already has, with the zones that changed. The integration still owns the entities, so nothing can be left behind by a direct state write, and the poll stays to correct anything missed and to show Fault when the add-on stops.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

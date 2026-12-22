@@ -10,6 +10,7 @@
 | `alarm-triggers.js` | When an alarm is Pending or Triggered, and trigger notices (D-044). No I/O; `alarm-state.js` feeds it |
 | `alarm-arming.js` | What is not watched yet after arming: leaving delays, open doors (D-045). No I/O; `alarm-state.js` uses it, `ha-listener.js` reports changes |
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |
+| `zone-trigger-push.js` | Tells HA at once which zones started or stopped detecting (D-049). No I/O; `ha-listener.js` feeds it and sends |
 | `alarm-pins.js` | People, their PINs, guess limits and which switches need a PIN (D-048). No I/O |
 | `alarm-pin-guard.js` | Applies `alarm-pins.js` to dashboard requests and notes whose PIN was used |
 | `json-file.js` | Reads and safely replaces a small JSON file in `config/` |

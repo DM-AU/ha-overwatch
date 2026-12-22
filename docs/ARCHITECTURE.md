@@ -21,6 +21,7 @@ server.js  (Node, inside the add-on container)
 Home Assistant (Supervisor API at http://supervisor/core, token from SUPERVISOR_TOKEN)
    ^
    |  HTTP polling: /ow/zones hourly, /ow/triggered every 5 s
+   |  events on HA's bus: the add-on fires ha_overwatch_zones_triggered when a zone starts or stops detecting
 ha_overwatch custom integration (Python, runs inside HA)
    creates switch.overwatch_*, binary_sensor.overwatch_*, sensor.overwatch_* entities
 ```
@@ -108,6 +109,8 @@ HA reports no state change when a switch is turned on that already is on. The in
 The zones change a moment after the alarm switch does. A script that arms an alarm and then disarms one of its zones should wait a second in between.
 
 Alarm state comes from `alarm-state.js`: `/ow/alarms/effective` gives `armed`, `partial` or `disarmed` with the disarmed zones, and `/ow/alarms/triggered` gives `triggered_armed` and `triggered_disarmed` per alarm. `modules/ow-alarms.js` works out the same states in the browser. Tests: `scripts/test-alarm-rules.js`.
+
+Zone triggers reach HA at once (D-049): when a sensor that can trigger a zone starts or stops detecting, `core/zone-trigger-push.js` compares the zones with what it last sent, and `ha-listener.js` fires `ha_overwatch_zones_triggered` on HA's event bus with the zones that changed. The integration's `TriggeredCoordinator` updates `binary_sensor.overwatch_zone_*_triggered` from it, and keeps polling `/ow/triggered` as a safety net. The alarm entities are still polled. Tests: `scripts/test-zone-trigger-push.js`.
 
 Alarm timers (D-041) are in `core/alarm-timers.js`; `ha-listener.js` checks them every second. `GET /ow/alarms/timers` lists them, and `POST /ow/alarms/timer` (`alarm_id`, `action` of `add`, `stop` or `stay`, `minutes`) changes one, under the same allow-list as arming. In HA the integration's actions `add_alarm_time`, `stop_alarm_timer` and `stay_disarmed` fire `ha_overwatch_timer_command`, which the server listens for. `/ow/alarms/effective` includes each alarm's timer, which the alarm panel shows as attributes.
 

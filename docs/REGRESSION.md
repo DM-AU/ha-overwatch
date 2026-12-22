@@ -16,6 +16,7 @@ Run on the live system after each update. Always run the first three groups; run
 ## Triggers and cameras
 
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
+- [ ] A zone-triggered light automation turns its lights on within about a second of the sensor, every time
 - [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone
 - [ ] Cameras and zone clear after cooldown, on every zone
 - [ ] An unavailable door or light shows as Fault, not as closed or off
