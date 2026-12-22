@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.32] - 2026-12-22
+
+Restart Home Assistant once after this update, then refresh any open Home Assistant page.
+
+### Added
+- The Home Assistant alarm card has a new setting, "Only disarm for a set time". It hides Disarm and "Stay Disarmed with no timer", so from that card an alarm can only be disarmed with the plus buttons and always arms again. Stop is also hidden while a Disarmed alarm is counting down to arm. The setting is for each card and off by default. It changes that card only: people can still disarm elsewhere in Home Assistant.
+
 ## [0.05.36.31] - 2026-12-22
 
 Restart Home Assistant once after this update, then refresh any open Home Assistant page.
