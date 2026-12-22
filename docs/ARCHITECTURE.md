@@ -160,6 +160,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/search/ow-search.js`, `features/status-bar/ow-status-dropdown.js` | Search, and the status bar with its full-page overlay (D-042) |
 | `core/ow-app-init.js` | Bindings, start-up and view mode; loads last of the runtime parts |
 | `features/cameras/*.js` | Camera wall, in four parts sharing `window.OW_CamInternal` (see its README): grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles: plain HLS without low latency, started one at a time, because a browser allows only six connections to the add-on port), else snapshots |
+| `features/pickers/ow-group-floors.js` | The rule for a group with zones on several floors: its rows, what is stored and which zones it means (D-059). Also used by the server |
 | `features/pickers/ow-on-off-picker.js` | Picking a toggle, switch or sensor and on or off, shared by the alarm editor and the Automation Editor |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
 | `styles/01-base.css` ... `styles/11-notifications.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications). Order matters: later files win on equal specificity |

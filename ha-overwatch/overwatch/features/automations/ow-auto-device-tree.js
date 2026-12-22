@@ -29,8 +29,8 @@ function deviceActionTree(tree, selectedIds, baseId, scope = {}) {
   function allDevIds(node){ if(node.devices)return node.devices.map(d=>d.entity_id); if(node.zones)return node.zones.flatMap(z=>(z.devices||[]).map(d=>d.entity_id)); return [...(node.groups||[]).flatMap(g=>(g.zones||[]).flatMap(z=>(z.devices||[]).map(d=>d.entity_id))), ...(node.ungrouped||[]).flatMap(z=>(z.devices||[]).map(d=>d.entity_id))]; }
   function nodeZoneIds(node){ if(node.devices)return [node.id].filter(Boolean); if(node.zones)return (node.zones||[]).map(z=>z.id); return [...(node.groups||[]).flatMap(g=>(g.zones||[]).map(z=>z.id)), ...(node.ungrouped||[]).map(z=>z.id)].filter(Boolean); }
   function nodeGroupIds(node){ if(node.groups)return (node.groups||[]).map(g=>g.id); return node.type==='group'?[node.id]:[]; }
-  function isFull(node,type){ if(type==='floor'&&selectedFloors.includes(node.id))return true; if(type==='group'&&selectedGroups.includes(node.id))return true; if(type==='zone'&&selectedZones.includes(node.id))return true; const ids=allDevIds(node); return ids.length>0&&ids.every(id=>selectedIds.includes(id)); }
-  function isPartial(node,type){ if(isFull(node,type))return false; return allDevIds(node).some(id=>selectedIds.includes(id))||nodeZoneIds(node).some(id=>selectedZones.includes(id))||nodeGroupIds(node).some(id=>selectedGroups.includes(id)); }
+  function isFull(node,type){ if(type==='floor'&&selectedFloors.includes(node.id))return true; if(type==='group'&&OW_GroupFloors.chosen(AU.home(),selectedGroups,node.id))return true; if(type==='zone'&&selectedZones.includes(node.id))return true; const ids=allDevIds(node); return ids.length>0&&ids.every(id=>selectedIds.includes(id)); }
+  function isPartial(node,type){ if(isFull(node,type))return false; return allDevIds(node).some(id=>selectedIds.includes(id))||nodeZoneIds(node).some(id=>selectedZones.includes(id))||nodeGroupIds(node).some(id=>OW_GroupFloors.chosen(AU.home(),selectedGroups,id)); }
   function collapseBtn(key,dataAttr,collapsed,extraData){ return '<button '+dataAttr+'="'+key+'"'+(extraData||'')+' style="flex-shrink:0;background:none;border:none;color:#666;cursor:pointer;font-size:10px;padding:0 2px;line-height:1;">'+(collapsed?'▶':'▼')+'</button>'; }
   function renderDevice(d,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,sel=selectedIds.includes(d.entity_id),badge=AU.entityStateBadge(d.entity_id,d.state,'small'); return '<div data-dl-device data-scbl-item data-scbl-label="'+AU.escH(d.name+' '+d.entity_id)+'" style="display:flex;align-items:center;gap:6px;padding:2px 6px;padding-left:'+pad+'px;"><span style="flex-shrink:0;width:14px;"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dl-cb="'+AU.escH(d.entity_id)+'" data-base-id="'+AU.escH(baseId)+'" '+(sel?'checked':'')+' style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:48%;">'+AU.escH(d.name)+'</span>'+badge+'</label></div>'; }
   function renderZone(zone,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,key='dlz-'+zone.id+'-'+baseId,collapsed=AU._collapsedSteps[key]!==false,full=isFull(zone,'zone'),part=isPartial(zone,'zone'); const devHtml=(zone.devices||[]).map(d=>renderDevice(d,depth+1)).join(''); const empty=(!zone.devices||!zone.devices.length)?'<span style="font-size:10px;color:#444;margin-left:4px;">empty</span>':''; return '<div data-dl-zone="'+AU.escH(zone.id)+'" data-base-id="'+AU.escH(baseId)+'"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px;padding-left:'+pad+'px;">'+(zone.devices?.length?collapseBtn(key,'data-dlz-collapse',collapsed,' data-base-id="'+AU.escH(baseId)+'"'):'<span style="flex-shrink:0;width:14px;"></span>')+'<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dlz-cb="'+AU.escH(zone.id)+'" data-base-id="'+AU.escH(baseId)+'" '+(full?'checked':'')+' data-partial="'+(part?'1':'0')+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:11px;color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+AU.escH(zone.name||zone.id)+'</span>'+empty+'</label></div><div data-ow-children="'+AU.escH(key)+'"'+(collapsed?' style="display:none"':'')+'>'+devHtml+'</div></div>'; }
@@ -200,7 +200,9 @@ function wireActionFields(a) {
     if(armBox) {
       function collectArmIds() {
         // Collect all checked boxes — both group switches and zone switches
-        const grpIds=[...armBox.querySelectorAll('[data-arm-grp-cb]:checked')].map(c=>c.dataset.armGrpEid).filter(Boolean);
+        // A group's switch acts on all its floors, so it needs the group ticked on each of them; its zones are listed anyway.
+        const groupBoxes=[...armBox.querySelectorAll('[data-arm-grp-cb]')];
+        const grpIds=groupBoxes.map(c=>c.dataset.armGrpEid).filter(eid=>eid&&groupBoxes.every(c=>c.dataset.armGrpEid!==eid||c.checked));
         const zoneIds=[...armBox.querySelectorAll('[data-arm-zone-cb]:checked')].map(c=>c.dataset.armZoneCb).filter(Boolean);
         const masterIds=[...armBox.querySelectorAll('[data-arm-cb]:checked')].map(c=>c.value).filter(Boolean);
         return [...new Set([...grpIds,...zoneIds,...masterIds])];
@@ -283,7 +285,12 @@ function wireActionFields(a) {
     AU._panelEl?.querySelectorAll('[data-cvz-collapse]').forEach(btn=>{btn.onclick=e=>{e.stopPropagation();e.preventDefault();const key='cvz-'+btn.dataset.cvzCollapse;const ch=btn.parentElement?.nextElementSibling;const open=ch&&ch.style.display!=='none';AU._collapsedSteps[key]=open;if(ch)ch.style.display=open?'none':'';btn.textContent=open?'▶':'▼';};});
     const camviewBox=AU._panelEl?.querySelector(`#act-camview-zones-${a.id}`);
     if(camviewBox) {
-      const checkedIds=()=>[...camviewBox.querySelectorAll('[data-camview-cb]:checked')].map(c=>c.value).filter(Boolean);
+      // A group's switch acts on all its floors, so it needs the group ticked on each of them.
+      const checkedIds=()=>{
+        const groupBoxes=[...camviewBox.querySelectorAll('[data-cv-group-cb]')];
+        const partly=new Set(groupBoxes.filter(c=>!c.checked).map(c=>c.value));
+        return [...new Set([...camviewBox.querySelectorAll('[data-camview-cb]:checked')].map(c=>c.value).filter(id=>id&&!partly.has(id)))];
+      };
       const childBoxes=el=>[...el.querySelectorAll('[data-camview-cb], [data-cv-floor-cb], [data-cv-group-cb], [data-cv-zone-cb]')].filter(c=>c!==el);
       function recompute(container, parentSelector) {
         const parent = container.querySelector(':scope > div '+parentSelector);

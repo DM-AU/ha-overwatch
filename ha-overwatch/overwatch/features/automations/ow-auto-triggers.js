@@ -192,7 +192,7 @@ function zoneGroupSelector(t, id) {
 function zoneGroupBlock(g, selZones, selGroups, showSensors, badgeContext) {
   const gId = AU.escH(g.id);
   // Collapsed by default unless something is selected inside
-  const hasSelection = g.zones.some(z=>selZones.includes(z.id)) || selGroups.includes(g.id);
+  const hasSelection = g.zones.some(z=>selZones.includes(z.id)) || OW_GroupFloors.chosen(AU.home(), selGroups, g.id);
   const gCollapsed = !hasSelection && (AU._collapsedSteps['zg-' + g.id] !== false);
   const someSelected = hasSelection;
   const children = '<div data-ow-children="zg-' + gId + '" style="padding-left:16px;' + (gCollapsed?'display:none;':'') + '">' +
@@ -258,7 +258,7 @@ function wireZoneGroupSelector(t, id) {
     t.zone_ids  = [...el.querySelectorAll('[data-zone-cb]:checked')].map(cb=>cb.dataset.zoneCb);
     t.group_ids = [...el.querySelectorAll('[data-grp-cb]:checked')]
       .filter(cb=>!cb.indeterminate).map(cb=>cb.dataset.grpCb)
-      .filter(gid=>{ const grp=AU.groups().find(g=>g.id===gid); return grp&&(grp.zone_ids||[]).every(zid=>t.zone_ids.includes(zid)); });
+      .filter(gid=>OW_GroupFloors.zones(AU.home(), gid).every(zid=>t.zone_ids.includes(zid)));
   }
   function updateParentsZG(zoneCb) {
     const grpDiv=zoneCb.closest('[data-zg-group]');

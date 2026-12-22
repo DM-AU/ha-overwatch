@@ -1,16 +1,20 @@
 /* HA Overwatch: which zones an alarm covers, chosen as everything, a floor, a group or single zones (D-018).
  * What is ticked is what is stored, so a zone added to a chosen floor or group later is covered too.
+ * A group on several floors can be chosen for one of them: see features/pickers/ow-group-floors.js (D-059).
  * Pure functions: `home` is { zones, groups, floors }. Tests: scripts/test-alarm-members.js. */
 const OW_AlarmMembers = (() => {
   const ALL = "*";
+  const parts = typeof OW_GroupFloors !== "undefined" ? OW_GroupFloors : require("../pickers/ow-group-floors.js");
   const lists = mem => [mem.floor_ids, mem.group_ids, mem.zone_ids];
   const isAll = mem => lists(mem).some(l => l.includes(ALL));
   // A zone with no floor belongs to the first one, as on the map.
   const onFloor = (home, floorId) => home.zones.filter(z => (z.floor_id || home.floors[0]?.id) === floorId).map(z => z.id);
-  const inGroup = (home, groupId) => {
-    const known = new Set(home.zones.map(z => z.id));
-    return (home.groups.find(g => g.id === groupId)?.zone_ids || []).filter(id => known.has(id));
-  };
+  const inGroup = parts.zones;
+  // Every group as the rows show it: once, or once for each floor it is on.
+  const groupRows = home => home.groups.flatMap(g => {
+    const on = parts.floors(home, g.id);
+    return on.length > 1 ? on.map(f => parts.ref(home, g.id, f)) : [g.id];
+  });
 
   function zonesOf(home, type, id) {
     if (type === "all") return home.zones.map(z => z.id);
@@ -37,7 +41,7 @@ const OW_AlarmMembers = (() => {
     if (type === "zone") return own.has(id) ? "on" : "off";
     if (type === "floor" && mem.floor_ids.includes(id)) return "on";
     if (type === "group") {
-      if (mem.group_ids.includes(id)) return "on";
+      if (parts.chosen(home, mem.group_ids, id)) return "on";
       const byFloor = new Set(mem.floor_ids.flatMap(f => onFloor(home, f)));
       if (zones.length && zones.every(z => byFloor.has(z))) return "on";
     }
@@ -59,7 +63,7 @@ const OW_AlarmMembers = (() => {
       const inside = new Set(zonesOf(home, type, id));
       (type === "floor" ? floors : groups).add(id);
       inside.forEach(z => zones.delete(z));
-      if (type === "floor") for (const g of groups) if (inGroup(home, g).every(z => inside.has(z))) groups.delete(g);
+      for (const g of groups) if (g !== id && (type === "floor" || parts.split(home, g).group === parts.split(home, id).group) && inGroup(home, g).every(z => inside.has(z))) groups.delete(g);
     }
     store(mem, floors, groups, zones);
   }
@@ -70,9 +74,9 @@ const OW_AlarmMembers = (() => {
     let floors = new Set(mem.floor_ids), groups = new Set(mem.group_ids), zones = new Set(mem.zone_ids);
     const split = ids => {
       const left = new Set(ids);
-      for (const g of home.groups) {
-        const own = inGroup(home, g.id);
-        if (own.length && own.every(z => ids.includes(z) && !out.has(z))) { groups.add(g.id); own.forEach(z => left.delete(z)); }
+      for (const g of groupRows(home)) {
+        const own = inGroup(home, g);
+        if (own.length && own.every(z => ids.includes(z) && !out.has(z))) { groups.add(g); own.forEach(z => left.delete(z)); }
       }
       left.forEach(z => zones.add(z));
     };
@@ -89,7 +93,7 @@ const OW_AlarmMembers = (() => {
     }
     for (const g of [...groups]) {
       const own = inGroup(home, g);
-      if ((type === "group" && g === id) || own.some(z => out.has(z))) { groups.delete(g); own.forEach(z => zones.add(z)); }
+      if ((type === "group" && g === id) || own.some(z => out.has(z))) { groups.delete(g); if (parts.isPart(home, g)) own.forEach(z => zones.add(z)); else split(own); }
     }
     out.forEach(z => zones.delete(z));
     store(mem, floors, groups, type === "all" ? [] : zones);

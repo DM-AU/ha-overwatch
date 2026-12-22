@@ -4,6 +4,7 @@
 const fs      = require("fs");
 const path    = require("path");
 const S = require("./shared");
+const groupFloors = require("../../features/pickers/ow-group-floors");
 
 S.loadZones = loadZones;
 S.loadPins = loadPins;
@@ -398,6 +399,9 @@ function alarmSelectedZones(alarm, zones, groups, floors) {
       addZone(zone);
     });
   });
+
+  const home = { zones, groups, floors };
+  groupIds.filter(id => groupFloors.isPart(home, id)).flatMap(id => groupFloors.zones(home, id)).forEach(id => addZone(zones.find(z => z.id === id)));
 
   floors.forEach(floor => {
     if (!setHasAny(canonicalIds(floor), floorIds)) return;
