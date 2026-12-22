@@ -258,13 +258,32 @@ function unavailableZoneDevices(zones = S.loadZones(), doorPins = S.loadPins("do
       const st = states[entityId];
       const state = st ? String(st.state || "").toLowerCase() : "missing";
       if (st && state !== "unavailable") continue;
-      if (!byEntity.has(entityId)) byEntity.set(entityId, { entity_id: entityId, name: st?.attributes?.friendly_name || entityId, state, zones: [] });
+      if (!byEntity.has(entityId)) byEntity.set(entityId, { entity_id: entityId, name: st?.attributes?.friendly_name || entityId, state, type: st?.attributes?.device_class || entityId.split(".")[0], zones: [] });
       byEntity.get(entityId).zones.push(zone.name || zone.id);
     }
   }
   return [...byEntity.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 S.unavailableZoneDevices = unavailableZoneDevices;
+
+// Unavailable devices for the email, grouped by zone, then sorted by type
+// (device class, else domain) and name. Every entry is unavailable, so only a
+// device missing from Home Assistant altogether says so.
+function _unavailableByZone(unavailable) {
+  if (!unavailable.length) return "- none";
+  const byZone = new Map();
+  for (const u of unavailable) for (const z of u.zones) {
+    if (!byZone.has(z)) byZone.set(z, []);
+    byZone.get(z).push(u);
+  }
+  const cmp = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: "base" });
+  return [...byZone.keys()].sort(cmp).map(z => {
+    const lines = byZone.get(z)
+      .sort((a, b) => cmp(a.type, b.type) || cmp(a.name, b.name) || cmp(a.entity_id, b.entity_id))
+      .map(u => `- ${u.type}: ${u.name}${u.name !== u.entity_id ? ` (${u.entity_id})` : ""}${u.state === "missing" ? ", not found in Home Assistant" : ""}`);
+    return `${z}:\n${lines.join("\n")}`;
+  }).join("\n\n");
+}
 
 function renderDeviceChangesTemplate(tpl, changes, date, unavailable = []) {
   const list = kind => {
@@ -276,7 +295,7 @@ function renderDeviceChangesTemplate(tpl, changes, date, unavailable = []) {
     joined: list("joined"), new_zones: list("new_zone"), left: list("left"), needs_decision: list("needs_decision"),
     all: changes.map(c => `- ${c.text || _describe(c)}`).join("\n") || "- none",
     unavailable_count: String(unavailable.length),
-    unavailable: unavailable.map(u => `- ${u.name}${u.name !== u.entity_id ? ` (${u.entity_id})` : ""}: ${u.state === "missing" ? "not found in Home Assistant" : "unavailable"}, zone ${u.zones.join(", ")}`).join("\n") || "- none",
+    unavailable: _unavailableByZone(unavailable),
   };
   return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all|unavailable_count|unavailable)\}/g, (_, k) => values[k]);
 }
