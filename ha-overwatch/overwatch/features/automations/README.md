@@ -19,6 +19,10 @@ Loaded by `index.html` as classic scripts, in this order (the camera wall does n
 
 `open()` shows the panel at once with the list from the last open (a loading note the first time), then refreshes automations, door pins, alarms and errors from the server in the background (`refreshInBackground`). The list is redrawn when the refresh ends only if it is still on screen, never over an open editor. `AU._refreshing`, `AU._loadedOnce` and `AU._loadFailed` drive the "Refreshing from HA…" and "Could not refresh from HA" notes. The server side is `server-modules/ha-automations-file.js` (D-034).
 
+## Alarms (D-051)
+
+`ALARM_STATES` in `ow-auto-core.js` lists the states offered for alarm triggers (`event`) and conditions (`state`); the server's `alarm-responses.js` turns each into HA entities (`_alarmStateTrigger`, `_alarmConditionTemplate`). Add a state in both. The Arm/Disarm action stores alarms in `alarm_ids` and zone and group switches in `entity_ids`; `_armActionFor` joins them. `scripts/test-automation-alarms.js` checks what is generated.
+
 ## How the parts share state
 
 Each file is wrapped in its own function so nothing leaks into the page's globals. Shared state and every function used by another file live on one private object, `window.OW_AutoInternal`, which each file names `AU`:

@@ -44,7 +44,7 @@ function searchableCheckboxList(selectedIds, entities, id, singleSelect=false) {
         const state=e.state??AU.haStates()[e.entity_id]?.state;
         const badge=state!==undefined?AU.entityStateBadge(e.entity_id,state,'small'):'';
         const isChecked = sel.includes(e.entity_id);
-        return `<label data-scbl-item data-scbl-label="${AU.escH((e.name||e.entity_id)+' '+e.entity_id)}" style="display:flex;align-items:center;gap:8px;padding:5px 6px;cursor:pointer;border-radius:5px;${isChecked?'background:rgba(0,100,210,0.08);':''}" onmouseenter="this.style.background='rgba(255,255,255,0.04)'" onmouseleave="this.style.background='${isChecked?'rgba(0,100,210,0.08)':''}'">\n          <input type="${singleSelect?'radio':'checkbox'}" name="${singleSelect?AU.escH(id):''}" value="${AU.escH(e.entity_id)}" ${isChecked?'checked':''} style="accent-color:#0064d2;flex-shrink:0;">\n          <span style="flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.name||e.entity_id.split('.').pop())}</span>\n          <span style="font-size:10px;color:#444;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.entity_id)}</span>\n          ${badge}\n        </label>`;
+        return `<label data-scbl-item data-scbl-label="${AU.escH((e.name||e.entity_id)+' '+e.entity_id)}" style="display:flex;align-items:center;gap:8px;padding:5px 6px;cursor:pointer;border-radius:5px;${isChecked?'background:rgba(0,100,210,0.08);':''}" onmouseenter="this.style.background='rgba(255,255,255,0.04)'" onmouseleave="this.style.background='${isChecked?'rgba(0,100,210,0.08)':''}'">\n          <input type="${singleSelect?'radio':'checkbox'}" name="${singleSelect?AU.escH(id):''}" value="${AU.escH(e.entity_id)}" ${isChecked?'checked':''} style="accent-color:#0064d2;flex-shrink:0;">\n          <span style="flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(e.name||e.entity_id.split('.').pop())}</span>\n          <span style="font-size:10px;color:#444;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.entity_id.includes('.') ? AU.escH(e.entity_id) : ''}</span>\n          ${badge}\n        </label>`;
       }).join('')}
     </div>
   </div>`;
@@ -127,7 +127,7 @@ function stepCard(stepId, label, inner, removeType, extraControls='', summary=''
       ${extraControls}
       <button ${ra} style="background:none;border:none;color:#3a3a3a;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;margin-left:8px;" onmouseenter="this.style.color='#ff453a'" onmouseleave="this.style.color='#3a3a3a'">✕</button>
     </div>
-    ${summary ? `<div style="font-size:12px;color:#cfcfcf;line-height:1.4;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07);border-radius:7px;padding:8px 9px;${collapsed?'':'margin-bottom:10px;'}">${AU.escH(summary)}</div>` : ''}
+    ${summary ? `<div data-step-summary="${AU.escH(stepId)}" style="font-size:12px;color:#cfcfcf;line-height:1.4;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07);border-radius:7px;padding:8px 9px;${collapsed?'':'margin-bottom:10px;'}">${AU.escH(summary)}</div>` : ''}
     ${collapsed?'':`<div>${inner}</div>`}
   </div>`;
 }

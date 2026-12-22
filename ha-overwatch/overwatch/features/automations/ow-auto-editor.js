@@ -149,6 +149,14 @@ function automationTriggerEntityPreview(auto) {
         const slug = AU.nameSlug(z?.name || zid);
         ids.push(isArm ? `switch.overwatch_zone_${slug}` : `binary_sensor.overwatch_zone_${slug}_triggered`);
       });
+    } else if (t.type === 'alarm') {
+      const panel = ['partial', 'arming', 'pending'].includes(t.event), onOff = ['enabled', 'disabled'].includes(t.event);
+      const domain = panel ? 'alarm_control_panel' : onOff ? 'switch' : 'binary_sensor';
+      const ends = panel || onOff ? [''] : ['triggered_armed', 'triggered_disarmed'].includes(t.event) ? [`_${t.event}`] : ['_triggered_armed', '_triggered_disarmed'];
+      (t.alarm_ids || []).forEach(id => {
+        const slug = AU.nameSlug(AU.alarmOptions().find(x => x.entity_id === id)?.name || id);
+        ends.forEach(end => ids.push(`${domain}.overwatch_alarm_${slug}${end}`));
+      });
     } else if (Array.isArray(t.entity_ids)) ids.push(...t.entity_ids);
     else if (t.entity_id) ids.push(t.entity_id);
   });
