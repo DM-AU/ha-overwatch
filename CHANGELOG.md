@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.45] - 2026-12-22
+
+### Fixed
+- Camera grid: a camera in more than one zone no longer swaps places as its zones trigger and clear. It always takes its place from one zone: the zone that gives it the lowest Order number, otherwise the first zone that lists it.
+
 ## [0.05.36.44] - 2026-12-22
 
 ### Added
