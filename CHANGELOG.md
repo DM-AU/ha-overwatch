@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.37] - 2026-12-22
+
+### Added
+- A PIN for each person. An alarm with "Ask for a PIN" ticked in the alarm editor can only be disarmed on an Overwatch dashboard with one of the PINs added in Settings, Alarm tab. The same goes for its zones while the alarm is on, for "disarm for" and Stay Disarmed, and for another alarm that shares its zones. Arming, Stop, automations and Home Assistant itself never need a PIN. Settings lists whose PIN was used, when and on which device. Five wrong PINs in five minutes block that device for up to five minutes. Off unless you set it.
+
+### Changed
+- Turning off a group, or all zones, on a dashboard is now one request instead of one for each zone.
+
 ## [0.05.36.36] - 2026-12-22
 
 ### Added

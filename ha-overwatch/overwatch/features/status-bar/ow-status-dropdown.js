@@ -342,7 +342,7 @@ function renderStatusDropdown() {
     if (!canArmDisarm()) return;
     const groupedIds = new Set(groups.flatMap(g => g.zone_ids || []));
     const ung = zones.filter(z => !groupedIds.has(z.id));
-    ung.forEach(z => setZoneEnabled(z.id, e.target.checked));
+    setZonesEnabled(ung.map(z => z.id), e.target.checked);
   });
 
   // Zone eye buttons

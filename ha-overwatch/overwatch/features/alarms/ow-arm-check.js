@@ -4,7 +4,8 @@
 const ARM_WAIT_MS = 2 * 60 * 1000;
 const ARM_RECHECK_MS = 2000;
 
-const switchAlarm = (alarm, on) => owCallSwitch(`switch.overwatch_alarm_${nameSlug(alarm.name) || alarm.id}`, on);
+const alarmSwitchOf = alarm => `switch.overwatch_alarm_${nameSlug(alarm.name) || alarm.id}`;
+const disarmAlarm = alarm => owDisarmByPerson([alarmSwitchOf(alarm)]);
 
 async function armCheckProblems(alarm) {
   const r = await fetch(apiPath(`ow/alarms/arm-check?alarm_id=${encodeURIComponent(alarm.id)}`), { cache: "no-store", signal: AbortSignal.timeout?.(4000) });
@@ -18,7 +19,7 @@ async function armAlarmChecked(alarm) {
   // Not being able to ask must not keep someone from arming.
   try { problems = await armCheckProblems(alarm); } catch (e) { console.warn("[OW] arm check:", e.message); }
   const arm = !problems.length || await askArmAnyway(alarm, problems);
-  if (arm) switchAlarm(alarm, true);
+  if (arm) owCallSwitch(alarmSwitchOf(alarm), true);
   return arm;
 }
 

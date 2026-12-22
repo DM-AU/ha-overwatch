@@ -33,6 +33,7 @@ function applyAlarmTimers(data) {
   owAlarmTimers = new Map((data.timers || []).map(t => [t.alarm_id, t]));
   owAlarmTriggers = new Map((data.triggers || []).map(t => [t.alarm_id, t]));
   owAlarmNotWatched = data.not_watched || {};
+  owPinsInUse = !!data.pins;
   owAlarmNotices = new Map((data.notices || []).map(n => [n.alarm_id, n]));
   // Count down once a second only while there is something to count.
   const counting = owAlarmTimers.size || alarmsCounting().length;
@@ -61,14 +62,9 @@ const dismissAlarmNotice = alarmId =>
 async function postAlarmChange(path, body, failed) {
   let problem = "";
   try {
-    const r = await fetch(apiPath(path), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (r.ok) applyAlarmTimers(data);
-    else problem = data.error || `error ${r.status}`;
+    const res = await owPostWithPin(path, body);
+    if (res.ok) applyAlarmTimers(res.data);
+    else if (!res.cancelled) problem = res.data.error || `error ${res.status}`;
   } catch (e) { problem = e.message; }
   if (problem) showToast(`${failed}: ${problem}`, "error");
 }
@@ -247,7 +243,7 @@ function updateAlarmCountdowns() {
 }
 
 async function toggleAlarmRow(alarm, box) {
-  if (!box.checked) switchAlarm(alarm, false);
+  if (!box.checked) { if (!(await disarmAlarm(alarm)).ok) return; }
   else {
     box.checked = false; // on only once it really is armed
     if (!await armAlarmChecked(alarm)) return;

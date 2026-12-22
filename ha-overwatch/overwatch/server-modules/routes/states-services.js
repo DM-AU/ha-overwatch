@@ -46,17 +46,23 @@ async function handle(req, res, pathname, requestSearch, who) {
     if (!process.env.SUPERVISOR_TOKEN) { res.writeHead(503); res.end("Not in addon mode"); return true; }
     let body = "";
     req.on("data", c => body += c);
-    req.on("end", () => {
+    req.on("end", async () => {
       try {
-        const { domain, service, entity_id } = JSON.parse(body);
+        const { domain, service, entity_id, pin } = JSON.parse(body);
+        const ids = (Array.isArray(entity_id) ? entity_id : [entity_id]).filter(Boolean).map(String);
         if (who.role !== "admin") {
-          const ids = (Array.isArray(entity_id) ? entity_id : [entity_id]).filter(Boolean).map(String);
           const denied = checkPanelServiceCall(who, String(domain || ""), String(service || ""), ids);
           if (denied) {
             console.warn(`[HA-Overwatch] call-service refused for ${who.ip}: ${domain}.${service} ${ids.join(",")} (${denied.error})`);
             err(res, denied.error, denied.status);
             return;
           }
+        }
+        // Turning an alarm or zone off, also with toggle, may need a PIN (D-048).
+        let person = null;
+        if (domain === "switch" && service !== "turn_on") {
+          try { person = await S.pinForDisarm(who, ids, pin); }
+          catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); return; }
         }
         const payload = JSON.stringify({ entity_id });
         const haReq = http.request({
@@ -68,7 +74,11 @@ async function handle(req, res, pathname, requestSearch, who) {
             "Content-Type": "application/json",
             "Content-Length": Buffer.byteLength(payload),
           },
-        }, haRes => { haRes.resume(); res.writeHead(haRes.statusCode); res.end(); });
+        }, haRes => {
+          haRes.resume();
+          if (person && haRes.statusCode < 300) S.notePinUse(who, person, ids);
+          json(res, { person }, haRes.statusCode);
+        });
         haReq.on("error", () => { res.writeHead(502); res.end(); });
         haReq.write(payload);
         haReq.end();

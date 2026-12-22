@@ -33,6 +33,7 @@ node scripts/test-alarm-triggers.js
 node scripts/test-alarm-arming.js
 node scripts/test-alarm-members.js
 node scripts/test-alarm-pause.js
+node scripts/test-alarm-pins.js
 
 echo "== Device changes tests"
 node scripts/test-device-changes.js
@@ -95,6 +96,7 @@ BASE="http://localhost:$PORT"
 expect 404 GET /config/ui.yaml
 expect 404 GET /config/zones/index.json
 expect 404 GET /config/auth.json
+expect 404 GET /config/alarm_pins.json
 expect 404 GET /server-modules/routes/auth.js
 
 echo "== Access control (second server without the local-admin shortcut)"
@@ -137,6 +139,10 @@ expect 200 GET /ow/camera-stream-check/camera.x -b "$JAR"
 expect 404 GET /ow/hls/abcdefgh12345678/master_playlist.m3u8 -b "$JAR"
 expect 200 GET /ow/vendor/hls.light.min.js -b "$JAR"
 expect 403 POST /ow/arm-allowed-ips -b "$JAR" -H 'Content-Type: application/json' -d '{"ips":["0.0.0.0/0"]}'
+echo "== PINs: only admins list or add people"
+expect 403 GET /ow/alarm-pins -b "$JAR"
+expect 403 POST /ow/alarm-pins -b "$JAR" -H 'Content-Type: application/json' -d '{"name":"x","pin":"1234"}'
+expect 403 POST /ow/alarm-pins/remove -b "$JAR" -H 'Content-Type: application/json' -d '{"id":"x"}'
 echo "== Device changes: panels read the list, only admins see or change settings"
 expect 200 GET /ow/device-changes -b "$JAR"
 expect 403 GET /ow/device-changes/settings -b "$JAR"

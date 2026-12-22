@@ -238,15 +238,21 @@ function zoneIsEnabled(zoneOrId) {
   return getZoneState(zone) !== 'disabled';
 }
 
-function setMasterEnabled(val) {
+async function setMasterEnabled(val) {
+  let by = "";
+  if (!val && zoneUseServerState()) {
+    const done = await owDisarmByPerson(["switch.overwatch_zone_master", ...groups.map(g => `switch.overwatch_zone_group_${groupSlug(g)}`), ...zones.map(zoneEntityId)]);
+    if (!done.ok) return;
+    by = done.by || "";
+  }
   masterEnabled = !!val;
   localStorage.setItem("masterEnabled", masterEnabled);
-  if (zoneUseServerState()) {
+  if (zoneUseServerState() && val) {
     // Server mode: call HA switch, cascade to all groups and zones
     owCallSwitch("switch.overwatch_zone_master", val);
     for (const g of groups) owCallSwitch(`switch.overwatch_zone_group_${groupSlug(g)}`, val);
     for (const z of zones)  owCallSwitch(`switch.overwatch_zone_${zoneSlug(z)}`, val);
-  } else {
+  } else if (!zoneUseServerState()) {
     // Device mode: store in localStorage
     localStorage.setItem(ZONE_LOCAL_MASTER, val ? 'true' : 'false');
     for (const z of zones) localStorage.setItem(ZONE_LOCAL_PREFIX + z.id, val ? 'true' : 'false');
@@ -255,26 +261,35 @@ function setMasterEnabled(val) {
   updateStatusDropdownInPlace();
   renderZones();
   refreshMonitoringStatusBar();
-  logEvent("info", val ? "Master alarm enabled." : "Master alarm disabled.", "system");
+  logEvent("info", val ? "Master alarm enabled." : `Master alarm disabled${by}.`, "system");
 }
 
-function setZoneEnabled(zoneId, val) {
-  const zone = zones.find(z => z.id === zoneId);
-  if (!zone) return;
+const setZoneEnabled = (zoneId, val) => setZonesEnabled([zoneId], val);
+
+// Several zones at once are one request, so a PIN is asked for once.
+async function setZonesEnabled(zoneIds, val) {
+  const list = zoneIds.map(id => zones.find(z => z.id === id)).filter(Boolean);
+  if (!list.length) return;
+  let by = "";
   if (zoneUseServerState()) {
-    owCallSwitch(`switch.overwatch_zone_${zoneSlug(zone)}`, !!val);
+    if (val) list.forEach(z => owCallSwitch(zoneEntityId(z), true));
+    else {
+      const done = await owDisarmByPerson(list.map(zoneEntityId));
+      if (!done.ok) return;
+      by = done.by || "";
+    }
   } else {
-    localStorage.setItem(ZONE_LOCAL_PREFIX + zoneId, val ? 'true' : 'false');
+    list.forEach(z => localStorage.setItem(ZONE_LOCAL_PREFIX + z.id, val ? 'true' : 'false'));
     updateStatusDropdownInPlace();
     renderZones();
   }
   refreshMonitoringStatusBar();
-  logEvent(
+  list.forEach(zone => logEvent(
     "info",
-    val ? `Zone enabled: ${zone.name || zone.id}` : `Zone disabled: ${zone.name || zone.id}`,
+    val ? `Zone enabled: ${zone.name || zone.id}` : `Zone disabled: ${zone.name || zone.id}${by}`,
     "zone",
     { zoneName: zone.name || zone.id, zoneColour: zone.colorHex || "#0096ff" }
-  );
+  ));
 }
 
 // Issue 30: hide/show a zone visually — no HA entity, no alarm impact

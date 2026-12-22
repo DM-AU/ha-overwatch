@@ -117,6 +117,8 @@ What is not watched yet after arming (D-045) is in `core/alarm-arming.js`: leavi
 
 Pause when someone goes out (D-047) is in `core/alarm-pause.js`, from the alarm's `pause` setting (`minutes`, `doors`, `motion`, `not_while`). `ha-listener.js` passes it every state change before storing it, so a door that pauses an alarm cannot set it off first. The editor section is `features/alarms/ow-alarm-pause-editor.js`. Tests: `scripts/test-alarm-pause.js`.
 
+PINs (D-048): `core/alarm-pins.js` keeps the people and their hashed PINs, limits guesses and decides which switches need a PIN; `core/alarm-pin-guard.js` applies that to a request. The alarm's setting is `ask_pin`, the people are in `config/alarm_pins.json` (readable by the server only). `POST /ow/call-service` (turning a switch off) and `POST /ow/alarms/timer` take a `pin` and answer 403 with `pin: "needed"` or `"wrong"`, or 429 with `"blocked"`. In the browser every disarm by a person goes through `owDisarmByPerson()` in `features/alarms/ow-alarm-pin.js`, which shows the keypad when the server asks. `owCallSwitch()` stays for arming and for the browser's own cascade. `/ow/alarm-pins` (list, add or change) and `/ow/alarm-pins/remove` are for administrators. Tests: `scripts/test-alarm-pins.js`.
+
 ## Front end (`overwatch/`)
 
 Classic scripts sharing globals, loaded in this order by `index.html` (and `cameras.html`, which omits the Automation Editor):

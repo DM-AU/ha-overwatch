@@ -444,13 +444,11 @@ async function setZoneGroup(zoneId, groupId) {
 function setGroupArmed(groupId, armed) {
   const group = groups.find(g => g.id === groupId);
   if (!group) return;
-  // Toggle each member zone switch in HA
-  (group.zone_ids || []).forEach(zoneId => {
-    const z = zones.find(z => z.id === zoneId);
-    if (z) owCallSwitch(`switch.overwatch_zone_${zoneSlug(z)}`, armed);
-  });
-  // Toggle the group switch in HA
-  owCallSwitch(`switch.overwatch_zone_group_${groupSlug(group)}`, armed);
+  // The switch of each member zone in HA, and the group's own
+  const switches = (group.zone_ids || []).map(id => zones.find(z => z.id === id)).filter(Boolean).map(zoneEntityId);
+  switches.push(`switch.overwatch_zone_group_${groupSlug(group)}`);
+  if (armed) switches.forEach(id => owCallSwitch(id, true));
+  else owDisarmByPerson(switches);
   renderZonesEditorStable();
 }
 

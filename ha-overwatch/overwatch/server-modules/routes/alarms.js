@@ -26,7 +26,22 @@ function alarmLiveState() {
     if (a.notice) notices.push({ alarm_id: a.raw_id, ...a.notice });
   }
   const not_watched = Object.fromEntries(S.buildAlarmEffectiveState().alarms.filter(a => a.not_watched.length).map(a => [a.raw_id, a.not_watched]));
-  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], triggers, notices, not_watched };
+  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], triggers, notices, not_watched, pins: S.pinsInUse() };
+}
+
+// "Disarm for" and keeping an alarm Disarmed need a PIN like disarming does. More time straight after a PIN does not ask again.
+async function pinForTimer(who, id, action, pin) {
+  const alarm = loadAlarms().find(a => a.id === id);
+  const running = S.alarmTimers.get(id);
+  const first = !running;
+  if (!alarm || action === "stop" || (running && running.kind !== "disarm")) return { first };
+  if (first && S.serverHaStates[S.alarmSwitchEntityIds(alarm)[0]]?.state === "off") return { first };   // a timer to arm it
+  const device = S.pinDevice(who);
+  const recent = action === "add" && running && S.alarmPins.mayAddTime(device, id);
+  if (recent) return { person: recent, first };
+  const person = await S.pinForDisarm(who, S.alarmSwitchEntityIds(alarm).slice(0, 1), pin, !!running);
+  if (person && action === "add") S.alarmPins.allowMoreTime(device, id, person);
+  return { person, first };
 }
 
 async function handle(req, res, pathname, requestSearch, who) {
@@ -78,13 +93,30 @@ async function handle(req, res, pathname, requestSearch, who) {
     if (who.role !== "admin" && !canArm(who)) { err(res, "This device is not on the arm/disarm allow-list", 403); return true; }
     if (!S.alarmTimers) { err(res, "Not connected to Home Assistant", 503); return true; }
     try {
-      const { alarm_id, action, minutes } = await readBody(req) || {};
+      const { alarm_id, action, minutes, pin } = await readBody(req) || {};
       const id = String(alarm_id || "");
-      if (action === "add") S.alarmTimers.add(id, minutes, who.device?.name || "dashboard");
+      const { person, first } = await pinForTimer(who, id, action, pin);
+      if (action === "add") S.alarmTimers.add(id, minutes, person || who.device?.name || "dashboard");
       else if (action === "stop") S.alarmTimers.stop(id);
       else if (action === "stay") S.alarmTimers.stay(id);
       else { err(res, "action must be add, stop or stay", 400); return true; }
+      if (person) {
+        const alarm = loadAlarms().find(a => a.id === id);
+        S.notePinUse(who, person, S.alarmSwitchEntityIds(alarm).slice(0, 1), action === "stay" ? " until armed again" : first ? ` for ${minutes} min` : ` for ${minutes} min more`);
+      }
       json(res, { ok: true, ...alarmLiveState() });
+    } catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); }
+    return true;
+  }
+
+  /* ── People and their PINs (D-048), administrators only ── */
+  if (pathname === "/ow/alarm-pins" && req.method === "GET") { json(res, S.alarmPins.list()); return true; }
+  if ((pathname === "/ow/alarm-pins" || pathname === "/ow/alarm-pins/remove") && req.method === "POST") {
+    try {
+      const body = await readBody(req) || {};
+      if (pathname.endsWith("/remove")) S.alarmPins.removePerson(String(body.id || ""));
+      else await S.alarmPins.savePerson(body);
+      json(res, { ok: true, ...S.alarmPins.list() });
     } catch (e) { err(res, e.message, e.status || 500); }
     return true;
   }
