@@ -10,6 +10,10 @@
 | `alarm-triggers.js` | When an alarm is Pending or Triggered, and trigger notices (D-044). No I/O; `alarm-state.js` feeds it |
 | `alarm-sirens.js` | Stops an alarm's sirens when it is disarmed (D-050). No I/O; `alarm-state.js` feeds it |
 | `alarm-arming.js` | What is not watched yet after arming: leaving delays, open doors (D-045). No I/O; `alarm-state.js` uses it, `ha-listener.js` reports changes |
+| `alarm-incidents.js` | Records an incident from the first detection until every alarm in it is over (D-054). No I/O; `incident-reports.js` feeds it |
+| `incident-email.js` | An incident as subject, text and HTML. No I/O |
+| `incident-reports.js` | Joins the two to alarms, cameras and HA: who armed and disarmed, sending and retrying, the test report, deleting old pictures |
+| `ha-email.js` | Sends a message to an HA notify entity or action, with HTML and pictures for SMTP (D-055) |
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |
 | `zone-trigger-push.js` | Tells HA at once which zones started or stopped detecting (D-049). No I/O; `ha-listener.js` feeds it and sends |
 | `alarm-pins.js` | People, their PINs, guess limits and which switches need a PIN (D-048). No I/O |

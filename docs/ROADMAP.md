@@ -23,7 +23,7 @@ Each phase is tracked as GitHub issues with a `phase-N` label. Versions in the o
 | 4. Status bar and floors | Combined status dropdown, alarm boxes with timers | Matches the owner's status bar notes on the wall panel |
 | 5. Cameras | One-day live video retest, then live view or better snapshots; per-zone camera toggle | Live view under 2 s, or a recorded reason why not |
 | 6. Automations | Smart templates (lights, sirens, notifications), copy, sort, real enable and disable, conflict warnings, notification actions, alarm state in triggers and conditions | A template creates a working, editable automation |
-| 7. Incidents | HTML incident report with timeline, triggered zone and sensor, snapshots; emailed | Report produced for a test trigger |
+| 7. Incidents (built, 0.05.36.47) | HTML incident report with timeline, triggered zone and sensor, snapshots; emailed | Report produced for a test trigger |
 | 8. Polish to 1.0 | UX list, icon merging at zoom, one light per zone, fonts, add-on icon, remove original alarm entity | the owner signs off a full walk-through |
 
 After 1.0: camera audio.

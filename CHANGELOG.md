@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.47] - 2026-12-22
+
+### Added
+- Incident reports by email (#26). In the alarm editor, "Incident report by email" sends a report when that alarm has gone off: what set it off, a timeline of what was detected, camera pictures from those zones, sirens, who armed and disarmed it, and what is still open. It is off until you turn it on and choose who gets it. "Send a test report" sends one at once.
+- One report covers alarms that go off together. It is sent just after the alarm is disarmed, or once it has been clear for two minutes. If the alarm is still going after 15 minutes, you get what there is so far and the full report at the end. An alarm disarmed during its entry delay sends nothing.
+- The pictures are kept in Home Assistant's media folder for 30 days, which you can change. An email that cannot be sent is tried again for a day.
+
+### Changed
+- The daily device email uses Home Assistant's new way of sending email. The old one stops working in Home Assistant 2027.3. A setting that used it still works, and Settings now lists email addresses first.
+
 ## [0.05.36.46] - 2026-12-22
 
 ### Changed

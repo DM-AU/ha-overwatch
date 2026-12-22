@@ -76,6 +76,7 @@ async function handle(req, res, pathname, requestSearch, who) {
           },
         }, haRes => {
           haRes.resume();
+          if (domain === "switch" && ids.some(id => /^switch\.overwatch_(zone|alarm)_/.test(id))) S.noteDashboardUse(who, person);
           if (person && haRes.statusCode < 300) S.notePinUse(who, person, ids);
           json(res, { person }, haRes.statusCode);
         });

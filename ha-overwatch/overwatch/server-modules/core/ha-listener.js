@@ -143,7 +143,7 @@ function startHAListener() {
       S.haListenerLastEventAt = Date.now();
       const { entity_id, new_state, old_state } = msg.event.data || {};
       if (!entity_id || !new_state) return;
-      noteZoneSwitch(entity_id, new_state.state);
+      noteZoneSwitch(entity_id, new_state.state, new_state.context?.user_id);
       // Before the new state is stored, so a door that pauses an alarm does not set it off first.
       alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       // Keep full state cache up to date
@@ -251,11 +251,12 @@ function startHAListener() {
   const byPerson = context => !!context?.user_id;
 
   // Called before the new state is stored, so our own writes and HA's report of them count once.
-  function noteZoneSwitch(entityId, state) {
+  function noteZoneSwitch(entityId, state, userId) {
     const isZone = entityId.startsWith('switch.overwatch_zone_') && !isZoneScopeSwitch(entityId);
     if (!isZone && !isAlarmSwitch(entityId)) return;
     if (!S.isSwitchFlip(S.serverHaStates[entityId]?.state, state)) return;
     if (isZone) S.noteZoneFlip(entityId, state === 'on');
+    else S.noteAlarmFlip(entityId, state === 'on', userId);
     S.scheduleAlarmTriggerCheck();   // disarming stops an alarm's sirens, so do not wait for the next poll
   }
 
