@@ -142,6 +142,17 @@ const alarmSirens = createAlarmSirens({
   log: text => console.log(`[HA-Overwatch] ${text}`),
 });
 
+// Told after every check what each alarm is doing: fn(rows, zoneOn). A row is { alarm, on: true | false | null (not
+// reported), phase: null | "pending" | "triggered", since, ends_at, hits: armed zones detecting something now, zones: the
+// zones that set it off, or are detecting something }. Both are [{ zone_raw_id, zone_name, matches }].
+S.alarmWatchers = [];
+function tellAlarmWatchers(rows, zoneOn) {
+  for (const fn of S.alarmWatchers) {
+    try { fn(rows, zoneOn); }
+    catch (e) { console.error("[HA-Overwatch] Alarm watcher failed:", e); }
+  }
+}
+
 const isoOrNull = ms => (ms ? new Date(ms).toISOString() : null);
 const entityName = id => S.serverHaStates[id]?.attributes?.friendly_name || id;
 
@@ -208,6 +219,7 @@ function buildAlarmTriggeredState() {
   alarmArming.refresh(isOpenDoor);
   alarmTriggers.keepOnly(new Set(alarms.map(a => a.id)));
 
+  const watched = [];
   const result = {
     alarms: alarms.map(alarm => {
       const isOn = alarmIsOn(alarm);
@@ -243,14 +255,16 @@ function buildAlarmTriggeredState() {
 
       // A zone whose switch HA has not reported counts as it always did: while something is detected.
       const known = knownOn(S.alarmSwitchEntityIds(alarm));
+      const hits = triggered_zones.filter(z => z.armed && zoneOn(z.zone_raw_id) === true);
       const held = alarmTriggers.update({
         id: alarm.id,
         on: known,
         entryMs: seconds(alarm.entry_delay_s, 600),
         holdMs: seconds(alarm.triggered_for_s, 86400),
         instant: new Set(alarm.instant_zone_ids || []),
-        hits: triggered_zones.filter(z => z.armed && zoneOn(z.zone_raw_id) === true),
+        hits,
       }, zoneOn);
+      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [] });
       if (held) {
         const heldIds = new Set(held.zones.map(z => z.zone_raw_id));
         const others = triggered_zones.filter(z => !heldIds.has(z.zone_raw_id));
@@ -290,6 +304,7 @@ function buildAlarmTriggeredState() {
       get sirens() { return S.alarmSirenList(alarm); },   // looked up only for an alarm that went off
     };
   }), zoneOn);
+  tellAlarmWatchers(watched, zoneOn);
   const deadlines = [alarmTriggers.nextDeadline(), alarmArming.nextDeadline()].filter(Boolean);
   const deadline = deadlines.length ? Math.min(...deadlines) : null;
   clearTimeout(_deadlineTimer);

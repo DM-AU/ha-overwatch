@@ -9,6 +9,7 @@ const { createAutomationsFileReader } = require("../ha-automations-file");
 const S = require("./shared");
 
 S.snapshotCorsHeaders = snapshotCorsHeaders;
+S.fetchSnapshotFromHA = fetchSnapshotFromHA;
 S.sendSnapshotPlaceholder = sendSnapshotPlaceholder;
 S.sendSnapshotBuffer = sendSnapshotBuffer;
 S.resolveCameraEntityIdFromSnapshotKey = resolveCameraEntityIdFromSnapshotKey;
@@ -125,7 +126,8 @@ function resolveCameraEntityIdFromSnapshotKey(rawKey) {
   return null;
 }
 
-function fetchSnapshotFromHA(entity) {
+// size: { width, height } asks HA for a smaller picture.
+function fetchSnapshotFromHA(entity, size = null) {
   const resolvedCamera = resolveCameraEntityIdFromSnapshotKey(entity);
   if (!resolvedCamera) return Promise.reject(new Error(`invalid camera entity: ${entity}`));
   entity = resolvedCamera.entityId;
@@ -139,7 +141,7 @@ function fetchSnapshotFromHA(entity) {
   try { parsed = new URL(proxyHaUrl); } catch { return Promise.reject(new Error("Invalid HA URL")); }
   const isHttps = parsed.protocol === "https:";
   const lib = isHttps ? https : http;
-  const endpoint = `/api/camera_proxy/${encodeURIComponent(entity)}`;
+  const endpoint = `/api/camera_proxy/${encodeURIComponent(entity)}${size ? `?width=${size.width}&height=${size.height}` : ""}`;
   return scheduleSnapshotJob(() => new Promise((resolve, reject) => {
     const haReq = lib.request({
       hostname: parsed.hostname,

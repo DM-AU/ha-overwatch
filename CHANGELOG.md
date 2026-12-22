@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.46] - 2026-12-22
+
+### Changed
+- Groundwork for alarm reports and alerts, nothing to see yet: Overwatch can save camera pictures in Home Assistant's media folder, which it now has access to.
+
 ## [0.05.36.45] - 2026-12-22
 
 ### Fixed
