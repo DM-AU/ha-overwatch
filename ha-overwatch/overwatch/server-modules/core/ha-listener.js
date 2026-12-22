@@ -1,14 +1,18 @@
 /* HA Overwatch server: server-side HA state listener, switch cascade, browser WebSocket proxy.
  * Part of server.js, split out in Phase 2. Runs once, in order, when server.js loads.
  * Names shared with other parts are on S (see README.md in this folder). */
+const fs      = require("fs");
+const path    = require("path");
 const http    = require("http");
 const { createHAConnection } = require("../ha-connection");
 const { createAlarmRules } = require("./alarm-rules");
+const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const S = require("./shared");
 
 S.startHAListener = startHAListener;
 
 const COMMAND_EVENT = "ha_overwatch_command"; // must match EVENT_COMMAND in the integration's const.py
+const TIMER_EVENT = "ha_overwatch_timer_command"; // EVENT_TIMER there
 
 /* ─── SERVER-SIDE HA STATE LISTENER ────────────────────────── */
 // Keeps a persistent server-to-HA WebSocket connection through the Supervisor
@@ -77,6 +81,7 @@ function startHAListener() {
     // Sent by the HA integration for every turn_on/turn_off of an alarm, group, floor or master
     // switch, also when the switch already was in that state.
     send({ type: "subscribe_events", event_type: COMMAND_EVENT });
+    send({ type: "subscribe_events", event_type: TIMER_EVENT });
     // Requests sent on a previous socket will never be answered.
     Object.keys(S.haRegistryCallbacks).forEach(k => delete S.haRegistryCallbacks[k]);
     // Fetch all current entity states into cache for /ow/states endpoint
@@ -115,6 +120,10 @@ function startHAListener() {
       onSwitchCommand(String(msg.event.data?.entity_id || ""), msg.event.data?.on === true);
       return;
     }
+    if (msg.type === "event" && msg.event?.event_type === TIMER_EVENT) {
+      onTimerCommand(msg.event.data || {});
+      return;
+    }
     if (msg.type === "event" && msg.event?.event_type === "state_changed") {
       S.haListenerLastEventAt = Date.now();
       const { entity_id, new_state, old_state } = msg.event.data || {};
@@ -147,25 +156,69 @@ function startHAListener() {
   const zoneSwitch = z => `switch.overwatch_zone_${S.nameSlug(z.name) || z.id}`;
 
   // How alarms and zones change each other (alarm-rules.js, D-038).
+  const listAlarms = () => {
+    const zones = S.loadZones(), groups = S.loadGroups(), floors = S.loadFloors();
+    return S.loadAlarms().map(a => ({
+      id: a.id,
+      entity: S.alarmSwitchEntityIds(a)[0],
+      zones: S.alarmSelectedZones(a, zones, groups, floors).map(zoneSwitch),
+    }));
+  };
+  const switchState = entityId => {
+    const s = String(S.serverHaStates[entityId]?.state || '').toLowerCase();
+    return s === 'on' || s === 'off' ? s : null;
+  };
   const alarmRules = createAlarmRules({
-    listAlarms: () => {
-      const zones = S.loadZones(), groups = S.loadGroups(), floors = S.loadFloors();
-      return S.loadAlarms().map(a => ({
-        id: a.id,
-        entity: S.alarmSwitchEntityIds(a)[0],
-        zones: S.alarmSelectedZones(a, zones, groups, floors).map(zoneSwitch),
-      }));
-    },
-    getState: entityId => {
-      const s = String(S.serverHaStates[entityId]?.state || '').toLowerCase();
-      return s === 'on' || s === 'off' ? s : null;
-    },
+    listAlarms,
+    getState: switchState,
+    onCommand: alarm => alarmTimers.onCommand(alarm.id),
     write: (entityIds, on) => {
       console.log(`[HA-Overwatch] Alarm rules: ${entityIds.length === 1 ? entityIds[0] : entityIds.length + ' zones'} → ${on ? 'on' : 'off'}`);
       callHASwitch(entityIds, on);
     },
   });
   S.alarmRules = alarmRules;
+
+  // Alarm timers (alarm-timers.js, D-041).
+  const timersFile = path.join(S.DATA_DIR, "config", "alarm_timers.json");
+  const alarmTimers = createAlarmTimers({
+    findAlarm: id => listAlarms().find(a => a.id === id) || null,
+    stateOf: alarm => {
+      const on = switchState(alarm.entity), states = alarm.zones.map(switchState);
+      if (on === null || states.includes(null)) return null;
+      return { on: on === 'on', armedZones: alarm.zones.filter((z, i) => states[i] === 'on'), zoneCount: alarm.zones.length };
+    },
+    setAlarm: (alarm, on, zones) => alarmRules.set(alarm, on, zones),
+    connected: () => S.haListenerConnected,
+    load: () => {
+      try { const saved = JSON.parse(fs.readFileSync(timersFile, "utf8")); return Array.isArray(saved) ? saved : []; }
+      catch (e) {
+        if (e.code !== "ENOENT") console.error("[HA-Overwatch] Alarm timers could not be read:", e.message);
+        return [];
+      }
+    },
+    save: timers => {
+      try {
+        fs.mkdirSync(path.dirname(timersFile), { recursive: true });
+        fs.writeFileSync(timersFile + ".tmp", JSON.stringify(timers, null, 2), "utf8");
+        fs.renameSync(timersFile + ".tmp", timersFile);
+      } catch (e) { console.error("[HA-Overwatch] Alarm timers could not be saved:", e.message); }
+    },
+    log: text => console.log(`[HA-Overwatch] ${text}`),
+  });
+  S.alarmTimers = alarmTimers;
+  setInterval(alarmTimers.tick, TICK_MS);
+
+  // A timer button pressed in Home Assistant (the integration's services).
+  function onTimerCommand({ alarm_id, action, minutes, by }) {
+    const alarm = S.loadAlarms().find(a => (S.nameSlug(a.name) || a.id) === alarm_id);
+    try {
+      if (!alarm) throw new Error("no such alarm");
+      if (action === "add") alarmTimers.add(alarm.id, minutes, by);
+      else if (action === "stop") alarmTimers.stop(alarm.id);
+      else if (action === "stay") alarmTimers.stay(alarm.id);
+    } catch (e) { console.warn(`[HA-Overwatch] Timer command for ${alarm_id} refused: ${e.message}`); }
+  }
 
   const isAlarmSwitch = id => id.startsWith('switch.overwatch_alarm_');
   const isZoneScopeSwitch = id => id === 'switch.overwatch_zone_master' || /^switch\.overwatch_zone_(group|floor)_/.test(id);

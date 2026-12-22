@@ -202,7 +202,7 @@ async function setManagedAutomationEnabled(owId, owName, enabled) {
 // Which roles may call which /ow/* routes. Roles come from server-modules/auth.js.
 const PUBLIC_API      = new Set(["/ow/health", "/ow/auth/status", "/ow/auth/pair"]);
 const INTEGRATION_GET = new Set(["/ow/health", "/ow/zones", "/ow/triggered", "/ow/alarms/effective", "/ow/alarms/triggered"]);
-const PANEL_POST      = new Set(["/ow/call-service", "/ow/save-zone", "/ow/auth/unpair"]);
+const PANEL_POST      = new Set(["/ow/alarms/timer", "/ow/call-service", "/ow/save-zone", "/ow/auth/unpair"]);
 const ADMIN_ONLY_GET  = new Set(["/ow/arm-allowed-ips", "/ow/auth/devices", "/ow/ha-automations", "/ow/ha-services", "/ow/automations", "/ow/automation-errors/status", "/ow/device-changes/settings"]);
 
 function apiAllowed(who, method, pathname) {

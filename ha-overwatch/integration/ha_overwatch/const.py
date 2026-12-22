@@ -7,3 +7,5 @@ API_KEY = "__OW_INTEGRATION_KEY__"
 HEADERS = {"X-Overwatch-Key": API_KEY}
 # Must match COMMAND_EVENT in the add-on (server-modules/core/ha-listener.js).
 EVENT_COMMAND = "ha_overwatch_command"
+# Must match TIMER_EVENT there.
+EVENT_TIMER = "ha_overwatch_timer_command"

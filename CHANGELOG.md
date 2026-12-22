@@ -4,6 +4,18 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.22] - 2026-12-22
+
+Restart Home Assistant once after this update to get the timer actions and details on the alarm panels.
+
+### Added
+- Alarm timers. The status dropdown now starts with a list of your alarms, each with its state, a switch and a clock button. The clock opens plus buttons: on an alarm that is on they disarm it for that long, and on a Disarmed alarm they arm it after that long. Each further press adds its amount. A running timer shows a countdown in the dropdown and the top bar.
+- Stop ends a timer and puts the alarm back as it was. "Stay Disarmed with no timer" ends it and leaves the alarm Disarmed. A newer instruction, such as arming the alarm, also ends its timer.
+- Timers run in the add-on, so they carry on when no dashboard is open and survive a restart of the add-on or Home Assistant. One that ran out during a restart is applied once Home Assistant is back.
+- Each alarm's plus buttons can be set in the Alarm Manager under "Timer buttons".
+- Home Assistant can use the timers through the actions `ha_overwatch.add_alarm_time`, `ha_overwatch.stop_alarm_timer` and `ha_overwatch.stay_disarmed`. Each alarm panel shows its timer in `timer`, `timer_ends_at` and `timer_started_by`.
+- Each alarm panel lists the zones that set it off in `triggered_zones`.
+
 ## [0.05.36.21] - 2026-12-22
 
 ### Fixed

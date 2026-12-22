@@ -190,3 +190,24 @@
 .status-dropdown[style*="left:"] {
   transform: none;
 }
+
+/* Alarms at the top of the status dropdown, with their timers */
+#statusDdAlarms:not(:empty) { border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 4px; }
+.ow-alarm-row { border-top: 1px solid rgba(255,255,255,0.05); }
+.ow-alarm-row:first-child { border-top: none; }
+.ow-alarm-head { display: flex; align-items: center; gap: 8px; padding: 2px 14px; min-height: 44px; }
+.ow-alarm-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: #eee; }
+.ow-alarm-name small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: #a9adb2; }
+.ow-alarm-state { font-size: 12px; font-weight: 700; }
+.ow-alarm-clock { width: 40px; height: 40px; padding: 0; border: 0; background: none; color: #c4c8cc; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.ow-alarm-clock.on, #statusTimer, .ow-alarm-running b { color: #8fc1ea; }
+.ow-alarm-timer { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ow-alarm-prompt, .ow-alarm-running { font-size: 12px; color: #c4c8cc; }
+.ow-alarm-running { text-align: center; }
+.ow-alarm-running b { display: block; font-size: 38px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ow-alarm-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.ow-alarm-steps button { flex: 1; min-width: 70px; min-height: 44px; border-radius: 8px; border: 1px solid #50545a; background: #26292c; color: #fff; font-size: 13px; font-weight: 700; font-family: inherit; white-space: nowrap; cursor: pointer; }
+.ow-alarm-steps .ow-alarm-stop { border-color: #8fc1ea; }
+.ow-alarm-stay { min-height: 40px; border: 0; background: none; color: #c4c8cc; font-size: 12px; font-family: inherit; text-decoration: underline; cursor: pointer; }
+.ow-alarm-timer button:disabled { opacity: 0.4; cursor: default; }
+#statusTimer { margin-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }

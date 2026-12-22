@@ -265,6 +265,8 @@ function connectHA() {
           }
         }
 
+        if (data.entity_id.startsWith("switch.overwatch_alarm_")) renderAlarmRows();
+
         // Always update status bar for the configured alarm entity or any other alarm_control_panel
         // This runs regardless of haSubscribedEntities to prevent missed status updates
         const alarmEntity = uiConfig.alarm_entity || "";

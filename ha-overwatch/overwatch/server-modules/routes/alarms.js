@@ -1,14 +1,14 @@
 "use strict";
-/* HA Overwatch server routes: alarms, effective and triggered alarm state, automation error acknowledge, automation on/off, alarm response sync.
+/* HA Overwatch server routes: alarms, alarm timers, effective and triggered alarm state, automation error acknowledge, automation on/off, alarm response sync.
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
 const S = require("../core/shared");
 let ctx;
-let buildAlarmEffectiveState, buildAlarmTriggeredState, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations;
+let buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations;
 
 function init(c) {
   ctx = c;
-  ({ buildAlarmEffectiveState, buildAlarmTriggeredState, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations } = c);
+  ({ buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations } = c);
 }
 
 async function handle(req, res, pathname, requestSearch, who) {
@@ -32,6 +32,27 @@ async function handle(req, res, pathname, requestSearch, who) {
       }
       json(res, { ok: true, response_sync });
     } catch (e) { err(res, e.message, 500); }
+    return true;
+  }
+
+  /* ── Alarm timers. `now` lets a tablet with a wrong clock show the right countdown. ── */
+  if (pathname === "/ow/alarms/timers" && req.method === "GET") {
+    json(res, { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [] });
+    return true;
+  }
+  if (pathname === "/ow/alarms/timer" && req.method === "POST") {
+    // Same rule as arming through /ow/call-service: a panel must be on the allow-list.
+    if (who.role !== "admin" && !canArm(who)) { err(res, "This device is not on the arm/disarm allow-list", 403); return true; }
+    if (!S.alarmTimers) { err(res, "Not connected to Home Assistant", 503); return true; }
+    try {
+      const { alarm_id, action, minutes } = await readBody(req) || {};
+      const id = String(alarm_id || "");
+      if (action === "add") S.alarmTimers.add(id, minutes, who.device?.name || "dashboard");
+      else if (action === "stop") S.alarmTimers.stop(id);
+      else if (action === "stay") S.alarmTimers.stay(id);
+      else { err(res, "action must be add, stop or stay", 400); return true; }
+      json(res, { ok: true, now: new Date().toISOString(), timers: S.alarmTimers.list() });
+    } catch (e) { err(res, e.message, e.status || 500); }
     return true;
   }
 

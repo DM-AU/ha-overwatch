@@ -9,7 +9,7 @@ const SAME_COMMAND_MS = 1000; // one press arrives as a switch change and as a c
 
 /* deps: listAlarms() -> [{ id, entity, zones: [zone switch entity] }]
  *       getState(entity) -> "on" | "off" | null (null: HA has not reported it)
- *       write(entities, on), now(), setTimer(fn, ms), clearTimer(handle) */
+ *       write(entities, on), onCommand(alarm, on) when someone arms or disarms an alarm, now(), setTimer(fn, ms), clearTimer(handle) */
 function createAlarmRules(deps) {
   const now = deps.now || Date.now;
   const setTimer = deps.setTimer || setTimeout;
@@ -32,6 +32,7 @@ function createAlarmRules(deps) {
     const alarm = deps.listAlarms().find(a => a.entity === entity);
     if (!alarm) return false;
     lastCommand.set(entity, { on, at: now() });
+    if (deps.onCommand) deps.onCommand(alarm, on);
     if (alarm.zones.length) deps.write(alarm.zones, on);
     scheduleEvaluate();
     return true;
@@ -61,11 +62,24 @@ function createAlarmRules(deps) {
       const on = states.every(s => s === "on") ? true : states.every(s => s === "off") ? false : current === "on";
       remembered.set(alarm.id, on);
       if (on === (current === "on")) continue;
-      const own = { on, until: now() + OWN_WRITE_MS };
-      ownFlips.set(alarm.entity, own);
-      ownCommands.set(alarm.entity, own);
-      deps.write([alarm.entity], on);
+      writeAlarm(alarm, on);
     }
+  }
+
+  // Turn the alarm switch itself, without taking HA's report of it as a command.
+  function writeAlarm(alarm, on) {
+    const own = { on, until: now() + OWN_WRITE_MS };
+    ownFlips.set(alarm.entity, own);
+    ownCommands.set(alarm.entity, own);
+    deps.write([alarm.entity], on);
+  }
+
+  // Arm or disarm an alarm from a timer. zones: only these zone switches (back to Partial).
+  function set(alarm, on, zones) {
+    const targets = zones ? alarm.zones.filter(z => zones.includes(z)) : alarm.zones;
+    if (targets.length) deps.write(targets, on);
+    writeAlarm(alarm, on);
+    scheduleEvaluate();
   }
 
   function scheduleEvaluate() {
@@ -74,7 +88,7 @@ function createAlarmRules(deps) {
     if (timer && timer.unref) timer.unref();
   }
 
-  return { onAlarmFlip, onAlarmCommand, scheduleEvaluate, evaluate, wasOn: id => remembered.get(id) };
+  return { set, onAlarmFlip, onAlarmCommand, scheduleEvaluate, evaluate, wasOn: id => remembered.get(id) };
 }
 
 /* Alarm state from its own switch and its zones: "armed", "partial" or "disarmed". */
