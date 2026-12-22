@@ -8,15 +8,18 @@ const { ensureTextDecoder } = require("./text-decoder");
 const INK = "#17191c", SOFT = "#555b61", RED = "#b3141d", LINE = "#d5d8dc";
 const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40, GAP = 10;
 
-/* report: from buildIncidentEmail().report; its pictures need `file`. paper: "A4" or "LETTER". Resolves to a Buffer. */
-async function incidentPdf(report, { paper = "A4" } = {}) {
+/* report: from buildIncidentEmail().report; its pictures need `file`. paper: "A4" or "LETTER".
+ * Resolves to a Buffer, or with `file` writes it there: a long report with every picture need not fit in memory. */
+async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   ensureTextDecoder();
   const PDFDocument = require("pdfkit");
   const fonts = path.join(path.dirname(require.resolve("dejavu-fonts-ttf/package.json")), "ttf");
   const doc = new PDFDocument({ size: paper, margin: 0, bufferPages: true, info: { Title: report.title, Creator: "HA Overwatch" } });
   const chunks = [];
   const finished = new Promise((resolve, reject) => {
-    doc.on("data", c => chunks.push(c)).on("end", () => resolve(Buffer.concat(chunks))).on("error", reject);
+    doc.on("error", reject);
+    if (file) doc.pipe(fs.createWriteStream(file)).on("finish", resolve).on("error", reject);
+    else doc.on("data", c => chunks.push(c)).on("end", () => resolve(Buffer.concat(chunks)));
   });
   doc.registerFont("text", path.join(fonts, "DejaVuSans.ttf")).registerFont("bold", path.join(fonts, "DejaVuSans-Bold.ttf"));
 

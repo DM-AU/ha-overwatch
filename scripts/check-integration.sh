@@ -8,7 +8,7 @@ set -euo pipefail
 DIR="ha-overwatch/integration/ha_overwatch"
 [ -d "$DIR" ] || { echo "FAIL $DIR is missing"; exit 1; }
 
-for f in __init__.py const.py config_flow.py switch.py binary_sensor.py sensor.py alarm_control_panel.py card.py www/overwatch-alarm-card.js services.yaml manifest.json strings.json translations/en.json icon.png; do
+for f in __init__.py const.py config_flow.py switch.py binary_sensor.py sensor.py alarm_control_panel.py card.py report.py www/overwatch-alarm-card.js www/overwatch-report-page.js services.yaml manifest.json strings.json translations/en.json icon.png; do
   [ -f "$DIR/$f" ] || { echo "FAIL missing $DIR/$f"; exit 1; }
 done
 echo "ok   required files present"
@@ -20,7 +20,8 @@ for f in "$DIR"/*.py; do
 done
 echo "ok   Python files compile"
 node --check "$DIR/www/overwatch-alarm-card.js"
-echo "ok   alarm card script parses"
+node --check "$DIR/www/overwatch-report-page.js"
+echo "ok   alarm card and report page scripts parse"
 
 while IFS= read -r f; do
   node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" || { echo "FAIL bad JSON: $f"; exit 1; }

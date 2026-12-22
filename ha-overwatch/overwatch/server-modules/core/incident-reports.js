@@ -4,8 +4,10 @@
  *
  * alarm-incidents.js records an incident, incident-email.js writes the email and ha-email.js sends it. This file joins them
  * to the alarms, the cameras and Home Assistant, notes who armed and disarmed, retries an email that could not be sent, and
- * deletes old pictures. An alarm reports when its `report` setting says so: { enabled, targets: [notify entity or action],
- * disarmed_zones: false to leave out what its disarmed zones detected }. */
+ * deletes old pictures. A report that is too big to email gets a link that needs a Home Assistant sign-in (D-057). An alarm reports when its `report` setting says so: { enabled, targets: [notify entity or action],
+ * disarmed_zones: false to leave out what its disarmed zones detected, lead_min: minutes before it that its other zones
+ * are included, 1 when not set }. */
+const fs = require("fs");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { createAlarmIncidents } = require("./alarm-incidents");
@@ -15,27 +17,42 @@ const { incidentPdf } = require("./incident-pdf");
 const FOLDER = "incidents";
 const RETRY_MIN = [1, 5, 15, 60];          // then every hour
 const GIVE_UP_MS = 24 * 3600000;
-const MAX_PICTURE_BYTES = 7 * 1024 * 1024;   // they are sent twice, in the email and in the PDF, and many mailboxes stop at 25 MB
+const PICTURE_SIZE = { width: 1920, height: 1080 };   // enough to recognise someone
+const MAX_BODY_BYTES = 5e6;                // pictures in the email itself, which also has to open on a phone
+const MIN_BODY_BYTES = 1.5e6;
+const ENCODING = 1.37;                     // files grow by this much in an email
+const MAX_FOLDER_BYTES = 2 * 1024 ** 3;    // all reports together, so that they never fill the disk
 const NEAR_MS = 5000;                      // a dashboard's press and HA's report of the switch belong together
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 
 S.noteAlarmFlip = noteAlarmFlip;
 S.noteDashboardUse = noteDashboardUse;
-S.incidentSettings = () => ({ keep_days: settings.keep_days, last: state.last || null, waiting: state.outbox.length });
+S.incidentSettings = () => ({ ...settings, last: state.last || null, waiting: state.outbox.length });
 S.saveIncidentSettings = saveIncidentSettings;
 S.sendTestReport = sendTestReport;
 
 const file = jsonFile("incident_reports.json");
 const settingsFile = jsonFile("incident_settings.json");
-const settings = { keep_days: 30, ...(settingsFile.load() || {}) };
+// max_email_mb: the whole email. Gmail takes 25 MB, Outlook.com and iCloud about 20. link_url: "" to use Home Assistant's own.
+const settings = { keep_days: 30, max_email_mb: 20, link_url: "", ...(settingsFile.load() || {}) };
 // flips: alarm id -> its last few changes [{ on, at, user }]; uses: presses on dashboards; outbox: emails to send
 const state = { flips: {}, uses: [], outbox: [], last: null, ...(file.load() || {}) };
 const save = () => file.save(state);
 
 function saveIncidentSettings(input) {
-  const days = Math.round(Number(input?.keep_days));
-  if (!(days >= 1 && days <= 365)) throw new Error("Choose between 1 and 365 days");
-  settings.keep_days = days;
+  const next = { ...settings };
+  const number = (key, min, max, what) => {
+    if (input?.[key] === undefined) return;
+    next[key] = Math.round(Number(input[key]));
+    if (!(next[key] >= min && next[key] <= max)) throw new Error(`Choose between ${min} and ${max} ${what}`);
+  };
+  number("keep_days", 1, 365, "days");
+  number("max_email_mb", 5, 50, "MB");
+  if (input?.link_url !== undefined) {
+    next.link_url = String(input.link_url).trim().replace(/\/+$/, "");
+    if (next.link_url && !/^https?:\/\/[^\s/?#@]+$/.test(next.link_url)) throw new Error("Enter an address such as https://home.example.com");
+  }
+  Object.assign(settings, next);
   settingsFile.save(settings);
   deleteOldPictures();
 }
@@ -68,7 +85,7 @@ const incidents = createAlarmIncidents({
   log,
   takePictures(incidentId, eventId, cameras) {
     for (const camera of cameras) {
-      S.saveCameraPicture(camera, `${FOLDER}/${incidentId}`)
+      S.saveCameraPicture(camera, `${FOLDER}/${incidentId}`, PICTURE_SIZE)
         .catch(e => { log(`No picture for the report from ${camera}: ${e.message}`); return null; })
         .then(picture => incidents.addPicture(incidentId, eventId, picture));
     }
@@ -87,6 +104,7 @@ const incidents = createAlarmIncidents({
     for (const target of targets) state.outbox.push({ target, part, incident, tries: 0, next: 0, since: Date.now() });
     save();
     sendWaiting();
+    deleteOldPictures();
   },
 });
 
@@ -103,18 +121,25 @@ function sirensOf(alarm) {
 }
 
 const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
+const leadMs = report => { const min = Number(report.lead_min ?? 1); return (min >= 0 ? Math.min(min, 60) : 1) * 60000; };
 const reports = alarm => alarm.report?.enabled === true;
 S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.filter(r => reports(r.alarm));
   if (mine.length && !_timeZone) learnTimeZone();
   if (!incidents.current() && !mine.length) return;
+  // The smallest zone group a zone is in, such as "Driveway".
+  let groups;
+  const areaOf = zoneId => {
+    groups ||= S.loadGroups().filter(g => g?.name).sort((a, b) => a.zone_ids.length - b.zone_ids.length);
+    return groups.find(g => g.zone_ids.includes(zoneId))?.name || null;
+  };
   incidents.update(mine.map(r => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
-      id: r.alarm.id, name: r.alarm.name || r.alarm.id, on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
+      id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
       armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
-      camerasOf: zoneId => S.zoneCameraIds([zoneId]), zoneOn,
+      camerasOf: S.detectingCameraIds, areaOf, zoneOn,
       get sirens() { return sirensOf(r.alarm); },
     };
   }));
@@ -132,51 +157,63 @@ async function mailOptions() {
   return _locale;
 }
 
-// Pictures that would make the email too large are left out: first those of something still or no longer detected, last those
-// from when the alarm went off.
-function fitPictures(incident) {
-  const triggers = new Set(incident.events.filter(e => e.kind === "triggered").map(e => e.id));
-  const keep = new Set();
-  let total = 0;
-  const starts = new Set(incident.events.filter(e => e.kind === "detected").map(e => e.id));
-  const others = new Map((incident.aside || []).map(o => [o.id, o.zone]));
-  const firsts = new Set([...new Set(others.values())].map(zone => incident.pictures.find(p => others.get(p.event) === zone)));   // one of each other zone
-  const rank = p => (triggers.has(p.event) ? 0 : starts.has(p.event) || firsts.has(p) ? 1 : others.has(p.event) ? 3 : 2);
-  for (const p of [...incident.pictures].sort((a, b) => rank(a) - rank(b))) {
-    if (total + p.bytes > MAX_PICTURE_BYTES) continue;
-    total += p.bytes;
-    keep.add(p);
-  }
-  if (keep.size < incident.pictures.length) log(`${incident.pictures.length - keep.size} pictures left out of the report: too large to email`);
-  return { ...incident, pictures: incident.pictures.filter(p => keep.has(p)) };
+// The page in Home Assistant that gives the PDF after a sign-in (integration/ha_overwatch/report.py), or "" when Home
+// Assistant has no address, or has not been restarted since the integration got that page.
+async function reportLink(incident, name) {
+  try {
+    const ready = await S._haApiRequest("GET", "/api/ha_overwatch/reports");
+    if (ready.status !== 200) return "";
+    const config = JSON.parse((await S._haApiRequest("GET", "/api/config")).body);
+    const base = settings.link_url || config.external_url || await cloudAddress() || config.internal_url;
+    return base ? `${String(base).replace(/\/+$/, "")}/overwatch-report/${incident.id}/${name}` : "";
+  } catch (e) { log(`No link for the report: ${e.message}`); return ""; }
+}
+async function cloudAddress() {
+  try {
+    const cloud = await S.haWsRequest({ type: "cloud/status" }, 5000);
+    return cloud?.remote_domain && cloud.prefs?.remote_enabled !== false ? `https://${cloud.remote_domain}` : "";
+  } catch { return ""; }   // not set up
 }
 
-// The email with the PDF. When that could not be made, the email says so.
-async function compose(incident, options) {
+/* The email with the PDF, or with a link to it when the two are too big together. email.simpler() is for when Home Assistant
+ * or the mail server refuses that one: the link, or neither. `sent`: how the PDF goes with it. */
+async function compose(incident, { part = false, test = false, plain = false } = {}) {
   const { locale, timeZone } = await mailOptions();
-  const fitted = fitPictures(incident);
-  const email = buildIncidentEmail(fitted, { locale, timeZone, ...options });
-  email.withoutPdf = () => buildIncidentEmail(fitted, { locale, timeZone, ...options, pdfFailed: true });
+  const room = settings.max_email_mb * 1e6 / ENCODING - 1e5;
+  const build = (pdf, link = "", maxBytes = Math.min(MAX_BODY_BYTES, room)) => ({ ...buildIncidentEmail(incident, { locale, timeZone, part, test, pdf, link, maxBytes }), sent: pdf });
+  const name = part ? "report-so-far" : "report";
+  let file;
   try {
     const paper = /-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4";
-    const { media_id } = await S.saveMediaFile(`${FOLDER}/${incident.id}/${options.part ? "report-so-far" : "report"}.pdf`, await incidentPdf(email.report, { paper }));
-    const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(incident.triggeredAt || incident.started));
-    email.files = [{ media_id, content_type: "application/pdf", filename: `Incident report ${day}.pdf` }];
+    file = await S.mediaFile(`${FOLDER}/${incident.id}/${name}.pdf`);
+    await incidentPdf(build("attached").report, { paper, file: file.file });
   } catch (e) {
     console.error("[HA-Overwatch] The PDF of the incident report could not be made:", e);
-    return email.withoutPdf();
+    return build(plain ? "plain" : "failed");
   }
-  return email;
+  const link = await reportLink(incident, name);
+  if (plain) return build("plain", link);
+
+  const linked = () => (link ? build("link", link) : build("no_link"));
+  const left = room - fs.statSync(file.file).size;
+  if (left < MIN_BODY_BYTES) { log(`The report is too big to attach: ${link ? "sent with a link" : "there is no link to it yet"}`); return linked(); }
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(incident.triggeredAt || incident.started));
+  return {
+    ...build(test && link ? "test" : "attached", test ? link : "", Math.min(MAX_BODY_BYTES, left)),
+    files: [{ media_id: file.media_id, content_type: "application/pdf", filename: `Incident report ${day}.pdf` }],
+    simpler: () => (link ? build("link", link) : build("failed")),
+  };
 }
 
 // The report matters more than the PDF: when Home Assistant refuses the email, try once more without it.
 async function send(target, email) {
-  try { await S.sendHaMessage(target, email); return true; }
+  try { await S.sendHaMessage(target, email); return email.sent; }
   catch (e) {
-    if (!email.files?.length) throw e;
-    await S.sendHaMessage(target, email.withoutPdf());
-    console.warn(`[HA-Overwatch] Incident report sent without its PDF: ${e.message}`);
-    return false;
+    if (!email.simpler) throw e;
+    const simpler = email.simpler();
+    await S.sendHaMessage(target, simpler);
+    console.warn(`[HA-Overwatch] Incident report sent without its PDF attached: ${e.message}`);
+    return simpler.sent;
   }
 }
 
@@ -184,11 +221,13 @@ let sending = false;
 async function sendWaiting() {
   if (sending) return;
   sending = true;
+  const made = {};   // the same report for several people is made once
   try {
     for (const item of [...state.outbox]) {
       if (item.next > Date.now()) continue;
       try {
-        await send(item.target, await compose(item.incident, { part: item.part }));
+        const plain = !S.isEmailTarget(item.target), key = `${item.incident.id}/${item.part}/${plain}`;
+        await send(item.target, await (made[key] ||= compose(item.incident, { part: item.part, plain })));
         state.outbox = state.outbox.filter(x => x !== item);
         state.last = { at: Date.now(), ok: true, target: item.target };
         log(`Incident report sent through ${item.target}`);
@@ -211,21 +250,25 @@ async function sendTestReport(alarm) {
   const zones = zonesOf(alarm);
   const now = Date.now(), id = `test-${now}`, failed = [];
   const pictures = (await Promise.all(S.zoneCameraIds(zones.map(z => z.id)).slice(0, 3).map(camera =>
-    S.saveCameraPicture(camera, `${FOLDER}/${id}`).catch(e => { failed.push(`${camera}: ${e.message}`); return null; })))).filter(Boolean);
+    S.saveCameraPicture(camera, `${FOLDER}/${id}`, PICTURE_SIZE).catch(e => { failed.push(`${camera}: ${e.message}`); return null; })))).filter(Boolean);
   const incident = {
     id, started: now, triggeredAt: now, endedAt: now, alarms: { x: { name: String(alarm.name || "Alarm"), triggered: true, on: false } },
     events: [{ id: 1, kind: "triggered", at: now, name: String(alarm.name || "Alarm") }],
     pictures: pictures.map(p => ({ ...p, event: 1 })), open: [],
   };
-  const email = await compose(incident, { test: true });
-  let pdf = !!email.files;
-  for (const target of targets) pdf = await send(target, email) && pdf;
-  return { sent: targets.length, pictures: pictures.length, pdf, failed };
+  const made = {}, sent = [];
+  for (const target of targets) {
+    const plain = !S.isEmailTarget(target);
+    sent.push(await send(target, await (made[plain] ||= compose(incident, { test: true, plain }))));
+  }
+  const emails = sent.filter(x => x !== "plain");
+  return { sent: targets.length, pictures: pictures.length, pdf: !emails.some(x => !["attached", "test"].includes(x)), link: !!(await reportLink(incident, "report")), failed };
 }
 
 function deleteOldPictures() {
   const keep = settings.keep_days * 86400000, busy = new Set([incidents.current()?.id, ...state.outbox.map(x => x.incident.id)]);
   S.deleteAlarmPictures(FOLDER, (name, modified) => !busy.has(name) && Date.now() - modified > keep);
+  S.trimMediaFolder(FOLDER, MAX_FOLDER_BYTES, name => busy.has(name));
 }
 
 if (!process.env.OW_NO_TIMERS) {
