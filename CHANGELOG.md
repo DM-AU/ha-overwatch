@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.65] - 2026-12-23
+
+### Fixed
+- The HA Overwatch icon in Home Assistant had a black square behind the shield. It is redrawn with a clear background, sharper on high-resolution screens, and stored where Home Assistant 2026.3 and later looks for it. Restart Home Assistant once to see it under Devices & services; a browser can show the old one for a while.
+
 ## [0.05.36.64] - 2026-12-23
 
 ### Changed
