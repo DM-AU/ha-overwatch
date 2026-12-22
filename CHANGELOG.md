@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.67] - 2026-12-23
+
+### Changed
+- Incident reports always say who or what armed and disarmed the alarm: the person signed in to Home Assistant, the automation or script by name, the alarm's timer, a phone notification, the door that paused it, or the dashboard that was used. This also works when the alarm followed its zones or a group.
+- Arming that is refused now shows a message, as disarming did.
+
+### Fixed
+- Incident reports did not say who disarmed an alarm on the Overwatch dashboard inside Home Assistant, by an automation, or zone by zone.
+
 ## [0.05.36.66] - 2026-12-23
 
 After this update, restart Home Assistant once. Until then, alerts on an iPhone open with live video as before.

@@ -8,7 +8,7 @@
 | `ow-alarm-pause-editor.js` | The "Pause when someone goes out" section of the alarm editor (D-047) |
 | `ow-alarm-alert-editor.js` | The "Instant alerts" section of the alarm editor (D-053), around the shared settings in `features/notifications/` |
 | `ow-alarm-report-editor.js` | The "Incident report by email" section of the alarm editor (D-054) |
-| `ow-alarm-pin.js` | `owDisarmByPerson()`, which every disarm by hand goes through, and the PIN keypad (D-048) |
+| `ow-alarm-pin.js` | `owArmByPerson()` and `owDisarmByPerson()`, which every arm and disarm by hand goes through (D-065), and the PIN keypad (D-048) |
 | `ow-arm-check.js` | Arming an alarm by hand: lists what is open or offline, with Arm anyway, Wait or Cancel (D-045). Used by the overlay and the Alarm Manager |
 
 The Alarm Manager panel is `modules/ow-alarms.js`. How alarms and zones change each other lives on the server (`server-modules/core/alarm-rules.js`), which also computes alarm state (`/ow/alarms/effective`); see `docs/ARCHITECTURE.md`.

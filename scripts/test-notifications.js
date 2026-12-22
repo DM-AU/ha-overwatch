@@ -101,7 +101,9 @@ Object.assign(S, {
   alarmTimers: { get: () => null, pause: (...a) => did.push(["pause", ...a]) },
   replyToNotification: async (at, text, { failed }) => { replies.push([!!failed, text]); },
 });
+S.whoChanged = { during: (source, fn) => { because = source.by; return fn(); } };
 require(path.join(core, "notify-buttons"));
+let because = null;
 const press = async (kind, ids, { age = MIN, minutes, by } = {}) => {
   did.length = replies.length = 0;
   S.onNotifyButton({ action: ["OW", kind, ids, Date.now() - age, ...(minutes ? [minutes] : [])].join("|") }, { user_id: by });
@@ -113,6 +115,7 @@ const press = async (kind, ids, { age = MIN, minutes, by } = {}) => {
   S.serverHaStates["person.sam"] = { entity_id: "person.sam", state: "home", attributes: { user_id: "u1", friendly_name: "Sam" } };
   let r = await press("disarm_zone", "a", { by: "u1" });
   assert.deepStrictEqual([r.did, r.failed, r.text], [["switch.overwatch_zone_porch", false], false, "Porch disarmed by Sam."]);
+  assert.strictEqual(because, "by Sam from a phone notification");
   r = await press("disarm_alarm", "front"); assert.deepStrictEqual(r.did, ["switch.overwatch_alarm_front_yard", false]);
   r = await press("pause", "front", { minutes: 15 }); assert.deepStrictEqual(r.did, ["pause", "front", 15, "a phone"]);
   r = await press("pause", "off", { minutes: 15 }); assert.strictEqual(r.did, undefined, "a Disarmed alarm gets no timer that would arm it");

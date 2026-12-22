@@ -37,6 +37,7 @@ async function press(data, context) {
   const b = readButton(data.action, Date.now());
   if (!b) return;   // another automation's button
   const by = personOf(context);
+  const because = fn => S.whoChanged.during({ by: `by ${by} from a phone notification`, sure: true }, fn);
   const say = (text, failed, keep) => S.replyToNotification(b.at, text, { failed, keep });
   if (b.kind === "test") return say("The button works. This was only a test, so nothing was changed.");
   if (b.expired) return say("This notification is too old, so nothing was changed. Open Overwatch instead.", true);
@@ -62,12 +63,12 @@ async function press(data, context) {
     const minutes = Math.min(Math.max(b.minutes || 30, 1), 1440);
     const able = alarms.filter(a => stateOf(alarmSwitch(a)) === "on" || S.alarmTimers.get(a.id)?.kind === "disarm");
     if (!able.length) return say(`${names(alarms)} was already Disarmed.`);
-    able.forEach(a => S.alarmTimers.pause(a.id, minutes, by));
+    because(() => able.forEach(a => S.alarmTimers.pause(a.id, minutes, by)));
     return say(`${able.map(alarmName).join(", ")} disarmed for ${minutes} min by ${by}. It arms again by itself.`);
   }
   const armed = entities.filter(id => stateOf(id) !== "off");
   if (!armed.length) return say(`${names(chosen)} was already Disarmed.`);
-  S.setOverwatchSwitches(armed, false);
+  because(() => S.setOverwatchSwitches(armed, false));
   return say(`${b.kind === "disarm_zone" ? names(zones) : alarms.map(alarmName).join(", ")} disarmed by ${by}.`);
 }
 

@@ -3,7 +3,6 @@
 const PIN_MAX = 8;
 const PIN_IDLE_MS = 45000;   // an abandoned keypad on a wall tablet closes itself
 
-let owPinsInUse = false;     // from /ow/alarms/timers: someone has a PIN and an alarm asks for one
 
 async function owPostJson(path, body) {
   const r = await fetch(apiPath(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -18,14 +17,21 @@ async function owPostWithPin(path, body) {
   return askPin(pin => owPostJson(path, { ...body, pin }), sent);
 }
 
-// Someone here turns zone or alarm switches off. Resolves to { ok, by }, by being whose PIN was used.
+// Someone here turns zone or alarm switches on or off. It goes through the server, also when the dashboard is open in Home
+// Assistant, so that the incident report can say who it was (D-065).
+const owPressSwitches = (entityIds, on) => owPostWithPin("ow/call-service", { domain: "switch", service: on ? "turn_on" : "turn_off", entity_id: entityIds, pressed: true });
+
+async function owArmByPerson(entityIds) {
+  let problem;
+  try { const res = await owPressSwitches(entityIds, true); problem = res.ok ? "" : res.data.error || `error ${res.status}`; }
+  catch (e) { problem = e.message; }
+  if (problem) { showToast(`Not armed: ${problem}`, "error"); owRedrawArming(); }
+}
+
+// Resolves to { ok, by }, by being whose PIN was used.
 async function owDisarmByPerson(entityIds) {
-  if (!IS_DIRECT_MODE && !owPinsInUse) {
-    entityIds.forEach(id => owCallSwitch(id, false));
-    return { ok: true };
-  }
   let res;
-  try { res = await owPostWithPin("ow/call-service", { domain: "switch", service: "turn_off", entity_id: entityIds }); }
+  try { res = await owPressSwitches(entityIds, false); }
   catch (e) { res = { ok: false, data: { error: e.message } }; }
   if (!res.ok) {
     if (!res.cancelled) showToast(`Not disarmed: ${res.data.error || `error ${res.status}`}`, "error");

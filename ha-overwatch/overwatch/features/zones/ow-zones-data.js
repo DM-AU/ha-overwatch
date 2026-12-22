@@ -475,7 +475,7 @@ function setGroupArmed(groupId, armed) {
   // The switch of each member zone in HA, and the group's own
   const switches = (group.zone_ids || []).map(id => zones.find(z => z.id === id)).filter(Boolean).map(zoneEntityId);
   switches.push(`switch.overwatch_zone_group_${groupSlug(group)}`);
-  if (armed) switches.forEach(id => owCallSwitch(id, true));
+  if (armed) owArmByPerson(switches);
   else owDisarmByPerson(switches);
   renderZonesEditorStable();
 }

@@ -7,6 +7,7 @@ const { createAlarmRules } = require("./alarm-rules");
 const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createAlarmPause } = require("./alarm-pause");
 const { createZoneTriggerPush } = require("./zone-trigger-push");
+const { createWhoChanged } = require("./who-changed");
 const { jsonFile } = require("./json-file");
 const S = require("./shared");
 
@@ -15,6 +16,7 @@ S.startHAListener = startHAListener;
 const COMMAND_EVENT = "ha_overwatch_command"; // must match EVENT_COMMAND in the integration's const.py
 const TIMER_EVENT = "ha_overwatch_timer_command"; // EVENT_TIMER there
 const TRIGGERED_EVENT = "ha_overwatch_zones_triggered"; // EVENT_TRIGGERED there
+const RUN_EVENTS = { automation_triggered: "automation", script_started: "script" }; // sent by HA itself
 
 /* ─── SERVER-SIDE HA STATE LISTENER ────────────────────────── */
 // Keeps a persistent server-to-HA WebSocket connection through the Supervisor
@@ -97,10 +99,13 @@ function startHAListener() {
     // Buttons pressed on phone notifications, and automations asking for a picture and buttons (D-053).
     send({ type: "subscribe_events", event_type: S.NOTIFY_BUTTON_EVENT });
     send({ type: "subscribe_events", event_type: S.NOTIFY_REQUEST_EVENT });
+    // Which automation or script is behind a change (D-065).
+    Object.keys(RUN_EVENTS).forEach(event_type => send({ type: "subscribe_events", event_type }));
     // Requests sent on a previous socket will never be answered.
     Object.keys(S.haRegistryCallbacks).forEach(k => delete S.haRegistryCallbacks[k]);
     // Fetch all current entity states into cache for /ow/states endpoint
     send({ type: "get_states" });
+    learnUsers();
     // Fetch HA registries through the same forced-refresh path used by the Sync button.
     S.refetchHARegistry();
     // Once everything above has arrived.
@@ -134,12 +139,16 @@ function startHAListener() {
       S.scheduleHARegistryRefresh(msg.event.event_type);
       return;
     }
+    if (msg.type === "event" && RUN_EVENTS[msg.event?.event_type]) {
+      who.onRun(RUN_EVENTS[msg.event.event_type], msg.event.data?.name || msg.event.data?.entity_id, msg.event.context);
+      return;
+    }
     if (msg.type === "event" && msg.event?.event_type === COMMAND_EVENT) {
-      onSwitchCommand(String(msg.event.data?.entity_id || ""), msg.event.data?.on === true, byPerson(msg.event.context));
+      who.during(who.sourceOf(msg.event.context), () => onSwitchCommand(String(msg.event.data?.entity_id || ""), msg.event.data?.on === true, byPerson(msg.event.context)));
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === TIMER_EVENT) {
-      onTimerCommand(msg.event.data || {});
+      who.during(who.sourceOf(msg.event.context), () => onTimerCommand(msg.event.data || {}));
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === S.NOTIFY_BUTTON_EVENT) {
@@ -154,7 +163,8 @@ function startHAListener() {
       S.haListenerLastEventAt = Date.now();
       const { entity_id, new_state, old_state } = msg.event.data || {};
       if (!entity_id || !new_state) return;
-      noteZoneSwitch(entity_id, new_state.state, new_state.context?.user_id);
+      const source = entity_id.startsWith("switch.overwatch_") ? who.sourceOf(new_state.context) : null;
+      noteZoneSwitch(entity_id, new_state.state, source);
       // Before the new state is stored, so a door that pauses an alarm does not set it off first.
       alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       // Keep full state cache up to date
@@ -169,7 +179,7 @@ function startHAListener() {
       onStateChanged(entity_id, new_state.state || "");
       // Cascade switch state changes server-side so /ow/states stays consistent
       // without relying on any browser being connected
-      cascadeSwitchState(entity_id, new_state.state || "", old_state ? old_state.state : null, byPerson(new_state.context));
+      who.during(source, () => cascadeSwitchState(entity_id, new_state.state || "", old_state ? old_state.state : null, byPerson(new_state.context)));
     }
 
     // Log a heartbeat every 50 events so we can confirm events are flowing
@@ -229,7 +239,7 @@ function startHAListener() {
     log: text => console.log(`[HA-Overwatch] ${text}`),
   });
   S.alarmTimers = alarmTimers;
-  setInterval(alarmTimers.tick, TICK_MS);
+  setInterval(() => who.during({ by: "by the alarm's timer", sure: true }, alarmTimers.tick), TICK_MS);
 
   // Pause when someone goes out (alarm-pause.js, D-047).
   const alarmPause = createAlarmPause({
@@ -243,7 +253,7 @@ function startHAListener() {
     pauseFor: (id, minutes, door) => {
       const name = S.serverHaStates[door]?.attributes?.friendly_name || door;
       console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} pauses for ${minutes} min`);
-      alarmTimers.pause(id, minutes, `${name} opening`);
+      who.during({ by: `automatically, because ${name} opened`, sure: true }, () => alarmTimers.pause(id, minutes, `${name} opening`));
     },
   });
 
@@ -261,13 +271,26 @@ function startHAListener() {
   // HA names the user behind a change; an automation has none. The dashboards arm as the add-on's own user.
   const byPerson = context => !!context?.user_id;
 
+  // Who or what is behind a change, for the incident report (who-changed.js, D-065).
+  const who = S.whoChanged = createWhoChanged({
+    personOf: userId => Object.values(S.serverHaStates).find(s => s?.entity_id?.startsWith("person.") && s.attributes?.user_id === userId)?.attributes.friendly_name || null,
+  });
+  function learnUsers() {
+    // An add-on may read the names of HA's users; without them, only people with a person entity have a name.
+    Promise.all([S.haWsRequest({ type: "config/auth/list" }).catch(() => []), S.haWsRequest({ type: "auth/current_user" }).catch(() => null)])
+      .then(([list, own]) => who.setUsers(list, own?.id));
+  }
+
   // Called before the new state is stored, so our own writes and HA's report of them count once.
-  function noteZoneSwitch(entityId, state, userId) {
+  function noteZoneSwitch(entityId, state, source) {
     const isZone = entityId.startsWith('switch.overwatch_zone_') && !isZoneScopeSwitch(entityId);
     if (!isZone && !isAlarmSwitch(entityId)) return;
     if (!S.isSwitchFlip(S.serverHaStates[entityId]?.state, state)) return;
-    if (isZone) S.noteZoneFlip(entityId, state === 'on');
-    else S.noteAlarmFlip(entityId, state === 'on', userId);
+    const on = state === 'on';
+    if (isZone) {
+      who.noteZone(entityId, on, source);
+      S.noteZoneFlip(entityId, on);
+    } else S.noteAlarmFlip(entityId, on, source || who.followed(listAlarms().find(a => a.entity === entityId)?.zones || [], on));
     S.scheduleAlarmTriggerCheck();   // disarming stops an alarm's sirens, so do not wait for the next poll
   }
 
@@ -292,7 +315,7 @@ function startHAListener() {
     // Update local cache immediately so next /ow/states poll reflects it
     // Create a stub if entity not yet in cache (e.g. newly created floor entity)
     for (const entityId of [].concat(entityIds)) {
-      noteZoneSwitch(entityId, on ? 'on' : 'off');
+      noteZoneSwitch(entityId, on ? 'on' : 'off', who.current());
       S.serverHaStates[entityId] = {
         ...(S.serverHaStates[entityId] || { entity_id: entityId, attributes: {} }),
         state: on ? 'on' : 'off',
