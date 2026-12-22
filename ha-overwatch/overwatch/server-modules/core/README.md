@@ -22,6 +22,10 @@
 | `alarm-state.js` | Alarm effective and triggered state, zone groups. Push a function on `S.alarmWatchers` to hear, after every check, which alarms are Pending or Triggered and why |
 | `ha-registry-states.js` | Name slugs, HA registry cache and refresh, one-off HA WebSocket requests, the server's copy of HA states |
 | `camera-snapshots.js` | Camera snapshot cache and queue, live stream setup, the `automations.yaml` block splitter |
+| `alarm-alerts.js` | When an alarm that goes off is worth an instant alert, and to whom (D-053). No I/O |
+| `notify-message.js` | What a phone notification says, its options for the phone apps, and its buttons. No I/O |
+| `notify-send.js` | Sends notifications: alarm alerts, the picture that follows, "Send test", replies to buttons |
+| `notify-buttons.js` | What a pressed notification button does, and when it is refused |
 | `alarm-pictures.js` | Which cameras a zone has, and saving a small picture of one in HA's media folder, for alarm messages |
 | `automation-monitor.js` | Automation trace and error monitor, the access policy sets |
 | `http-server.js` | The route context, the HTTP request handler, static files, `listen`, the custom component writer |

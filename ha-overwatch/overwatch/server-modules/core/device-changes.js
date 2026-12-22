@@ -300,6 +300,7 @@ function renderDeviceChangesTemplate(tpl, changes, date, unavailable = []) {
   return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all|unavailable_count|unavailable)\}/g, (_, k) => values[k]);
 }
 S.renderDeviceChangesTemplate = renderDeviceChangesTemplate;
+S.haTimeZone = _timeZone;
 
 // Sends the email now. test=true sends even with no changes and does not mark them sent.
 async function sendDeviceChangesEmail({ test = false } = {}) {

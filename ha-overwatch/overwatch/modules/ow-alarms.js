@@ -452,6 +452,7 @@ document.head.appendChild(s);
     report: () => OW_AlarmReportEditor.summary(draft),
     pin: () => draft.ask_pin ? 'Asked for when disarming on a dashboard' : 'Not asked for',
     timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min',
+    alert: () => OW_AlarmAlertEditor.summary(draft),
     actions() {
       const n = Object.values(draft.responses).reduce((sum, set) => sum + set.actions.length, 0);
       return n ? plural(n, 'action') : 'None';
@@ -524,6 +525,7 @@ document.head.appendChild(s);
         ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
         ${sectionHtml('pin', 'PIN', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
           <p class="owa-muted">Also for its zones while the alarm is on, and for "disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
+        ${sectionHtml('alert', 'Instant alerts', OW_AlarmAlertEditor.html())}
         ${sectionHtml('actions', 'What happens when it goes off', responseProfileHtml())}
         ${sectionHtml('report', 'Incident report by email', OW_AlarmReportEditor.html(draft))}
         ${sectionHtml('timer', 'Timer buttons', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}
@@ -542,6 +544,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaAskPin').onchange = e => { draft.ask_pin = e.target.checked; };
     wireTiming();
     OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft);
+    OW_AlarmAlertEditor.wire(panel.querySelector('[data-part=alert]'), draft, () => resolveAlarmZones(draft).map(z => z.id));
     OW_AlarmReportEditor.wire(panel.querySelector('[data-part=report]'), draft);
     const tree = panel.querySelector('#owaTree');
     if (tree) renderTree(tree);

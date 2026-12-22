@@ -129,6 +129,8 @@ Sirens on disarm (D-050) are in `core/alarm-sirens.js`. `buildAlarmTriggeredStat
 
 PINs (D-048): `core/alarm-pins.js` keeps the people and their hashed PINs, limits guesses and decides which switches need a PIN; `core/alarm-pin-guard.js` applies that to a request. The alarm's setting is `ask_pin`, the people are in `config/alarm_pins.json` (readable by the server only). `POST /ow/call-service` (turning a switch off) and `POST /ow/alarms/timer` take a `pin` and answer 403 with `pin: "needed"` or `"wrong"`, or 429 with `"blocked"`. In the browser every disarm by a person goes through `owDisarmByPerson()` in `features/alarms/ow-alarm-pin.js`, which shows the keypad when the server asks. `owCallSwitch()` stays for arming and for the browser's own cascade. `/ow/alarm-pins` (list, add or change) and `/ow/alarm-pins/remove` are for administrators. Tests: `scripts/test-alarm-pins.js`.
 
+Instant alerts (D-053): `S.alarmWatchers` tells `core/notify-send.js` which alarms are Triggered; `core/alarm-alerts.js` decides what is new and remembers it in `alarm_alerts.json`. Each target in the alarm's `alert` setting (`targets`, `critical`, `picture`, `buttons`, `minutes`) gets the words through its `notify` service, and phones (`notify.mobile_app_*`) then get the same notification (same `tag`) with a picture from `core/alarm-pictures.js`, kept 7 days in the media folder. A pressed button arrives as Home Assistant's `mobile_app_notification_action` event; its id, `OW|kind|ids|time sent|minutes`, holds everything needed, so it works after a restart. `core/notify-buttons.js` acts on it. `POST /ow/notify-test` (administrators) sends a test.
+
 ## Front end (`overwatch/`)
 
 Classic scripts sharing globals, loaded in this order by `index.html` (and `cameras.html`, which omits the Automation Editor):
@@ -159,7 +161,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `core/ow-app-init.js` | Bindings, start-up and view mode; loads last of the runtime parts |
 | `features/cameras/*.js` | Camera wall, in four parts sharing `window.OW_CamInternal` (see its README): grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles: plain HLS without low latency, started one at a time, because a browser allows only six connections to the add-on port), else snapshots |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
-| `styles/01-base.css` ... `styles/10-alarm-manager.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager). Order matters: later files win on equal specificity |
+| `styles/01-base.css` ... `styles/11-notifications.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications). Order matters: later files win on equal specificity |
 | `modules/*.html` | HTML fragments for panels |
 
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.

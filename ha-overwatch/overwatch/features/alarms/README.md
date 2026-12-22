@@ -6,6 +6,7 @@
 | `ow-alarm-rows.js` | Alarm rows in the status overlay and the zone pop-up: state, zones, switch, timer buttons, countdown, Stop. Also Pending and Triggered, the last-trigger notice, and the countdown in the status bar. Reads `/ow/alarms/timers` every 5 s (2.5 s when an alarm has an entry delay) and counts down locally |
 | `ow-alarm-members.js` | Which zones an alarm covers: everywhere, floors, groups or single zones, stored as ticked (D-018). Pure functions, tested by `scripts/test-alarm-members.js` |
 | `ow-alarm-pause-editor.js` | The "Pause when someone goes out" section of the alarm editor (D-047) |
+| `ow-alarm-alert-editor.js` | The "Instant alerts" section of the alarm editor (D-053), around the shared settings in `features/notifications/` |
 | `ow-alarm-report-editor.js` | The "Incident report by email" section of the alarm editor (D-054) |
 | `ow-alarm-pin.js` | `owDisarmByPerson()`, which every disarm by hand goes through, and the PIN keypad (D-048) |
 | `ow-arm-check.js` | Arming an alarm by hand: lists what is open or offline, with Arm anyway, Wait or Cancel (D-045). Used by the overlay and the Alarm Manager |

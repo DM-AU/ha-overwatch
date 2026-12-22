@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.48] - 2026-12-22
+
+### Added
+- Instant alerts: an alarm can tell people the moment it goes off, with what was detected, where and when. In the alarm editor, open "Instant alerts" and choose who to notify. It is off until you choose someone.
+  - A camera picture from the zone follows a moment later without a second sound, so the words never wait for a camera. On an iPhone, opening the notification shows the camera live.
+  - Up to three buttons on the notification: disarm the zone, disarm the alarm for a while, disarm the alarm, silence sirens. The phone must be unlocked, buttons stop working after 30 minutes, and the notification then says what was done and by whom. An alarm that asks for a PIN gets no disarm buttons.
+  - "Critical alert" makes a sound even when the phone is on silent.
+  - "Send test" sends one straight away and shows whether each person got it.
+
 ## [0.05.36.47] - 2026-12-22
 
 ### Added

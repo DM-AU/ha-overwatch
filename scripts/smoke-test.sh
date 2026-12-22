@@ -34,6 +34,7 @@ node scripts/test-alarm-arming.js
 node scripts/test-alarm-members.js
 node scripts/test-alarm-pause.js
 node scripts/test-alarm-pins.js
+node scripts/test-notifications.js
 node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
 node scripts/test-automation-alarms.js
@@ -158,6 +159,8 @@ expect 403 GET /ow/alarm-reports -b "$JAR"
 expect 403 POST /ow/alarm-reports/test -b "$JAR" -H 'Content-Type: application/json' -d '{}'
 expect 403 POST /ow/alarm-pins -b "$JAR" -H 'Content-Type: application/json' -d '{"name":"x","pin":"1234"}'
 expect 403 POST /ow/alarm-pins/remove -b "$JAR" -H 'Content-Type: application/json' -d '{"id":"x"}'
+echo "== Notifications: only admins send a test"
+expect 403 POST /ow/notify-test -b "$JAR" -H 'Content-Type: application/json' -d '{"options":{"targets":["notify.x"]}}'
 echo "== Device changes: panels read the list, only admins see or change settings"
 expect 200 GET /ow/device-changes -b "$JAR"
 expect 403 GET /ow/device-changes/settings -b "$JAR"

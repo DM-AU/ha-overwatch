@@ -113,6 +113,13 @@ async function handle(req, res, pathname, requestSearch, who) {
     return true;
   }
 
+  // "Send test" beside notification settings (D-053), administrators only.
+  if (pathname === "/ow/notify-test" && req.method === "POST") {
+    try { json(res, await S.testNotification(await readBody(req) || {})); }
+    catch (e) { err(res, e.message, e.status || 502); }
+    return true;
+  }
+
   /* ── People and their PINs (D-048), administrators only ── */
   if (pathname === "/ow/alarm-pins" && req.method === "GET") { json(res, S.alarmPins.list()); return true; }
   if ((pathname === "/ow/alarm-pins" || pathname === "/ow/alarm-pins/remove") && req.method === "POST") {
