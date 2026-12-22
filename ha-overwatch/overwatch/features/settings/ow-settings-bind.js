@@ -139,6 +139,11 @@ function settingsBindPanel(panel, isAdmin) {
     });
   });
 
+  document.getElementById("cfgCamMaxLive")?.addEventListener("change", function() {
+    localStorage.setItem('ow_cam_max_live', this.value);
+    window.OW_CamInternal?.syncTileLive?.();
+  });
+
   document.getElementById("cfgCamEqualGrid")?.addEventListener("change", function() {
     localStorage.setItem('ow_cam_equal_grid', this.checked ? 'true' : 'false');
     window.OW_CamInternal?.layoutCameraGrid?.();

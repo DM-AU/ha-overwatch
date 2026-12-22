@@ -85,6 +85,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-036 Camera tiles follow each camera's shape** (2026-12-21, issue #53). The grid lays tiles out in rows that keep the cameras' order (pinned and most recent first, as before) and each camera's aspect ratio, choosing the row split with the largest product of tile areas, which uses the screen well without letting one tile dwarf the rest. Order is kept rather than packed by shape because the order carries meaning. Shapes are learned per device from loaded snapshots and video and kept in localStorage (`ow_cam_aspects`); 16:9 is assumed until a picture arrives. The layout is recomputed only when the camera set, the grid's size or a learned shape changes, never per state event. A per-device setting keeps the old equal grid.
 
+**D-037 Live tiles share six connections** (2026-12-22). Everything a page loads from the add-on goes through the browser's six connections to its port, so the camera wall keeps snapshot polling out of the way of video: no snapshot for a tile whose video plays or starts, never a second request on one still loading. Players jump back to live when far behind or stuck, and each device may cap its number of live tiles (default all).
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.

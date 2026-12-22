@@ -424,6 +424,13 @@ function settingsCamerasTabHtml(c) {
             </label>
           </div>
           <div class="settings-field" style="margin-top:6px;">
+            <label>Live tiles on this device</label>
+            <select id="cfgCamMaxLive" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:4px 8px;color:#fff;">
+              ${[0,1,2,3,4,6,8].map(n => `<option value="${n}" ${String(parseInt(localStorage.getItem('ow_cam_max_live') || '0', 10) || 0) === String(n) ? 'selected' : ''}>${n === 0 ? 'All' : n}</option>`).join('')}
+            </select>
+            <div style="font-size:11px;color:#777;margin-top:4px;">With Live on, only the first tiles in the grid play video; the rest show snapshots. Lower it on a tablet that buffers or falls behind.</div>
+          </div>
+          <div class="settings-field" style="margin-top:6px;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
               <input type="checkbox" id="cfgCamEqualGrid" ${localStorage.getItem('ow_cam_equal_grid') === 'true' ? 'checked' : ''}
                 style="width:16px;height:16px;accent-color:#0096ff;cursor:pointer;">

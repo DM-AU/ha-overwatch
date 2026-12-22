@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.12] - 2026-12-22
+
+### Fixed
+- Live camera tiles buffering, falling far behind (up to 40 s) or staying on snapshots. A browser allows six connections to the add-on for everything on the page, and snapshot tiles asked for a new picture every 1 to 2 s even while the last one was still loading, and kept doing so while their own video was starting. Those requests crowded out the video. Snapshots now skip a tile whose video is playing or starting, and never stack a new request on one still loading.
+- A live view that falls behind now catches up: more than 15 s behind the newest video twice in a row, or buffering for over 8 s, jumps back to live (plus hls.js's own limit of five segments).
+
+### Added
+- Settings > Cameras > Display: "Live tiles on this device" (All, or 1 to 8). Only that many tiles play video on this device; the rest show snapshots. For tablets that cannot keep up.
 ## [0.05.36.11] - 2026-12-22
 
 ### Changed

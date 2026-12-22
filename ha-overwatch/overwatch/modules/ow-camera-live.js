@@ -170,9 +170,39 @@
       return null;
     }
 
+    // Seconds between the playing position and the newest video the player has
+    // been told about. Unlike delaySeconds() it does not depend on clocks.
+    function behindEdge() {
+      if (hls) return hls.latency > 0 ? hls.latency : null;
+      try { const r = video.seekable; if (r && r.length) return r.end(r.length - 1) - video.currentTime; } catch {}
+      return null;
+    }
+    function jumpToLive() {
+      try {
+        if (hls && hls.liveSyncPosition) video.currentTime = hls.liveSyncPosition;
+        else if (video.seekable && video.seekable.length) video.currentTime = Math.max(0, video.seekable.end(video.seekable.length - 1) - 3);
+        video.play?.().catch(() => {});
+      } catch {}
+    }
+
+    // After a stall the player can stay far behind, and on a slow device it
+    // drifts further each time (tiles were seen 40 s behind). Every 2 s: if the
+    // picture is more than MAX_BEHIND_S behind the newest video twice in a row,
+    // or has been buffering for over STUCK_MS, jump to live.
+    const MAX_BEHIND_S = opts.maxBehindSec || 15;
+    const STUCK_MS = 8000;
+    let farChecks = 0, bufferingSince = 0;
     function updateInfo() {
       if (stopped || !started) return;
       setLiveInfo(container, delaySeconds(), buffering);
+      const behind = behindEdge();
+      farChecks = (!buffering && behind != null && behind > MAX_BEHIND_S) ? farChecks + 1 : 0;
+      if (buffering && !bufferingSince) bufferingSince = Date.now();
+      if (!buffering) bufferingSince = 0;
+      if (farChecks >= 2 || (bufferingSince && Date.now() - bufferingSince > STUCK_MS)) {
+        farChecks = 0; bufferingSince = 0;
+        jumpToLive();
+      }
     }
 
     function cleanupPlayer() {
@@ -245,6 +275,7 @@
           hls = new Hls({
             lowLatencyMode: lowLatency,    // HA serves LL-HLS; off for grid tiles (see above)
             liveSyncDurationCount: 2,
+            liveMaxLatencyDurationCount: 5, // further behind than 5 segments: jump to live
             maxLiveSyncPlaybackRate: 1.5,  // catch up after a stall instead of drifting behind
             backBufferLength: 10,          // keep memory low on old tablets
             maxBufferLength: 10,
