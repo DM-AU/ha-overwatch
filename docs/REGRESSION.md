@@ -72,6 +72,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm without "Ask for a PIN" disarms on a dashboard as before, and Home Assistant and automations disarm any alarm without a PIN
 - [ ] In the alarm editor each section opens and its summary matches; a saved alarm shows the same settings when opened again; Back asks before losing changes
 - [ ] An alarm with a group ticked includes a zone added to that group later
+- [ ] With a group on two floors, ticking a zone or the group on one floor leaves the other floor's row as it was, in the alarm editor and in an automation's triggers, lights and Arm/Disarm
 - [ ] The zone pop-up arms and disarms its zone, and lists the alarms the zone is in; their toggles and timers work there, and a view-only device cannot change them
 - [ ] The zone pop-up shows "now" beside a sensor, open door or light that is on, and a time such as 5m beside the rest; a Fault row shows no time
 - [ ] The overlay shows when and why an alarm was last triggered, until dismissed

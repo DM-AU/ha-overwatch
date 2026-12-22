@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.58] - 2026-12-22
+
+### Fixed
+- A group with zones on more than one floor is now separate on each floor, in the alarm editor and everywhere the Automation Editor lists floors, groups and zones. Before, ticking a zone on one floor also marked the group on the other.
+- Automation Editor: ticking such a group under one floor also included its zones on the other floors, for lights, sirens, cameras, and arming or disarming. An automation saved before keeps doing what it did until you open it, correct the ticks and save it.
+
+### Changed
+- A group ticked under one floor stands for its zones on that floor, now and later. An alarm that already had the whole group keeps all its floors.
+
 ## [0.05.36.57] - 2026-12-22
 
 After this update, restart Home Assistant once. Until then, cameras that give Home Assistant only small pictures keep giving small ones.

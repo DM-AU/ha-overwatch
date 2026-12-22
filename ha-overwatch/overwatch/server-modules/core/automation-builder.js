@@ -2,6 +2,7 @@
  * Part of server.js, split out in Phase 2. Runs once, in order, when server.js loads.
  * Names shared with other parts are on S (see README.md in this folder). */
 const S = require("./shared");
+const groupFloors = require("../../features/pickers/ow-group-floors");
 const { cleanOptions, phoneData } = require("./notify-message");
 
 S.buildHAAutomation = buildHAAutomation;
@@ -73,8 +74,10 @@ function buildHAAutomation(auto, allZones, allGroups) {
       const useAggregateZoneEntities = isArm || S._autoAllFiltersEnabled(t);
       if (useAggregateZoneEntities) {
         (t.floor_ids || []).forEach(fid => { if (isArm) entityIds.push(`switch.overwatch_zone_floor_${fid}`); else _zoneIdsForFloor(fid).forEach(zid => entityIds.push(`binary_sensor.overwatch_zone_${zoneSlugById(zid)}_triggered`)); });
-        (t.group_ids || []).forEach(gid => { const slug = groupSlugById(gid); entityIds.push(isArm ? `switch.overwatch_zone_group_${slug}` : `binary_sensor.overwatch_zone_group_${slug}_triggered`); });
-        (t.zone_ids || []).forEach(zid => { const slug = zoneSlugById(zid); entityIds.push(isArm ? `switch.overwatch_zone_${slug}` : `binary_sensor.overwatch_zone_${slug}_triggered`); });
+        // A group's own switch and sensor cover all its floors; its part on one floor goes by its zones.
+        const home = { zones: zoneList, groups: groupList, floors: floorList }, zoneIds = [...(t.zone_ids || [])];
+        (t.group_ids || []).forEach(gid => { if (groupFloors.isPart(home, gid)) { zoneIds.push(...groupFloors.zones(home, gid)); return; } const slug = groupSlugById(gid); entityIds.push(isArm ? `switch.overwatch_zone_group_${slug}` : `binary_sensor.overwatch_zone_group_${slug}_triggered`); });
+        zoneIds.forEach(zid => { const slug = zoneSlugById(zid); entityIds.push(isArm ? `switch.overwatch_zone_${slug}` : `binary_sensor.overwatch_zone_${slug}_triggered`); });
       } else entityIds = S._filteredZoneSensorEntityIdsForTrigger(t, zoneList, groupList, floorList);
       entityIds = _uniqList(entityIds);
       if (entityIds.length > 0) { _addSourceClearSources(entityIds, toState); const trig = { trigger:"state", entity_id:entityIds, to:toState }; if (forDur) trig.for = forDur; triggers.push(trig); }

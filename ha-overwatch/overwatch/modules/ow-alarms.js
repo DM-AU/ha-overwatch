@@ -150,7 +150,8 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
 
   function zonesForFloor(fid) { const first = floors()[0]?.id; return zones().filter(z => (z.floor_id || first) === fid); }
   function zonesForGroup(gid) { const g = groups().find(x => x.id === gid); if (!g) return []; return (g.zone_ids || []).map(id => zones().find(z => z.id === id)).filter(Boolean); }
-  function groupRowsForFloor(fid) { const first = floors()[0]?.id; return groups().map(g => ({ g, zs: zonesForGroup(g.id).filter(z => (z.floor_id || first) === fid) })).filter(x => x.zs.length); }
+  // A group on several floors is a row of its own on each (OW_GroupFloors).
+  function groupRowsForFloor(fid) { const first = floors()[0]?.id; return groups().map(g => ({ g: { ...g, id: OW_GroupFloors.ref(home(), g.id, fid) }, zs: zonesForGroup(g.id).filter(z => (z.floor_id || first) === fid) })).filter(x => x.zs.length); }
   function ungroupedZonesForFloor(fid) { const grouped = new Set(groups().flatMap(g => g.zone_ids || [])); return zonesForFloor(fid).filter(z => !grouped.has(z.id)); }
 
   function ensureDefaults() {
@@ -432,8 +433,8 @@ document.head.appendChild(s);
     zones() {
       const count = plural(resolveAlarmZones(draft).length, 'zone'), mem = m(draft);
       if (draft.role === 'away' || OW_AlarmMembers.isAll(mem)) return `Everywhere (${plural(zones().length, 'zone')})`;
-      const names = [[floors(), mem.floor_ids], [groups(), mem.group_ids], [zones(), mem.zone_ids]]
-        .flatMap(([list, ids]) => ids.map(id => list.find(x => x.id === id)?.name)).filter(Boolean);
+      const named = (list, ids) => ids.map(id => list.find(x => x.id === id)?.name);
+      const names = [...named(floors(), mem.floor_ids), ...mem.group_ids.map(id => OW_GroupFloors.name(home(), id)), ...named(zones(), mem.zone_ids)].filter(Boolean);
       return names.length ? `${count}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}` : 'None chosen yet';
     },
     filters() {

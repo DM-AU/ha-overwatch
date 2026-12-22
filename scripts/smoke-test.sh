@@ -32,6 +32,7 @@ node scripts/test-alarm-responses.js
 node scripts/test-alarm-triggers.js
 node scripts/test-alarm-arming.js
 node scripts/test-alarm-members.js
+node scripts/test-group-floors.js
 node scripts/test-alarm-pause.js
 node scripts/test-alarm-pins.js
 node scripts/test-notifications.js

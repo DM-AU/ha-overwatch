@@ -8,6 +8,7 @@ const https   = require("https");
 const { URL } = require("url");
 const { isDeepStrictEqual } = require("util");
 const S = require("./shared");
+const groupFloors = require("../../features/pickers/ow-group-floors");
 const { jsonFile } = require("./json-file");
 
 S._haApiRequest = _haApiRequest;
@@ -498,8 +499,7 @@ function _resolveAutomationScopedEntityIds(a, key, zoneList, groupList, floorLis
   };
   (a?.zone_ids || []).forEach(zid => addFromZone(zoneList.find(z => z.id === zid)));
   (a?.group_ids || []).forEach(gid => {
-    const g = groupList.find(g => g.id === gid);
-    (g?.zone_ids || []).forEach(zid => addFromZone(zoneList.find(z => z.id === zid)));
+    groupFloors.zones({ zones: zoneList, groups: groupList, floors: floorList || [] }, gid).forEach(zid => addFromZone(zoneList.find(z => z.id === zid)));
   });
   const selectedFloors = new Set(a?.floor_ids || []);
   if (selectedFloors.size) {
@@ -657,9 +657,9 @@ function _autoTriggerFilters(t) { return S.normaliseAlarmTriggerFilters(t?.trigg
 function _autoEnabledFilterTypes(t) { const f = _autoTriggerFilters(t); return S.ALARM_TRIGGER_FILTER_KEYS.filter(k => f[k]); }
 function _autoAllFiltersEnabled(t) { return _autoEnabledFilterTypes(t).length === S.ALARM_TRIGGER_FILTER_KEYS.length; }
 function _autoNoFiltersEnabled(t) { return _autoEnabledFilterTypes(t).length === 0; }
-function _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList) { const out = new Set(); const add = zid => { if (zid) out.add(String(zid)); }; const zoneIdsForFloor = fid => { const isFirst = floorList.length === 0 || floorList[0]?.id === fid; return zoneList.filter(z => z.floor_id === fid || (!z.floor_id && isFirst)).map(z => z.id); }; (t.floor_ids || []).forEach(fid => zoneIdsForFloor(fid).forEach(add)); (t.group_ids || []).forEach(gid => { const g = groupList.find(x => x.id === gid); (g?.zone_ids || []).forEach(add); }); (t.zone_ids || []).forEach(add); return [...out]; }
+function _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList) { const out = new Set(); const add = zid => { if (zid) out.add(String(zid)); }; const zoneIdsForFloor = fid => { const isFirst = floorList.length === 0 || floorList[0]?.id === fid; return zoneList.filter(z => z.floor_id === fid || (!z.floor_id && isFirst)).map(z => z.id); }; (t.floor_ids || []).forEach(fid => zoneIdsForFloor(fid).forEach(add)); (t.group_ids || []).forEach(gid => groupFloors.zones({ zones: zoneList, groups: groupList, floors: floorList }, gid).forEach(add)); (t.zone_ids || []).forEach(add); return [...out]; }
 function _filteredZoneSensorEntityIdsForTrigger(t, zoneList, groupList, floorList) { const enabled = new Set(_autoEnabledFilterTypes(t)); if (!enabled.size) return []; const out = new Set(); _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList).forEach(zid => { const z = zoneList.find(x => x.id === zid); (z?.sensors || []).forEach(entityId => { if (!entityId || _serverEntityHidden(entityId)) return; const st = S.serverHaStates[entityId]; const type = S.classifyAlarmTriggerType(entityId, st); if (type && enabled.has(type)) out.add(entityId); }); }); return [...out]; }
-function _automationZoneArmEntities(c, zoneList, groupList, floorList) { const ids = []; const zoneById = id => zoneList.find(z => z.id === id); const zoneSlugByIdLocal = id => { const z = zoneById(id); return z ? (S.nameSlug(z.name) || z.id) : S.nameSlug(id); }; const groupSlugByIdLocal = id => { const g = groupList.find(g => g.id === id); return g ? (S.nameSlug(g.name) || g.id) : S.nameSlug(id); }; (c.floor_ids || []).forEach(fid => ids.push(`switch.overwatch_zone_floor_${fid}`)); (c.group_ids || []).forEach(gid => ids.push(`switch.overwatch_zone_group_${groupSlugByIdLocal(gid)}`)); (c.zone_ids || []).forEach(zid => ids.push(`switch.overwatch_zone_${zoneSlugByIdLocal(zid)}`)); return [...new Set(ids.filter(Boolean))]; }
+function _automationZoneArmEntities(c, zoneList, groupList, floorList) { const ids = []; const zoneById = id => zoneList.find(z => z.id === id); const zoneSlugByIdLocal = id => { const z = zoneById(id); return z ? (S.nameSlug(z.name) || z.id) : S.nameSlug(id); }; const groupSlugByIdLocal = id => { const g = groupList.find(g => g.id === id); return g ? (S.nameSlug(g.name) || g.id) : S.nameSlug(id); }; (c.floor_ids || []).forEach(fid => ids.push(`switch.overwatch_zone_floor_${fid}`)); const home = { zones: zoneList, groups: groupList, floors: floorList }; (c.group_ids || []).forEach(gid => { if (groupFloors.isPart(home, gid)) groupFloors.zones(home, gid).forEach(zid => ids.push(`switch.overwatch_zone_${zoneSlugByIdLocal(zid)}`)); else ids.push(`switch.overwatch_zone_group_${groupSlugByIdLocal(gid)}`); }); (c.zone_ids || []).forEach(zid => ids.push(`switch.overwatch_zone_${zoneSlugByIdLocal(zid)}`)); return [...new Set(ids.filter(Boolean))]; }
 function _alarmSlugForAutomationId(id) { return S.nameSlug(_alarmByAutomationId(id)?.name || id); }
 
 /* ── Alarm states in the Automation Editor (D-051). "enabled", "disabled", "triggered" and "cleared" came first and still

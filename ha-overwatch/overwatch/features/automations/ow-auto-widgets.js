@@ -164,13 +164,7 @@ function updateIndeterminateStates(root) {
 
   // ── Zone group selector (zone event / zone arm triggers) ──
   root.querySelectorAll('[data-grp-cb]').forEach(grpCb => {
-    const gid = grpCb.dataset.grpCb;
-    const grp = AU.groups().find(g=>g.id===gid);
-    if (!grp) return;
-    const zoneCbs = [...root.querySelectorAll(`[data-zone-cb]`)].filter(cb=>{
-      const z = AU.zones().find(z=>z.id===cb.dataset.zoneCb);
-      return z && (grp.zone_ids||[]).includes(z.id);
-    });
+    const zoneCbs = [...(grpCb.closest('[data-zg-group]')?.querySelectorAll('[data-zone-cb]') || [])];
     if (!zoneCbs.length) return;
     const checkedCount = zoneCbs.filter(cb=>cb.checked).length;
     grpCb.indeterminate = checkedCount > 0 && checkedCount < zoneCbs.length;

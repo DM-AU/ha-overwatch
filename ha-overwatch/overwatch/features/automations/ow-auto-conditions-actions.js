@@ -219,7 +219,7 @@ function actionCard(a, idx, total) {
       // Compute partial: some zones checked but not group switch itself
       const zoneEids = memberZones.map(z=>'switch.overwatch_zone_'+(AU.nameSlug(z.name)||z.id));
       const checkedZones = zoneEids.filter(e=>(a.entity_ids||[]).includes(e)).length;
-      const zoneRows = memberZones.map(z=>buildZoneArmRow(z, indent, armGroupKey)).join('');
+      const zoneRows = memberZones.map(z=>buildZoneArmRow(z, indent, OW_GroupFloors.split(AU.home(), g.id).group)).join('');
       return '<div data-arm-group="'+AU.escH(armGroupKey)+'">' +
         '<div style="display:flex;align-items:center;gap:5px;padding:3px 6px;padding-left:'+indent+'px;">' +
         (memberZones.length ? '<button data-armg-collapse="'+AU.escH(gKey)+'" style="background:none;border:none;color:#555;cursor:pointer;font-size:9px;padding:0 2px;">'+(gC?'▶':'▼')+'</button>' : '<span style="width:14px;flex-shrink:0;"></span>') +
@@ -236,8 +236,7 @@ function actionCard(a, idx, total) {
       const indent = groupIndent || 6;
       const slug = AU.nameSlug(z.name)||z.id;
       const eid = 'switch.overwatch_zone_' + slug;
-      const parentGroupId = String(groupId || '').split('-')[0];
-      const parentGroup = AU.groups().find(gr => gr.id === parentGroupId);
+      const parentGroup = AU.groups().find(gr => gr.id === groupId);
       const parentGroupEid = parentGroup ? 'switch.overwatch_zone_group_' + (AU.nameSlug(parentGroup.name)||parentGroup.id) : '';
       const isSel = (a.entity_ids||[]).includes(eid) || (!!parentGroupEid && (a.entity_ids||[]).includes(parentGroupEid));
       // padding-left = group indent + 14px (button) + 10px (step) = indent+24

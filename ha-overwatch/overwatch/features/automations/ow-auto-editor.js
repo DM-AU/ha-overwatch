@@ -140,6 +140,7 @@ function automationTriggerEntityPreview(auto) {
     if (t.type === 'zone' || t.type === 'zone_arm') {
       const isArm = t.type === 'zone_arm';
       (t.group_ids || []).forEach(gid => {
+        if (OW_GroupFloors.isPart(AU.home(), gid)) return;   // its zones are in zone_ids
         const g = AU.groups().find(x => x.id === gid);
         const slug = AU.nameSlug(g?.name || gid);
         ids.push(isArm ? `switch.overwatch_zone_group_${slug}` : `binary_sensor.overwatch_zone_group_${slug}_triggered`);

@@ -39,6 +39,7 @@ AU.camerasByGroupZone = camerasByGroupZone;
 AU.sirensByGroupZone = sirensByGroupZone;
 AU.sirenEntities = sirenEntities;
 AU.zoneGroupTree = zoneGroupTree;
+AU.home = home;
 AU.loadFromHA = loadFromHA;
 AU.saveLocalIndex = saveLocalIndex;
 AU.pushToHA = pushToHA;
@@ -341,6 +342,8 @@ function sirenEntities() {
 
 /* ── Zone/Group hierarchical selector for triggers ─────────── */
 // Returns zone/group tree for zone event / zone arm triggers
+// A group on several floors is under each of them, as a row of its own (OW_GroupFloors).
+function home() { return { zones: zones(), groups: groups(), floors: ow().floors || [] }; }
 function zoneGroupTree() {
   const floorList = ow().floors || [];
   const result = [];
@@ -358,7 +361,8 @@ function zoneGroupTree() {
       const floorGroups = groups().map(g => {
         const gZones = (g.zone_ids||[]).map(id=>zones().find(z=>z.id===id)).filter(z=>z && belongsToFloor(z));
         if (!gZones.length) return null;
-        return {type:'group',id:g.id,name:g.name||g.id,armed:groupArmed(g),triggered:groupTriggered(g),zones:gZones};
+        const part = {...g, zone_ids:gZones.map(z=>z.id)};
+        return {type:'group',id:OW_GroupFloors.ref(home(), g.id, floor.id),name:g.name||g.id,armed:groupArmed(part),triggered:groupTriggered(part),zones:gZones};
       }).filter(Boolean);
 
       // Ungrouped zones on this floor
