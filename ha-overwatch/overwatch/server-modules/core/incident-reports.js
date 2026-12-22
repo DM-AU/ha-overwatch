@@ -4,7 +4,8 @@
  *
  * alarm-incidents.js records an incident, incident-email.js writes the email and ha-email.js sends it. This file joins them
  * to the alarms, the cameras and Home Assistant, notes who armed and disarmed, retries an email that could not be sent, and
- * deletes old pictures. An alarm reports when its `report` setting says so: { enabled, targets: [notify entity or action] }. */
+ * deletes old pictures. An alarm reports when its `report` setting says so: { enabled, targets: [notify entity or action],
+ * disarmed_zones: false to leave out what its disarmed zones detected }. */
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { createAlarmIncidents } = require("./alarm-incidents");
@@ -101,18 +102,20 @@ function sirensOf(alarm) {
   return S.alarmSirenPlan(alarm, clock).map(({ id, uses }) => ({ id, uses, name: S.serverHaStates[id]?.attributes?.friendly_name || id, on: S.serverHaStates[id]?.state === "on" }));
 }
 
+const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
 const reports = alarm => alarm.report?.enabled === true;
 S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.filter(r => reports(r.alarm));
   if (mine.length && !_timeZone) learnTimeZone();
-  if (!incidents.current() && !mine.some(r => r.phase)) return;
+  if (!incidents.current() && !mine.length) return;
   incidents.update(mine.map(r => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
       id: r.alarm.id, name: r.alarm.name || r.alarm.id, on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
-      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones,
+      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false),
+      get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
       camerasOf: zoneId => S.zoneCameraIds([zoneId]), zoneOn,
-      sirens: sirensOf(r.alarm),
+      get sirens() { return sirensOf(r.alarm); },
     };
   }));
 });
@@ -136,7 +139,9 @@ function fitPictures(incident) {
   const keep = new Set();
   let total = 0;
   const starts = new Set(incident.events.filter(e => e.kind === "detected").map(e => e.id));
-  const rank = p => (triggers.has(p.event) ? 0 : starts.has(p.event) ? 1 : 2);
+  const others = new Map((incident.aside || []).map(o => [o.id, o.zone]));
+  const firsts = new Set([...new Set(others.values())].map(zone => incident.pictures.find(p => others.get(p.event) === zone)));   // one of each other zone
+  const rank = p => (triggers.has(p.event) ? 0 : starts.has(p.event) || firsts.has(p) ? 1 : others.has(p.event) ? 3 : 2);
   for (const p of [...incident.pictures].sort((a, b) => rank(a) - rank(b))) {
     if (total + p.bytes > MAX_PICTURE_BYTES) continue;
     total += p.bytes;
@@ -146,16 +151,21 @@ function fitPictures(incident) {
   return { ...incident, pictures: incident.pictures.filter(p => keep.has(p)) };
 }
 
-// The email, with the PDF when it could be made.
+// The email with the PDF. When that could not be made, the email says so.
 async function compose(incident, options) {
   const { locale, timeZone } = await mailOptions();
-  const email = buildIncidentEmail(fitPictures(incident), { locale, timeZone, ...options });
+  const fitted = fitPictures(incident);
+  const email = buildIncidentEmail(fitted, { locale, timeZone, ...options });
+  email.withoutPdf = () => buildIncidentEmail(fitted, { locale, timeZone, ...options, pdfFailed: true });
   try {
     const paper = /-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4";
     const { media_id } = await S.saveMediaFile(`${FOLDER}/${incident.id}/${options.part ? "report-so-far" : "report"}.pdf`, await incidentPdf(email.report, { paper }));
     const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(incident.triggeredAt || incident.started));
     email.files = [{ media_id, content_type: "application/pdf", filename: `Incident report ${day}.pdf` }];
-  } catch (e) { console.error("[HA-Overwatch] The PDF of the incident report could not be made:", e); }
+  } catch (e) {
+    console.error("[HA-Overwatch] The PDF of the incident report could not be made:", e);
+    return email.withoutPdf();
+  }
   return email;
 }
 
@@ -164,7 +174,7 @@ async function send(target, email) {
   try { await S.sendHaMessage(target, email); return true; }
   catch (e) {
     if (!email.files?.length) throw e;
-    await S.sendHaMessage(target, { ...email, files: [] });
+    await S.sendHaMessage(target, email.withoutPdf());
     console.warn(`[HA-Overwatch] Incident report sent without its PDF: ${e.message}`);
     return false;
   }
@@ -198,7 +208,7 @@ async function sendWaiting() {
 async function sendTestReport(alarm) {
   const targets = [...new Set((alarm?.report?.targets || []).map(String))];
   if (!targets.length) throw new Error("Choose who gets the report first");
-  const zones = S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
+  const zones = zonesOf(alarm);
   const now = Date.now(), id = `test-${now}`, failed = [];
   const pictures = (await Promise.all(S.zoneCameraIds(zones.map(z => z.id)).slice(0, 3).map(camera =>
     S.saveCameraPicture(camera, `${FOLDER}/${id}`).catch(e => { failed.push(`${camera}: ${e.message}`); return null; })))).filter(Boolean);

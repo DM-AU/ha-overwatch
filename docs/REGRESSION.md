@@ -55,6 +55,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] In the alarm editor, "Send a test report" arrives as an email with a camera picture and a PDF that opens
 - [ ] With the incident report on, setting the alarm off and disarming it sends one email with a timeline and pictures; disarming during the entry delay sends none
 - [ ] In that report, a siren outside its "Only run" hours is "not sounded", and staying in front of a camera for 30 seconds adds pictures beside the timeline
+- [ ] "Send a test report" arrives with a PDF that opens; with one of the alarm's zones disarmed, a real report names it and shows what it detected as disarmed
 - [ ] Settings > Zones > Device changes: "Send test email" still arrives
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once

@@ -144,7 +144,8 @@ const alarmSirens = createAlarmSirens({
 
 // Told after every check what each alarm is doing: fn(rows, zoneOn). A row is { alarm, on: true | false | null (not
 // reported), phase: null | "pending" | "triggered", since, ends_at, hits: armed zones detecting something now, zones: the
-// zones that set it off, or are detecting something }. Both are [{ zone_raw_id, zone_name, matches }].
+// zones that set it off, or are detecting something, others: its other zones detecting something, with disarmed: true
+// when the zone's switch is off }. All three are [{ zone_raw_id, zone_name, matches }].
 S.alarmWatchers = [];
 function tellAlarmWatchers(rows, zoneOn) {
   for (const fn of S.alarmWatchers) {
@@ -264,7 +265,7 @@ function buildAlarmTriggeredState() {
         instant: new Set(alarm.instant_zone_ids || []),
         hits,
       }, zoneOn);
-      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [] });
+      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [], others: triggered_zones.filter(z => !hits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
       if (held) {
         const heldIds = new Set(held.zones.map(z => z.zone_raw_id));
         const others = triggered_zones.filter(z => !heldIds.has(z.zone_raw_id));

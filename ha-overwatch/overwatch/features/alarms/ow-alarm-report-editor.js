@@ -1,5 +1,5 @@
 /* HA Overwatch: the "Incident report by email" section of the alarm editor (D-054). It edits draft.report:
- * { enabled, targets: [notify entity or action] }. The server records and sends (server-modules/core/incident-reports.js).
+ * { enabled, targets: [notify entity or action], disarmed_zones: false to leave those out }. The server records and sends (server-modules/core/incident-reports.js).
  * How long pictures are kept is one setting for every alarm, saved as soon as it is changed.
  * Classic script; loaded before modules/ow-alarms.js, which calls it. */
 const OW_AlarmReportEditor = (() => {
@@ -10,6 +10,8 @@ const OW_AlarmReportEditor = (() => {
       <label class="owa-row"><input type="checkbox" id="owaReport" ${draft.report?.enabled ? "checked" : ""}><span>Email a report when this alarm has gone off</span></label>
       <p class="owa-muted">It says what set the alarm off, what was detected and when, and who disarmed it, with camera pictures from those zones. The same report is attached as a PDF. It is sent when the alarm is over: just after it is disarmed, or once it has been clear for two minutes. If it is still going after 15 minutes, you get what there is so far, and the full report at the end. Alarms that go off together share one report.</p>
       <fieldset class="owa-pick"><legend>Send it to</legend><div class="owa-tree" id="owaReportTargets"><div class="owa-muted">Loading…</div></div></fieldset>
+      <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportDisarmed" ${draft.report?.disarmed_zones === false ? "" : "checked"}><span>Include this alarm's disarmed zones</span></label>
+      <p class="owa-muted">What they detected from 5 minutes before the alarm went off until it is over, marked as disarmed. Camera pictures are only from when it went off.</p>
       <label class="owa-field" style="margin-top:10px"><span>Days to keep the pictures and PDFs, for every alarm</span><input id="owaReportDays" class="owa-input" type="number" min="1" max="365" disabled></label>
       <button type="button" class="owa-btn" id="owaReportTest" style="margin:10px 0">Send a test report</button>
       <p class="owa-muted" id="owaReportStatus" role="status"></p>`;
@@ -32,6 +34,7 @@ const OW_AlarmReportEditor = (() => {
     const say = text => { $("#owaReportStatus").textContent = text; };
     const report = () => (draft.report ||= { enabled: false, targets: [] });
     $("#owaReport").onchange = e => { report().enabled = e.target.checked; };
+    $("#owaReportDisarmed").onchange = e => { report().disarmed_zones = e.target.checked; };
     $("#owaReportTest").onclick = async e => {
       const button = e.currentTarget;
       button.disabled = true;

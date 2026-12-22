@@ -4,6 +4,20 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.54] - 2026-12-22
+
+### Added
+- Incident report: shows what the alarm's other zones detected, from 5 minutes before the alarm went off until it is over, with camera pictures from when it went off. Disarmed zones are marked, and are never given as the cause. To leave disarmed zones out, untick "Include this alarm's disarmed zones" in the alarm editor.
+- Incident report: says when the alarm was only partly armed, and which zones were disarmed.
+- If the PDF cannot be attached, the email says so.
+
+### Changed
+- Incident report: a shorter timeline. Each detection is one entry from start to end, with its pictures side by side and their times below, and with the alarm going off or clearing at the same moment.
+- Dates and times in emails and notifications follow Home Assistant's language and country, instead of always being in US style.
+
+### Fixed
+- The PDF was never attached to the incident report: the add-on's version of Node lacks a text format the PDF library needs. Overwatch now provides it.
+
 ## [0.05.36.53] - 2026-12-22
 
 ### Added
