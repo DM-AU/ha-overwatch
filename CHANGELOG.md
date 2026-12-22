@@ -4,6 +4,19 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.40] - 2026-12-22
+
+### Added
+- The Automation Editor's Arm/Disarm action can arm, disarm or toggle alarms, together with zones and groups if you like.
+- More alarm states to start an automation or to check in a condition: Partial, Arming, Pending, Triggered on its own, and a detection while Disarmed. A condition can also ask for an alarm with every zone armed.
+
+### Changed
+- The alarm choices in the Automation Editor say exactly what they mean. "Armed" is now "Armed or Partial", "Triggered" is now "Triggered, or detection while Disarmed", and "Cleared" is now "Clear". Automations you already have work as before.
+
+### Fixed
+- Renaming an alarm now updates the automations made in the Automation Editor that use it.
+- A new Arm/Disarm action could be saved without its Arm setting, so it did nothing.
+
 ## [0.05.36.39] - 2026-12-22
 
 ### Changed

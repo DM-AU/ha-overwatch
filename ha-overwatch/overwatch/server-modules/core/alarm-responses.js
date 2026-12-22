@@ -27,6 +27,9 @@ S._autoNoFiltersEnabled = _autoNoFiltersEnabled;
 S._filteredZoneSensorEntityIdsForTrigger = _filteredZoneSensorEntityIdsForTrigger;
 S._automationZoneArmEntities = _automationZoneArmEntities;
 S._alarmConditionTemplate = _alarmConditionTemplate;
+S._alarmStateTrigger = _alarmStateTrigger;
+S._armActionFor = _armActionFor;
+S.renameAlarmsInAutomations = renameAlarmsInAutomations;
 S.buildHAAutomationSet = buildHAAutomationSet;
 S.alarmSirenList = alarmSirenList;
 S.turnOffEntities = turnOffEntities;
@@ -624,7 +627,77 @@ function _autoNoFiltersEnabled(t) { return _autoEnabledFilterTypes(t).length ===
 function _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList) { const out = new Set(); const add = zid => { if (zid) out.add(String(zid)); }; const zoneIdsForFloor = fid => { const isFirst = floorList.length === 0 || floorList[0]?.id === fid; return zoneList.filter(z => z.floor_id === fid || (!z.floor_id && isFirst)).map(z => z.id); }; (t.floor_ids || []).forEach(fid => zoneIdsForFloor(fid).forEach(add)); (t.group_ids || []).forEach(gid => { const g = groupList.find(x => x.id === gid); (g?.zone_ids || []).forEach(add); }); (t.zone_ids || []).forEach(add); return [...out]; }
 function _filteredZoneSensorEntityIdsForTrigger(t, zoneList, groupList, floorList) { const enabled = new Set(_autoEnabledFilterTypes(t)); if (!enabled.size) return []; const out = new Set(); _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList).forEach(zid => { const z = zoneList.find(x => x.id === zid); (z?.sensors || []).forEach(entityId => { if (!entityId || _serverEntityHidden(entityId)) return; const st = S.serverHaStates[entityId]; const type = S.classifyAlarmTriggerType(entityId, st); if (type && enabled.has(type)) out.add(entityId); }); }); return [...out]; }
 function _automationZoneArmEntities(c, zoneList, groupList, floorList) { const ids = []; const zoneById = id => zoneList.find(z => z.id === id); const zoneSlugByIdLocal = id => { const z = zoneById(id); return z ? (S.nameSlug(z.name) || z.id) : S.nameSlug(id); }; const groupSlugByIdLocal = id => { const g = groupList.find(g => g.id === id); return g ? (S.nameSlug(g.name) || g.id) : S.nameSlug(id); }; (c.floor_ids || []).forEach(fid => ids.push(`switch.overwatch_zone_floor_${fid}`)); (c.group_ids || []).forEach(gid => ids.push(`switch.overwatch_zone_group_${groupSlugByIdLocal(gid)}`)); (c.zone_ids || []).forEach(zid => ids.push(`switch.overwatch_zone_${zoneSlugByIdLocal(zid)}`)); return [...new Set(ids.filter(Boolean))]; }
-function _alarmConditionTemplate(alarmIds, state) { const ids = [...new Set((alarmIds || []).filter(Boolean))]; const trigIds = ids.flatMap(_alarmTriggeredForAutomationId); const switchIds = ids.map(_alarmSwitchForAutomationId); const j = v => String(v || '').replace(/'/g,"\\'"); if (state === 'enabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; if (state === 'disabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','off')`).join(' and ') || 'false'} }}`; if (state === 'triggered') return `{{ ${trigIds.map(e => `is_state('${j(e)}','on')`).join(' or ') || 'false'} }}`; return `{{ ${trigIds.map(e => `not is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; }
+function _alarmSlugForAutomationId(id) { return S.nameSlug(_alarmByAutomationId(id)?.name || id); }
+
+/* ── Alarm states in the Automation Editor (D-051). "enabled", "disabled", "triggered" and "cleared" came first and still
+ * generate exactly what they did; the ones below were added later. ── */
+const NEW_ALARM_TRIGGERS = {
+  partial:            { entity: s => `alarm_control_panel.overwatch_alarm_${s}`, to: "armed_custom_bypass", not_from: ["unavailable", "unknown", "pending", "triggered"] },
+  arming:             { entity: s => `alarm_control_panel.overwatch_alarm_${s}`, to: "arming", not_from: ["unavailable", "unknown"] },
+  pending:            { entity: s => `alarm_control_panel.overwatch_alarm_${s}`, to: "pending", not_from: ["unavailable", "unknown"] },
+  triggered_armed:    { entity: s => `binary_sensor.overwatch_alarm_${s}_triggered_armed`, to: "on", from: "off" },
+  triggered_disarmed: { entity: s => `binary_sensor.overwatch_alarm_${s}_triggered_disarmed`, to: "on", from: "off" },
+};
+function _alarmStateTrigger(alarmIds, event) {
+  const def = NEW_ALARM_TRIGGERS[event];
+  if (!def) return null;
+  const { entity, ...states } = def;
+  return { trigger: "state", entity_id: [...new Set((alarmIds || []).filter(Boolean).map(id => entity(_alarmSlugForAutomationId(id))))], ...states };
+}
+const _alarmIs = (slug, state) => `is_state('alarm_control_panel.overwatch_alarm_${slug}','${state}')`;
+const _alarmPartial = (slug, value) => `is_state_attr('alarm_control_panel.overwatch_alarm_${slug}','partial',${value})`;
+const NEW_ALARM_CONDITIONS = {
+  armed_all:          s => `(is_state('switch.overwatch_alarm_${s}','on') and ${_alarmPartial(s, false)})`,
+  partial:            s => `(is_state('switch.overwatch_alarm_${s}','on') and ${_alarmPartial(s, true)})`,
+  arming:             s => _alarmIs(s, "arming"),
+  pending:            s => _alarmIs(s, "pending"),
+  triggered_armed:    s => `is_state('binary_sensor.overwatch_alarm_${s}_triggered_armed','on')`,
+  triggered_disarmed: s => `is_state('binary_sensor.overwatch_alarm_${s}_triggered_disarmed','on')`,
+};
+
+// What an "Arm / Disarm" action switches: the alarms chosen, then the zone and group switches chosen.
+function _armActionFor(a) {
+  const alarms = (a.alarm_ids || []).filter(_alarmByAutomationId).map(_alarmSwitchForAutomationId);
+  const service = ["turn_on", "turn_off", "toggle"].includes(a.service) ? a.service : a.service === "alarm_disarm" ? "turn_off" : "turn_on";
+  return { action: `switch.${service}`, ids: [...new Set([...alarms, ...(a.entity_ids || [])].filter(Boolean))] };
+}
+
+// An alarm that was renamed has new entities in HA. Automations made in the Automation Editor that use it are generated
+// again; the owner's own are not touched (only those with our draft stored under their own id are ours).
+async function renameAlarmsInAutomations(before, after) {
+  const slugs = new Map();
+  for (const alarm of after) {
+    const old = before.find(a => a.id === alarm.id);
+    const from = S.nameSlug(old?.name), to = S.nameSlug(alarm.name);
+    if (from && to && from !== to) slugs.set(from, { to, id: alarm.id });
+  }
+  if (!slugs.size) return [];
+  const names = [...slugs.keys()].sort((a, b) => b.length - a.length).join("|");
+  const entity = new RegExp(`\\b(switch|alarm_control_panel|binary_sensor)\\.overwatch_alarm_(${names})(?=_triggered_(?:armed|disarmed)\\b|\\b)`, "g");
+  const ids = new Set([...slugs.values()].map(r => r.id));
+  const usesAlarm = draft => ["triggers", "conditions", "actions"].some(k => (draft[k] || []).some(x => (x.alarm_ids || []).some(id => ids.has(id))));
+  const updated = [];
+  for (const [id, auto] of haAutomationsById() || []) {
+    const draft = auto.variables?.ow_draft;
+    if (!draft || String(draft.id) !== id) continue;
+    const text = JSON.stringify(draft);
+    const renamed = JSON.parse(text.replace(entity, (_, domain, name) => `${domain}.overwatch_alarm_${slugs.get(name).to}`));
+    if (JSON.stringify(renamed) === text && !usesAlarm(draft)) continue;
+    try {
+      // Not buildHAAutomationSet: it drops entities HA does not have, and HA adds the renamed ones only a little later.
+      const zones = S.loadZones(), groups = S.loadGroups(), main = S.buildHAAutomation(renamed, zones, groups);
+      for (const made of [main, ...buildHAAutomationTurnOffSet(renamed, zones, groups, main)]) await _pushManagedAlarmAutomation(made);
+      updated.push(id);
+    } catch (e) { console.warn(`[OW-Auto] ${id} could not be updated for a renamed alarm: ${e.message}`); }
+  }
+  if (updated.length) {
+    await _reloadHAAutomations();
+    console.log(`[OW-Auto] Updated for a renamed alarm: ${updated.join(", ")}`);
+  }
+  return updated;
+}
+
+function _alarmConditionTemplate(alarmIds, state) { const ids = [...new Set((alarmIds || []).filter(Boolean))]; const trigIds = ids.flatMap(_alarmTriggeredForAutomationId); const switchIds = ids.map(_alarmSwitchForAutomationId); const j = v => String(v || '').replace(/'/g,"\\'"); if (state === 'enabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; if (state === 'disabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','off')`).join(' and ') || 'false'} }}`; if (NEW_ALARM_CONDITIONS[state]) return `{{ ${ids.map(id => NEW_ALARM_CONDITIONS[state](_alarmSlugForAutomationId(id))).join(state === 'triggered_disarmed' || state === 'triggered_armed' ? ' or ' : ' and ') || 'false'} }}`; if (state === 'triggered') return `{{ ${trigIds.map(e => `is_state('${j(e)}','on')`).join(' or ') || 'false'} }}`; return `{{ ${trigIds.map(e => `not is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; }
 function _turnOffAutomationForAction(auto, action, actionObj, sourceClearSources) {
   const scopedSources = _actionScopedSourceClearSources(action, sourceClearSources);
   const trig = _offTriggerForAction(action, scopedSources, auto);
@@ -647,7 +720,7 @@ function buildHAAutomationTurnOffSet(auto, allZones, allGroups, mainAutomation =
     else if (a.type === 'light') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'lights',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'lights',zoneList,groupList,floorList), ...(a.entity_ids_other||[]), ...(a.entity_ids||[])]); if (ids.length) addTurnOff(a,{action:`light.${a.service||'turn_on'}`,target:targetFor(ids)}); }
     else if (a.type === 'camera_view') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'cameras',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'cameras',zoneList,groupList,floorList), ..._pruneKnownVisibleEntityIds(a.entity_ids)]); if (ids.length) addTurnOff(a,{action:`switch.${a.service||'turn_on'}`,target:targetFor(ids)}); }
     else if (a.type === 'entity' && a.entity_id) { const domain = a.entity_id.split('.')[0]; addTurnOff(a,{action:`${domain}.${a.service||'turn_on'}`,target:{entity_id:[a.entity_id]}}); }
-    else if (a.type === 'arm') { const ids = uniq(a.entity_ids||[]); if (ids.length) addTurnOff(a,{action:`switch.${a.service||'turn_on'}`,target:targetFor(ids)}); }
+    else if (a.type === 'arm') { const act = _armActionFor(a); if (act.ids.length) addTurnOff(a,{action:act.action,target:targetFor(act.ids)}); }
   }
   return out;
 }

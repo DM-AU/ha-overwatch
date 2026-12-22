@@ -61,6 +61,11 @@ function buildHAAutomation(auto, allZones, allGroups) {
       let entityIds = [];
       const event = String(t.event || 'triggered');
       const alarmIds = t.alarm_ids || [];
+      const stateTrigger = S._alarmStateTrigger(alarmIds, event);
+      if (stateTrigger) {
+        if (stateTrigger.entity_id.length) triggers.push(forDur ? { ...stateTrigger, for: forDur } : stateTrigger);
+        continue;
+      }
       let toState = 'on';
       if (event === 'enabled' || event === 'disabled') {
         entityIds = alarmIds.map(S._alarmSwitchForAutomationId);
@@ -157,8 +162,8 @@ function buildHAAutomation(auto, allZones, allGroups) {
       const svc = target.startsWith('notify.') ? target.slice(7) : target;
       addActionBranch(a, { action:`notify.${svc}`, data:{ message:a.message || '', title:a.title || 'HA-Overwatch Alert' } });
     } else if (a.type === 'arm') {
-      const ids = uniq(a.entity_ids || []);
-      if (ids.length) addActionBranch(a, { action:`switch.${a.service || 'turn_on'}`, target: targetFor(ids) });
+      const { action, ids } = S._armActionFor(a);
+      if (ids.length) addActionBranch(a, { action, target: targetFor(ids) });
       else if (a.entity_id) addActionBranch(a, { action:`alarm_control_panel.${a.service || 'alarm_arm_away'}`, target:{ entity_id:a.entity_id } });
     } else if (a.type === 'camera') {
       const ids = uniq([...S._resolveAutomationScopedEntityIds(a, 'cameras', zoneList, groupList, floorList), ...S._pruneKnownVisibleEntityIds(a.entity_ids)]);

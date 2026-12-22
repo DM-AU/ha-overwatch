@@ -55,6 +55,7 @@ async function handle(req, res, pathname, requestSearch, who) {
     try {
       const body = await readBody(req);
       const alarms = Array.isArray(body) ? body : (body?.alarms || []);
+      const before = loadAlarms();
       saveAlarms(alarms);
       S.alarmRules?.scheduleEvaluate();
       let response_sync = null;
@@ -63,6 +64,8 @@ async function handle(req, res, pathname, requestSearch, who) {
         console.warn("[OW-AlarmResponse] sync after alarm save failed:", syncErr.message);
         response_sync = { ok: false, errors: [{ error: syncErr.message }] };
       }
+      try { await S.renameAlarmsInAutomations(before, alarms); }
+      catch (e) { console.warn("[OW-Auto] renaming an alarm in automations failed:", e.message); }
       json(res, { ok: true, response_sync });
     } catch (e) { err(res, e.message, 500); }
     return true;

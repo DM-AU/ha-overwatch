@@ -113,6 +113,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-050 Disarming stops an alarm's sirens** (2026-12-22, the owner asked for it). When an alarm that went off is disarmed, or every zone that set it off is, the server turns off the sirens in its actions straight away, whatever their "Silence" setting, and once more 8 seconds later because Home Assistant hears of a trigger up to 5 seconds late and may start one just after. It sends this without looking at the siren's state, because many sirens never report one. Left on: a siren used by another alarm that is still Triggered, and one that reported being on before the alarm went off. A switch chosen as a siren counts as one. Scripts and automations that an alarm runs are not undone: Overwatch cannot know what they started. When an alarm clears without being disarmed, the "Silence" setting decides, as before.
 
+**D-051 Alarms in the Automation Editor** (2026-12-22, from the alarm spec the owner approved). An Arm/Disarm action keeps the alarms it uses by id (`alarm_ids`), next to the zone and group switches it always had (`entity_ids`), so an automation made earlier opens, saves and runs exactly as before. The four alarm states that existed keep their stored names and what they generate, only their labels are clearer; new states were added beside them. An action uses the alarm's switch, so arming one follows the same rules as anywhere else (D-038), without a leaving delay (D-045) or a PIN (D-048). Renaming an alarm regenerates the Automation Editor's automations that use it, found by the draft stored under their own id (D-021).
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

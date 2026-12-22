@@ -71,7 +71,7 @@ function conditionCard(c) {
   }
   if (c.type === 'alarm') {
     const alarms = AU.alarmOptions();
-    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(c.alarm_ids||[], alarms, `cond-alarm-${c.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Must be</label><select id="cond-alarm-state-${c.id}" style="${AU.selectStyle}"><option value="enabled" ${c.state==='enabled'?'selected':''}>Armed</option><option value="disabled" ${c.state==='disabled'?'selected':''}>Disarmed</option><option value="triggered" ${c.state==='triggered'?'selected':''}>Triggered</option><option value="cleared" ${c.state==='cleared'?'selected':''}>Cleared</option></select></div>`;
+    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(c.alarm_ids||[], alarms, `cond-alarm-${c.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Must be</label>${AU.alarmStateSelect(`cond-alarm-state-${c.id}`, c.state, 'condition')}<div style="font-size:10px;color:#777;margin-top:4px;">With more than one alarm: all of them, except that one alarm is enough for Triggered and for a detection.</div></div>`;
   }
 const labels = {time:'Time of Day', entity:'Entity State', person:'Person', device:'Device Tracker', zone_arm:'Zone Arm/Disarm', alarm:'Alarm'};
   return AU.stepCard(c.id, labels[c.type]||c.type, inner, 'cond');
@@ -253,9 +253,15 @@ function actionCard(a, idx, total) {
         '</label></div>';
     }
 
+    const alarms = AU.alarmOptions();
     inner = `
       <div style="margin-bottom:10px;">
-        <label style="${AU.labelStyle}">Zone / Group switches</label>
+        <label style="${AU.labelStyle}">Alarms</label>
+        ${alarms.length ? AU.searchableCheckboxList(a.alarm_ids||[], alarms, `act-arm-alarms-${a.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}
+        <div style="font-size:10px;color:#777;margin-top:4px;">Arming or disarming an alarm does the same to every zone in it.</div>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="${AU.labelStyle}">Zones and groups</label>
         <div id="act-arm-zones-${a.id}" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:8px;">
           ${buildArmRows(armTree)||'<div style="color:#555;font-size:11px;">No OW zone switches found.</div>'}
         </div>
@@ -263,7 +269,7 @@ function actionCard(a, idx, total) {
       <div>
         <label style="${AU.labelStyle}">Action</label>
         <select id="act-arm-svc-${a.id}" style="${AU.selectStyle}">
-          <option value="turn_on"  ${a.service==='turn_on' ||!a.service?'selected':''}>Arm (turn on)</option>
+          <option value="turn_on"  ${!['turn_off','toggle'].includes(a.service)?'selected':''}>Arm (turn on)</option>
           <option value="turn_off" ${a.service==='turn_off'?'selected':''}>Disarm (turn off)</option>
           <option value="toggle"   ${a.service==='toggle'  ?'selected':''}>Toggle</option>
         </select>

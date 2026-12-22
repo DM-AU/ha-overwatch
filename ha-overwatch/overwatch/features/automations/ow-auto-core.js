@@ -16,6 +16,7 @@ AU.triggerFiltersSummary = triggerFiltersSummary;
 AU.triggerFiltersHtml = triggerFiltersHtml;
 AU.ensureActionTriggerFilters = ensureActionTriggerFilters;
 AU.alarmOptions = alarmOptions;
+AU.alarmStateSelect = alarmStateSelect;
 AU.automationErrorsFor = automationErrorsFor;
 AU.errorTimestampValue = errorTimestampValue;
 AU.formatErrorTime = formatErrorTime;
@@ -100,7 +101,7 @@ function triggerFiltersHtml(t) { const f = ensureZoneTriggerFilters(t); const an
 function ensureActionTriggerFilters(a) { if (!a || typeof a !== 'object') return null; a.trigger_filters = normaliseTriggerFilters(a.trigger_filters || a.filters || null); return a.trigger_filters; }
 function actionTriggerFiltersHtml(a) { const f = ensureActionTriggerFilters(a); const any = AU.TRIGGER_FILTER_KEYS.some(k => f[k]); return `<div style="margin-top:8px;margin-bottom:8px;border-top:1px solid rgba(255,255,255,0.06);padding-top:8px;"><label style="${AU.labelStyle}">Only for trigger type</label><div style="font-size:11px;color:#555;margin-bottom:6px;">This action only runs when the entity that triggered the automation matches a checked type.</div><div id="act-trig-filters-${escH(a.id)}" style="display:flex;flex-wrap:wrap;gap:10px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px 10px;">${AU.TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#ddd;"><input type="checkbox" data-action-trigger-filter="${escH(k)}" ${f[k] ? 'checked' : ''} style="accent-color:#0a84ff;">${escH(AU.TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}</div><div data-action-trigger-filter-warning="${escH(a.id)}" style="display:${any ? 'none' : ''};margin-top:7px;padding:7px 9px;border-radius:7px;background:rgba(255,59,48,0.10);border:1px solid rgba(255,59,48,0.22);color:#ff9d9a;font-size:11px;">⚠ No trigger types are enabled. This action will never run.</div></div>`; }
 function alarmSlug(a) { return nameSlug(a?.name || a?.id || 'alarm'); }
-function alarmOptions() { return (AU._alarms || []).map(a => ({ entity_id:a.id, name:a.name || a.id, state:'' })).sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,undefined,{sensitivity:'base',numeric:true})); }
+function alarmOptions() { return (AU._alarms || []).map(a => ({ entity_id:a.id, name:a.name || a.id })).sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,undefined,{sensitivity:'base',numeric:true})); }
 function conditionCanTurnOffAction(a) { if (!a) return false; if (['light','siren','camera_view'].includes(a.type)) return true; if (a.type === 'entity') { const domain = String(a.entity_id || '').split('.')[0]; return ['light','siren','switch'].includes(domain); } return false; }
 function automationErrorsFor(auto) {
   const id = String(auto?.id || '');
@@ -154,6 +155,22 @@ async function scanAutomationErrors() {
   try { await fetch(apiPath('ow/automation-errors/scan'), { method:'POST' }); }
   catch(e) { console.warn('[OW-Auto] automation error scan:', e); }
   await loadAutomationErrors();
+}
+// Alarm states for a trigger and for a condition (alarm-responses.js on the server turns them into HA entities).
+const ALARM_STATES = [
+  ['enabled',            'Armed or Partial'],
+  ['armed_all',          'Armed, every zone', 'condition'],
+  ['partial',            'Partial, some zones not armed'],
+  ['disabled',           'Disarmed'],
+  ['arming',             'Arming (leaving delay)'],
+  ['pending',            'Pending (entry delay)'],
+  ['triggered_armed',    'Triggered'],
+  ['triggered_disarmed', 'Detection while Disarmed'],
+  ['triggered',          'Triggered, or detection while Disarmed'],
+  ['cleared',            'Clear (nothing detected)'],
+];
+function alarmStateSelect(id, value, kind) {
+  return `<select id="${id}" style="${AU.selectStyle}">${ALARM_STATES.filter(s => !s[2] || s[2] === kind).map(([v, label]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`;
 }
 async function loadAutomationAlarms() {
   try {
@@ -545,7 +562,7 @@ function addTrigger(type) {
     sensor:   {entity_ids:[],state:'on',for_duration:null},
     door:     {entity_ids:[],state:'on',for_duration:null},
     entity:   {entity_id:'',to:'on',for_duration:null},
-    alarm:    {alarm_ids:[],event:'triggered',for_duration:null},
+    alarm:    {alarm_ids:[],event:'triggered_armed',for_duration:null},
   };
   AU._draft.triggers.push({id:uid(),type,...(defaults[type]||{for_duration:null})});
   renderEditorKeepScroll();
@@ -555,7 +572,7 @@ function addCondition(type) {
     time:   {time_mode:'manual',after:'00:00',before:'23:59',time_entity:''},
     entity: {entity_id:'',state:'on'},
     zone_arm: {zone_ids:[],group_ids:[],state:'armed'},
-    alarm: {alarm_ids:[],state:'triggered'},
+    alarm: {alarm_ids:[],state:'enabled'},
     person: {entity_ids:[],state:'home'},
     device: {entity_ids:[],state:'home'},
   };
@@ -605,6 +622,12 @@ function actionTurnOffText(a) {
   if (mode === 'conditions') return `Turn OFF when selected conditions are met for ${a.clear_for || '00:00:00'}`;
   return 'Do not turn off automatically';
 }
+// "Arm 1 alarm and 3 zones or groups"
+function armSummary(a) {
+  const alarms = (a.alarm_ids || []).length, zones = new Set(a.entity_ids || []).size;
+  const what = [alarms && `${alarms} alarm${alarms === 1 ? '' : 's'}`, zones && `${zones} zone${zones === 1 ? '' : 's'} or group${zones === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || (a.entity_id ? 'alarm' : 'nothing yet');
+  return `${a.service === 'turn_off' || a.service === 'alarm_disarm' ? 'Disarm' : a.service === 'toggle' ? 'Toggle' : 'Arm'} ${what}`;
+}
 function actionSummary(a) {
   const label = {siren:'selected sirens', light:'selected lights', camera:'selected cameras', camera_view:'selected camera views', notify:'notification target', arm:'selected arm/disarm targets', entity:'selected entity'}[a.type] || 'selected entities';
   const verb = a.type === 'notify' ? 'Send notification' : (a.service === 'turn_off' ? 'Turn OFF' : a.service === 'toggle' ? 'Toggle' : 'Turn ON');
@@ -612,7 +635,8 @@ function actionSummary(a) {
   const delay = (a.trigger_for && a.trigger_for !== '00:00:00') ? ` after ${a.trigger_for}` : ' immediately';
   const condition = actionConditionText(a);
   const off = actionTurnOffText(a);
-  return `${verb} ${count ? count + ' ' : ''}${label}${delay}, ${condition}${off ? ', and ' + off : ''}.`;
+  const does = a.type === 'arm' ? armSummary(a) : `${verb} ${count ? count + ' ' : ''}${label}`;
+  return `${does}${delay}, ${condition}${off ? ', and ' + off : ''}.`;
 }
 function actionCommonControlsHtml(a) {
   normaliseActionControls(a);
@@ -661,7 +685,7 @@ function addAction(type) {
     siren:  {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
     light:  {entity_ids:[],entity_ids_zone:[],entity_ids_other:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
     notify: {target:'',message:'HA-Overwatch: Zone triggered.',title:''},
-    arm:    {service:'alarm_arm_away',entity_id:''},
+    arm:    {alarm_ids:[],entity_ids:[],service:'turn_on',entity_id:''},
     camera: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'snapshot',service_data:{}},
     camera_view: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
     entity: {entity_id:'',service:'turn_on'},

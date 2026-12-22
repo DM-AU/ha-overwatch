@@ -153,6 +153,8 @@ function wireActionFields(a) {
     }
   }
   if (a.type==='arm') {
+    const showArmSummary=()=>{const el=AU._panelEl?.querySelector(`[data-step-summary="${CSS.escape(a.id)}"]`);if(el)el.textContent=AU.actionSummary(a);};
+    AU.wireSearchableCheckbox(`act-arm-alarms-${a.id}`,ids=>{a.alarm_ids=ids;showArmSummary();});
     // Wire floor collapse
     AU._panelEl?.querySelectorAll('[data-armf-collapse]').forEach(btn=>{
       btn.onclick=e=>{e.stopPropagation();e.preventDefault();const key='armf-'+btn.dataset.armfCollapse;const ch=btn.parentElement?.nextElementSibling;const nowCollapsed=ch&&ch.style.display==='none';AU._collapsedSteps[key]=!nowCollapsed;if(ch)ch.style.display=nowCollapsed?'':'none';btn.textContent=nowCollapsed?'▼':'▶';};
@@ -210,7 +212,7 @@ function wireActionFields(a) {
             flDiv.querySelectorAll('[data-arm-zone-cb]').forEach(cb=>cb.checked=flCb.checked);
           }
           updateArmIndeterminate();
-          a.entity_ids=collectArmIds();
+          a.entity_ids=collectArmIds(); showArmSummary();
         };
       });
 
@@ -221,7 +223,7 @@ function wireActionFields(a) {
           const grpDiv=armBox.querySelector(`[data-arm-group="${CSS.escape(gid)}"]`);
           if(grpDiv) grpDiv.querySelectorAll('[data-arm-zone-cb]').forEach(cb=>cb.checked=grpCb.checked);
           updateArmIndeterminate();
-          a.entity_ids=collectArmIds();
+          a.entity_ids=collectArmIds(); showArmSummary();
         };
       });
 
@@ -229,19 +231,19 @@ function wireActionFields(a) {
       armBox.querySelectorAll('[data-arm-zone-cb]').forEach(zoneCb=>{
         zoneCb.onchange=()=>{
           updateArmIndeterminate();
-          a.entity_ids=collectArmIds();
+          a.entity_ids=collectArmIds(); showArmSummary();
         };
       });
 
       // Master switch
       armBox.querySelectorAll('[data-arm-cb]').forEach(cb=>{
-        cb.onchange=()=>{ updateArmIndeterminate(); a.entity_ids=collectArmIds(); };
+        cb.onchange=()=>{ updateArmIndeterminate(); a.entity_ids=collectArmIds(); showArmSummary(); };
       });
 
       // Set initial indeterminate state
       updateArmIndeterminate();
     }
-    AU.wireSelect(`act-arm-svc-${a.id}`,v=>a.service=v);
+    AU.wireSelect(`act-arm-svc-${a.id}`,v=>{a.service=v;showArmSummary();});
   }
   if (a.type==='camera_view') {
     AU._panelEl?.querySelectorAll('[data-cvf-collapse]').forEach(btn=>{btn.onclick=e=>{e.stopPropagation();e.preventDefault();const key='cvf-'+btn.dataset.cvfCollapse;const ch=btn.parentElement?.nextElementSibling;const open=ch&&ch.style.display!=='none';AU._collapsedSteps[key]=open;if(ch)ch.style.display=open?'none':'';btn.textContent=open?'▶':'▼';};});

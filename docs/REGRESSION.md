@@ -11,6 +11,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An automation that arms every zone, group and floor switch leaves every alarm Armed
 - [ ] A new device added to an HA area is included in alarms that select its parent, without a restart
 - [ ] Moving a device into or out of a zone's HA area shows in the event log (Devices) and in Settings > Zones > Device changes; with an email service set, Send test email arrives
+- [ ] In the Automation Editor, an Arm/Disarm action with an alarm ticked arms that alarm and its zones; an automation made before opens, saves and runs unchanged
 - [ ] Renaming an alarm updates its HA entities and generated automations, and leaves the owner's own automations untouched
 
 ## Triggers and cameras
