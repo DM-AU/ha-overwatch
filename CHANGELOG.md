@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.24] - 2026-12-22
+
+Restart Home Assistant once after this update.
+
+### Changed
+- A Partial alarm now shows as "Armed custom bypass" on its Home Assistant alarm panel instead of "Armed away", so you can tell it from a fully armed one. Armed away now means every zone is armed. An automation that checks a panel for `armed_away` no longer matches a Partial alarm; add `armed_custom_bypass` if it should.
+- A panel shows the result of arming or disarming after about a second instead of up to five.
+
+### Fixed
+- The dashboard's status bar did not count a separate alarm panel as armed while it was in Home Assistant's vacation or custom bypass mode.
+
 ## [0.05.36.23] - 2026-12-22
 
 ### Fixed

@@ -24,6 +24,7 @@ function isAlarmArmed() {
   const inverted = !!uiConfig.alarm_entity_inverted;
   // Standard alarm panel states — not affected by inversion
   if (s === "armed_home" || s === "armed_away" || s === "armed_night" ||
+      s === "armed_vacation" || s === "armed_custom_bypass" ||
       s === "triggered" || s === "pending" || s === "arming") return true;
   if (s === "disarmed") return false;
   // Generic on/off entity — inversion swaps the meaning

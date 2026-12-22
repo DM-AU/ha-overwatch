@@ -576,6 +576,8 @@ function updateStatusFromAlarm(entityId, newState) {
     armed_home:  `${labelArmed} Home`,
     armed_away:  `${labelArmed} Away`,
     armed_night: `${labelArmed} Night`,
+    armed_vacation: `${labelArmed} Vacation`,
+    armed_custom_bypass: "Partial",
     triggered:   "⚠ TRIGGERED",
     pending:     "Pending…",
     arming:      "Arming…",
