@@ -13,7 +13,7 @@
 | `automation-monitor.js` | Automation trace and error monitor, the access policy sets |
 | `http-server.js` | The route context, the HTTP request handler, static files, `listen`, the custom component writer |
 | `ha-listener.js` | The server-side HA state listener, the switch cascade, the browser WebSocket proxy |
-| `alarm-responses.js` | Managed alarm response automations, automation action controls |
+| `alarm-responses.js` | Managed alarm response automations, automation action controls. Saving alarms sends HA only the automations that differ from its own file |
 | `automation-builder.js` | Builds HA automation configs from Overwatch drafts |
 | `device-changes.js` | Devices that joined or left zones after HA registry changes, the optional HA notification and the daily email (D-035) |
 

@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+/* Saving alarms sends Home Assistant only what changed (issue #99). Runs the real sync against a small stand-in for
+ * HA's automation config API that keeps automations.yaml the way HA does. */
+"use strict";
+const assert = require("assert");
+const fs = require("fs");
+const http = require("http");
+const os = require("os");
+const path = require("path");
+const core = path.join(__dirname, "../ha-overwatch/overwatch/server-modules");
+const YAML = require(require.resolve("yaml", { paths: [path.join(__dirname, "../ha-overwatch")] }));
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-resp-"));
+const file = path.join(dir, "automations.yaml");
+const read = () => YAML.parse(fs.readFileSync(file, "utf8")) || [];
+const write = list => fs.writeFileSync(file, YAML.stringify(list));
+const own = { id: "1700000000000", alias: "Porch light", triggers: [], actions: [] };
+write([own, { id: "ow_alarm_gone_shared_response", alias: "Left behind" }]);
+
+let calls = [];
+let refuse = false;
+const server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", c => body += c).on("end", () => {
+    calls.push(`${req.method} ${req.url}`);
+    const id = req.url.match(/config\/automation\/config\/(.+)$/)?.[1];
+    if (refuse) res.statusCode = 500;
+    else if (id && req.method === "POST") write([...read().filter(a => a.id !== id), { id, ...JSON.parse(body) }]);
+    else if (id && req.method === "DELETE") write(read().filter(a => a.id !== id));
+    res.end("{}");
+  });
+});
+
+const alarm = (id, name, message) => ({
+  id, name, members: { floor_ids: [], group_ids: [], zone_ids: [] },
+  responses: message ? { triggered_armed: { actions: [{ id: "a1", type: "notify", enabled: true, targets: ["notify.notify"], message }] } } : {},
+});
+
+server.listen(0, "127.0.0.1", async () => {
+  delete process.env.SUPERVISOR_TOKEN;
+  process.env.OW_HA_CONFIG_DIR = dir;
+  const S = require(path.join(core, "core/shared"));
+  S.DATA_DIR = dir;
+  S.loadConfig = () => ({});
+  S.getHAConfig = () => ({ ha_url: `http://127.0.0.1:${server.address().port}`, ha_token: "x" });
+  S.nameSlug = n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  S.alarmSwitchEntityIds = a => [`switch.overwatch_alarm_${S.nameSlug(a.name)}`];
+  S.automationsFileReader = require(path.join(core, "ha-automations-file")).createAutomationsFileReader();
+  require(path.join(core, "core/alarm-responses"));
+  const sync = async alarms => { calls = []; const r = await S.syncAlarmResponseAutomations(alarms); return r; };
+  const reload = "POST /api/services/automation/reload";
+  try {
+    const many = Array.from({ length: 10 }, (_, i) => alarm(`p${i}`, `Plain ${i}`));
+    let r = await sync([...many, alarm("f", "Front", "Hello")]);
+    assert(r.ok && r.pushed.length === 1 && r.stale_deleted.length === 1, JSON.stringify(r));
+    assert.strictEqual(calls.length, 3, calls.join("\n"));
+    console.log("ok   a new response is sent and a left-over one removed, nothing else");
+
+    r = await sync([...many, alarm("f", "Front", "Hello"), alarm("n", "New")]);
+    assert(r.ok); assert.deepStrictEqual(calls, []);
+    console.log("ok   adding an alarm without responses sends nothing");
+
+    await sync([alarm("f", "Front", "Changed")]);
+    assert.strictEqual(calls.filter(c => c !== reload).length, 1);
+    assert(JSON.stringify(read()).includes("Changed"));
+    console.log("ok   a changed response is sent");
+
+    refuse = true;
+    r = await sync([alarm("f", "Front", "Refused")]);
+    assert(!r.ok && r.errors.length === 1);
+    refuse = false;
+    await Promise.all([S.syncAlarmResponseAutomations([alarm("f", "Front", "One")]), S.syncAlarmResponseAutomations([alarm("f", "Front", "Two")])]);
+    assert(JSON.stringify(read()).includes("Two"));
+    console.log("ok   a refusal is reported, and of two quick saves the last one stays");
+
+    await sync([alarm("f", "Front")]);
+    assert.deepStrictEqual(read(), [own]);
+    console.log("ok   a removed response is deleted and the owner's automation is untouched");
+
+    delete process.env.OW_HA_CONFIG_DIR;
+    r = await sync([alarm("f", "Front", "Hello")]);
+    assert(r.ok && r.pushed.length === 1);
+    console.log("ok   without the file every response is still sent");
+  } catch (e) { console.error("FAIL", e.message); process.exitCode = 1; }
+  server.close();
+  server.closeAllConnections?.();
+  fs.rmSync(dir, { recursive: true, force: true });
+});

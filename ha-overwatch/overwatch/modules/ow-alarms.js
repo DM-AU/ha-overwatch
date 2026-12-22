@@ -19,6 +19,7 @@
   let editingId = null;
   let refreshTimer = null;
   let alarms = [];
+  let loadFailed = true;
   let notifyTargets = ['notify.notify'];
   const expanded = { floors: new Set(), groups: new Set() };
 
@@ -172,9 +173,11 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
   async function loadAlarms() {
     try {
       const r = await fetch(apiPath('ow/alarms') + '?v=' + Date.now(), { cache:'no-store' });
-      alarms = r.ok ? await r.json() : [];
-      if (!Array.isArray(alarms)) alarms = alarms.alarms || [];
-    } catch { alarms = []; }
+      if (!r.ok) throw new Error(`Overwatch answered ${r.status}`);
+      const data = await r.json();
+      alarms = Array.isArray(data) ? data : (data.alarms || []);
+      loadFailed = false;
+    } catch { loadFailed = true; }
     ensureDefaults();
   }
 
@@ -193,9 +196,19 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
   }
 
 
+  // Saving sends the whole list, so a list that never loaded must not replace the real one.
+  async function canSave() {
+    if (loadFailed) await loadAlarms();
+    if (loadFailed) window.showToast?.('Could not save: Overwatch cannot be reached.', 'error');
+    return !loadFailed;
+  }
+
   async function saveAlarms() {
     ensureDefaults();
-    await fetch(apiPath('ow/alarms'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(alarms, null, 2) });
+    const r = await fetch(apiPath('ow/alarms'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(alarms, null, 2) });
+    if (!r.ok) throw new Error(`Overwatch answered ${r.status}`);
+    const sync = (await r.json().catch(() => null))?.response_sync;
+    if (sync && !sync.ok) window.showToast?.('Alarm saved, but Home Assistant did not accept some of its response actions. Save it again to retry.', 'error');
     if (typeof window.scheduleHAReload === 'function') window.scheduleHAReload(250);
     else fetch(apiPath('ow/reload'), { method:'POST' }).catch(() => {});
   }
@@ -395,7 +408,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaNew').onclick = () => { editingId = 'new'; draft = { id:uid(), name:'New Alarm', description:'', role:'custom', builtin:false, default_armed:false, configured:true, trigger_filters: defaultTriggerFilters(), members:{ floor_ids:[], group_ids:[], zone_ids:[] } }; expanded.floors.clear(); expanded.groups.clear(); renderEditor(); };
     panel.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const a = alarms.find(x => x.id === el.dataset.edit); if (!a) return; editingId = a.id; draft = JSON.parse(JSON.stringify(a)); ensureDraftExplicit(); expanded.floors.clear(); expanded.groups.clear(); renderEditor(); });
     panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onclick = e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; window.owCallSwitch?.(alarmSwitchId(a), !alarmArmed(a)); setTimeout(() => renderList(false), 250); });
-    panel.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.delete); if (!a || a.builtin) return; if (!confirm(`Delete ${a.name}?`)) return; alarms = alarms.filter(x => x.id !== a.id); await saveAlarms(); renderList(true); });
+    panel.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.delete); if (!a || a.builtin) return; if (!confirm(`Delete ${a.name}?`) || !await canSave()) return; const before = alarms; btn.disabled = true; btn.textContent = '…'; alarms = alarms.filter(x => x.id !== a.id); try { await saveAlarms(); } catch (err) { alarms = before; window.showToast?.(`Could not delete the alarm: ${err.message}`, 'error'); } renderList(true); });
     const list = panel.querySelector('[data-owa-list]');
     if (list && !resetScroll) list.scrollTop = scrollTop;
   }
@@ -438,15 +451,33 @@ document.head.appendChild(s);
     wireResponseControls();
     panel.querySelectorAll('[data-eff-tab]').forEach(btn => { btn.onclick = () => { const tab = btn.dataset.effTab; const p = panel.querySelector(`[data-eff-panel="${CSS.escape(tab)}"]`); const isOpen = p && p.style.display !== 'none'; panel.querySelectorAll('[data-eff-panel]').forEach(x => x.style.display = 'none'); if (p && !isOpen) p.style.display = ''; }; });
     panel.querySelectorAll('[data-trigfilter]').forEach(cb => cb.onchange = () => { const k = cb.dataset.trigfilter; ensureTriggerFilters(draft)[k] = !!cb.checked; const warn = panel.querySelector('.owa-warn'); const any = TRIGGER_FILTER_KEYS.some(x => ensureTriggerFilters(draft)[x]); if (warn) warn.style.display = any ? 'none' : ''; else if (!any) { const host = panel.querySelector('#owaTrigFilters'); if (host) host.insertAdjacentHTML('afterend', '<div class="owa-warn"><b>Warning:</b> No trigger filters are enabled. This alarm will never enter a triggered state until at least one filter is selected.</div>'); } });
-    panel.querySelector('#owaSave').onclick = async () => {
+    panel.querySelector('#owaSave').onclick = async e => {
+      const btn = e.currentTarget;
       if (!(draft.name || '').trim()) return alert('Enter an alarm name.');
       draft.configured = true;
       readResponseDraft();
       draft.description = String(draft.description || '').trim();
       ensureTriggerFilters(draft);
       ensureDraftExplicit();
-      if (editingId === 'new') alarms.push(draft); else { const i = alarms.findIndex(a => a.id === editingId); if (i >= 0) alarms[i] = draft; }
-      await saveAlarms();
+      if (!await canSave()) return;
+      const before = alarms;
+      alarms = editingId === 'new' ? [...alarms, draft] : alarms.map(a => a.id === editingId ? draft : a);
+      // Nothing may change under the save, and a second press must not add the alarm twice.
+      panel.inert = true;
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+      try {
+        await saveAlarms();
+      } catch (err) {
+        alarms = before;
+        btn.disabled = false;
+        btn.textContent = '💾 Save';
+        window.showToast?.(`Could not save the alarm: ${err.message}`, 'error');
+        return;
+      } finally {
+        panel.inert = false;
+      }
+      window.showToast?.('Alarm saved ✓', 'ok');
       await loadAlarms();
       window.loadAlarmRows?.();
       draft = null;
