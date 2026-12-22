@@ -140,7 +140,7 @@ function applyConfig() {
     if (alarmEntity && haStates[alarmEntity]) {
       updateStatusFromAlarm(alarmEntity, haStates[alarmEntity]);
     } else {
-      const autoAlarm = Object.keys(haStates).find(id => id.startsWith("alarm_control_panel."));
+      const autoAlarm = otherAlarmPanel();
       if (autoAlarm) updateStatusFromAlarm(autoAlarm, haStates[autoAlarm]);
     }
     subscribeHAEntities(); // re-register alarm entity in subscription set

@@ -126,7 +126,7 @@ function connectHA() {
       if (alarmEntity && haStates[alarmEntity]) {
         updateStatusFromAlarm(alarmEntity, haStates[alarmEntity]);
       } else {
-        const autoAlarm = Object.keys(haStates).find(id => id.startsWith("alarm_control_panel."));
+        const autoAlarm = otherAlarmPanel();
         if (autoAlarm) updateStatusFromAlarm(autoAlarm, haStates[autoAlarm]);
       }
       checkOfflineZoneEntities();
@@ -265,12 +265,12 @@ function connectHA() {
           }
         }
 
-        // Always update status bar for the configured alarm entity or any alarm_control_panel
+        // Always update status bar for the configured alarm entity or any other alarm_control_panel
         // This runs regardless of haSubscribedEntities to prevent missed status updates
         const alarmEntity = uiConfig.alarm_entity || "";
         const isAlarmEnt  = alarmEntity
           ? data.entity_id === alarmEntity
-          : data.entity_id.startsWith("alarm_control_panel.");
+          : isOtherAlarmPanel(data.entity_id);
         if (isAlarmEnt) {
           updateStatusFromAlarm(data.entity_id, data.new_state);
           renderStatusDropdown();
@@ -422,7 +422,7 @@ function startDirectModePoller() {
           // Refresh floor flyout dots if open
           if (document.getElementById("floorFlyout")) renderFloorFlyout();
           const alarmEntity = uiConfig.alarm_entity ||
-            Object.keys(haStates).find(id => id.startsWith("alarm_control_panel."));
+            otherAlarmPanel();
           if (alarmEntity && haStates[alarmEntity]) {
             updateStatusFromAlarm(alarmEntity, haStates[alarmEntity]);
           }
@@ -515,7 +515,7 @@ function subscribeHAEntities() {
 
   // Auto-detect alarm_control_panel entities
   Object.keys(haStates).forEach(id => {
-    if (id.startsWith("alarm_control_panel.")) haSubscribedEntities.add(id);
+    if (isOtherAlarmPanel(id)) haSubscribedEntities.add(id);
   });
 
   // All zone device entities
@@ -549,7 +549,7 @@ function updateStatusFromAlarm(entityId, newState) {
   const alarmEntity = uiConfig.alarm_entity || "";
   const isAlarm = alarmEntity
     ? entityId === alarmEntity
-    : entityId.startsWith("alarm_control_panel.");
+    : isOtherAlarmPanel(entityId);
   if (!isAlarm) return;
 
   const rawState = (newState?.state || "").toLowerCase();

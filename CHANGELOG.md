@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.20] - 2026-12-22
+
+Restart Home Assistant once after this update to get the new alarm panels.
+
+### Added
+- Every alarm is now also a Home Assistant alarm panel, `alarm_control_panel.overwatch_alarm_<name>`, for Home Assistant's own alarm card, automations and voice assistants. It shows Disarmed, Armed or Triggered, and arming or disarming it does the same as the alarm switch. Home Assistant has no Partial state, so a Partial alarm shows as armed, with `partial` and the names in `disarmed_zones` in its details. The alarm switches stay.
+
+### Changed
+- The status bar follows a separate alarm panel from another system as before, but ignores Overwatch's own panels unless you choose one in Settings.
+
 ## [0.05.36.19] - 2026-12-22
 
 ### Changed

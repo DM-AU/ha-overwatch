@@ -1,9 +1,18 @@
 /* HA Overwatch: dashboard runtime, part 4 of 10 (split from app.js). Alarm state helpers, zone fade, master alarm state, zone toggle source, entity sync to HA, zone state computation.
  * Classic script sharing globals with the other parts; load order is set in index.html and cameras.html. */
 /* ─── ALARM STATE HELPERS ─────────────────────────────────── */
+// An alarm panel that is not one of Overwatch's own. Overwatch's panels mirror its alarms, so the
+// status bar must not take one of them for the home's separate alarm system (D-040).
+function isOtherAlarmPanel(entityId) {
+  return entityId.startsWith("alarm_control_panel.") && !entityId.startsWith("alarm_control_panel.overwatch_alarm_");
+}
+function otherAlarmPanel() {
+  return Object.keys(haStates).find(isOtherAlarmPanel);
+}
+
 function isAlarmArmed() {
   const alarmEntity = uiConfig.alarm_entity;
-  const checkId = alarmEntity || Object.keys(haStates).find(id => id.startsWith("alarm_control_panel."));
+  const checkId = alarmEntity || otherAlarmPanel();
   if (!checkId) {
     return zones.some(zoneIsArmed);
   }
