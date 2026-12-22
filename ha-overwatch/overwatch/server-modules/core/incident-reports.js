@@ -80,16 +80,28 @@ function byText(alarmId, on, at) {
 }
 
 /* ── Recording ── */
+const smallCameras = new Set();   // these only give Home Assistant small pictures
 const incidents = createAlarmIncidents({
   ...jsonFile("alarm_incident.json"),
   log,
   takePictures(incidentId, eventId, cameras) {
+    const folder = `${FOLDER}/${incidentId}`, add = picture => incidents.addPicture(incidentId, eventId, picture);
     for (const camera of cameras) {
-      S.saveCameraPicture(camera, `${FOLDER}/${incidentId}`, PICTURE_SIZE)
-        .catch(e => { log(`No picture for the report from ${camera}: ${e.message}`); return null; })
-        .then(picture => incidents.addPicture(incidentId, eventId, picture));
+      const small = smallCameras.has(camera), sharp = () => S.saveStreamPicture(camera, folder);
+      const now = () => S.saveCameraPicture(camera, folder, PICTURE_SIZE);
+      // A held picture may come from the live video, which then runs already. The first ones are taken at once as well.
+      (small && eventId === "held" ? sharp().catch(now) : now())
+        .then(picture => {
+          add(picture);
+          if (!picture.small) return;
+          smallCameras.add(camera);
+          if (eventId !== "held") return sharp().then(add, e => log(`No sharp picture for the report from ${camera}: ${e.message}`));
+        })
+        .catch(e => { log(`No picture for the report from ${camera}: ${e.message}`); add(null); });
     }
   },
+  deletePicture: S.deleteCameraPicture,
+  changedAt: id => Date.parse(S.serverHaStates[id]?.last_changed) || null,
   isDetecting(id) {
     const st = S.serverHaStates[id];
     return !st || ["unavailable", "unknown"].includes(st.state) ? null : S.isTriggeredStateValue(st.state);
@@ -110,6 +122,18 @@ const incidents = createAlarmIncidents({
 
 function stillOpen(alarmIds) {
   return [...new Set(alarmIds.flatMap(id => S.alarmArmCheck(id) || []).filter(p => p.problem === "open").map(p => p.name))];
+}
+
+// A group of sensors says little: report the ones in it that detect something, such as the door in a group of doors and motion.
+function membersOf(zone) {
+  const found = new Map();
+  for (const m of zone.matches) {
+    const ids = S.serverHaStates[m.entity_id]?.attributes?.entity_id;
+    const inside = (Array.isArray(ids) ? ids : []).map(id => ({ id, st: S.serverHaStates[id] })).filter(x => x.st)
+      .map(({ id, st }) => ({ entity_id: id, type: S.classifyAlarmTriggerType(id, st), name: st.attributes?.friendly_name || null, last_changed: st.last_changed, state: st.state })).filter(x => x.type);
+    for (const x of inside.length ? inside.filter(x => S.isTriggeredStateValue(x.state)) : [m]) found.set(x.entity_id, x);
+  }
+  return { ...zone, matches: [...found.values()] };
 }
 
 let _timeZone = null;
@@ -137,7 +161,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
       id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
-      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false),
+      armedAt: armed?.on ? armed.at : null, hits: r.hits.map(membersOf), zones: r.zones.map(membersOf), others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(membersOf),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
       camerasOf: S.detectingCameraIds, areaOf, zoneOn,
       get sirens() { return sirensOf(r.alarm); },
@@ -276,8 +300,8 @@ function deleteOldPictures() {
 }
 
 if (!process.env.OW_NO_TIMERS) {
-  // While an incident is open, time alone can end it.
-  setInterval(() => { if (incidents.current()) S.scheduleAlarmTriggerCheck(); }, 5000).unref?.();
+  // While an incident is open, time alone can end it, and pictures are due.
+  setInterval(() => { if (incidents.current()) S.scheduleAlarmTriggerCheck(); }, 2000).unref?.();
   setInterval(() => { if (state.outbox.length && S.haListenerConnected) sendWaiting(); }, 30000).unref?.();
   setInterval(deleteOldPictures, 6 * 3600000).unref?.();
   setTimeout(deleteOldPictures, 60000).unref?.();

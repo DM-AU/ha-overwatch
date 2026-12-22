@@ -33,15 +33,18 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     y += h;
   };
 
-  // A picture and its caption as wide as it is allowed, never taller than a good part of the page; those in the timeline are smaller. One that cannot be read is left out.
+  // One that cannot be read is left out.
   function open(p) {
     try { return { p, image: doc.openImage(fs.readFileSync(p.file)) }; } catch { return null; }
   }
-  const pictureSize = (image, w) => { const scale = Math.min(w / image.width, (w === width ? 330 : 190) / image.height); return [image.width * scale, image.height * scale]; };
-  const pictureHeight = (image, w) => pictureSize(image, w)[1] + 24;
-  function picture({ p, image }, x, w) {
-    const [pw, ph] = pictureSize(image, w);
-    room(ph + 24);
+  // As wide as it is allowed, never taller than about half the page.
+  const pictureSize = (image, w) => { const scale = Math.min(w / image.width, bottom * 0.5 / image.height); return [image.width * scale, image.height * scale]; };
+  const CAPTION = 24;
+  // How much smaller it has to be for the rest of this page: 1 when it fits, or when the next page is better.
+  const shrink = (h, above = 0) => { const left = bottom - y - above - CAPTION; return h > left && left > h * 0.7 ? left / h : 1; };
+  function picture({ p, image }, x, w, scale = 1) {
+    const [pw, ph] = pictureSize(image, w).map(v => v * scale);
+    room(ph + CAPTION - 1);
     doc.image(image, x, y, { width: pw, height: ph });
     y += ph + 5;
     write(p.caption, "text", 8, SOFT, x, w);
@@ -79,21 +82,23 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   write("What happened", "bold", 14, INK, MARGIN, width);
   y += 8;
   const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH;
-  const cell = (pictures, row) => (pictures.length > 1 || row.soft ? (w - GAP) / 2 : w);
+  const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
   for (const row of report.rows) {
     const pictures = row.pictures.map(open).filter(Boolean);
-    const words = height(row.head, "bold", 10.5, w) + (row.detail ? height(row.detail, "text", 9.5, w) + 2 : 0);
-    room(words + 20 + (pictures[0] ? pictureHeight(pictures[0].image, cell(pictures, row)) : 0));   // keep words and first picture together
+    const perLine = many || pictures.length > 2 ? 2 : 1, cw = (width - GAP * (perLine - 1)) / perLine;
+    const tallest = some => Math.max(...some.map(p => pictureSize(p.image, cw)[1]));
+    const font = row.soft ? "text" : "bold", words = height(row.head, font, 10.5, w) + 14;
+    const first = pictures.length ? tallest(pictures.slice(0, perLine)) : 0;
+    room(words + (first ? first * shrink(first, words) + CAPTION - 1 : 0));   // keep words and first picture together
     doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.7).strokeColor(LINE).stroke();
-    y += 9;
-    doc.font("text").fontSize(9).fillColor(SOFT).text(row.time, MARGIN, y + 1, { width: TIME_WIDTH, height: 13, lineBreak: false });
-    write(row.head, "bold", 10.5, row.red ? RED : row.soft ? SOFT : INK, x, w);
-    if (row.detail) { y += 2; write(row.detail, "text", 9.5, SOFT, x, w); }
-    y += 9;
-    for (let i = 0; i < pictures.length; i += 2) {   // two beside each other
-      const pair = pictures.slice(i, i + 2), cw = cell(pictures, row);
-      room(Math.max(...pair.map(p => pictureHeight(p.image, cw))));
-      const top = y, ends = pair.map((p, k) => { y = top; picture(p, x + k * (cw + GAP), cw); return y; });
+    y += 7;
+    doc.font("text").fontSize(9.5).fillColor(SOFT).text(row.time, MARGIN, y + 1, { width: TIME_WIDTH, height: 14, lineBreak: false });
+    write(row.head, font, 10.5, row.red ? RED : row.soft ? SOFT : INK, x, w);
+    y += 7;
+    for (let i = 0; i < pictures.length; i += perLine) {
+      const some = pictures.slice(i, i + perLine), h = tallest(some), scale = shrink(h);
+      room(h * scale + CAPTION - 1);
+      const top = y, ends = some.map((p, k) => { y = top; picture(p, MARGIN + k * (cw + GAP), cw, scale); return y; });
       y = Math.max(...ends);
     }
   }

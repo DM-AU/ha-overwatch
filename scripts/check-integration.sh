@@ -8,7 +8,7 @@ set -euo pipefail
 DIR="ha-overwatch/integration/ha_overwatch"
 [ -d "$DIR" ] || { echo "FAIL $DIR is missing"; exit 1; }
 
-for f in __init__.py const.py config_flow.py switch.py binary_sensor.py sensor.py alarm_control_panel.py card.py report.py www/overwatch-alarm-card.js www/overwatch-report-page.js services.yaml manifest.json strings.json translations/en.json icon.png; do
+for f in __init__.py const.py config_flow.py switch.py binary_sensor.py sensor.py alarm_control_panel.py card.py report.py still.py www/overwatch-alarm-card.js www/overwatch-report-page.js services.yaml manifest.json strings.json translations/en.json icon.png; do
   [ -f "$DIR/$f" ] || { echo "FAIL missing $DIR/$f"; exit 1; }
 done
 echo "ok   required files present"
