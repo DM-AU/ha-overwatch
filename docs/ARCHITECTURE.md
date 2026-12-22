@@ -137,6 +137,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `core/ow-app-state.js`, `core/ow-app-config.js` | Dashboard runtime, formerly `app.js`, part 1: shared state, config loading, zoom and pan, polling |
 | `features/zones/ow-zones-data.js` | Zone storage, groups, pins, undo |
 | `features/alarms/ow-alarm-zone-state.js` | Alarm and zone state computation, sync to HA |
+| `features/alarms/ow-alarm-members.js` | Which zones an alarm covers, stored as ticked: everywhere, floors, groups, zones (D-018) |
 | `features/alarms/ow-alarm-rows.js` | Alarm rows, their zones and timers in the status overlay, countdown in the status bar |
 | `features/zones/ow-zone-render.js`, `features/zones/ow-zone-popup.js` | Floor plan SVG, zone state logging, zone popups |
 | `core/ow-ha-client.js` | Browser HA connection (WebSocket or direct-mode polling) |
@@ -144,7 +145,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `core/ow-app-init.js` | Bindings, start-up and view mode; loads last of the runtime parts |
 | `features/cameras/*.js` | Camera wall, in four parts sharing `window.OW_CamInternal` (see its README): grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles: plain HLS without low latency, started one at a time, because a browser allows only six connections to the add-on port), else snapshots |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
-| `styles/01-base.css` ... `styles/09-layout.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout). Order matters: later files win on equal specificity |
+| `styles/01-base.css` ... `styles/10-alarm-manager.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager). Order matters: later files win on equal specificity |
 | `modules/*.html` | HTML fragments for panels |
 
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.

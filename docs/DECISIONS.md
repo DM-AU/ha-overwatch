@@ -103,6 +103,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-045 Leaving delay, and arming with something open** (2026-12-22, from the alarm spec the owner approved). The leaving delay is per alarm and off by default. It applies when a person arms (Home Assistant names a user behind the change), not an automation, because then nobody is there to leave. The switches turn on at once; the zones the alarm just armed are simply not watched, for any alarm, until the delay ends, and zones that were already armed stay watched. A newer instruction for a zone takes it out of the delay. A door or window that is open when its zone is armed, by anyone, is not watched until it closes, so an automation can arm with a window open without a false alarm. Only doors and windows: movement seen while arming still counts. Arming an alarm on a dashboard lists what is open or offline first; the server decides what is on that list, and if it cannot be asked the alarm is armed. The map and the status bar still show the zone itself as triggered while its door is open.
 
+**D-046 Alarm editor in sections, scopes stored as ticked** (2026-12-22, the owner asked for the tidy-up). Every setting of an alarm is a section with a summary, closed until opened. The editor now follows D-018: a ticked floor or group is stored as such, and taking one zone out splits it into the parts that stay. Ticking every zone of a group one by one is not the same as the group, and shows as partly ticked. Existing alarms are not converted, because adding zones to someone's alarm without asking could arm more than they expect. D-017 also holds in the editor: Away has no zone choice.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.
