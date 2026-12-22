@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.13] - 2026-12-22
+
+### Added
+- Settings > Cameras > Display: "Show stream diagnostics on camera views" (per device). Each live view shows one line: connection type (h2 or http/1.1), picture size, average segment load time against segment length and the wait before the first byte, seconds buffered, dropped frames, distance from live and stalls so far. A tile that fell back to snapshots shows the reason. For finding out why one device buffers while another plays smoothly.
 ## [0.05.36.12] - 2026-12-22
 
 ### Fixed
