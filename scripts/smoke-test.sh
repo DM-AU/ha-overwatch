@@ -34,6 +34,9 @@ node scripts/test-cam-layout.js
 echo "== HA area filter tests"
 node scripts/test-ha-filters.js
 
+echo "== Direct-port state delta tests"
+node scripts/test-states-delta.js
+
 echo "== Start server"
 DATA_DIR="$(mktemp -d)"
 mkdir -p "$DATA_DIR/config/zones"

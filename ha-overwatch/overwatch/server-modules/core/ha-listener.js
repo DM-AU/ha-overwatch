@@ -62,6 +62,7 @@ function startHAListener() {
   // subscriptions when the socket drops, so subscribe and refetch everything.
   function onHAReady(send) {
     Object.keys(S.serverHaStates).forEach(k => delete S.serverHaStates[k]);
+    S.markHaStatesReset();
     S.cameraBackoff.clear();
     refreshZoneCache();
     if (zoneCacheTimer) clearInterval(zoneCacheTimer);
@@ -109,6 +110,7 @@ function startHAListener() {
       if (!entity_id || !new_state) return;
       // Keep full state cache up to date
       S.serverHaStates[entity_id] = new_state;
+      S.noteHaStateChange(entity_id);
       const inZone = !!sensorToZones[entity_id]?.length;
       if (inZone) {
         console.log(`[HA-Overwatch] state_changed: ${entity_id} → ${new_state.state} (zone sensor)`);
@@ -140,6 +142,7 @@ function startHAListener() {
       ...(S.serverHaStates[entityId] || { entity_id: entityId, attributes: {} }),
       state: on ? 'on' : 'off',
     };
+    S.noteHaStateChange(entityId);
     const body = JSON.stringify({ entity_id: entityId });
     const req = http.request({
       hostname: 'supervisor', port: 80,
