@@ -4,6 +4,7 @@
 const fs      = require("fs");
 const path    = require("path");
 const S = require("./shared");
+const { alarmStateOf } = require("./alarm-rules");
 
 S.buildAlarmEffectiveState = buildAlarmEffectiveState;
 S.normaliseAlarmTriggerFilters = normaliseAlarmTriggerFilters;
@@ -11,77 +12,43 @@ S.classifyAlarmTriggerType = classifyAlarmTriggerType;
 S.buildAlarmTriggeredState = buildAlarmTriggeredState;
 S.loadGroups = loadGroups;
 
+function zoneIsArmed(zone) {
+  return S.stateEntityOnAny(S.zoneSwitchEntityIds(zone), zone.enabled !== false);
+}
+function alarmIsOn(alarm) {
+  return S.stateEntityOnAny(S.alarmSwitchEntityIds(alarm), alarm.default_armed === true);
+}
+
+// Armed (every zone armed), partial (on, some zones disarmed) or disarmed. See alarm-rules.js for
+// how alarms and zones change each other (D-038).
 function buildAlarmEffectiveState() {
   const zones = S.loadZones();
   const groups = loadGroups();
   const floors = S.loadFloors();
-  const alarms = S.loadAlarms();
-
-  const selectedByAlarm = new Map();
-  const armedByAlarm = new Map();
-
-  alarms.forEach(alarm => {
-    selectedByAlarm.set(alarm.id, S.alarmSelectedZones(alarm, zones, groups, floors));
-    armedByAlarm.set(alarm.id, S.stateEntityOnAny(S.alarmSwitchEntityIds(alarm), alarm.default_armed === true));
-  });
 
   return {
-    alarms: alarms.map(alarm => {
-      const selectedZones = selectedByAlarm.get(alarm.id) || [];
-      const isArmed = armedByAlarm.get(alarm.id) === true;
-      const suppressedZoneIds = new Set();
-      const suppressionReasons = [];
-
-      if (isArmed) {
-        selectedZones.forEach(zone => {
-          const zoneArmed = S.stateEntityOnAny(S.zoneSwitchEntityIds(zone), zone.enabled !== false);
-          if (!zoneArmed) {
-            suppressedZoneIds.add(zone.id);
-            suppressionReasons.push({
-              zone_id: S.nameSlug(zone.name) || zone.id,
-              zone_raw_id: zone.id,
-              zone_name: zone.name || zone.id,
-              reason: "manual_zone_disarm",
-              source: S.zoneSwitchEntityIds(zone)[0],
-            });
-          }
-        });
-
-        alarms.forEach(other => {
-          if (other.id === alarm.id || armedByAlarm.get(other.id) === true) return;
-          const otherSelectedIds = new Set((selectedByAlarm.get(other.id) || []).map(z => z.id));
-          selectedZones.forEach(zone => {
-            if (!otherSelectedIds.has(zone.id) || suppressedZoneIds.has(zone.id)) return;
-            suppressedZoneIds.add(zone.id);
-            suppressionReasons.push({
-              zone_id: S.nameSlug(zone.name) || zone.id,
-              zone_raw_id: zone.id,
-              zone_name: zone.name || zone.id,
-              reason: "overlap_disarmed_alarm",
-              source_alarm: S.nameSlug(other.name) || other.id,
-              source_alarm_raw_id: other.id,
-              source_alarm_name: other.name || other.id,
-            });
-          });
-        });
-      }
-
-      const selectedCount = selectedZones.length;
-      const suppressedCount = isArmed ? suppressedZoneIds.size : 0;
-      const activeCount = isArmed ? Math.max(0, selectedCount - suppressedCount) : 0;
-      const state = !isArmed ? "disarmed" : (suppressedCount > 0 ? "armed_partial" : "armed_full");
-
+    alarms: S.loadAlarms().map(alarm => {
+      const selectedZones = S.alarmSelectedZones(alarm, zones, groups, floors);
+      const isOn = alarmIsOn(alarm);
+      const disarmedZones = isOn ? selectedZones.filter(zone => !zoneIsArmed(zone)) : [];
+      const activeCount = isOn ? selectedZones.length - disarmedZones.length : 0;
       return {
         id: S.nameSlug(alarm.name) || alarm.id,
         raw_id: alarm.id,
         name: alarm.name || alarm.id,
         role: alarm.role || null,
         builtin: !!alarm.builtin,
-        state,
-        selected_zones: selectedCount,
+        state: alarmStateOf(isOn, selectedZones.length, activeCount),
+        selected_zones: selectedZones.length,
         active_zones: activeCount,
-        suppressed_zones: suppressedCount,
-        suppression_reasons: suppressionReasons,
+        suppressed_zones: disarmedZones.length,
+        suppression_reasons: disarmedZones.map(zone => ({
+          zone_id: S.nameSlug(zone.name) || zone.id,
+          zone_raw_id: zone.id,
+          zone_name: zone.name || zone.id,
+          reason: "zone_disarmed",
+          source: S.zoneSwitchEntityIds(zone)[0],
+        })),
       };
     }),
     generated_at: new Date().toISOString(),
@@ -142,60 +109,37 @@ function zoneAlarmTriggerMatches(zone, allowedTypes) {
   return matches;
 }
 
+// Each alarm is checked on its own. A trigger counts as "armed" when the alarm is on and the zone is
+// armed; in a disarmed zone, or in a disarmed alarm, it counts as "disarmed" (D-038).
 function buildAlarmTriggeredState() {
   const zones = S.loadZones();
   const groups = loadGroups();
   const floors = S.loadFloors();
-  const alarms = S.loadAlarms();
-
-  const selectedByAlarm = new Map();
-  const armedByAlarm = new Map();
-
-  alarms.forEach(alarm => {
-    selectedByAlarm.set(alarm.id, S.alarmSelectedZones(alarm, zones, groups, floors));
-    armedByAlarm.set(alarm.id, S.stateEntityOnAny(S.alarmSwitchEntityIds(alarm), alarm.default_armed === true));
-  });
-
-  const selectedIdsByAlarm = new Map();
-  alarms.forEach(alarm => selectedIdsByAlarm.set(alarm.id, new Set((selectedByAlarm.get(alarm.id) || []).map(z => z.id))));
 
   return {
-    alarms: alarms.map(alarm => {
-      const selectedZones = selectedByAlarm.get(alarm.id) || [];
-      const isArmed = armedByAlarm.get(alarm.id) === true;
+    alarms: S.loadAlarms().map(alarm => {
+      const isOn = alarmIsOn(alarm);
       const filters = normaliseAlarmTriggerFilters(alarm.trigger_filters || alarm.filters || null);
       const enabledTypes = new Set(S.ALARM_TRIGGER_FILTER_KEYS.filter(k => filters[k]));
       const warn_no_filters = enabledTypes.size === 0;
 
-      const suppressedZoneIds = new Set();
-      if (isArmed) {
-        selectedZones.forEach(zone => {
-          const zoneArmed = S.stateEntityOnAny(S.zoneSwitchEntityIds(zone), zone.enabled !== false);
-          if (!zoneArmed) suppressedZoneIds.add(zone.id);
-        });
-        alarms.forEach(other => {
-          if (other.id === alarm.id || armedByAlarm.get(other.id) === true) return;
-          const otherSelectedIds = selectedIdsByAlarm.get(other.id) || new Set();
-          selectedZones.forEach(zone => { if (otherSelectedIds.has(zone.id)) suppressedZoneIds.add(zone.id); });
-        });
-      }
-
-      const zonesToCheck = isArmed ? selectedZones.filter(z => !suppressedZoneIds.has(z.id)) : selectedZones;
       let triggered_armed = false;
       let triggered_disarmed = false;
       const triggered_zones = [];
 
       if (!warn_no_filters) {
-        for (const zone of zonesToCheck) {
+        for (const zone of S.alarmSelectedZones(alarm, zones, groups, floors)) {
           const matches = zoneAlarmTriggerMatches(zone, enabledTypes);
           if (!matches.length) continue;
+          const armed = isOn && zoneIsArmed(zone);
           triggered_zones.push({
             zone_id: S.nameSlug(zone.name) || zone.id,
             zone_raw_id: zone.id,
             zone_name: zone.name || zone.id,
+            armed,
             matches,
           });
-          if (isArmed) triggered_armed = true;
+          if (armed) triggered_armed = true;
           else triggered_disarmed = true;
         }
       }

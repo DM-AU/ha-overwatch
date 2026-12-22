@@ -43,11 +43,11 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 ## Alarm model
 
-**D-010 Alarms are independent** (2026-07, confirmed by the owner 2026-12-21). Disarming one alarm never disarms a zone another Armed alarm still covers.
+**D-010 Alarms are independent** (2026-07, confirmed by the owner 2026-12-21; superseded by D-038). Disarming one alarm never disarms a zone another Armed alarm still covers.
 
-**D-011 Bypass beats every alarm** (2026-12-21). A zone bypassed manually from the zones list stays out of watch until cleared, or until every alarm covering it is Disarmed. Arming an alarm never clears a bypass. The status bar shows the bypassed zone count.
+**D-011 Bypass beats every alarm** (2026-12-21; superseded by D-038). A zone bypassed manually from the zones list stays out of watch until cleared, or until every alarm covering it is Disarmed. Arming an alarm never clears a bypass. The status bar shows the bypassed zone count.
 
-**D-012 Locked terminology** (2026-12-21). Alarm: Disarmed, Arming, Armed, Pending, Triggered. Zone: Armed, Disarmed, Bypassed. Fault for unavailable devices. No enabled/disabled or active/inactive for alarms. Follows Home Assistant's alarm panel states and standard alarm terms.
+**D-012 Locked terminology** (2026-12-21; amended by D-039). Alarm: Disarmed, Arming, Armed, Pending, Triggered. Zone: Armed, Disarmed, Bypassed. Fault for unavailable devices. No enabled/disabled or active/inactive for alarms. Follows Home Assistant's alarm panel states and standard alarm terms.
 
 **D-017 Away covers everything** (2026-12-21). The default Away alarm includes every zone and its membership cannot be edited. Home and custom alarms are editable.
 
@@ -86,6 +86,10 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 **D-036 Camera tiles follow each camera's shape** (2026-12-21, issue #53). The grid lays tiles out in rows that keep the cameras' order (pinned and most recent first, as before) and each camera's aspect ratio, choosing the row split with the largest product of tile areas, which uses the screen well without letting one tile dwarf the rest. Order is kept rather than packed by shape because the order carries meaning. Shapes are learned per device from loaded snapshots and video and kept in localStorage (`ow_cam_aspects`); 16:9 is assumed until a picture arrives. The layout is recomputed only when the camera set, the grid's size or a learned shape changes, never per state event. A per-device setting keeps the old equal grid.
 
 **D-037 Live tiles share six connections** (2026-12-22). Everything a page loads from the add-on goes through the browser's six connections to its port, so the camera wall keeps snapshot polling out of the way of video: no snapshot for a tile whose video plays or starts, never a second request on one still loading. Players catch up when far behind or stuck, but only within video already downloaded (a seek past it cancels the segment being loaded; changed 0.05.36.15), and each device may cap its number of live tiles (default all).
+
+**D-038 Zones are the truth and alarms follow them** (2026-12-22, the owner; replaces D-010 and D-011). Arming an alarm arms every zone in it, also one disarmed by hand; disarming it disarms every zone in it, also one shared with another alarm. After any zone change each alarm works out its own state: Armed when all its zones are, Partial when it is on and some are not, Disarmed when none is. A Disarmed alarm turns on only when it is armed or all its zones become armed, so arming one zone never turns an alarm on. A trigger runs an alarm's "while armed" actions when the alarm is on and the zone Armed, and its "while disarmed" actions otherwise. Reason: a newer instruction should always count, whether it comes from a person, a dashboard or an automation, and one that arms every zone directly must give the same result as arming the alarm. The master, group and floor switches are commands to their zones; their own state says nothing about the zones. Because HA reports no change when a switch is already on, the integration sends an event for every command, so a Partial alarm can be armed again.
+
+**D-039 Partial, no Bypassed** (2026-12-22, the owner; amends D-012). Alarms gain the state Partial. Zones are only Armed or Disarmed; Bypassed is dropped because a zone disarmed by hand is no different from any other Disarmed zone (D-038). The alarm state sensors say `armed`, `partial` and `disarmed` instead of `armed_full` and `armed_partial`.
 
 ## Deferred
 

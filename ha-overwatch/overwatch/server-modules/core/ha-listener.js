@@ -3,9 +3,12 @@
  * Names shared with other parts are on S (see README.md in this folder). */
 const http    = require("http");
 const { createHAConnection } = require("../ha-connection");
+const { createAlarmRules } = require("./alarm-rules");
 const S = require("./shared");
 
 S.startHAListener = startHAListener;
+
+const COMMAND_EVENT = "ha_overwatch_command"; // must match EVENT_COMMAND in the integration's const.py
 
 /* ─── SERVER-SIDE HA STATE LISTENER ────────────────────────── */
 // Keeps a persistent server-to-HA WebSocket connection through the Supervisor
@@ -71,6 +74,9 @@ function startHAListener() {
     // Registry change events: new/changed floors, areas, devices and entities are picked up
     // without restarting the add-on (issue #8).
     S.HA_REGISTRY_EVENTS.forEach(event_type => send({ type: "subscribe_events", event_type }));
+    // Sent by the HA integration for every turn_on/turn_off of an alarm, group, floor or master
+    // switch, also when the switch already was in that state.
+    send({ type: "subscribe_events", event_type: COMMAND_EVENT });
     // Requests sent on a previous socket will never be answered.
     Object.keys(S.haRegistryCallbacks).forEach(k => delete S.haRegistryCallbacks[k]);
     // Fetch all current entity states into cache for /ow/states endpoint
@@ -98,10 +104,15 @@ function startHAListener() {
         }
       });
       if (seeded > 0) console.log(`[HA-Overwatch] Seeded triggered state for ${seeded} zone sensors`);
+      alarmRules.scheduleEvaluate();
       return;
     }
     if (msg.type === "event" && S.HA_REGISTRY_EVENTS.includes(msg.event?.event_type)) {
       S.scheduleHARegistryRefresh(msg.event.event_type);
+      return;
+    }
+    if (msg.type === "event" && msg.event?.event_type === COMMAND_EVENT) {
+      onSwitchCommand(String(msg.event.data?.entity_id || ""), msg.event.data?.on === true);
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === "state_changed") {
@@ -133,17 +144,56 @@ function startHAListener() {
     }
   }
 
-  // Call a HA switch service via supervisor REST API (fire-and-forget)
-  function callHASwitch(entityId, on) {
+  const zoneSwitch = z => `switch.overwatch_zone_${S.nameSlug(z.name) || z.id}`;
+
+  // How alarms and zones change each other (alarm-rules.js, D-038).
+  const alarmRules = createAlarmRules({
+    listAlarms: () => {
+      const zones = S.loadZones(), groups = S.loadGroups(), floors = S.loadFloors();
+      return S.loadAlarms().map(a => ({
+        id: a.id,
+        entity: S.alarmSwitchEntityIds(a)[0],
+        zones: S.alarmSelectedZones(a, zones, groups, floors).map(zoneSwitch),
+      }));
+    },
+    getState: entityId => {
+      const s = String(S.serverHaStates[entityId]?.state || '').toLowerCase();
+      return s === 'on' || s === 'off' ? s : null;
+    },
+    write: (entityIds, on) => {
+      console.log(`[HA-Overwatch] Alarm rules: ${entityIds.length === 1 ? entityIds[0] : entityIds.length + ' zones'} → ${on ? 'on' : 'off'}`);
+      callHASwitch(entityIds, on);
+    },
+  });
+  S.alarmRules = alarmRules;
+
+  const isAlarmSwitch = id => id.startsWith('switch.overwatch_alarm_');
+  const isZoneScopeSwitch = id => id === 'switch.overwatch_zone_master' || /^switch\.overwatch_zone_(group|floor)_/.test(id);
+
+  // A turn_on or turn_off that may not have changed the switch, such as arming a Partial alarm.
+  // When the switch did change, its state change arrived just before and has done the work.
+  const lastFlip = new Map(); // zone scope switch -> { on, at }
+  function onSwitchCommand(entityId, on) {
+    if (isAlarmSwitch(entityId)) { alarmRules.onAlarmCommand(entityId, on); return; }
+    if (!isZoneScopeSwitch(entityId)) return;
+    const flip = lastFlip.get(entityId);
+    if (flip && flip.on === on && Date.now() - flip.at < 1000) return;
+    cascadeSwitchState(entityId, on ? 'on' : 'off', on ? 'off' : 'on');
+  }
+
+  // Call a HA switch service via supervisor REST API (fire-and-forget), for one entity or a list
+  function callHASwitch(entityIds, on) {
     if (!process.env.SUPERVISOR_TOKEN) return;
     // Update local cache immediately so next /ow/states poll reflects it
     // Create a stub if entity not yet in cache (e.g. newly created floor entity)
-    S.serverHaStates[entityId] = {
-      ...(S.serverHaStates[entityId] || { entity_id: entityId, attributes: {} }),
-      state: on ? 'on' : 'off',
-    };
-    S.noteHaStateChange(entityId);
-    const body = JSON.stringify({ entity_id: entityId });
+    for (const entityId of [].concat(entityIds)) {
+      S.serverHaStates[entityId] = {
+        ...(S.serverHaStates[entityId] || { entity_id: entityId, attributes: {} }),
+        state: on ? 'on' : 'off',
+      };
+      S.noteHaStateChange(entityId);
+    }
+    const body = JSON.stringify({ entity_id: entityIds });
     const req = http.request({
       hostname: 'supervisor', port: 80,
       path: `/core/api/services/switch/${on ? 'turn_on' : 'turn_off'}`,
@@ -154,7 +204,7 @@ function startHAListener() {
         'Content-Length': Buffer.byteLength(body),
       },
     }, res => res.resume());
-    req.on('error', e => console.error(`[HA-Overwatch] callHASwitch error (${entityId}):`, e.message));
+    req.on('error', e => console.error(`[HA-Overwatch] callHASwitch error (${entityIds}):`, e.message));
     req.write(body);
     req.end();
   }
@@ -164,11 +214,21 @@ function startHAListener() {
   function cascadeSwitchState(entityId, state, oldState) {
     // Only process overwatch switch entities — skip sensors, cameras, etc.
     if (!entityId.startsWith('switch.overwatch_')) return;
+    // Any news about a zone or alarm switch: check which alarms are now Armed, Partial or Disarmed.
+    if (/^switch\.overwatch_(zone|alarm)_/.test(entityId)) alarmRules.scheduleEvaluate();
     // Cascade only a real flip between on and off. When HA restarts, its
     // switches pass through unavailable/unknown and come back restored; that
     // is not a user action and must not reset every zone and camera (#7).
     if (!S.isSwitchFlip(oldState, state)) return;
     const on = (state || '').toLowerCase() === 'on';
+
+    if (isZoneScopeSwitch(entityId)) lastFlip.set(entityId, { on, at: Date.now() });
+
+    // Alarm → every zone in it, including zones shared with other alarms
+    if (isAlarmSwitch(entityId)) {
+      alarmRules.onAlarmFlip(entityId, on);
+      return;
+    }
 
     // Zone master → all groups + zones
     if (entityId === 'switch.overwatch_zone_master') {

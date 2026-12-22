@@ -498,8 +498,8 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
    Amber = partial / degraded monitoring.
 */
 .status-dot.ow-disarmed { background: #32d74b; }
-.status-dot.ow-armed_full { background: #ff3b30; }
-.status-dot.ow-armed_partial { background: #ff9500; }
+.status-dot.ow-armed { background: #ff3b30; }
+.status-dot.ow-partial { background: #ff9500; }
 .status-dot.ow-triggered { background: #ff3b30; animation: pulse-dot 0.8s infinite; }
 
 .zone-toggle-track::after {

@@ -1,0 +1,141 @@
+// Tests for how alarms and zones change each other (server-modules/core/alarm-rules.js) and for the
+// alarm state and trigger results built from them (server-modules/core/alarm-state.js).
+// Run: node scripts/test-alarm-rules.js
+const assert = require("assert");
+const path = require("path");
+const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
+const S = require(path.join(core, "shared"));
+const { createAlarmRules, alarmStateOf } = require(path.join(core, "alarm-rules"));
+
+const sw = id => `switch.overwatch_${id}`;
+const FRONT = ["zone_front_left", "zone_front_right"].map(sw);
+const ALL = [...FRONT, sw("zone_shed")];
+const AF = sw("alarm_front"), AP = sw("alarm_property");
+
+// A pretend HA: switches hold their state, and report changes (and, with the current integration,
+// commands) back to the rules only after the write has returned, as the real one does.
+function home({ commands = true } = {}) {
+  const ha = {}, cache = {}, events = [], timers = [];
+  let clock = 0, writes = 0;
+  const alarms = [
+    { id: "front", entity: AF, zones: FRONT },
+    { id: "property", entity: AP, zones: ALL },
+  ];
+  [...ALL, AF, AP].forEach(e => { ha[e] = cache[e] = "off"; });
+  const turn = (entity, on) => {
+    const state = on ? "on" : "off", old = ha[entity];
+    ha[entity] = state;
+    if (old !== state) events.push(() => {
+      cache[entity] = state;
+      rules.scheduleEvaluate();
+      if (entity.includes("_alarm_") && old) rules.onAlarmFlip(entity, on);
+    });
+    if (commands && entity.includes("_alarm_")) events.push(() => rules.onAlarmCommand(entity, on));
+  };
+  const rules = createAlarmRules({
+    listAlarms: () => alarms,
+    getState: e => cache[e] || null,
+    write: (entities, on) => {
+      assert(++writes < 50, "alarm rules keep writing: loop");
+      entities.forEach(e => { cache[e] = on ? "on" : "off"; });
+      entities.forEach(e => turn(e, on));
+    },
+    now: () => clock,
+    setTimer: fn => { timers.push(fn); return fn; },
+    clearTimer: fn => { timers.splice(timers.indexOf(fn), 1); },
+  });
+  const settle = () => {
+    while (events.length || timers.length) (events.shift() || timers.shift())();
+    clock += 60000;
+  };
+  const armed = entity => ha[entity] === "on";
+  const stateOf = a => alarmStateOf(armed(a.entity), a.zones.length, a.zones.filter(armed).length);
+  return {
+    ha, cache, alarms, rules, settle,
+    set(entities, on) { [].concat(entities).forEach(e => turn(e, on)); settle(); return this; },
+    expect(front, property, note) {
+      assert.deepStrictEqual(alarms.map(stateOf), [front, property], note);
+      ALL.concat(AF, AP).forEach(e => assert.strictEqual(cache[e], ha[e], `${note}: ${e} out of step`));
+      return this;
+    },
+  };
+}
+
+for (const commands of [true, false]) {
+  const h = () => home({ commands });
+  h().set(AF, true).expect("armed", "disarmed", "arm front: property stays Disarmed");
+  h().set(AP, true).expect("armed", "armed", "arm property: front has all its zones armed");
+  h().set(AP, true).set(FRONT[0], false).expect("partial", "partial", "disarm one shared zone");
+  h().set(AP, true).set(AF, false).expect("disarmed", "partial", "disarm front takes its zones out of property");
+  h().set(AP, true).set(FRONT[0], false).set(FRONT[0], true).expect("armed", "armed", "arm the zone again");
+  h().set(ALL, true).expect("armed", "armed", "every zone armed one by one");
+  h().set(AP, true).set(AP, false).expect("disarmed", "disarmed", "disarm property disarms shared zones");
+  h().set(AP, true).set(ALL, false).expect("disarmed", "disarmed", "last zone disarmed turns alarms off");
+  h().set(FRONT[0], true).expect("disarmed", "disarmed", "one zone armed by itself arms no alarm");
+  h().set(AF, true).set(FRONT[0], false).set(FRONT[1], false).expect("disarmed", "disarmed", "front off, zone by zone");
+  h().set(AP, true).set(AF, false).set(AF, true).expect("armed", "armed", "front off and on again");
+}
+
+// Arming a Partial alarm: HA reports no state change, only the integration's command event.
+home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed", "re-arm a Partial alarm");
+
+// Nothing is decided while HA has not reported every switch.
+{
+  const h = home().set(AP, true);
+  h.cache[FRONT[0]] = null; h.cache[FRONT[1]] = null; h.cache[ALL[2]] = null;
+  h.rules.evaluate();
+  assert.strictEqual(h.ha[AP], "on", "missing zones must not disarm an alarm");
+}
+// The state outlives a rename, which gives the alarm a new switch.
+{
+  const h = home().set(AP, true).set(FRONT[0], false);
+  h.alarms[1].entity = sw("alarm_renamed");
+  h.rules.evaluate();
+  assert.strictEqual(h.rules.wasOn("property"), true);
+}
+
+// Alarm state and triggers as the dashboard, the integration and the actions see them.
+{
+  S.nameSlug = n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  S.serverHaStates = {};
+  const zone = (id, sensor) => ({ id, name: id, sensors: [sensor] });
+  const zones = [zone("front_left", "binary_sensor.a"), zone("front_right", "binary_sensor.b"), zone("shed", "binary_sensor.c")];
+  const alarms = [
+    { id: "front", name: "front", zone_ids: ["front_left", "front_right"] },
+    { id: "property", name: "property", zone_ids: zones.map(z => z.id) },
+  ];
+  require(path.join(core, "alarm-state"));
+  Object.assign(S, {
+    loadZones: () => zones, loadFloors: () => [], loadAlarms: () => alarms, loadGroups: () => [],
+    alarmSelectedZones: a => zones.filter(z => a.zone_ids.includes(z.id)),
+    zoneSwitchEntityIds: z => [sw(`zone_${z.id}`)], alarmSwitchEntityIds: a => [sw(`alarm_${a.id}`)],
+    stateEntityOnAny: (ids, fallback) => S.serverHaStates[ids[0]] ? S.serverHaStates[ids[0]].state === "on" : fallback,
+    ghostedEntityIds: () => new Set(), isTriggeredStateValue: v => v === "on",
+  });
+  const states = on => {
+    S.serverHaStates = {};
+    [...ALL, AF, AP].forEach(e => { S.serverHaStates[e] = { entity_id: e, state: on.includes(e) ? "on" : "off", attributes: {} }; });
+    ["a", "b", "c"].forEach(x => { S.serverHaStates[`binary_sensor.${x}`] = { entity_id: `binary_sensor.${x}`, state: "off", attributes: { device_class: "motion" } }; });
+  };
+  const effective = () => S.buildAlarmEffectiveState().alarms.map(a => a.state);
+  const trigger = x => {
+    S.serverHaStates[`binary_sensor.${x}`].state = "on";
+    const r = S.buildAlarmTriggeredState().alarms.map(a => [a.triggered_armed, a.triggered_disarmed]);
+    S.serverHaStates[`binary_sensor.${x}`].state = "off";
+    return r;
+  };
+  const ARMED = [true, false], DISARMED = [false, true], NONE = [false, false];
+
+  states([AF, ...FRONT]);
+  assert.deepStrictEqual(effective(), ["armed", "disarmed"], "a Disarmed alarm must not hold back another");
+  assert.deepStrictEqual(trigger("a"), [ARMED, DISARMED], "front only, zone armed");
+  states([AF, AP, FRONT[1], sw("zone_shed")]);
+  assert.deepStrictEqual(effective(), ["partial", "partial"]);
+  assert.deepStrictEqual(trigger("a"), [DISARMED, DISARMED], "Partial, disarmed zone");
+  assert.deepStrictEqual(trigger("b"), [ARMED, ARMED], "Partial, armed zone");
+  assert.deepStrictEqual(trigger("c"), [NONE, ARMED], "a zone outside an alarm does not trigger it");
+  states([]);
+  assert.deepStrictEqual(trigger("a"), [DISARMED, DISARMED], "all Disarmed");
+}
+console.log("alarm rules ok");
+process.exit(0);

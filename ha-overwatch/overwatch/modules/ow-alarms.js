@@ -4,9 +4,9 @@
  *
  * Scope:
  * - Frontend-only.
- * - Adds display sorting by Name, Status, Active Zones, Suppressed Zones.
+ * - Adds display sorting by Name, Status, Armed Zones, Disarmed Zones.
  * - Retains effective alarm state preview and corrected security colours.
- * - Red = Armed, Amber = Armed Partial, Green = Disarmed.
+ * - Red = Armed, Amber = Partial, Green = Disarmed.
  * - Adds response profile configuration using Automation Editor-style grouped selectors.
  * - No trigger execution yet.
  * ================================================================ */
@@ -212,7 +212,6 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
   function getAlarmEffectiveState(a) {
     const selectedZones = resolveAlarmZones(a);
     const selectedZoneIds = selectedZones.map(z => z.id);
-    const selectedSet = new Set(selectedZoneIds);
     const suppressedSet = new Set();
     const suppressions = [];
 
@@ -223,22 +222,13 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
     selectedZones.forEach(z => {
       if (!zoneArmed(z)) {
         suppressedSet.add(z.id);
-        suppressions.push({ zoneId:z.id, reason:'manual_zone_disarm', source:zoneSwitchId(z), label:`${z.name || z.id} suppressed by manual zone disarm` });
+        suppressions.push({ zoneId:z.id, reason:'zone_disarmed', source:zoneSwitchId(z), label:z.name || z.id });
       }
-    });
-
-    alarms.forEach(other => {
-      if (other.id === a.id || alarmArmed(other)) return;
-      resolveAlarmZones(other).forEach(z => {
-        if (!selectedSet.has(z.id)) return;
-        suppressedSet.add(z.id);
-        suppressions.push({ zoneId:z.id, reason:'overlap_disarmed_alarm', source:other.id, label:`${z.name || z.id} suppressed by disarmed alarm ${other.name || other.id}` });
-      });
     });
 
     const suppressedZoneIds = [...suppressedSet];
     return {
-      state: suppressedZoneIds.length ? 'armed_partial' : 'armed_full',
+      state: suppressedZoneIds.length ? 'partial' : 'armed',
       selectedZoneIds,
       activeZoneIds: selectedZoneIds.filter(id => !suppressedSet.has(id)),
       suppressedZoneIds,
@@ -248,8 +238,8 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
 
   function statusRank(state) {
     if (state === 'disarmed') return 0;
-    if (state === 'armed_partial') return 1;
-    if (state === 'armed_full') return 2;
+    if (state === 'partial') return 1;
+    if (state === 'armed') return 2;
     return -1;
   }
 
@@ -273,7 +263,7 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
                  compareNumbers(a.eff.selectedZoneIds.length, b.eff.selectedZoneIds.length) ||
                  compareNames(a.alarm.name, b.alarm.name);
       } else {
-        // Status order: Disarmed -> Armed Partial -> Armed.
+        // Status order: Disarmed -> Partial -> Armed.
         // Within each status, larger alarms sort later by active, suppressed, then selected zones.
         result = compareNumbers(statusRank(a.eff.state), statusRank(b.eff.state)) ||
                  compareNumbers(a.eff.activeZoneIds.length, b.eff.activeZoneIds.length) ||
@@ -349,15 +339,15 @@ document.head.appendChild(s);
   function toggle() { openState ? close() : open(); }
 
   function pill(status) {
-    if (status === 'armed_full') return '<span class="owa-pill" style="background:rgba(255,69,58,.15);border-color:rgba(255,69,58,.38);color:#ff453a">Armed</span>';
-    if (status === 'armed_partial') return '<span class="owa-pill" style="background:rgba(255,149,0,.15);border-color:rgba(255,149,0,.38);color:#ff9500">Armed Partial</span>';
+    if (status === 'armed') return '<span class="owa-pill" style="background:rgba(255,69,58,.15);border-color:rgba(255,69,58,.38);color:#ff453a">Armed</span>';
+    if (status === 'partial') return '<span class="owa-pill" style="background:rgba(255,149,0,.15);border-color:rgba(255,149,0,.38);color:#ff9500">Partial</span>';
     return '<span class="owa-pill" style="background:rgba(50,215,75,.14);border-color:rgba(50,215,75,.34);color:#32d74b">Disarmed</span>';
   }
 
   function sortLabel() {
     if (sortMode === 'name') return sortReverse ? 'Name Z-A' : 'Name A-Z';
-    if (sortMode === 'active') return sortReverse ? 'Most Active' : 'Least Active';
-    if (sortMode === 'suppressed') return sortReverse ? 'Most Suppressed' : 'Least Suppressed';
+    if (sortMode === 'active') return sortReverse ? 'Most Armed Zones' : 'Fewest Armed Zones';
+    if (sortMode === 'suppressed') return sortReverse ? 'Most Disarmed Zones' : 'Fewest Disarmed Zones';
     return sortReverse ? 'Armed → Disarmed' : 'Disarmed → Armed';
   }
 
@@ -366,8 +356,8 @@ document.head.appendChild(s);
     const unique = [], seen = new Set();
     eff.suppressions.forEach(s => { const key = `${s.zoneId}|${s.reason}|${s.source}`; if (!seen.has(key)) { seen.add(key); unique.push(s); } });
     const shown = unique.slice(0, max);
-    const more = unique.length > max ? `<li>+ ${unique.length - max} more suppression reason(s)</li>` : '';
-    return `<div class="owa-supp"><b>Suppressed:</b><ul>${shown.map(s => `<li>${esc(s.label)}</li>`).join('')}${more}</ul></div>`;
+    const more = unique.length > max ? `<li>+ ${unique.length - max} more</li>` : '';
+    return `<div class="owa-supp"><b>Disarmed zones:</b><ul>${shown.map(s => `<li>${esc(s.label)}</li>`).join('')}${more}</ul></div>`;
   }
 
   function renderList(resetScroll) {
@@ -388,8 +378,8 @@ document.head.appendChild(s);
             <select id="owaSortMode" class="owa-select" title="Sort alarms">
               <option value="status" ${sortMode === 'status' ? 'selected' : ''}>Status</option>
               <option value="name" ${sortMode === 'name' ? 'selected' : ''}>Name</option>
-              <option value="active" ${sortMode === 'active' ? 'selected' : ''}>Active Zones</option>
-              <option value="suppressed" ${sortMode === 'suppressed' ? 'selected' : ''}>Suppressed Zones</option>
+              <option value="active" ${sortMode === 'active' ? 'selected' : ''}>Armed Zones</option>
+              <option value="suppressed" ${sortMode === 'suppressed' ? 'selected' : ''}>Disarmed Zones</option>
             </select>
             <button id="owaSortReverse" class="owa-btn" title="Reverse sort order">${sortReverse ? '↓' : '↑'} ${esc(sortLabel())}</button>
           </div>
@@ -413,7 +403,7 @@ document.head.appendChild(s);
   function cardHtml(a) {
     const eff = getAlarmEffectiveState(a);
     const dDisabled = a.builtin ? 'disabled' : '';
-    return `<div class="owa-card" data-edit="${esc(a.id)}"><div style="width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;flex:0 0 auto">🛡️</div><div style="flex:1;min-width:0"><div style="display:flex;gap:10px;align-items:center"><b>${esc(a.name)}</b>${pill(eff.state)}</div><div class="owa-counts"><span class="owa-count selected">Selected ${eff.selectedZoneIds.length}</span><span class="owa-count active">Active ${eff.activeZoneIds.length}</span><span class="owa-count suppressed">Suppressed ${eff.suppressedZoneIds.length}</span></div>${suppressionSummaryHtml(eff)}</div><div style="display:flex;gap:6px;flex:0 0 auto"><button class="owa-btn" data-toggle="${esc(a.id)}" ${canToggle() ? '' : 'disabled'}>${alarmArmed(a) ? 'ON' : 'OFF'}</button><button class="owa-btn" data-delete="${esc(a.id)}" ${dDisabled}>🗑</button></div></div>`;
+    return `<div class="owa-card" data-edit="${esc(a.id)}"><div style="width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;flex:0 0 auto">🛡️</div><div style="flex:1;min-width:0"><div style="display:flex;gap:10px;align-items:center"><b>${esc(a.name)}</b>${pill(eff.state)}</div><div class="owa-counts"><span class="owa-count selected">Selected ${eff.selectedZoneIds.length}</span><span class="owa-count active">Armed ${eff.activeZoneIds.length}</span><span class="owa-count suppressed">Disarmed ${eff.suppressedZoneIds.length}</span></div>${suppressionSummaryHtml(eff)}</div><div style="display:flex;gap:6px;flex:0 0 auto"><button class="owa-btn" data-toggle="${esc(a.id)}" ${canToggle() ? '' : 'disabled'}>${alarmArmed(a) ? 'ON' : 'OFF'}</button><button class="owa-btn" data-delete="${esc(a.id)}" ${dDisabled}>🗑</button></div></div>`;
   }
 
   function ensureDraftExplicit() {
@@ -558,11 +548,11 @@ function triggerFiltersHtml() {
     return html + '</div>';
   }
   function suppressionsGroupedHtml(eff) {
-    if (!eff.suppressions.length) return '<div class="owa-muted" style="padding:8px 0">No suppressed zones.</div>';
+    if (!eff.suppressions.length) return '<div class="owa-muted" style="padding:8px 0">No disarmed zones.</div>';
     const byZone = new Map();
     eff.suppressions.forEach(s => { if (!byZone.has(s.zoneId)) byZone.set(s.zoneId, []); byZone.get(s.zoneId).push(s); });
     const rows = [...byZone.entries()].map(([zoneId, list]) => ({ zone: zones().find(z => z.id === zoneId), list })).filter(x => x.zone).sort((a,b) => (zoneFloorName(a.zone)+'|'+zoneGroupName(a.zone)+'|'+(a.zone.name||a.zone.id)).localeCompare(zoneFloorName(b.zone)+'|'+zoneGroupName(b.zone)+'|'+(b.zone.name||b.zone.id), undefined, {sensitivity:'base',numeric:true}));
-    let curFloor = '', curGroup = '', html = '<b>Suppressed:</b>';
+    let curFloor = '', curGroup = '', html = '<b>Disarmed zones:</b>';
     rows.forEach(({zone, list}) => {
       const f = zoneFloorName(zone), g = zoneGroupName(zone);
       if (f !== curFloor) { curFloor = f; curGroup = ''; html += `<div style="font-weight:800;margin:8px 0 4px;text-transform:uppercase;font-size:10px;letter-spacing:.08em">${esc(f)}</div>`; }
@@ -575,9 +565,9 @@ function triggerFiltersHtml() {
 function effectiveDetailHtml(eff) {
     const defaultTab = eff.suppressedZoneIds.length ? 'suppressed' : 'selected';
     const selectedHtml = zonesGroupedHtml(eff.selectedZoneIds, 'No selected zones.');
-    const activeHtml = zonesGroupedHtml(eff.activeZoneIds, 'No active armed zones.');
+    const activeHtml = zonesGroupedHtml(eff.activeZoneIds, 'No armed zones.');
     const suppressedHtml = suppressionsGroupedHtml(eff);
-    return `<div class="owa-section" id="owaEffState"><div style="font-weight:700;margin-bottom:6px">Effective state</div><div class="owa-counts"><button class="owa-count selected" data-eff-tab="selected">Selected ${eff.selectedZoneIds.length}</button><button class="owa-count active" data-eff-tab="active">Active ${eff.activeZoneIds.length}</button><button class="owa-count suppressed" data-eff-tab="suppressed">Suppressed ${eff.suppressedZoneIds.length}</button></div><div class="owa-eff-panel selected" data-eff-panel="selected" style="display:${defaultTab === 'selected' ? '' : 'none'}">${selectedHtml}</div><div class="owa-eff-panel active" data-eff-panel="active" style="display:${defaultTab === 'active' ? '' : 'none'}">${activeHtml}</div><div class="owa-eff-panel suppressed" data-eff-panel="suppressed" style="display:${defaultTab === 'suppressed' ? '' : 'none'}">${suppressedHtml}</div></div>`;
+    return `<div class="owa-section" id="owaEffState"><div style="font-weight:700;margin-bottom:6px">Effective state</div><div class="owa-counts"><button class="owa-count selected" data-eff-tab="selected">Selected ${eff.selectedZoneIds.length}</button><button class="owa-count active" data-eff-tab="active">Armed ${eff.activeZoneIds.length}</button><button class="owa-count suppressed" data-eff-tab="suppressed">Disarmed ${eff.suppressedZoneIds.length}</button></div><div class="owa-eff-panel selected" data-eff-panel="selected" style="display:${defaultTab === 'selected' ? '' : 'none'}">${selectedHtml}</div><div class="owa-eff-panel active" data-eff-panel="active" style="display:${defaultTab === 'active' ? '' : 'none'}">${activeHtml}</div><div class="owa-eff-panel suppressed" data-eff-panel="suppressed" style="display:${defaultTab === 'suppressed' ? '' : 'none'}">${suppressedHtml}</div></div>`;
   }
 
   const selectedSet = () => explicitZoneIds(m(draft));

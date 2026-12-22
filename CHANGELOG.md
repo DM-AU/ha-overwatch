@@ -4,13 +4,29 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.36.17] - 2026-12-22
+## [0.05.36.18] - 2026-12-22
 
 ### Fixed
 - Live tiles on cameras that send 2 s segments (often the low-res streams) jumping to live and stalling at only 10 s behind. The player's limits counted segments (2 to stay behind, 5 at most), so a 2 s stream had about 4 s of room and was pushed to live, past the downloaded video, at 10 s. Grid tiles now aim for 8 s behind and jump only past 30 s, whatever the segment length.
 
 ### Added
 - Stream diagnostics split the wait before a segment starts into Home Assistant's part ("wait 2.0s, HA 1.8s"). The add-on sends that time with each segment. It tells a slow Home Assistant from a slow proxy or network.
+
+## [0.05.36.17] - 2026-12-22
+
+Restart Home Assistant once after this update, so that a Partial alarm can be armed again.
+
+### Changed
+- Alarms and zones now follow each other. Arming an alarm arms every zone in it, also one you disarmed by hand. Disarming an alarm disarms every zone in it, also zones it shares with other alarms. An alarm is Armed when all its zones are, Partial when some are not, and Disarmed when none is. Arming every zone one by one, or from an automation, turns the alarms on too.
+- "Armed Full" and "Armed Partial" are now "Armed" and "Partial". The `sensor.overwatch_alarm_...` entities say `armed` and `partial` instead of `armed_full` and `armed_partial`: change any automation or card of your own that compares with the old words.
+- A disarmed zone in a Partial alarm now runs that alarm's "triggered while disarmed" actions. Before, it ran nothing.
+- The master switch in the status dropdown shows on while any zone is armed. A zone's colour follows the zone's own switch, no longer the master switch.
+- The Automation Editor says Armed and Disarmed for alarms instead of Enabled and Disabled. Saved automations keep working.
+- A new alarm starts Disarmed instead of Armed.
+
+### Fixed
+- An alarm that was Disarmed held back its zones in every other alarm, so arming a small alarm while a larger one was Disarmed watched nothing.
+- Renaming an alarm keeps its armed or disarmed state.
 
 ## [0.05.36.16] - 2026-12-22
 

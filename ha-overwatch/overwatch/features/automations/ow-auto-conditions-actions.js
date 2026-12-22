@@ -67,11 +67,11 @@ function conditionCard(c) {
   }
   
   if (c.type === 'zone_arm') {
-    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Groups &amp; Zones</label>${AU.zoneGroupSelector(c, `cond-zg-${c.id}`)}</div><div><label style="${AU.labelStyle}">Must be</label><select id="cond-zonestate-${c.id}" style="${AU.selectStyle}"><option value="armed" ${c.state==='armed'?'selected':''}>Armed / enabled</option><option value="disarmed" ${c.state==='disarmed'?'selected':''}>Disarmed / disabled</option></select></div>`;
+    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Groups &amp; Zones</label>${AU.zoneGroupSelector(c, `cond-zg-${c.id}`)}</div><div><label style="${AU.labelStyle}">Must be</label><select id="cond-zonestate-${c.id}" style="${AU.selectStyle}"><option value="armed" ${c.state==='armed'?'selected':''}>Armed</option><option value="disarmed" ${c.state==='disarmed'?'selected':''}>Disarmed</option></select></div>`;
   }
   if (c.type === 'alarm') {
     const alarms = AU.alarmOptions();
-    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(c.alarm_ids||[], alarms, `cond-alarm-${c.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Must be</label><select id="cond-alarm-state-${c.id}" style="${AU.selectStyle}"><option value="enabled" ${c.state==='enabled'?'selected':''}>Enabled</option><option value="disabled" ${c.state==='disabled'?'selected':''}>Disabled</option><option value="triggered" ${c.state==='triggered'?'selected':''}>Triggered</option><option value="cleared" ${c.state==='cleared'?'selected':''}>Cleared</option></select></div>`;
+    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(c.alarm_ids||[], alarms, `cond-alarm-${c.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Must be</label><select id="cond-alarm-state-${c.id}" style="${AU.selectStyle}"><option value="enabled" ${c.state==='enabled'?'selected':''}>Armed</option><option value="disabled" ${c.state==='disabled'?'selected':''}>Disarmed</option><option value="triggered" ${c.state==='triggered'?'selected':''}>Triggered</option><option value="cleared" ${c.state==='cleared'?'selected':''}>Cleared</option></select></div>`;
   }
 const labels = {time:'Time of Day', entity:'Entity State', person:'Person', device:'Device Tracker', zone_arm:'Zone Arm/Disarm', alarm:'Alarm'};
   return AU.stepCard(c.id, labels[c.type]||c.type, inner, 'cond');

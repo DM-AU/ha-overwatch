@@ -4,8 +4,11 @@ Run on the live system after each update. Always run the first three groups; run
 
 ## Alarms and zones
 
-- [ ] Two alarms sharing a zone: disarming one leaves the zone Armed while the other is Armed
-- [ ] Bypassing a zone takes it out of watch; arming an alarm does not clear the bypass; the bypassed count updates
+- [ ] Arming a small alarm while a larger one covering the same zones is Disarmed: the small one shows Armed, the larger stays Disarmed, and a trigger runs the small alarm's "while armed" actions
+- [ ] Two Armed alarms sharing a zone: disarming that zone makes both Partial; arming it again makes both Armed
+- [ ] Two Armed alarms sharing zones: disarming one disarms its zones and leaves the other Partial
+- [ ] Turning on a Partial alarm in HA arms its Disarmed zones (after HA has restarted once on this version)
+- [ ] An automation that arms every zone, group and floor switch leaves every alarm Armed
 - [ ] A new device added to an HA area is included in alarms that select its parent, without a restart
 - [ ] Moving a device into or out of a zone's HA area shows in the event log (Devices) and in Settings > Zones > Device changes; with an email service set, Send test email arrives
 - [ ] Renaming an alarm updates its HA entities and generated automations, and leaves the owner's own automations untouched

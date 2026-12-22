@@ -5,15 +5,11 @@ function isAlarmArmed() {
   const alarmEntity = uiConfig.alarm_entity;
   const checkId = alarmEntity || Object.keys(haStates).find(id => id.startsWith("alarm_control_panel."));
   if (!checkId) {
-    return typeof masterSwitchEnabled === "function"
-      ? masterSwitchEnabled() && zones.some(zoneSwitchEnabledIgnoringMaster)
-      : masterEnabled;
+    return zones.some(zoneIsArmed);
   }
   const st = haStates[checkId];
   if (!st) {
-    return typeof masterSwitchEnabled === "function"
-      ? masterSwitchEnabled() && zones.some(zoneSwitchEnabledIgnoringMaster)
-      : masterEnabled;
+    return zones.some(zoneIsArmed);
   }
   const s = (st.state || "").toLowerCase();
   const inverted = !!uiConfig.alarm_entity_inverted;
@@ -38,21 +34,27 @@ function zoneSwitchEnabledIgnoringMaster(zone) {
   return switchState ? switchState.state !== "off" : zone.enabled !== false;
 }
 
+// Server mode: on while any zone is armed, so one tap disarms everything. The HA master switch is only
+// a command to all zones; its own state does not say whether they are armed (D-038).
 function masterSwitchEnabled() {
   if (!zoneUseServerState()) {
     return localStorage.getItem(ZONE_LOCAL_MASTER) !== 'false';
   }
-  const masterSwitch = haStates["switch.overwatch_zone_master"];
-  return masterSwitch ? masterSwitch.state !== "off" : masterEnabled;
+  return zones.some(zoneSwitchEnabledIgnoringMaster);
+}
+
+// Is this zone armed? On a device that keeps its own zone states, that device's master counts too.
+function zoneIsArmed(zone) {
+  return zoneSwitchEnabledIgnoringMaster(zone) && (zoneUseServerState() || masterSwitchEnabled());
 }
 
 function getEffectiveMonitoringState() {
   const monitoredZones = zones.filter(Boolean); // hidden is visual-only and must not affect alarm state
-  const masterOn = masterSwitchEnabled();
   const anyTriggered = monitoredZones.some(z => getZoneState(z) === "triggered");
   const anyFault = monitoredZones.some(z => getZoneState(z) === "fault");
 
-  if (!masterOn || monitoredZones.length === 0) {
+  const armedCount = monitoredZones.filter(zoneIsArmed).length;
+  if (armedCount === 0) {
     return {
       state: "disarmed",
       label: "Disarmed",
@@ -65,7 +67,6 @@ function getEffectiveMonitoringState() {
     };
   }
 
-  const armedCount = monitoredZones.filter(zoneSwitchEnabledIgnoringMaster).length;
   const disarmedCount = monitoredZones.length - armedCount;
 
   if (anyTriggered) {
@@ -81,23 +82,10 @@ function getEffectiveMonitoringState() {
     };
   }
 
-  if (armedCount === 0) {
-    return {
-      state: "disarmed",
-      label: "Disarmed",
-      colour: "#32d74b",
-      armedCount,
-      disarmedCount,
-      total: monitoredZones.length,
-      anyTriggered,
-      anyFault
-    };
-  }
-
   if (disarmedCount > 0 || anyFault) {
     return {
-      state: "armed_partial",
-      label: "Armed Partial",
+      state: "partial",
+      label: "Partial",
       colour: "#ff9500",
       armedCount,
       disarmedCount,
@@ -108,8 +96,8 @@ function getEffectiveMonitoringState() {
   }
 
   return {
-    state: "armed_full",
-    label: "Armed Full",
+    state: "armed",
+    label: "Armed",
     colour: "#ff3b30",
     armedCount,
     disarmedCount,
@@ -441,18 +429,7 @@ const zonePrevState = {};
 
 function getZoneState(zone) {
   // Read enabled state — from localStorage (device mode) or HA switch entities (server mode)
-  let enabled, masterOn;
-  if (!zoneUseServerState()) {
-    enabled  = localStorage.getItem(ZONE_LOCAL_PREFIX + zone.id) !== 'false';
-    masterOn = localStorage.getItem(ZONE_LOCAL_MASTER) !== 'false';
-  } else {
-    const switchState = haStates[`switch.overwatch_zone_${zoneSlug(zone)}`];
-    enabled = switchState ? switchState.state !== "off" : zone.enabled !== false;
-    const masterSwitch = haStates["switch.overwatch_zone_master"];
-    masterOn = masterSwitch ? masterSwitch.state !== "off" : masterEnabled;
-  }
-
-  if (!enabled || !masterOn) return "disabled";
+  if (!zoneIsArmed(zone)) return "disabled";
   if (!haConnected) return "normal";
   const sensors = (zone.sensors || []).filter(e => !isEntityGhosted(e));
   const zoneDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id));
