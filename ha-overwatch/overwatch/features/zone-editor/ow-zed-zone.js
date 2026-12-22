@@ -564,7 +564,8 @@ function bindDeviceSearch(selectedZone, inputId, resultsId, devType, listId) {
           const low = id.toLowerCase();
           // Exclude Overwatch's own entities from the picker (circular reference prevention)
           if (low.startsWith("switch.overwatch_") ||
-              low.startsWith("binary_sensor.overwatch_")) return false;
+              low.startsWith("binary_sensor.overwatch_") ||
+              low.startsWith("camera.overwatch_alert_")) return false;
           return low.includes(query);
         })
         .slice(0, 25)
