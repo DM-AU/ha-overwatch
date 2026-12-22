@@ -54,7 +54,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] A siren set to silence when the alarm clears still stops by itself after its set time, also when its "Only run" toggle changed while it was sounding
 - [ ] In the alarm editor, "Send a test report" arrives as an email with a camera picture and a PDF that opens
 - [ ] With the incident report on, setting the alarm off and disarming it sends one email with a timeline and pictures; disarming during the entry delay sends none
-- [ ] In that report, a siren outside its "Only run" hours is "not sounded", and staying in front of a camera for over a minute adds a picture a minute and one at the end
+- [ ] In that report, a siren outside its "Only run" hours is "not sounded", and staying in front of a camera for over a minute adds a picture a minute and one from just before you left
+- [ ] In that report, every door opened and closed and every detection has its own line with the time Home Assistant's history gives, also for sensors in a group and in disarmed zones, and the pictures are as wide as the page
 - [ ] "Send a test report" arrives with a PDF that opens; with one of the alarm's zones disarmed, a real report names it and shows what it detected as disarmed
 - [ ] The link in a test report opens Home Assistant on a phone away from home, asks for a sign-in if needed, and downloads the PDF
 - [ ] Several cameras of one area that detect the same person are one entry in the timeline, with a picture from each

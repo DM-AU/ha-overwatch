@@ -126,8 +126,8 @@ function resolveCameraEntityIdFromSnapshotKey(rawKey) {
   return null;
 }
 
-// size: { width, height } asks HA for a smaller picture.
-function fetchSnapshotFromHA(entity, size = null) {
+// size: { width, height } asks HA for a smaller picture. from: another address in HA to get it from.
+function fetchSnapshotFromHA(entity, size = null, from = null) {
   const resolvedCamera = resolveCameraEntityIdFromSnapshotKey(entity);
   if (!resolvedCamera) return Promise.reject(new Error(`invalid camera entity: ${entity}`));
   entity = resolvedCamera.entityId;
@@ -141,8 +141,8 @@ function fetchSnapshotFromHA(entity, size = null) {
   try { parsed = new URL(proxyHaUrl); } catch { return Promise.reject(new Error("Invalid HA URL")); }
   const isHttps = parsed.protocol === "https:";
   const lib = isHttps ? https : http;
-  const endpoint = `/api/camera_proxy/${encodeURIComponent(entity)}${size ? `?width=${size.width}&height=${size.height}` : ""}`;
-  return scheduleSnapshotJob(() => new Promise((resolve, reject) => {
+  const endpoint = from?.path || `/api/camera_proxy/${encodeURIComponent(entity)}${size ? `?width=${size.width}&height=${size.height}` : ""}`;
+  const job = () => new Promise((resolve, reject) => {
     const haReq = lib.request({
       hostname: parsed.hostname,
       port: parsed.port || (isHttps ? 443 : 80),
@@ -166,10 +166,11 @@ function fetchSnapshotFromHA(entity, size = null) {
         resolve({ buf, contentType: haRes.headers["content-type"] || "image/jpeg", fetchedAt: Date.now() });
       });
     });
-    haReq.setTimeout(6000, () => haReq.destroy(new Error("snapshot timeout")));
+    haReq.setTimeout(from?.timeoutMs || 6000, () => haReq.destroy(new Error("snapshot timeout")));
     haReq.on("error", reject);
     haReq.end();
-  }));
+  });
+  return from ? job() : scheduleSnapshotJob(job);   // a slow one must not hold up the others
 }
 
 function refreshSnapshotSingleFlight(entity) {

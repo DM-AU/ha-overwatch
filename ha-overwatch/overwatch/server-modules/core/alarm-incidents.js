@@ -6,30 +6,35 @@
 const QUIET_MS = 120000;        // not disarmed: over once nothing has gone off for this long
 const DISARMED_MS = 10000;      // disarmed: over almost at once, but sirens still have to stop and pictures arrive
 const PART_MS = 15 * 60000;     // still going after this long: send what there is
-const REPEAT_MS = 10000;        // the same sensor clearing and detecting again within this is one detection
-/* Pictures are taken when something is detected, when that ends, and once a minute while it goes on (the owner: crucial
- * moments only). The other limits only protect something: the gap keeps cameras from refusing (UniFi Protect answers 429
- * when asked too often), and the numbers keep a stuck sensor from filling the disk. */
+/* Pictures that show who was there (D-057, D-058): one when something is detected, one from shortly before that ended, and
+ * one a minute while it goes on. A sensor reports the end only after the person has left, so while something is detected each
+ * camera takes a picture now and then; only the last few are held, and one of those is kept. A door that opens gets its
+ * picture a little later, when whoever opened it is in view. The other limits only protect something: the gaps keep cameras
+ * from refusing (UniFi Protect answers 429 when asked too often), and the numbers keep a stuck sensor from filling the disk. */
 const STILL_MS = 60000;
+const DOOR_MS = 4000;
+const SEEN_MS = 6000, SEEN_SLOW_MS = 20000, SEEN_FAST_FOR_MS = 120000, SEEN_FOR_MS = 3600000;   // a held picture this often; less after a while
+const SEEN_BEFORE_END_MS = 8000;
+const HOLD = 4;
 const BACK_MS = 60000;           // a sensor that comes back within this is nothing new
-const BACK_GAP_MS = 30000;       // ... so its camera only takes a picture this long after its last one
+const BACK_GAP_MS = 15000;       // ... so its camera only takes a picture this long after its last one
 const CAMERA_GAP_MS = 8000;
-const TRIGGER_GAP_MS = 5000;    // the moment it goes off and the end of a detection
+const TRIGGER_GAP_MS = 5000;    // the moment it goes off
 const MAX_PICTURES = 200;
 const MAX_STILL_PICTURES = 100;
 const MAX_EVENTS = 1000;
 // Detections in the alarm's other zones, such as disarmed ones: what led up to it, and what went on meanwhile.
 const LEAD_MS = 60000;          // before it, when an alarm does not say (its leadMs)
 const MAX_LEAD_MS = 60 * 60000;
-const ASIDE_REPEAT_MS = 60000;  // one line for a sensor that keeps coming back within this
-const MAX_ASIDE = 200;
+const MAX_ASIDE = 400;
 const MAX_ASIDE_PICTURES = 60;  // not counted in MAX_PICTURES, so armed zones keep theirs
 
 /* deps: load() -> saved, save(data), log(text), now()
  *       takePictures(incident id, event id, [camera ids]): the host calls addPicture() for each, with null when one failed
  *       finish(incident, part): send the report. part: true while the alarm is still going
  *       discard(incident id): nothing went off, so the pictures can go
- *       isDetecting(entity id) -> true | false | null (not known)
+ *       deletePicture(picture): it was only held
+ *       isDetecting(entity id) -> true | false | null (not known), changedAt(entity id) -> ms or null
  * update(alarms): alarms with the report turned on: [{ id, name, on: true | false | null, phase: null | "pending" | "triggered",
  *       since, ends_at, armedAt: ms or null, hits, zones, camerasOf(zone id, sensor id) -> [ids],
  *       areaOf(zone id) -> name of its zone group or null, zoneOn(zone id) -> true | false | null,
@@ -47,33 +52,70 @@ function createAlarmIncidents(deps) {
     cur.events.push(event);
     return event;
   }
+  const isDoor = type => ["door", "window"].includes(type);
+  // When a sensor stopped, as it said itself. This may be noticed a little later.
+  const endedAt = (id, since) => { const at = deps.changedAt?.(id); return at >= since && at <= now() ? at : now(); };
 
-  const camerasFor = (cameras, gap, room) => [...new Set(cameras)].filter(c => !(now() - cur.cameraAt[c] < gap)).slice(0, Math.max(0, room));
-
-  function takePictures(event, cameras, gap) {
-    if (!event) return;
-    const t = now();
-    const wanted = camerasFor(cameras, gap, MAX_PICTURES - cur.asked);
+  // Asks for a picture from each of these cameras, unless one of it was kept within the gap. aside: for another zone.
+  function takePictures(eventId, cameras, gap, aside = false) {
+    const t = now(), room = aside ? MAX_ASIDE_PICTURES - (cur.askedAside || 0) : MAX_PICTURES - cur.asked;
+    const wanted = eventId ? [...new Set(cameras)].filter(c => !(t - cur.keptAt[c] < gap)).slice(0, Math.max(0, room)) : [];
     if (!wanted.length) return;
-    for (const c of wanted) cur.cameraAt[c] = t;
-    cur.asked += wanted.length;
-    deps.takePictures(cur.id, event.id, wanted);
+    for (const c of wanted) cur.cameraAt[c] = cur.keptAt[c] = t;
+    if (aside) cur.askedAside = (cur.askedAside || 0) + wanted.length; else cur.asked += wanted.length;
+    deps.takePictures(cur.id, eventId, wanted);
   }
+  // d: a detection that began, { type, cameras, back }
+  function begin(d, eventId, aside) {
+    if (isDoor(d.type)) cur.due.push({ at: now() + DOOR_MS, since: now(), event: eventId, cameras: d.cameras, aside });
+    else takePictures(eventId, d.cameras, d.back ? BACK_GAP_MS : CAMERA_GAP_MS, aside);
+  }
+  // Keeps the last held picture of each camera from between these times.
+  function keepHeld(d, eventId, from, to, aside) {
+    for (const c of d.cameras || []) {
+      const p = (cur.held[c] || []).findLast(x => x.at >= from && x.at <= to);
+      if (!p || (aside ? (cur.askedAside || 0) >= MAX_ASIDE_PICTURES : cur.asked >= MAX_PICTURES)) continue;
+      cur.held[c] = cur.held[c].filter(x => x !== p);
+      cur.pictures.push({ ...p, event: eventId });
+      cur.keptAt[c] = Math.max(cur.keptAt[c] || 0, p.at);
+      if (aside) cur.askedAside = (cur.askedAside || 0) + 1; else cur.asked += 1;
+    }
+  }
+  const end = (d, eventId, at, aside) => { if (!isDoor(d.type) && eventId) keepHeld(d, eventId, d.since + 5000, at - SEEN_BEFORE_END_MS, aside); };
 
-  // A sensor that goes on detecting: a picture a minute. A door that stays open shows nothing new.
-  function stillDetecting(d, camerasOf) {
-    const t = now(), due = Math.floor((t - d.since) / STILL_MS);
-    if (["door", "window"].includes(d.type) || due <= d.stills) return;
-    d.stills = due;
-    const gap = STILL_MS - 10000;   // several sensors of one camera: still one a minute
-    const cameras = camerasFor(d.zoneIds.flatMap(z => camerasOf(z, d.entity)), gap, Math.min(MAX_STILL_PICTURES - (cur.askedStill || 0), MAX_PICTURES - cur.asked));
-    if (!cameras.length) return;
-    cur.askedStill = (cur.askedStill || 0) + cameras.length;
-    takePictures(addEvent("still", t, { of: d.event, type: d.type, name: d.name, zone: d.zone }), cameras, gap);
+  // Doors that opened a moment ago, pictures to hold, and the one a minute.
+  function pictureRound() {
+    const t = now();
+    for (const x of cur.due.filter(x => x.at <= t)) takePictures(x.event, x.cameras.filter(c => !(cur.keptAt[c] >= x.since)), 0, x.aside);
+    cur.due = cur.due.filter(x => x.at > t);
+    const going = [
+      ...Object.values(cur.detecting).filter(d => d.on).map(d => [d, d.event, false]),
+      ...others.filter(o => o.on && o.cameras).map(o => [o, o.id, true]),
+    ].filter(([d, eventId]) => !isDoor(d.type) && eventId && t - d.since < SEEN_FOR_MS);
+    for (const [d, eventId, aside] of going) {
+      const due = Math.floor((t - d.since) / STILL_MS);
+      if (due > (d.stills || 0) && (cur.askedStill || 0) < MAX_STILL_PICTURES) {
+        d.stills = due;
+        const before = cur.pictures.length;
+        // Several sensors of one camera: still one a minute.
+        keepHeld({ cameras: d.cameras.filter(c => !(t - cur.keptAt[c] < STILL_MS - 15000)) }, eventId, d.since, t, aside);
+        cur.askedStill = (cur.askedStill || 0) + cur.pictures.length - before;
+      }
+      const every = t - d.since < SEEN_FAST_FOR_MS ? SEEN_MS : SEEN_SLOW_MS;
+      for (const c of d.cameras) {
+        if (t - cur.cameraAt[c] < every) continue;
+        cur.cameraAt[c] = t;
+        deps.takePictures(cur.id, "held", [c]);
+      }
+    }
+  }
+  function dropHeld() {
+    for (const p of Object.values(cur.held).flat()) deps.deletePicture?.(p);
+    cur.held = {};
   }
 
   /* What the other zones detect, also before anything went off: [{ id, entity, alarms, type, name, zone, disarmed, at,
-   * until, on, times }]. An incident keeps a copy of what belongs to it in cur.aside. */
+   * until, on, since }]. Each time a sensor detects something is an entry of its own. An incident keeps a copy of what belongs to it in cur.aside. */
   const leadOf = a => a.leadMs ?? LEAD_MS;
   let others = cur?.aside || [];
   let lastOther = others.reduce((n, o) => Math.max(n, Number(o.id.slice(1))), 0);
@@ -87,49 +129,45 @@ function createAlarmIncidents(deps) {
       if (!found.has(m.entity_id)) found.set(m.entity_id, { m, zone, alarms: [] });
       found.get(m.entity_id).alarms.push(a);
     }
-    const started = new Set();
     for (const [entity, f] of found) {
       const last = others.findLast(o => o.entity === entity);
-      if (last && (last.on || (t - last.until < ASIDE_REPEAT_MS && last.disarmed === !!f.zone.disarmed))) {
+      if (last?.on) {
         last.disarmed = !!f.zone.disarmed;
-        if (!last.on) { last.times += 1; delete last.until; started.add(last.id); }
-        last.on = true;
         last.alarms = [...new Set([...last.alarms, ...f.alarms.map(a => a.id)])];
         continue;
       }
       const changed = Date.parse(f.m.last_changed) || t;
-      const other = { id: `a${++lastOther}`, entity, alarms: f.alarms.map(a => a.id), type: f.m.type, name: f.m.name || entity, zone: f.zone.zone_name, zoneId: f.zone.zone_raw_id, area: f.alarms[0].areaOf?.(f.zone.zone_raw_id) || f.zone.zone_name, disarmed: !!f.zone.disarmed, at: !last && changed <= t ? changed : t, on: true, times: 1 };
-      others.push(other);
-      started.add(other.id);
+      others.push({
+        id: `a${++lastOther}`, entity, alarms: f.alarms.map(a => a.id), type: f.m.type, name: f.m.name || entity, zone: f.zone.zone_name, zoneId: f.zone.zone_raw_id,
+        area: f.alarms[0].areaOf?.(f.zone.zone_raw_id) || f.zone.zone_name, disarmed: !!f.zone.disarmed,
+        at: changed > (last?.until || 0) && changed <= t ? changed : t, back: !!last && t - last.until < BACK_MS, on: true,
+      });
     }
     for (const o of others) {
       if (!o.on || found.has(o.entity)) continue;
+      const became = causes.has(o.entity);   // its zone was armed meanwhile: it goes on as a cause
+      if (!became && deps.isDetecting?.(o.entity) === null) continue;   // unavailable for a moment
       o.on = false;
-      o.until = t;
-      if (causes.has(o.entity)) o.became = true;   // its zone was armed meanwhile: it goes on as a cause
+      o.until = became ? t : endedAt(o.entity, o.at);
+      if (became) o.became = true;
+      else if (cur && o.cameras) end(o, o.id, o.until, true);
     }
     const lead = Math.min(MAX_LEAD_MS, Math.max(...alarms.map(leadOf), ...Object.values(cur?.alarms || {}).map(leadOf), 0));
     const since = (cur ? cur.started : t) - lead;
     others = others.filter(o => o.on || o.until >= since).slice(-MAX_ASIDE);
-    return started;
   }
-  function keepOthers(alarms, started) {
+  function keepOthers(alarms) {
     const since = o => cur.started - Math.max(...o.alarms.filter(id => cur.alarms[id]).map(id => leadOf(cur.alarms[id])));
     // Something that was on before and still is, such as a door left open all day, is not news.
     const mine = others.filter(o => o.alarms.some(id => cur.alarms[id]) && (o.at >= since(o) || o.until >= since(o)));
-    cur.aside = mine.slice(-MAX_ASIDE).map(o => ({ ...o }));
     // A picture when each begins, and of what was already going on when the alarm went off.
-    const first = !cur.asideSeen;
-    cur.asideSeen = true;
-    for (const o of cur.aside) {
-      if (!o.on || !(first || started.has(o.id))) continue;
-      const camerasOf = alarms.find(a => o.alarms.includes(a.id))?.camerasOf;
-      const cameras = camerasFor(camerasOf?.(o.zoneId, o.entity) || [], o.times > 1 ? BACK_GAP_MS : CAMERA_GAP_MS, MAX_ASIDE_PICTURES - (cur.askedAside || 0));
-      if (!cameras.length) continue;
-      for (const c of cameras) cur.cameraAt[c] = now();
-      cur.askedAside = (cur.askedAside || 0) + cameras.length;
-      deps.takePictures(cur.id, o.id, cameras);
+    for (const o of mine) {
+      if (!o.on || o.cameras) continue;
+      o.cameras = alarms.find(a => o.alarms.includes(a.id))?.camerasOf?.(o.zoneId, o.entity) || [];
+      o.since = now();
+      begin(o, o.id, true);
     }
+    cur.aside = mine.slice(-MAX_ASIDE).map(o => ({ ...o }));
   }
 
   // What HA did with the sirens: "set" to sound, "skipped" by their "Only run" choice, or still "waiting" for their delay.
@@ -151,11 +189,12 @@ function createAlarmIncidents(deps) {
 
   function update(alarms) {
     const active = alarms.filter(a => a.phase);
-    const started = noteOthers(alarms);
-    if (!cur && !active.length) return;
     const t = now(), before = JSON.stringify(cur);
+    if (cur) { cur.keptAt ||= {}; cur.held ||= {}; cur.due ||= []; }   // from before 0.05.36.57
+    noteOthers(alarms);
+    if (!cur && !active.length) return;
     if (!cur) {
-      cur = { id: `${t}`, started: t, triggeredAt: null, endedAt: null, quietSince: null, part: false, alarms: {}, events: [], lastEvent: 0, dropped: 0, pictures: [], asked: 0, cameraAt: {}, detecting: {}, sirens: {} };
+      cur = { id: `${t}`, started: t, triggeredAt: null, endedAt: null, quietSince: null, part: false, alarms: {}, events: [], lastEvent: 0, dropped: 0, pictures: [], asked: 0, cameraAt: {}, keptAt: {}, held: {}, due: [], detecting: {}, sirens: {} };
       deps.log(`Incident started: ${active.map(a => a.name).join(", ")}`);
     }
     const byId = new Map(alarms.map(a => [a.id, a]));
@@ -174,11 +213,8 @@ function createAlarmIncidents(deps) {
     const delays = active.filter(a => a.phase === "pending" && cur.alarms[a.id].phase === null);
     for (const [id, m] of Object.entries(seen)) {
       const last = cur.detecting[id];
-      if (last && (last.on || t - last.at < REPEAT_MS)) {
-        const stopped = !last.on && cur.events.find(e => e.id === last.stopped);
-        if (stopped) stopped.kind = "still";   // it had not really stopped
-        Object.assign(last, { on: true, at: t, stopped: null });
-        if (last.since) stillDetecting(last, m.alarm.camerasOf);
+      if (last && (last.on || !last.stopped)) {   // not stopped: it was unavailable, or its zone was disarmed, for a while
+        Object.assign(last, { on: true, at: t });
         continue;
       }
       // It may have been on for hours before it counted, such as a door that was open when the alarm was armed.
@@ -188,17 +224,18 @@ function createAlarmIncidents(deps) {
       const event = addEvent("detected", at, { type: m.type, name: m.name || id, zone, entity: id, area: m.alarm.areaOf?.(zoneIds[0]) || zone });
       if (event && delays.length) event.delay_s = Math.round((delays[0].ends_at - delays[0].since) / 1000);
       const back = !!last && t - last.at < BACK_MS;
-      cur.detecting[id] = { on: true, at: t, since: t, back, stills: 0, type: m.type, name: m.name || id, entity: id, zone, zoneIds, alarm: m.alarm.id, event: event?.id };
-      takePictures(event, zoneIds.flatMap(z => m.alarm.camerasOf(z, id)), back ? BACK_GAP_MS : CAMERA_GAP_MS);
+      const d = cur.detecting[id] = { on: true, at: t, since: t, back, type: m.type, name: m.name || id, entity: id, zone, cameras: [...new Set(zoneIds.flatMap(z => m.alarm.camerasOf(z, id)))], event: event?.id, stopped: null };
+      begin(d, d.event, false);
     }
     for (const [id, d] of Object.entries(cur.detecting)) {
-      if (!d.on || seen[id]) continue;
-      Object.assign(d, { on: false, at: t });
+      if (seen[id]) continue;
+      d.on = false;
       // A sensor in a zone that was just disarmed may still be detecting.
-      if (!d.since || deps.isDetecting?.(id) !== false) continue;
-      const event = addEvent("stopped", t, { of: d.event, type: d.type, name: d.name, zone: d.zone });
-      d.stopped = event?.id;
-      takePictures(event, d.zoneIds.flatMap(z => byId.get(d.alarm)?.camerasOf(z, id) || []), d.back ? BACK_GAP_MS : TRIGGER_GAP_MS);
+      if (d.stopped || !d.since || deps.isDetecting?.(id) !== false) continue;
+      const at = endedAt(id, d.since);
+      d.stopped = addEvent("stopped", at, { of: d.event, type: d.type, name: d.name, zone: d.zone, entity: id, area: cur.events.find(e => e.id === d.event)?.area })?.id || -1;
+      d.at = t;
+      end(d, d.event, at, false);
     }
 
     for (const [id, rec] of Object.entries(cur.alarms)) {
@@ -208,8 +245,10 @@ function createAlarmIncidents(deps) {
         if (!rec.triggered) rec.disarmedZones = a.disarmedZones || [];
         rec.triggered = true;
         cur.triggeredAt ||= a.since || t;
-        const event = addEvent("triggered", a.since || t, { alarm: id, name: a.name, after_delay: rec.phase === "pending" });
-        takePictures(event, a.zones.flatMap(z => z.matches.flatMap(m => a.camerasOf(z.zone_raw_id, m.entity_id))), TRIGGER_GAP_MS);
+        const delayed = rec.phase === "pending";
+        const event = addEvent("triggered", a.since || t, { alarm: id, name: a.name, after_delay: delayed });
+        // Without a delay, the detection that set it off has just had its picture.
+        if (delayed) takePictures(event?.id, a.zones.flatMap(z => z.matches.flatMap(m => a.camerasOf(z.zone_raw_id, m.entity_id))), TRIGGER_GAP_MS);
         rec.triggeredAt = a.since || t;
         for (const r of Object.values(rec.sirens || {})) if (r.done) r.done = [];
       }
@@ -232,7 +271,8 @@ function createAlarmIncidents(deps) {
       }
     }
 
-    keepOthers(alarms, started);   // after the causes, which come first for pictures
+    pictureRound();
+    keepOthers(alarms);   // after the causes, which come first for pictures
     const recs = Object.values(cur.alarms);
     if (recs.some(r => r.phase)) {
       cur.quietSince = null;
@@ -248,6 +288,10 @@ function createAlarmIncidents(deps) {
         cur = null;
       } else if (t - cur.quietSince >= (recs.every(r => !r.on) ? DISARMED_MS : QUIET_MS)) {
         cur.endedAt = cur.quietSince;
+        // Still detected when it is over, such as a person who disarmed it.
+        for (const d of Object.values(cur.detecting)) if (!d.stopped && !isDoor(d.type) && d.event) keepHeld(d, d.event, d.since + 5000, d.at, false);
+        for (const o of others) if (o.on && o.cameras && !isDoor(o.type)) keepHeld(o, o.id, o.since + 5000, t, true);
+        dropHeld();
         const done = cur;
         cur = null;
         deps.log(`Incident over: ${Object.values(done.alarms).map(r => r.name).join(", ")}`);
@@ -257,10 +301,15 @@ function createAlarmIncidents(deps) {
     if (JSON.stringify(cur) !== before) save();
   }
 
-  // picture: { name, at, file, media_id, ... } or null when the camera did not answer
+  // eventId: as given to takePictures(), "held" for one that is only held. picture: { entity_id, name, at, file, media_id, ... } or null when the camera did not answer
   function addPicture(incidentId, eventId, picture) {
-    if (cur?.id !== incidentId) return;
-    if (picture) cur.pictures.push({ ...picture, event: eventId });
+    if (cur?.id !== incidentId) { if (picture && eventId === "held") deps.deletePicture?.(picture); return; }
+    if (eventId === "held") {
+      if (!picture) return;
+      const held = [...(cur.held[picture.entity_id] || []), picture].sort((a, b) => a.at - b.at);
+      while (held.length > HOLD) deps.deletePicture?.(held.shift());
+      cur.held[picture.entity_id] = held;
+    } else if (picture) cur.pictures.push({ ...picture, event: eventId });
     else if (!String(eventId).startsWith("a")) cur.asked -= 1;
     save();
   }

@@ -449,9 +449,20 @@ function startHAListener() {
     }
   }
 
+  function inZoneGroup(entityId) {
+    return Object.keys(sensorToZones).some(id => {
+      const members = S.serverHaStates[id]?.attributes?.entity_id;
+      return Array.isArray(members) && members.includes(entityId);
+    });
+  }
+
   function onStateChanged(entityId, state) {
     const zones = sensorToZones[entityId];
-    if (!zones || !zones.length) return; // not a tracked sensor — fast exit
+    if (!zones || !zones.length) {
+      // A door in a sensor group that is on already does not change the group, but the incident report wants its times.
+      if (/^(binary_sensor|cover|lock)\./.test(entityId) && inZoneGroup(entityId)) S.scheduleAlarmTriggerCheck();
+      return; // not a tracked sensor — fast exit
+    }
     S.scheduleAlarmTriggerCheck();
 
     console.log(`[HA-Overwatch] Sensor state: ${entityId} → ${state} (affects ${zones.length} zone(s))`);

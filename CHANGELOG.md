@@ -4,6 +4,22 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.57] - 2026-12-22
+
+After this update, restart Home Assistant once. Until then, cameras that give Home Assistant only small pictures keep giving small ones.
+
+### Added
+- Incident report: when a camera gives only a small picture, a sharp one from its live video is added.
+
+### Changed
+- Incident report: the timeline has one line for each event, with its exact time in one column: every door opened and closed, every detection and its end, every trigger and clear, also in disarmed zones. Only cameras in one area that detect the same thing at the same moment share a line. The wording is shorter.
+- Incident report: pictures aim at the person. A door gets its picture a few seconds after it opens, unless someone is detected first, and the last picture of a detection is from just before it ended instead of after. The main picture is one with a person where there is one.
+- Incident report: pictures are as wide as the page in the PDF, and as wide as the email.
+
+### Fixed
+- Incident report: a door or sensor inside a Home Assistant group was missing when something else in the group was already on. The report now follows each member of a group.
+- Incident report: the end of a detection has the time the sensor reported, not the time it was noticed.
+
 ## [0.05.36.56] - 2026-12-22
 
 ### Fixed

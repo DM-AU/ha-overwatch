@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN, EVENT_TRIGGERED, HEADERS
 from .card import async_register_card
 from .report import async_register_reports
+from .still import StillView
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SWITCH, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.ALARM_CONTROL_PANEL]
@@ -38,6 +39,7 @@ async def _fetch_json(hass: HomeAssistant, url: str, timeout: int):
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     await async_register_card(hass)
     await async_register_reports(hass)
+    hass.http.register_view(StillView(hass))
     return True
 
 

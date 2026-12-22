@@ -6,10 +6,11 @@ const DETECTED = {
   person: "Person detected", animal: "Animal detected", vehicle: "Vehicle detected", motion: "Motion detected",
   door: "opened", window: "opened", smoke: "Smoke detected", gas: "Gas detected",
 };
-const TOGETHER_MS = 10000, MAX_TOGETHER_MS = 60000;   // detections in one area that follow each other are one entry, for a minute at most
-const MAX_ROWS = 40;                          // in the email; the PDF has them all
+const OWN_MS = 10000;        // a picture taken this soon after something stands below its line
+const TOGETHER_MS = 3000, ALL_MS = 10000;    // cameras in one area that detect the same thing this soon after each other are one line
+const AGAIN_MS = 3000;       // a sensor (not a door) that was off for less than this: "detected again", without a line for the gap
+const MAX_ROWS = 60;                          // in the email; the PDF has them all
 const MAX_PICTURES = 16;                      // in the email, so that it stays readable
-const MAX_LINES = 8, MAX_ASIDE_ROWS = 10;
 const MAX_ZONES = 8;
 const NOTES = {
   failed: "The PDF copy of this report could not be attached. The reason is in the add-on's log.",
@@ -94,120 +95,99 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
       ...Object.entries(quiet).map(([why, names]) => `${list(names)} not sounded: ${why}`)].filter(Boolean).join(". ")],
   ].filter(([, v]) => v);
 
-  // Each picture is shown once: the one from when it went off on top, the others beside what was detected.
-  const pictures = incident.pictures.map((p, i) => ({ ...p, cid: `picture${i + 1}@ha-overwatch` }));
-  const trigger = events.find(e => e.kind === "triggered")?.id;
-  const asides = [...(incident.aside || [])].sort((a, b) => a.at - b.at);
-  const ofOther = p => asides.some(o => o.id === p.event);
-  const main = pictures.find(p => p.event === trigger) || pictures.find(p => !ofOther(p)) || pictures[0];
-
-  const simple = e => {
-    if (e.kind === "armed" || e.kind === "disarmed") return [`${e.name} ${e.kind}`, e.by && e.by[0].toUpperCase() + e.by.slice(1)];
-    if (e.kind === "cleared") return [`${e.name} cleared`, e.why === "zone_disarmed" ? zoneDisarmed(e) : e.why === "nothing_detected" ? "Nothing was detected any more" : ""];
-    if (e.kind === "triggered") return [`${alarmTitle([e.name])} triggered`, e.after_delay ? "The entry delay ended" : ""];
-    if (e.kind === "siren_on") return [`${e.name} on`];
-    if (e.kind === "siren_off") return [`${e.name} off`];
-    const thing = (DETECTED[e.type] || "Something detected").replace(/ detected$/, "");   // still, stopped
-    if (e.kind === "still") return [isDoor(e) ? `${e.name} still open` : `${thing} still detected`, where(e)];
-    return [isDoor(e) ? `${e.name} closed` : `${thing} no longer detected`, where(e)];
+  /* The timeline: one line for each thing that happened, with its own time (the owner, D-058). A line is
+   * { at, head, red, soft: another zone, ids: its events }. */
+  const word = e => (DETECTED[e.type] || "Something detected").replace(/ detected$/, "");
+  const TAIL = { on: "detected", again: "detected again", off: "no longer detected" };
+  const base = e => (/\sdetected$/i.test(e.name) ? e.name.replace(/\s+detected$/i, "") : "");   // "Garage Person"
+  const place = e => (base(e).toLowerCase().endsWith(` ${word(e).toLowerCase()}`) ? base(e).slice(0, -word(e).length).trim() : e.name);
+  const says = (how, of) => {
+    const e = of[0];
+    if (isDoor(e)) return `${e.name} ${{ on: "opened", off: "closed" }[how]}`;
+    if (of.length > 1) return `${word(e)} ${TAIL[how]}: ${list(unique(of.map(place)))}`;
+    return base(e) ? `${base(e)} ${TAIL[how]}` : `${word(e)} ${TAIL[how]}, ${e.name}`;
   };
-  const where = e => isDoor(e) ? e.zone : `${e.zone}, ${e.name}`;
-
-  /* One row for each detection, from start to end, or for several that began shortly after each other in one area, such as
-   * five cameras that see the same person: the pictures taken while they went on, and the alarms they set off or let clear
-   * at the same moment. A door has its own row. A row is { at, head, detail (may have line breaks), red, soft, ids: its events }. */
-  const together = (e, at) => Math.abs(e.at - at) <= 1000;
-  const endOf = d => events.findLast(e => e.of === d.id && e.kind === "stopped");
-  const bursts = [];
-  for (const d of detections) {
-    const area = d.area || d.zone;
-    const last = isDoor(d) ? null : bursts.findLast(b => b.area === area);
-    if (last && d.at - last.latest <= TOGETHER_MS && d.at - last.found[0].at <= MAX_TOGETHER_MS) {
-      last.found.push(d);
-      last.latest = Math.max(last.latest, d.at, endOf(d)?.at || 0);
-    } else bursts.push({ area: isDoor(d) ? null : area, found: [d], latest: Math.max(d.at, endOf(d)?.at || 0) });
+  const lead = Math.max(0, ...recs.map(r => r.leadMs ?? 60000));
+  const seen = [];   // { at, how, e, soft, ids }
+  const became = (incident.aside || []).filter(o => o.became);
+  for (const e of detections) if (!became.some(o => o.entity === e.entity && Math.abs(o.at - e.at) < 1000)) seen.push({ at: e.at, how: "on", e, ids: [e.id] });
+  for (const e of events) if (e.kind === "stopped") seen.push({ at: e.at, how: "off", e, ids: [e.id] });
+  for (const o of incident.aside || []) {
+    if (o.at >= incident.started - lead) seen.push({ at: o.at, how: "on", e: o, soft: !o.became, ids: [o.id] });   // one that began long before only ends here
+    if (o.until && !o.became) seen.push({ at: o.until, how: "off", e: o, soft: true, ids: [o.id] });
   }
-  const span = (from, to) => to ? `${clock(from)} to ${clock(to)}` : clock(from);
-  const nameOf = (e, says) => isDoor(e) ? says : e.name.toLowerCase().includes(says.toLowerCase()) ? e.name : `${says}, ${e.name}`;
-  const limited = lines => lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), `${lines.length - MAX_LINES} more not shown`] : lines;
-  const taken = new Set();
-  const detectionRow = found => {
-    const d = found[0], ids = found.map(e => e.id);
-    const more = events.filter(e => ids.includes(e.of));
-    const ends = found.map(endOf), end = ends.every(Boolean) ? ends.reduce((a, b) => (b.at > a.at ? b : a)) : null;
-    const triggers = events.filter(e => e.kind === "triggered" && !e.after_delay && !taken.has(e) && found.some(f => together(e, f.at)));
-    const clears = end ? events.filter(e => e.kind === "cleared" && e.why === "nothing_detected" && !taken.has(e) && together(e, end.at)) : [];
-    // It cleared and went off again in between: not worth a line of its own.
-    const between = found.length > 1 && end ? events.filter(e => e.kind === "cleared" && e.why === "nothing_detected" && !taken.has(e) && !clears.includes(e) && e.at > d.at && e.at < end.at) : [];
-    const joined = [...more, ...triggers, ...clears, ...between];
-    for (const e of joined) taken.add(e);
-    const sensors = unique(found.map(e => e.entity || e.name));
-    const types = unique(found.map(what)).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t).replace(/ detected$/, ""));
-    const head = types.length > 1 ? `${list(types)} detected` : what(d);
-    const until = end ? `${isDoor(d) ? "Closed at" : "Until"} ${clock(end.at)} (${duration(end.at - d.at)})${clears.length ? `, then ${list(unique(clears.map(e => e.name)))} cleared` : ""}` : "";
-    return {
-      at: d.at, red: triggers.length > 0, ids: [...ids, ...joined.map(e => e.id)],
-      head: triggers.length ? `${head}, ${alarmTitle(unique(triggers.map(e => e.name)))} triggered` : head,
-      detail: [
-        ...(sensors.length === 1 ? [where(d) + (found.length > 1 ? `, ${found.length} times` : "")] : [
-          list(unique(found.map(e => e.zone))),
-          ...limited(sensors.map(id => {
-            const mine = found.filter(e => (e.entity || e.name) === id);
-            return `${clock(mine[0].at)}: ${nameOf(mine[0], what(mine[0]))}${mine.length > 1 ? `, ${mine.length} times` : ""}`;
-          })),
-        ]),
-        d.delay_s ? `Entry delay started, ${d.delay_s} seconds` : "",
-        until,
-      ].filter(Boolean).join("\n"),
-    };
+  seen.sort((a, b) => a.at - b.at);
+  const lastOff = {}, gone = new Set();
+  for (const x of seen) {
+    const id = x.e.entity || x.e.name;
+    if (x.how === "off") lastOff[id] = x;
+    else if (!isDoor(x.e) && x.at - lastOff[id]?.at < AGAIN_MS) { gone.add(lastOff[id]); x.how = "again"; }
+  }
+  // An alarm that clears says what is no longer detected, so that needs no line of its own.
+  const clears = events.filter(e => e.kind === "cleared" && e.why === "nothing_detected"), noLonger = new Map();
+  for (const c of clears) {
+    const stops = seen.filter(x => x.how === "off" && !x.soft && !isDoor(x.e) && Math.abs(x.at - c.at) <= 1500);
+    for (const x of stops) gone.add(x);
+    const words = unique(stops.map(x => word(x.e).toLowerCase()));
+    noLonger.set(c, words.length && !words.includes("something") ? `no ${words.join(" or ")} detected` : "nothing detected");
+  }
+  const lines = [];
+  for (const x of seen.filter(x => !gone.has(x))) {
+    const key = isDoor(x.e) ? null : [x.how, x.e.type, x.e.area || x.e.zone, !!x.soft, !!x.e.disarmed].join("/");
+    const same = key && lines.findLast(l => l.key === key && x.at - l.last <= TOGETHER_MS && x.at - l.at <= ALL_MS && !l.of.some(e => (e.entity || e.name) === (x.e.entity || x.e.name)));
+    if (same) { same.last = x.at; same.of.push(x.e); same.ids.push(...x.ids); }
+    else lines.push({ at: x.at, last: x.at, key, how: x.how, of: [x.e], soft: x.soft, ids: [...x.ids] });
+  }
+  const ALARM = {
+    armed: names => `${names} armed`, disarmed: names => `${names} disarmed`, siren_on: names => `${names} on`, siren_off: names => `${names} off`,
+    cleared: names => `${names} cleared`,
   };
-  // What the alarm's other zones in one area detected: one row for all of it, one line for each sensor.
-  const asideRow = found => {
-    const { disarmed } = found[0], zones = unique(found.map(o => o.zone));
-    const lines = unique(found.map(o => o.entity)).map(entity => {
-      const mine = found.filter(o => o.entity === entity), o = mine[0], last = mine.at(-1);
-      const times = mine.reduce((n, x) => n + x.times, 0), old = o.at < incident.started - 3600000;
-      return `${old ? `Until ${clock(last.until)}` : span(o.at, !last.became && last.until)}: ${nameOf(o, what(o))}${times > 1 ? `, ${times} times` : ""}`;
-    });
-    return {
-      at: found[0].at < incident.started - 3600000 ? found[0].until : found[0].at, soft: true, ids: found.map(o => o.id), detail: limited(lines).join("\n"),
-      head: `Also in ${list(zones)}${disarmed ? `, which ${zones.length > 1 ? "were" : "was"} disarmed` : ""}`,
-    };
-  };
-  const mainRows = [
-    ...bursts.map(b => detectionRow(b.found)),
-    ...events.filter(e => !taken.has(e) && e.kind !== "detected").map(e => {
-      const [head, detail = ""] = simple(e);
-      return { at: e.at, head, detail, red: e.kind === "triggered", ids: [e.id] };
-    }),
-  ];
-  // Rows of other zones stand between the main rows, in order of time. When that gives too many, each area gets one row,
-  // or two: before it began and after.
-  const groups = key => Object.values(asides.reduce((all, o) => { (all[key(o)] ||= []).push(o); return all; }, {}));
-  const zoneOf = o => `${o.area || o.zone}/${o.disarmed}`;
-  let asideGroups = groups(o => `${zoneOf(o)}/${o.at < started}/${mainRows.filter(r => r.at <= o.at).length}`);
-  if (asideGroups.length > MAX_ASIDE_ROWS) asideGroups = groups(o => `${zoneOf(o)}/${o.at < started}`);
-  const all = [...mainRows, ...asideGroups.map(asideRow)];
-  const place = r => (r.ids.length ? Math.min(...r.ids.map(id => events.findIndex(e => e.id === id))) : events.length);
-  all.sort((a, b) => a.at - b.at || place(a) - place(b));
+  for (const e of events) {
+    if (e.kind !== "triggered" && !ALARM[e.kind]) continue;
+    const why = { armed: e.by, disarmed: e.by, triggered: e.after_delay ? "entry delay ended" : "", cleared: e.why === "zone_disarmed" ? zoneDisarmed(e) : noLonger.get(e) }[e.kind] || "";
+    const same = lines.findLast(l => l.kind === e.kind && l.why === why && e.at - l.at <= 1000);
+    if (same) { same.names.push(e.name); same.ids.push(e.id); }
+    else lines.push({ at: e.at, kind: e.kind, why, names: [e.name], red: e.kind === "triggered", ids: [e.id] });
+  }
+  for (const d of detections) if (d.delay_s) lines.push({ at: d.at, head: `Entry delay started, ${d.delay_s} seconds`, ids: [] });
+  const ORDER = l => (l.of ? 0 : l.kind === "triggered" ? 2 : 1);
+  const all = lines.sort((a, b) => a.at - b.at || ORDER(a) - ORDER(b)).map(l => ({
+    at: l.at, red: l.red, soft: l.soft, ids: l.ids,
+    head: l.head || (l.of ? says(l.how, l.of) + (l.soft && l.of[0].disarmed ? " (disarmed)" : "")
+      : (l.kind === "triggered" ? `${alarmTitle(unique(l.names))} triggered` : ALARM[l.kind](list(unique(l.names)))) + (l.why ? ` - ${l.why}` : "")),
+  }));
 
-  const dropped = n => ({ head: `${n} more not shown`, detail: "", ids: [] });
+  // Each picture is shown once. On top: whoever set it off, rather a person than a door, and rather a sharp picture.
+  const pictures = incident.pictures.map((p, i) => ({ ...p, cid: `picture${i + 1}@ha-overwatch` })).sort((a, b) => a.at - b.at);
+  const BEST = ["person", "animal", "vehicle", "motion"];
+  const score = p => {
+    const e = detections.find(d => d.id === p.event), i = e ? BEST.indexOf(e.type) : -1;
+    return (e ? (i < 0 ? 5 : i) : events.some(x => x.id === p.event) ? 4 : 10) + (p.small ? 0.5 : 0);
+  };
+  const main = pictures.reduce((best, p) => (!best || score(p) < score(best) ? p : best), null);
+
+  const dropped = n => ({ head: `${n} more not shown`, ids: [] });
   if (incident.dropped) all.push(dropped(incident.dropped));
-  const oneCamera = unique(pictures.map(p => p.name)).length < 2;
   const caption = p => `${p.name}, ${clock(p.at)}`;
+  // A picture stands below what it is of, or, when it was taken before or long after that, below the last thing that had happened by then.
+  const lineOfPicture = p => all.find(r => r.ids.includes(p.event) && p.at >= r.at - 500 && p.at - r.at <= OWN_MS) || all.findLast(r => r.at && r.at <= p.at + 500) || all[0];
   for (const r of all) {
     r.time = r.at ? clock(r.at) : "";
-    r.pictures = pictures.filter(p => p !== main && r.ids.includes(p.event)).sort((a, b) => a.at - b.at)
-      .map(p => ({ ...p, caption: oneCamera ? clock(p.at) : caption(p) }));
+    r.pictures = pictures.filter(p => p !== main && lineOfPicture(p) === r).map(p => ({ ...p, caption: Math.abs(p.at - r.at) < 2000 ? p.name : caption(p) }));
   }
 
-  // The email shows the start and end of a long timeline, and a selection of the pictures: the main one, then one from each
-  // camera when it went off, then the first of each row, then the rest.
+  // The email shows the start and end of a long timeline, and a selection of the pictures: the main one, then the first from
+  // each camera, then each camera's second, and so on. Disarmed zones come after the others.
   const rows = all.length > MAX_ROWS ? [...all.slice(0, MAX_ROWS - 10), dropped(all.length - MAX_ROWS), ...all.slice(-10)] : all;
-  const rank = (r, i) => (r.red && i < unique(r.pictures.map(p => p.name)).length ? 0 : i + 1) + (r.soft ? 0.5 : 0);
+  const had = new Map(main ? [[main.name, 1]] : []);
+  const ranked = rows.flatMap(r => (r.pictures || []).map(p => {
+    const nth = had.get(p.name) || 0;
+    had.set(p.name, nth + 1);
+    return [nth + (r.soft ? 0.5 : 0), p];
+  })).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const chosen = new Set();
   let bytes = 0;
-  for (const p of [main, ...rows.flatMap(r => (r.pictures || []).map((p, i) => [rank(r, i), p])).sort((a, b) => a[0] - b[0]).map(x => x[1])]) {
+  for (const p of [main, ...ranked]) {
     if (!p || chosen.size >= MAX_PICTURES || bytes + (p.bytes || 0) > maxBytes) continue;
     bytes += p.bytes || 0;
     chosen.add(p.cid);
@@ -223,22 +203,22 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const text = [
     title, "", summary, incident.open?.length ? `\nStill open: ${list(incident.open)}` : "", "",
     ...facts.map(([k, v]) => `${k}: ${v}`), "", "What happened:",
-    ...rows.map(r => `${r.time || "..."}  ${r.head}${r.detail ? ` (${r.detail.replace(/\n/g, "; ")})` : ""}`),
+    ...rows.map(r => `${r.time || "..."}  ${r.head}`),
     "", notes, link, "", "Sent by HA Overwatch.",
   ].join("\n").replace(/\n{3,}/g, "\n\n");
 
   const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(p.caption || caption(p))}</p>`;
-  // Two beside each other, one alone as wide as the timeline, unless it is of another zone.
-  const grid = (pics, soft) => {
-    const half = soft || pics.length > 1;
-    const cells = pics.map(p => `<td valign="top" width="${half ? "50%" : "100%"}" style="padding:0 6px 12px 0">${picture(p)}</td>`);
+  // As wide as the email, or two beside each other when there are more than two.
+  const grid = pics => {
+    const half = pics.length > 2;
+    const cells = pics.map(p => `<td valign="top" width="${half ? "50%" : "100%"}" style="padding:0 ${half ? "6px" : "0"} 14px 0">${picture(p)}</td>`);
     if (half && cells.length % 2) cells.push(`<td width="50%"></td>`);
     const lines = [];
-    for (let i = 0; i < cells.length; i += 2) lines.push(`<tr>${cells.slice(i, i + 2).join("")}</tr>`);
+    for (let i = 0; i < cells.length; i += half ? 2 : 1) lines.push(`<tr>${cells.slice(i, i + (half ? 2 : 1)).join("")}</tr>`);
     return `<tr><td colspan="2">${table(lines.join(""))}</td></tr>`;
   };
   const selected = r => (r.pictures || []).filter(p => chosen.has(p.cid));
-  const lineOf = r => `<tr><td valign="top" style="${FONT}width:78px;padding:14px 0;font-size:14px;line-height:21px;color:#555b61;border-top:1px solid #e3e5e8;white-space:nowrap">${esc(r.time)}</td><td valign="top" style="${FONT}padding:14px 0 14px 12px;font-size:16px;line-height:22px;color:#17191c;border-top:1px solid #e3e5e8"><b style="color:${r.red ? "#b3141d" : r.soft ? "#555b61" : "#17191c"}">${esc(r.head)}</b>${r.detail ? `<br><span style="font-size:14px;line-height:20px;color:#454a50">${r.detail.split("\n").map(esc).join("<br>")}</span>` : ""}</td></tr>${selected(r).length ? grid(selected(r), r.soft) : ""}`;
+  const lineOf = r => `<tr><td valign="top" style="${FONT}width:84px;padding:11px 0;font-size:14px;line-height:22px;color:#555b61;border-top:1px solid #e3e5e8;white-space:nowrap">${esc(r.time)}</td><td valign="top" style="${FONT}padding:11px 0 11px 12px;font-size:16px;line-height:22px;border-top:1px solid #e3e5e8;color:${r.red ? "#b3141d" : r.soft ? "#555b61" : "#17191c"};font-weight:${r.soft ? "normal" : "bold"}">${esc(r.head)}</td></tr>${selected(r).length ? grid(selected(r)) : ""}`;
   const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">

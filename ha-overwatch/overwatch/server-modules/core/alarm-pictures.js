@@ -14,11 +14,14 @@ const FOLDER = "ha-overwatch";
 // HA makes a JPEG smaller in steps, down to the last one that is still at least this wide and high. Some cameras, such as
 // UniFi Protect's, choose the size themselves.
 const SIZE = { width: 960, height: 960 };
+const SMALL = 1000;   // narrower pictures do not show who someone is
 const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 S.zoneCameraIds = zoneCameraIds;
 S.detectingCameraIds = detectingCameraIds;
 S.saveCameraPicture = saveCameraPicture;
+S.saveStreamPicture = saveStreamPicture;
+S.deleteCameraPicture = p => fs.promises.unlink(p.file).catch(() => {});
 S.saveMediaFile = saveMediaFile;
 S.mediaFile = mediaFile;
 S.trimMediaFolder = trimMediaFolder;
@@ -48,10 +51,39 @@ async function saveCameraPicture(entity, folder, size = SIZE) {
   if (!fs.existsSync(MEDIA_DIR)) throw new Error("Home Assistant's media folder is not available");
   const at = Date.now();
   const { buf, contentType } = await S.fetchSnapshotFromHA(entity, size);
+  return savePicture(entity, folder, at, buf, contentType);
+}
+
+/* A sharp picture from the camera's live video, for cameras that only give small pictures. The integration takes it
+ * (integration/ha_overwatch/still.py). It is from a few seconds later, and longer when the video still has to start. */
+async function saveStreamPicture(entity, folder) {
+  const { buf, contentType } = await S.fetchSnapshotFromHA(entity, null, { path: `/api/ha_overwatch/still/${entity}`, timeoutMs: 20000 });
+  return savePicture(entity, folder, Date.now(), buf, contentType);
+}
+
+async function savePicture(entity, folder, at, buf, contentType) {
   const type = String(contentType).split(";")[0].trim().toLowerCase();
   if (!EXTENSIONS[type]) throw new Error(`${entity} sent ${type}, not a picture`);
   const { file, media_id } = await saveMediaFile(`${folder}/${at}-${crypto.randomBytes(4).toString("hex")}.${EXTENSIONS[type]}`, buf);
-  return { entity_id: entity, name: S.serverHaStates[entity]?.attributes?.friendly_name || entity, at, file, media_id, content_type: type, bytes: buf.length };
+  const width = type === "image/jpeg" ? jpegWidth(buf) : 0;
+  return { entity_id: entity, name: cameraName(entity), at, file, media_id, content_type: type, bytes: buf.length, ...(width && width < SMALL && { small: true }) };
+}
+
+// The camera's own name, without the stream's: "Porch", not "Porch High resolution channel".
+function cameraName(entity) {
+  const friendly = S.serverHaStates[entity]?.attributes?.friendly_name || entity;
+  const id = (S.haRegistry.entities || []).find(e => e.entity_id === entity)?.device_id;
+  const device = id && (S.haRegistry.devices || []).find(d => d.id === id), name = device && (device.name_by_user || device.name);
+  return name && friendly.toLowerCase().startsWith(name.toLowerCase()) ? name : friendly;
+}
+
+function jpegWidth(buf) {
+  for (let i = 2; i + 9 < buf.length && buf[i] === 0xff;) {
+    const marker = buf[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return buf.readUInt16BE(i + 7);
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return 0;
 }
 
 // Where a file goes, such as "incidents/abc/report.pdf". Its folder is made.
