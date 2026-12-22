@@ -610,7 +610,7 @@ function actionConditionText(a) {
   const mode = a.condition_mode || 'always';
   if (mode === 'night') return 'only at night';
   if (mode === 'time') return `only between ${a.time_after || '00:00'} and ${a.time_before || '23:59'}`;
-  if (mode === 'entity') return a.condition_entity ? `only when ${a.condition_entity} is on` : 'only when selected binary sensor is on';
+  if (mode === 'entity') return OW_OnOffPicker.text(haStates(), a.condition_entity, a.condition_state);
   return 'always';
 }
 function actionTurnOffText(a) {
@@ -648,7 +648,7 @@ function actionCommonControlsHtml(a) {
         <option value="always" ${a.condition_mode==='always'?'selected':''}>Always</option>
         <option value="night" ${a.condition_mode==='night'?'selected':''}>Night (sunset to sunrise)</option>
         <option value="time" ${a.condition_mode==='time'?'selected':''}>During time range</option>
-        <option value="entity" ${a.condition_mode==='entity'?'selected':''}>When binary sensor is on</option>
+        <option value="entity" ${a.condition_mode==='entity'?'selected':''}>When a toggle or sensor is on or off</option>
       </select></div>
     </div>
     <div id="act-cond-time-${a.id}" style="display:${a.condition_mode==='time'?'grid':'none'};grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
@@ -656,7 +656,7 @@ function actionCommonControlsHtml(a) {
       <div><label style="${AU.labelStyle}">Before</label><input id="act-time-before-${a.id}" type="time" value="${escH(a.time_before || '23:59')}" style="${AU.inputStyle}"/></div>
     </div>
     <div id="act-cond-entity-${a.id}" style="display:${a.condition_mode==='entity'?'block':'none'};margin-bottom:8px;">
-      <label style="${AU.labelStyle}">Binary sensor</label>${AU.entityAutocomplete(`act-cond-entity-ac-${a.id}`, a.condition_entity || '', 'binary_sensor.*', null, ['binary_sensor'])}
+      <div id="act-cond-entity-pick-${a.id}"></div>
     </div>
     ${actionTriggerFiltersHtml(a)}
   </div>`;

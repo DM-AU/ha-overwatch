@@ -50,6 +50,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm with no entry delay triggers at once and clears with its sensor, as before
 - [ ] With an entry delay the alarm counts down as Pending, disarming cancels it, and otherwise it goes off and runs its actions; an instant zone goes off at once
 - [ ] With a siren sounding for a Triggered alarm, disarming stops it within a second or two: the alarm, its zone, "disarm for", and the panel in Home Assistant
+- [ ] An action set to run only while a toggle is off runs with the toggle off and not with it on, from an alarm and from an automation
 - [ ] A siren set to silence when the alarm clears still stops by itself after its set time
 - [ ] In the alarm editor, "Send a test report" arrives as an email with a camera picture and a PDF that opens
 - [ ] With the incident report on, setting the alarm off and disarming it sends one email with a timeline and pictures; disarming during the entry delay sends none
@@ -61,6 +62,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With "Ask for a PIN" on and a person added, disarming that alarm, one of its zones, its group or all zones on a dashboard asks once; Cancel puts the switch back; a wrong PIN says so; Settings lists whose PIN was used
 - [ ] With someone chosen under "Instant alerts", "Send test" reaches the phone; when the alarm goes off the words arrive at once and a camera picture follows without a second sound; tapping it opens Overwatch
 - [ ] In the Automation Editor, a Notify action to a phone arrives with a picture and the chosen buttons; one made before opens, shows who it notifies, and still sends its words
+- [ ] Opening a notification on an iPhone shows moving video from the low-res camera within a few seconds
 - [ ] The notification's buttons disarm the zone, disarm the alarm for the set time and silence the sirens, and the notification then says so; after arming again, the old notification's button changes nothing
 - [ ] An alarm without "Ask for a PIN" disarms on a dashboard as before, and Home Assistant and automations disarm any alarm without a PIN
 - [ ] In the alarm editor each section opens and its summary matches; a saved alarm shows the same settings when opened again; Back asks before losing changes

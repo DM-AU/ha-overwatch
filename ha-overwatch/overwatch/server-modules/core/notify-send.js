@@ -80,9 +80,10 @@ async function sendAlert(alert, { test = false, camera } = {}) {
   const look = { tag: tagOf(at), url, critical: options.critical, buttons };
   remember(at, text.title, options.targets, buttons);
   // Taken meanwhile, and added phone by phone: one that cannot be reached holds up nobody else.
+  let live = null;      // for the test: a camera whose live video will be slow, and why
   let picture = null;   // for the test: what became of the picture, or null when not wanted or nobody can get one
   const shot = options.picture && options.targets.some(isPhone)
-    ? takePicture(chosenCamera(camera) || zoneCameras(zones)).then(s => { picture = s ? "sent" : "no camera"; return s; }, e => { console.warn(`[HA-Overwatch] Alert picture not sent: ${e.message}`); picture = e.message; return null; })
+    ? takePicture(chosenCamera(camera) || zoneCameras(zones)).then(s => { picture = s ? "sent" : "no camera"; if (s?.slow) live = { camera: S.serverHaStates[s.from]?.attributes?.friendly_name || s.from, slow: s.slow }; return s; }, e => { console.warn(`[HA-Overwatch] Alert picture not sent: ${e.message}`); picture = e.message; return null; })
     : Promise.resolve(null);
   const results = await Promise.all(options.targets.map(async target => {
     try { await deliver(target, { ...text, data: phoneData(look) }, test ? [] : RETRY_MS); }
@@ -92,7 +93,7 @@ async function sendAlert(alert, { test = false, camera } = {}) {
     return { target, ok: true };
   }));
   log(`Alert sent to ${results.filter(r => r.ok).length} of ${results.length}: ${text.title}`);
-  return { results, picture: results.some(r => r.ok && isPhone(r.target)) ? picture : null };
+  return { results, live, picture: results.some(r => r.ok && isPhone(r.target)) ? picture : null };
 }
 
 // The same notification again, silently, unless a button on it has been used meanwhile.
@@ -152,7 +153,9 @@ async function takePicture(cameras) {
     try {
       const { media_id } = await S.saveCameraPicture(camera, `alerts/${Date.now()}`);
       // Needs a sign-in to Home Assistant, which its phone app has.
-      return { camera, image: media_id.replace("media-source://media_source/", "/media/") };
+      const live = S.liveCamera(camera);
+      S.startLiveCamera(live.entity);
+      return { camera: live.entity, slow: live.slow, from: camera, image: media_id.replace("media-source://media_source/", "/media/") };
     } catch (e) { failed = e; }
   }
   throw failed;

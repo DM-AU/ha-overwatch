@@ -63,8 +63,26 @@ const quiet = phoneData({ tag: "t", critical: true, quiet: true, image: "/media/
 assert.deepStrictEqual([quiet.push.sound.volume, quiet.alert_once, quiet.image, quiet.entity_id, quiet.actions.length], [0, true, "/media/local/x.jpg", "camera.a", 3]);
 assert.strictEqual(phoneData({ tag: "t", quiet: true }).push.sound, "none");
 
-/* ── What a button does ── */
+/* ── The camera a phone plays live ── */
 const S = require(path.join(core, "shared"));
+const fs = require("fs");
+S.DATA_DIR = fs.mkdtempSync(path.join(require("os").tmpdir(), "ow-notify-"));
+fs.mkdirSync(path.join(S.DATA_DIR, "config"));
+fs.writeFileSync(path.join(S.DATA_DIR, "config", "cam_low_res.json"), JSON.stringify({ "camera.gate": "camera.gate_small", "camera.pool_high_resolution_channel": "camera.gone" }));
+const cam = (id, device_id, width, height, supported_features = 2) => { S.serverHaStates[id] = { entity_id: id, state: "idle", attributes: { width, height, supported_features } }; S.haRegistry.entities.push({ entity_id: id, device_id }); };
+Object.assign(S, { serverHaStates: {}, haRegistry: { entities: [] } });
+cam("camera.gate", "d1", 3840, 2160); cam("camera.gate_small", "d9", 640, 360);
+cam("camera.pool_high_resolution_channel", "d2", 2688, 1512); cam("camera.renamed", "d2", 640, 360); cam("camera.pool_package", "d2", 400, 400);
+cam("camera.yard_clear_lens_0", "d3"); cam("camera.yard_fluent_lens_0", "d3"); cam("camera.yard_fluent_lens_1", "d3");
+cam("camera.alone", "d4", 3840, 2160); cam("camera.still", "d5", 4608, 1728, 0); cam("camera.modest", "d6", 1280, 720);
+require(path.join(core, "live-camera"));
+const live = id => Object.values(S.liveCamera(id));
+assert.deepStrictEqual(live("camera.gate"), ["camera.gate_small", null], "the one chosen in the Zone Editor");
+assert.deepStrictEqual(live("camera.pool_high_resolution_channel"), ["camera.renamed", null], "chosen one is gone: same device, same shape");
+assert.deepStrictEqual(live("camera.yard_clear_lens_0"), ["camera.yard_fluent_lens_0", null], "same lens, by name");
+assert.deepStrictEqual([live("camera.alone"), live("camera.still"), live("camera.modest")], [["camera.alone", "large"], ["camera.still", "no video"], ["camera.modest", null]]);
+
+/* ── What a button does ── */
 const replies = [], did = [];
 const state = (id, st, changed = 0) => { S.serverHaStates[id] = { entity_id: id, state: st, last_changed: new Date(changed).toISOString() }; };
 const zonesAll = [{ id: "a", name: "Porch", sensors: ["binary_sensor.a"], sirens: ["siren.porch"] }, { id: "b", name: "Shed", sensors: [] }];

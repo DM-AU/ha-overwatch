@@ -67,6 +67,17 @@ server.listen(0, "127.0.0.1", async () => {
     write(before);
     console.log("ok   an update rewrites existing automations once; a siren another alarm uses stays on while that one is Triggered");
 
+    // Only when a toggle or sensor is on or off (D-056); one saved before the choice existed means on.
+    const only = async state => {
+      const a = alarm("c", "Cond", "Hi");
+      Object.assign(a.responses.triggered_armed.actions[0], { condition_mode: "entity", condition_entity: "input_boolean.holiday", condition_state: state });
+      await sync([a]);
+      return JSON.stringify(read().find(x => x.id === "ow_alarm_cond_triggered_armed_response")).match(/"entity_id":"input_boolean.holiday","state":"(\w+)"/)?.[1];
+    };
+    assert.deepStrictEqual([await only(undefined), await only("off"), await only("on")], ["on", "off", "on"]);
+    write(before);
+    console.log("ok   an action can depend on a toggle being on or off");
+
     const many = Array.from({ length: 10 }, (_, i) => alarm(`p${i}`, `Plain ${i}`));
     let r = await sync([...many, alarm("f", "Front", "Hello")]);
     assert(r.ok && r.pushed.length === 1 && r.stale_deleted.length === 1, JSON.stringify(r));

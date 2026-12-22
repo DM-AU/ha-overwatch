@@ -160,6 +160,7 @@ require("./server-modules/core/camera-snapshots");
 require("./server-modules/core/alarm-pictures");
 require("./server-modules/core/automation-monitor");
 require("./server-modules/core/alarm-pin-guard");
+require("./server-modules/core/live-camera");
 require("./server-modules/core/notify-send");
 require("./server-modules/core/notify-buttons");
 require("./server-modules/core/http-server");
