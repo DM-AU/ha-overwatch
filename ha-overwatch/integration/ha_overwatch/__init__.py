@@ -6,11 +6,11 @@ from datetime import timedelta
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from .const import DOMAIN, HEADERS
+from .const import DOMAIN, EVENT_TRIGGERED, HEADERS
 from .card import async_register_card
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as err:
         raise ConfigEntryNotReady(f"Cannot reach HA Overwatch add-on: {err}") from err
 
-    # Triggered state coordinator — polls /ow/triggered every 5s
+    # Triggered state coordinator — told by the add-on at once, and polls /ow/triggered every 5s
     triggered_coordinator = TriggeredCoordinator(hass, url)
     await triggered_coordinator.async_config_entry_first_refresh()
 
@@ -67,6 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "alarm_triggered_coordinator": alarm_triggered_coordinator,
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(hass.bus.async_listen(EVENT_TRIGGERED, triggered_coordinator.on_pushed))
     return True
 
 
@@ -97,15 +98,34 @@ class ZoneCoordinator(DataUpdateCoordinator):
 
 
 class TriggeredCoordinator(DataUpdateCoordinator):
-    """Polls /ow/triggered every 5s for zone triggered states."""
+    """Zone triggered states: the add-on sends each change as an event (D-049).
+
+    Polling /ow/triggered every 5s stays as a safety net for a missed event,
+    and is what marks the entities unavailable when the add-on stops.
+    """
 
     def __init__(self, hass: HomeAssistant, url: str) -> None:
         super().__init__(hass, _LOGGER, name="HA Overwatch Triggered",
             update_interval=timedelta(seconds=5))
         self.url = url
+        self._pushes = 0
+
+    @callback
+    def on_pushed(self, event: Event) -> None:
+        """The add-on reports the zones that just changed."""
+        zones = event.data.get("zones")
+        if not isinstance(zones, dict) or not self.last_update_success:
+            return
+        self._pushes += 1
+        # Not async_set_updated_data: that would put off the next poll each time.
+        self.data = {**(self.data or {}), **zones}
+        self.async_update_listeners()
 
     async def _async_update_data(self) -> dict:
+        pushes = self._pushes
         data = await _fetch_json(self.hass, f"{self.url}/ow/triggered", 5)
+        if pushes != self._pushes:
+            return self.data  # a change arrived during the request, so this answer may be older
         return data if isinstance(data, dict) else {}
 
 

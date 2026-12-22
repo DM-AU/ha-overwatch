@@ -9,3 +9,5 @@ HEADERS = {"X-Overwatch-Key": API_KEY}
 EVENT_COMMAND = "ha_overwatch_command"
 # Must match TIMER_EVENT there.
 EVENT_TIMER = "ha_overwatch_timer_command"
+# Must match TRIGGERED_EVENT there. Sent by the add-on.
+EVENT_TRIGGERED = "ha_overwatch_zones_triggered"

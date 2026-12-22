@@ -47,6 +47,9 @@ node scripts/test-ha-filters.js
 echo "== Direct-port state delta tests"
 node scripts/test-states-delta.js
 
+echo "== Zone trigger push tests"
+node scripts/test-zone-trigger-push.js
+
 echo "== Start server"
 DATA_DIR="$(mktemp -d)"
 mkdir -p "$DATA_DIR/config/zones"

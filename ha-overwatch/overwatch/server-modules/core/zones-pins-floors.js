@@ -15,6 +15,7 @@ S.loadAlarms = loadAlarms;
 S.saveAlarms = saveAlarms;
 S.isTriggeredStateValue = isTriggeredStateValue;
 S.buildTriggeredSnapshot = buildTriggeredSnapshot;
+S.allZoneTriggerSourceIds = allZoneTriggerSourceIds;
 S.buildTriggeredDetailSnapshot = buildTriggeredDetailSnapshot;
 S.stateEntityOnAny = stateEntityOnAny;
 S.alarmSwitchEntityIds = alarmSwitchEntityIds;
@@ -264,6 +265,13 @@ function zoneTriggerSourceIds(zone, doorPins = loadPins("door_pins"), ghosted = 
     doorPinTriggerEntityIds(pin).forEach(entityId => out.add(entityId));
   }
   return [...out].filter(id => !ghosted || !ghosted.has(id));
+}
+
+function allZoneTriggerSourceIds() {
+  const doorPins = loadPins("door_pins");
+  const zones = loadZones();
+  const ghosted = ghostedEntityIds(zones);
+  return new Set(zones.flatMap(zone => zoneTriggerSourceIds(zone, doorPins, ghosted)));
 }
 
 function buildTriggeredSnapshot() {

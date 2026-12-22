@@ -6,6 +6,7 @@ const { createHAConnection } = require("../ha-connection");
 const { createAlarmRules } = require("./alarm-rules");
 const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createAlarmPause } = require("./alarm-pause");
+const { createZoneTriggerPush } = require("./zone-trigger-push");
 const { jsonFile } = require("./json-file");
 const S = require("./shared");
 
@@ -13,6 +14,7 @@ S.startHAListener = startHAListener;
 
 const COMMAND_EVENT = "ha_overwatch_command"; // must match EVENT_COMMAND in the integration's const.py
 const TIMER_EVENT = "ha_overwatch_timer_command"; // EVENT_TIMER there
+const TRIGGERED_EVENT = "ha_overwatch_zones_triggered"; // EVENT_TRIGGERED there
 
 /* ─── SERVER-SIDE HA STATE LISTENER ────────────────────────── */
 // Keeps a persistent server-to-HA WebSocket connection through the Supervisor
@@ -52,6 +54,14 @@ function startHAListener() {
   let   sensorToZones  = {};  // entityId -> [zone, ...] for fast lookup
   let   zoneCacheTimer = null; // tracked so we don't stack intervals on reconnect
 
+  // Zone triggers go to the HA integration at once (zone-trigger-push.js, D-049).
+  const zoneTriggerPush = createZoneTriggerPush({
+    isActive: S.isTriggeredStateValue,
+    sourceIds: S.allZoneTriggerSourceIds,
+    snapshot: S.buildTriggeredSnapshot,
+    send: zones => haConn.send({ type: "fire_event", event_type: TRIGGERED_EVENT, event_data: { zones } }),
+  });
+
   function refreshZoneCache() {
     cachedZones   = S.loadZones();
     sensorToZones = {};
@@ -61,6 +71,7 @@ function startHAListener() {
         sensorToZones[sid].push(zone);
       });
     });
+    zoneTriggerPush.refreshSources();
     const sensorCount = Object.keys(sensorToZones).length;
     console.log(`[HA-Overwatch] Zone cache: ${cachedZones.length} zones, ${sensorCount} unique sensors tracked`);
   }
@@ -71,6 +82,7 @@ function startHAListener() {
     Object.keys(S.serverHaStates).forEach(k => delete S.serverHaStates[k]);
     S.markHaStatesReset();
     S.cameraBackoff.clear();
+    zoneTriggerPush.stop();
     refreshZoneCache();
     if (zoneCacheTimer) clearInterval(zoneCacheTimer);
     zoneCacheTimer = setInterval(refreshZoneCache, 60000); // keep cache fresh
@@ -97,6 +109,7 @@ function startHAListener() {
     if (msg.type === "result" && Array.isArray(msg.result)) {
       if (S.handleHARegistryResult(msg)) return;
       S.replaceServerHaStatesFromArray(msg.result, "websocket get_states");
+      zoneTriggerPush.start();
       // Seed triggered zone state from current HA states — catches sensors already on at startup
       // Without this, zones stay un-triggered until the next state_changed event
       let seeded = 0;
@@ -132,8 +145,10 @@ function startHAListener() {
       // Before the new state is stored, so a door that pauses an alarm does not set it off first.
       alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       // Keep full state cache up to date
+      const previous = S.serverHaStates[entity_id]?.state;
       S.serverHaStates[entity_id] = new_state;
       S.noteHaStateChange(entity_id);
+      zoneTriggerPush.onState(entity_id, previous, new_state.state);
       const inZone = !!sensorToZones[entity_id]?.length;
       if (inZone) {
         console.log(`[HA-Overwatch] state_changed: ${entity_id} → ${new_state.state} (zone sensor)`);

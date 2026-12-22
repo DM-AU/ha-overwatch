@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.38] - 2026-12-22
+
+Restart Home Assistant once after this update.
+
+### Fixed
+- Automations that start when a zone is triggered, such as turning on lights, now start at once. They used to wait for a check every 5 seconds, so they were up to 5 seconds late, and a detection shorter than that could be missed. Nothing in the automations themselves needs changing.
+
 ## [0.05.36.37] - 2026-12-22
 
 ### Added
