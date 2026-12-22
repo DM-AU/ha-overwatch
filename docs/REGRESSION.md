@@ -36,7 +36,7 @@ Run on the live system after each update. Always run the first three groups; run
 ## Home Assistant sync
 
 - [ ] Toggling an alarm or zone in HA updates the panel within 2 s, and the reverse
-- [ ] Each alarm has an alarm panel in Home Assistant; arming and disarming it changes the alarm, its switch and its zones, a Partial alarm lists `disarmed_zones`, and the dashboard's status bar is unaffected
+- [ ] Each alarm has an alarm panel in Home Assistant; arming and disarming it changes the alarm, its switch and its zones, a Partial alarm shows "Armed custom bypass" and lists `disarmed_zones`, pressing Away on it arms every zone, and the dashboard's status bar is unaffected
 - [ ] Status dropdown, clock button on an Armed alarm: a plus button disarms it, a second press adds time, and it arms again when the countdown ends
 - [ ] The same on a Disarmed alarm arms it at the end; Stop puts either alarm back as it was; arming the alarm by hand ends its timer
 - [ ] A timer keeps its end time through a restart of the add-on and of Home Assistant

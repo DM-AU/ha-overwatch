@@ -4,7 +4,8 @@ A panel holds no state of its own. On or off is the alarm's switch
 (switch.overwatch_alarm_<id>), and arming or disarming the panel turns that
 switch on or off, so both always agree and the add-on's rules apply (D-038).
 Partial and Triggered come from the add-on. HA has no Partial state: a Partial
-alarm shows as armed, with the disarmed zones in the attributes (D-040).
+alarm shows as "Armed custom bypass", with the disarmed zones in the attributes
+(D-040).
 
 Timers run in the add-on (D-041). The services here only pass a button press on
 to it; the attributes show what it reports back.
@@ -29,6 +30,9 @@ from .const import DOMAIN, EVENT_TIMER
 from . import AlarmEffectiveCoordinator, AlarmTriggeredCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+# Seconds the add-on gets to change the zones after a press.
+REFRESH_DELAY = 1
 
 
 def _unique_id(alarm: dict) -> str:
@@ -95,6 +99,7 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
         self._alarm_id = alarm["id"]
         self._switch = f"switch.overwatch_alarm_{self._alarm_id}"
         self._triggered = triggered
+        self._refresh_timer = None
         self.entity_id = f"alarm_control_panel.overwatch_alarm_{self._alarm_id}"
         self._attr_unique_id = _unique_id(alarm)
         self._attr_name = f"Alarm: {alarm.get('name') or self._alarm_id}"
@@ -108,6 +113,7 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        self.async_on_remove(self._cancel_refresh)
         self.async_on_remove(self._triggered.async_add_listener(self.async_write_ha_state))
         self.async_on_remove(
             async_track_state_change_event(self.hass, [self._switch], self._switch_changed))
@@ -116,6 +122,25 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
     def _switch_changed(self, event) -> None:
         self.async_set_context(event.context)
         self.async_write_ha_state()
+        self._refresh_soon()
+
+    @callback
+    def _refresh_soon(self) -> None:
+        """Show the add-on's answer to a press now rather than at the next poll."""
+        self._cancel_refresh()
+
+        async def _refresh(_now) -> None:
+            self._refresh_timer = None
+            # async_request_refresh would hold a second press back for up to 10 s.
+            await self.coordinator.async_refresh()
+
+        self._refresh_timer = async_call_later(self.hass, REFRESH_DELAY, _refresh)
+
+    @callback
+    def _cancel_refresh(self) -> None:
+        if self._refresh_timer:
+            self._refresh_timer()
+            self._refresh_timer = None
 
     def _find(self, coordinator) -> dict:
         for alarm in (coordinator.data or {}).get("alarms", []):
@@ -137,7 +162,13 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             return AlarmControlPanelState.DISARMED
         if self._triggered.last_update_success and self._find(self._triggered).get("triggered_armed"):
             return AlarmControlPanelState.TRIGGERED
+        if self._partial:
+            return AlarmControlPanelState.ARMED_CUSTOM_BYPASS
         return AlarmControlPanelState.ARMED_AWAY
+
+    @property
+    def _partial(self) -> bool:
+        return self._find(self.coordinator).get("state") == "partial"
 
     @property
     def extra_state_attributes(self) -> dict:
@@ -151,8 +182,8 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
                 for z in self._find(self._triggered).get("triggered_zones", [])
                 if z.get("armed")
             ]
-        # The add-on reports up to 5 s after the switch: a Disarmed alarm is never Partial.
-        if self.alarm_state in (None, AlarmControlPanelState.DISARMED):
+        # The add-on reports a moment after the switch: a Disarmed alarm is never Partial.
+        if not self._partial or self.alarm_state in (None, AlarmControlPanelState.DISARMED):
             disarmed = []
         return {
             "partial": bool(disarmed),
@@ -174,6 +205,8 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
         await self.hass.services.async_call(
             "switch", "turn_on" if on else "turn_off", {"entity_id": self._switch},
             blocking=True, context=self._context)
+        # Arming a Partial alarm does not change its switch, which is on already.
+        self._refresh_soon()
 
     async def async_add_alarm_time(self, minutes: int) -> None:
         await self._timer("add", minutes=minutes)
@@ -192,9 +225,4 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             {"alarm_id": self._alarm_id, "action": action,
              "by": user.name if user else "Home Assistant", **data},
             context=self._context)
-
-        # Show the result now rather than at the next poll.
-        async def _refresh(_now) -> None:
-            await self.coordinator.async_request_refresh()
-
-        self.async_on_remove(async_call_later(self.hass, 0.5, _refresh))
+        self._refresh_soon()
