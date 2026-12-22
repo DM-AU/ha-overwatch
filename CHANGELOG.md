@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.33] - 2026-12-22
+
+### Added
+- The zone pop-up on the floor plan lists every alarm the zone is in, each with its state and a toggle. Tapping an alarm's name or its clock opens the timer: the plus buttons, the countdown, Stop and Stay Disarmed.
+
+### Changed
+- In the zone pop-up the zone's own Arm and Disarm buttons are larger, with red for Armed and green for Disarmed as everywhere else, and the zone's state is shown beside its name. The pop-up is a little wider and stays inside the screen.
+
 ## [0.05.36.32] - 2026-12-22
 
 Restart Home Assistant once after this update, then refresh any open Home Assistant page.

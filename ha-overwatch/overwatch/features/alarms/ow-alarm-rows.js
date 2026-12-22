@@ -1,4 +1,4 @@
-/* HA Overwatch: alarms in the status overlay, each with its state, its zones, a toggle and a timer (D-041).
+/* HA Overwatch: alarms in the status overlay and the zone pop-up, each with its state, its zones, a toggle and a timer (D-041).
  * Classic script sharing globals with the dashboard runtime; loaded after ow-alarm-zone-state.js.
  * The timers themselves run on the server (server-modules/core/alarm-timers.js); this only shows them
  * and passes on button presses. */
@@ -16,6 +16,7 @@ let owAlarmTicker = null;
 let owAlarmLastPoll = 0;
 const owAlarmOpen = new Set();   // alarms whose timer buttons are showing
 const owAlarmZonesOpen = new Set(); // alarms whose zones are showing
+const owZonePopupAlarmOpen = new Set(); // the same as owAlarmOpen, for the zone pop-up
 
 async function loadAlarmRows() {
   try {
@@ -135,7 +136,9 @@ function alarmZonesHtml(alarm, zoneIds, lock) {
 
 const ALARM_ROW_COLOURS = { armed: "#ff6b61", partial: "#ff9f0a", disarmed: "#32d74b", arming: "#ff9f0a", pending: "#ff9f0a", triggered: "#ff6b61" };
 
-function alarmRowHtml(alarm) {
+// With inPopup the row is for the zone pop-up: its name opens the timer, and its zones and last
+// trigger are left to the status overlay.
+function alarmRowHtml(alarm, inPopup) {
   const eff = window.OW_Alarms.getAlarmEffectiveState(alarm);
   const timer = owAlarmTimers.get(alarm.id);
   const off = eff.state === "disarmed";
@@ -147,8 +150,8 @@ function alarmRowHtml(alarm) {
   const label = { armed: "Armed", partial: "Partial", disarmed: "Disarmed", arming: "Arming", pending: "Pending", triggered: "Triggered" }[state];
   const id = escapeHtml(alarm.id), name = escapeHtml(alarm.name || alarm.id);
   const lock = canArmDisarm() ? "" : "disabled";
-  const open = owAlarmOpen.has(alarm.id);
-  const zonesOpen = owAlarmZonesOpen.has(alarm.id);
+  const open = (inPopup ? owZonePopupAlarmOpen : owAlarmOpen).has(alarm.id);
+  const zonesOpen = !inPopup && owAlarmZonesOpen.has(alarm.id);
   const total = eff.selectedZoneIds.length;
   const detail = trigger?.state === "arming"
     ? `Armed in <span data-alarm-goes-off="${id}">${alarmTimeLeft(trigger)}</span>`
@@ -174,7 +177,9 @@ function alarmRowHtml(alarm) {
     <div class="ow-alarm-row" data-alarm-id="${id}">
       <div class="ow-alarm-head">
         <span class="zone-list-dot${trigger ? " flashing" : ""}" style="background:${colour};flex-shrink:0;"></span>
-        <button type="button" class="ow-alarm-name" data-alarm-act="zones" aria-expanded="${zonesOpen}" title="Show the zones">
+        <button type="button" class="ow-alarm-name" ${inPopup
+          ? `data-alarm-act="open" aria-expanded="${open}" title="Timer"`
+          : `data-alarm-act="zones" aria-expanded="${zonesOpen}" title="Show the zones"`}>
           <span>${name}<small>${detail}</small></span>
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
@@ -186,15 +191,26 @@ function alarmRowHtml(alarm) {
           <input type="checkbox" data-alarm-toggle aria-label="Arm ${name}" ${off ? "" : "checked"} ${lock}>
           <span class="zone-toggle-track"></span>
         </label>
-      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
+      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger && !inPopup ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
     </div>`;
 }
 
 // Draws the rows again only when something other than the countdown changed.
 function renderAlarmRows() {
-  const host = document.getElementById("statusDdAlarms");
-  if (!host || !window.OW_Alarms) return;
-  const html = owAlarmList.map(alarmRowHtml).join("");
+  if (!window.OW_Alarms) return;
+  drawAlarmRows(document.getElementById("statusDdAlarms"), () => owAlarmList.map(a => alarmRowHtml(a, false)).join(""));
+  const popup = document.getElementById("zpAlarms");
+  drawAlarmRows(popup, () => {
+    const rows = owAlarmList
+      .filter(a => window.OW_Alarms.getAlarmEffectiveState(a).selectedZoneIds.includes(popup.dataset.zoneId))
+      .map(a => alarmRowHtml(a, true));
+    return rows.length ? `<h2>Alarms this zone is in</h2>${rows.join("")}` : "";
+  });
+}
+
+function drawAlarmRows(host, build) {
+  if (!host) return;
+  const html = build();
   const key = html.replace(/(data-alarm-(?:left|goes-off)="[^"]*">)[^<]*/g, "$1");
   if (host._owKey === key) return;
   host._owKey = key;
@@ -236,21 +252,31 @@ async function toggleAlarmRow(alarm, box) {
     box.checked = false; // on only once it really is armed
     if (!await armAlarmChecked(alarm)) return;
   }
-  document.querySelectorAll("#statusDdAlarms").forEach(host => { host._owKey = null; });
+  document.querySelectorAll("#statusDdAlarms, #zpAlarms").forEach(host => { host._owKey = null; });
   setTimeout(renderAlarmRows, 300);
   setTimeout(pollAlarmTimers, 800); // arming or disarming by hand ends a timer
 }
 
 // The dropdown rebuilds its body on opening; this fills in the alarms part and handles its buttons.
 function mountAlarmRows() {
-  const host = document.getElementById("statusDdAlarms");
+  bindAlarmRows(document.getElementById("statusDdAlarms"), owAlarmOpen);
+  loadAlarmRows();
+  pollAlarmTimers();
+}
+
+// The zone pop-up calls this each time it draws itself.
+function mountZonePopupAlarms() {
+  bindAlarmRows(document.getElementById("zpAlarms"), owZonePopupAlarmOpen);
+}
+
+function bindAlarmRows(host, timersOpen) {
   if (!host) return;
   host.addEventListener("click", e => {
     const btn = e.target.closest("[data-alarm-act]");
     if (!btn) return;
     const id = btn.closest("[data-alarm-id]").dataset.alarmId;
     if (btn.dataset.alarmAct === "open") {
-      if (!owAlarmOpen.delete(id)) owAlarmOpen.add(id);
+      if (!timersOpen.delete(id)) timersOpen.add(id);
       renderAlarmRows();
     } else if (btn.dataset.alarmAct === "zones") {
       if (!owAlarmZonesOpen.delete(id)) owAlarmZonesOpen.add(id);
@@ -270,8 +296,6 @@ function mountAlarmRows() {
     if (alarm) toggleAlarmRow(alarm, e.target);
   });
   renderAlarmRows();
-  loadAlarmRows();
-  pollAlarmTimers();
 }
 
 loadAlarmRows();
