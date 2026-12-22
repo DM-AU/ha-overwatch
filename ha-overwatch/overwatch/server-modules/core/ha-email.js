@@ -10,6 +10,7 @@ const S = require("./shared");
 
 S.sendHaMessage = sendHaMessage;
 S.messageTargets = messageTargets;
+S.isPlainMessageTarget = isPlainMessageTarget;
 
 const registry = () => (S.haRegistry?.entities || []).filter(e => e.entity_id.startsWith("notify.") && !e.disabled_by);
 const label = e => S.serverHaStates[e.entity_id]?.attributes?.friendly_name || e.name || e.original_name || e.entity_id;
@@ -23,6 +24,11 @@ function smtpEntitiesFor(action) {
   // The same account may have been added twice: one message for each recipient.
   return registry().filter(e => e.platform === "smtp" && slug(devices.get(e.device_id)) === name && S.serverHaStates[e.entity_id]?.state !== "unavailable")
     .filter(e => !seen.has(label(e)) && seen.add(label(e))).map(e => e.entity_id);
+}
+
+// Whether a target takes no options, only words: a notify entity, or an old SMTP action.
+function isPlainMessageTarget(target) {
+  return !!S.serverHaStates[target] || registry().some(e => e.entity_id === target) || smtpEntitiesFor(target).length > 0;
 }
 
 // message: { subject, text, html, pictures: [{ media_id, content_type, cid, file }] }

@@ -155,18 +155,15 @@ function actionCard(a, idx, total) {
   }
 
   if (a.type === 'notify') {
-    const notifyEnts = AU.notifyEntities();
     inner = `
-      <div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Service</label>
-        ${notifyEnts.length ? AU.searchableCheckboxList([a.target].filter(Boolean),notifyEnts.map(e=>({entity_id:e.entity_id,name:e.entity_id.replace('notify.',''),state:e.state})),`act-notify-target-${a.id}`,true) : AU.entityAutocomplete(`act-notify-ac-${a.id}`,a.target||'','notify.*',null,['notify'])}
-      </div>
       <div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Message</label>
         <textarea id="act-notify-msg-${a.id}" rows="3" style="${AU.inputStyle}resize:vertical;"
-          placeholder="Alert message… ({{ trigger.entity_id }} for dynamic values)">${AU.escH(a.message||'')}</textarea>
-        <div style="font-size:10px;color:#444;margin-top:3px;">💡 <code style="color:#555;">{{ trigger.entity_id }}</code> · <code style="color:#555;">{{ states('x') }}</code> · <span id="act-notify-template-${a.id}" style="color:#0064d2;cursor:pointer;">📋 Presets ▾</span></div>
+          placeholder="Alert message… ({{ trigger.to_state.name }} is the name of what started it)">${AU.escH(a.message||'')}</textarea>
+        <div style="font-size:10px;color:#444;margin-top:3px;">💡 <code style="color:#555;">{{ trigger.to_state.name }}</code> · <code style="color:#555;">{{ states('x') }}</code> · <span id="act-notify-template-${a.id}" style="color:#0064d2;cursor:pointer;">📋 Presets ▾</span></div>
         <div id="act-notify-presets-${a.id}" style="display:none;margin-top:6px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:7px;padding:8px;"></div>
       </div>
-      <div><label style="${AU.labelStyle}">Title (optional)</label><input id="act-notify-title-${a.id}" type="text" value="${AU.escH(a.title||'')}" placeholder="HA-Overwatch Alert" style="${AU.inputStyle}"/></div>`;
+      <div><label style="${AU.labelStyle}">Title (optional)</label><input id="act-notify-title-${a.id}" type="text" value="${AU.escH(a.title||'')}" placeholder="HA-Overwatch Alert" style="${AU.inputStyle}"/></div>
+      <div style="margin-top:12px;"><label style="${AU.labelStyle}">Who to notify</label><div id="act-notify-options-${a.id}"></div></div>`;
   }
 
   if (a.type === 'arm') {

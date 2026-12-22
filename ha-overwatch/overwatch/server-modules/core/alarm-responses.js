@@ -515,7 +515,6 @@ function _sanitizeManagedAutomationDraft(auto, zoneList = [], groupList = []) {
       a.entity_ids_zone = _pruneZoneStoredEntityIds(a, key, zoneList, groupList, floorList);
     }
     if (a.entity_id && (!_serverEntityKnown(a.entity_id) || _serverEntityHidden(a.entity_id))) a.entity_id = '';
-    if (a.target && (!_serverEntityKnown(a.target) || _serverEntityHidden(a.target))) a.target = '';
     if (!a.maintain_interval) a.maintain_interval = '00:00:20';
   });
   return clean;

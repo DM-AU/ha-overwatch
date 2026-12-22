@@ -9,6 +9,7 @@
 .own-details { margin-top: 10px; }
 .own-field { display: block; margin: 6px 0; font-size: 13px; color: #c4c8cc; }
 .own-field input { display: block; width: 110px; margin-top: 6px; padding: 9px 10px; border: 1px solid #3a3d41; border-radius: 8px; background: #1b1d1f; color: #fff; font-size: 15px; }
+.own-field select { display: block; width: 100%; max-width: 420px; min-height: 40px; margin-top: 6px; padding: 0 10px; border: 1px solid #3a3d41; border-radius: 8px; background: #1b1d1f; color: #fff; font-size: 14px; }
 .own-help { margin: 4px 0 8px; font-size: 12px; line-height: 1.45; color: #a9adb2; }
 .own-test { min-height: 40px; margin: 6px 8px 0 0; padding: 0 16px; border: 1px solid #3a3d41; border-radius: 8px; background: #24272a; color: #e4e6e8; font-size: 14px; cursor: pointer; }
 .own-test:disabled { opacity: 0.6; cursor: default; }
