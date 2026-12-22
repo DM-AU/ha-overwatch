@@ -91,6 +91,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-039 Partial, no Bypassed** (2026-12-22, the owner; amends D-012). Alarms gain the state Partial. Zones are only Armed or Disarmed; Bypassed is dropped because a zone disarmed by hand is no different from any other Disarmed zone (D-038). The alarm state sensors say `armed`, `partial` and `disarmed` instead of `armed_full` and `armed_partial`.
 
+**D-040 Alarm panels mirror the alarm switches** (2026-12-22). Each alarm has a Home Assistant alarm panel beside its switch. The panel keeps no state: on or off is the switch, so the two cannot disagree. Home Assistant has no Partial state, so Partial shows as `armed_away` with attributes `partial` and `disarmed_zones`; `armed_away` is the only arming mode. A panel is unavailable while the add-on cannot be reached, because arming would then arm no zone. The dashboard's automatic choice of an alarm panel skips Overwatch's own, which only repeat what it already shows. The switches stay until the owner's automations have moved.
+
 ## Deferred
 
 - Delay timers (entry and exit) were deferred in July 2026; now planned in Phase 3.

@@ -36,6 +36,7 @@ Run on the live system after each update. Always run the first three groups; run
 ## Home Assistant sync
 
 - [ ] Toggling an alarm or zone in HA updates the panel within 2 s, and the reverse
+- [ ] Each alarm has an alarm panel in Home Assistant; arming and disarming it changes the alarm, its switch and its zones, a Partial alarm lists `disarmed_zones`, and the dashboard's status bar is unaffected
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
 - [ ] Sync on an HA-linked zone puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors
