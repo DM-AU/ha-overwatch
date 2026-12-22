@@ -186,10 +186,57 @@ S.haStatesRestRefreshInFlight = null;
 S.haStatesLastRestRefreshAt = 0;
 S.haStatesLastRestRefreshError = "";
 
+/* Change log for /ow/states?since=N (direct-mode dashboards). Every state
+ * change gets a sequence number; a dashboard asks for what changed since the
+ * last number it saw instead of downloading every entity each second, which on
+ * a large HA is megabytes a second, blocks this server while it serialises and
+ * leaves no room for camera video. A full rebuild of the cache starts a new
+ * log, and a dashboard that is too far behind gets everything again. */
+S.haStatesSeq = 0;
+S.haStatesResetSeq = 0;
+S.haStateChangeLog = [];   // [seq, entityId], oldest first
+const HA_STATE_LOG_MAX = 20000;
+S.noteHaStateChange = function noteHaStateChange(entityId) {
+  S.haStatesSeq++;
+  S.haStateChangeLog.push([S.haStatesSeq, entityId]);
+  if (S.haStateChangeLog.length > HA_STATE_LOG_MAX) S.haStateChangeLog.splice(0, S.haStateChangeLog.length - HA_STATE_LOG_MAX / 2);
+};
+S.markHaStatesReset = function markHaStatesReset() {
+  S.haStatesSeq++;
+  S.haStatesResetSeq = S.haStatesSeq;
+  S.haStateChangeLog = [];
+};
+// { seq, full: true, states } or { seq, full: false, changes: { id: state or null } }
+S.haStatesSince = function haStatesSince(since) {
+  const seq = S.haStatesSeq;
+  const log = S.haStateChangeLog;
+  const oldest = log.length ? log[0][0] : seq + 1;
+  const usable = Number.isFinite(since) && since >= S.haStatesResetSeq && since <= seq && since >= oldest - 1;
+  if (!usable) return { seq, full: true, states: S.serverHaStates };
+  const changes = {};
+  for (let i = log.length - 1; i >= 0 && log[i][0] > since; i--) {
+    const id = log[i][1];
+    if (!(id in changes)) changes[id] = S.serverHaStates[id] || null;
+  }
+  return { seq, full: false, changes };
+};
+
 function replaceServerHaStatesFromArray(states, source = "unknown") {
   if (!Array.isArray(states)) return 0;
+  const prev = { ...S.serverHaStates };
+  const hadStates = Object.keys(prev).length > 0;
+  if (!hadStates) S.markHaStatesReset();
   Object.keys(S.serverHaStates).forEach(k => delete S.serverHaStates[k]);
   states.forEach(st => { if (st && st.entity_id) S.serverHaStates[st.entity_id] = st; });
+  if (hadStates) {
+    // A refresh of a filled cache: log only what differs, so dashboards
+    // polling with ?since= get a small change list, not everything again.
+    for (const [id, st] of Object.entries(S.serverHaStates)) {
+      const old = prev[id];
+      if (!old || old.state !== st.state || old.last_updated !== st.last_updated) S.noteHaStateChange(id);
+    }
+    for (const id of Object.keys(prev)) if (!(id in S.serverHaStates)) S.noteHaStateChange(id);
+  }
   S.haListenerLastFullStateAt = Date.now();
   S.haStatesLastRestRefreshError = "";
   console.log(`[HA-Overwatch] State cache rebuilt from ${source}: ${Object.keys(S.serverHaStates).length} entities`);

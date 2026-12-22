@@ -55,3 +55,4 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] A long sensor list in the Zone Editor stays where it was scrolled while sensors change
 - [ ] Dragging over a zone pans the map (live and editor, one or two floors); a tap opens or selects it; Edit Zone drag still moves the zone
 - [ ] Saved settings persist after an add-on restart
+- [ ] A dashboard on port 8099 plays its live camera tiles as smoothly as the Home Assistant side panel, and zones still light when a door opens

@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.14] - 2026-12-22
+
+### Fixed
+- Live camera tiles buffering or staying on snapshots on dashboards opened on the direct port (8099), while the same cameras played smoothly in the Home Assistant side panel. The direct port has no live link to Home Assistant, so the dashboard asked the add-on for the state of every Home Assistant entity once a second and redrew zones, the status bar and the camera grid each time. On a large Home Assistant that is megabytes a second, held one of the browser's six connections and kept the add-on busy, leaving little for video. The dashboard now asks only for what changed since its last check and redraws only when something it shows changed.
+
 ## [0.05.36.13] - 2026-12-22
 
 ### Added

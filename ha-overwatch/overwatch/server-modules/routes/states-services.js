@@ -3,6 +3,7 @@
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
 let ctx;
+const S = require("../core/shared");
 let PORT, URL, buildTriggeredDetailSnapshot, buildTriggeredSnapshot, checkPanelServiceCall, err, http, json, refreshServerHaStatesFromSupervisor, serverHaStates, serverHaStatesNeedRefresh;
 
 function init(c) {
@@ -33,6 +34,9 @@ async function handle(req, res, pathname, requestSearch, who) {
     if (process.env.SUPERVISOR_TOKEN && serverHaStatesNeedRefresh(force)) {
       await refreshServerHaStatesFromSupervisor(force ? "forced /ow/states" : "stale /ow/states", { force });
     }
+    // ?since=N: only what changed (see S.haStatesSince). Without it, the full
+    // map as before, for other callers.
+    if (url.searchParams.has("since")) { json(res, S.haStatesSince(parseInt(url.searchParams.get("since"), 10))); return true; }
     json(res, serverHaStates);
     return true;
   }

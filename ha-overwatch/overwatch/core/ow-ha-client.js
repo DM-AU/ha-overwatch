@@ -352,28 +352,49 @@ function scheduleReconnect() {
 }
 
 // Direct Mode state poller — replaces WebSocket in Direct Mode.
-// Polls /ow/states every 1s, populates haStates identically to the WS path.
+// Polls /ow/states every 1s. It asks only for what changed since the last poll
+// (?since=<seq>): the full list of every HA entity each second was megabytes a
+// second on a large HA, blocked the add-on while it built the reply and left no
+// room for camera video on this port. The screen is redrawn only when
+// something changed.
 let directModePollTimer = null;
+let directModeStatesSeq = -1;
 function startDirectModePoller() {
   if (!IS_DIRECT_MODE) return;
   async function poll() {
     let nextPoll = 1000;
     try {
-      const res = await fetch("ow/states", { cache: "no-store" });
+      const res = await fetch(`ow/states?since=${directModeStatesSeq}`, { cache: "no-store" });
       if (res.ok) {
-        const states = await res.json();
-        const entityCount = Object.keys(states).length;
+        const body = await res.json();
+        const states = body.full ? (body.states || {}) : null;
+        const changes = body.full ? null : (body.changes || {});
+        const entityCount = states ? Object.keys(states).length : Object.keys(haStates).length;
+        const changedCount = changes ? Object.keys(changes).length : entityCount;
 
         if (entityCount === 0) {
           // Cache not ready yet — retry quickly
           nextPoll = 500;
+        } else if (haConnected && changedCount === 0) {
+          directModeStatesSeq = body.seq;   // nothing changed: nothing to redraw
+          haLastFullStateFetchAt = Date.now();
         } else {
-          haStates = {};
-          Object.values(states).forEach(st => {
-            if (st.entity_id) haStates[st.entity_id] = st;
-          });
+          directModeStatesSeq = body.seq;
+          if (states) {
+            haStates = {};
+            Object.values(states).forEach(st => {
+              if (st.entity_id) haStates[st.entity_id] = st;
+            });
+          } else {
+            Object.entries(changes).forEach(([id, st]) => { if (st) haStates[id] = st; else delete haStates[id]; });
+          }
           haLastFullStateFetchAt = Date.now();
 
+          // Like the WebSocket path: redraw only for entities the dashboard
+          // shows (zone devices, Overwatch switches, cameras, alarm panels).
+          const relevant = !changes || !haConnected || Object.keys(changes).some(id =>
+            haSubscribedEntities.has(id) || id.startsWith("switch.overwatch_") || id.startsWith("camera.") || id.startsWith("alarm_control_panel."));
+          if (relevant) {
           if (!haConnected) {
             haConnected = true;
             haEverConnected = true;
@@ -404,6 +425,7 @@ function startDirectModePoller() {
             Object.keys(haStates).find(id => id.startsWith("alarm_control_panel."));
           if (alarmEntity && haStates[alarmEntity]) {
             updateStatusFromAlarm(alarmEntity, haStates[alarmEntity]);
+          }
           }
         }
       }
