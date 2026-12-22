@@ -12,6 +12,7 @@
 /* ============================================================
  * GLOBAL FORM ELEMENTS
  * ============================================================ */
+button, input, select, textarea { font-family: inherit; }
 select {
   background: rgba(255,255,255,0.08);
   border: 1px solid rgba(255,255,255,0.15);

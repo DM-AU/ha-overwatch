@@ -99,8 +99,8 @@ function zedBindPin() {
               prefixes.some(p => id.startsWith(p)) && id.toLowerCase().includes(q)
             ).slice(0, 10);
             res.innerHTML = matches.map(id =>
-              `<div class="entity-search-result" data-id="${escapeHtml(id)}" style="padding:5px 8px;cursor:pointer;font-size:11px;color:#ccc;border-bottom:1px solid rgba(255,255,255,0.05);">${escapeHtml(id)}</div>`
-            ).join('') || `<div style="padding:6px 8px;color:#555;font-size:11px;">No matches</div>`;
+              `<div class="entity-search-result" data-id="${escapeHtml(id)}" style="padding:5px 8px;cursor:pointer;font-size:var(--text-note);color:#ccc;border-bottom:1px solid rgba(255,255,255,0.05);">${escapeHtml(id)}</div>`
+            ).join('') || `<div style="padding:6px 8px;color:#a9adb2;font-size:var(--text-note);">No matches</div>`;
             res.style.display = 'block';
             res.querySelectorAll('[data-id]').forEach(row => {
               row.addEventListener('mousedown', e => {
@@ -189,12 +189,12 @@ function zedBindPin() {
 
           zsList.innerHTML = items.map(x => {
             const floor = floors.find(f => f.id === x.z.floor_id)?.name || '';
-            const floorTag = floor ? `<span style="font-size:10px;color:#555;margin-left:6px;">${escapeHtml(floor)}</span>` : '';
-            return `<label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;color:${x.checked ? '#ddd' : '#aaa'};">
+            const floorTag = floor ? `<span style="font-size:var(--text-note);color:#a9adb2;margin-left:6px;">${escapeHtml(floor)}</span>` : '';
+            return `<label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:var(--text-small);color:${x.checked ? '#ddd' : '#aaa'};">
               <input type="checkbox" class="pinZoneLinkChk" data-zone-id="${escapeHtml(x.id)}" ${x.checked ? 'checked' : ''} style="accent-color:#0096ff;">
               <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">${escapeHtml(x.name)}</span>${floorTag}
             </label>`;
-          }).join('') || `<div style="padding:6px 2px;color:#555;font-size:12px;">No matches</div>`;
+          }).join('') || `<div style="padding:6px 2px;color:#a9adb2;font-size:var(--text-small);">No matches</div>`;
 
           zsList.scrollTop = beforeScroll;
 

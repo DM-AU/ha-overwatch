@@ -202,7 +202,7 @@
 .search-hint {
   margin-top: 8px;
   font-size: var(--text-note);
-  color: #666;
+  color: #a9adb2;
 }
 
 /* ============================================================
@@ -215,7 +215,7 @@
   gap: 5px;
   font-size: var(--text-small);
   font-weight: 600;
-  color: #555;
+  color: #a9adb2;
   padding: 6px 4px;
   border-radius: 8px;
   border: 1px solid transparent;
@@ -231,7 +231,7 @@
 }
 
 .ha-status-badge.disconnected {
-  color: #666;
+  color: #a9adb2;
   border-color: rgba(255,255,255,0.06);
 }
 

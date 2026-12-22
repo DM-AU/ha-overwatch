@@ -214,8 +214,8 @@ function zedBindZone(selectedZone) {
           const attrs = haStates[id]?.attributes || {};
           const fn = attrs.friendly_name || id.split('.').pop().replace(/_/g,' ');
           const dc = attrs.device_class || '';
-          return `<div class="entity-search-result" data-entity-id="${escapeHtml(id)}">${escapeHtml(fn)} <span style="color:#555;font-size:10px;">${escapeHtml(id)}${dc ? ' · '+escapeHtml(dc) : ''}</span></div>`;
-        }).join('') || `<div style="padding:6px;color:#555;font-size:12px;">${q ? 'No matches' : 'No door/window sensors found'}</div>`;
+          return `<div class="entity-search-result" data-entity-id="${escapeHtml(id)}">${escapeHtml(fn)} <span style="color:#a9adb2;font-size:var(--text-note);">${escapeHtml(id)}${dc ? ' · '+escapeHtml(dc) : ''}</span></div>`;
+        }).join('') || `<div style="padding:6px;color:#a9adb2;font-size:var(--text-small);">${q ? 'No matches' : 'No door/window sensors found'}</div>`;
         resultsEl.style.display = 'block';
         resultsEl.querySelectorAll('.entity-search-result').forEach(row => {
           row.addEventListener('click', () => {
@@ -330,25 +330,25 @@ function doorPinRow(pin, zone) {
   const isPlaced = pin.x != null && pin.y != null;
   const zCount = doorPinZoneIds(pin).length;
 
-  const editBtn = `<button class="door-pin-edit-btn" data-id="${escapeHtml(pin.id)}" style="background:none;border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;color:#888;flex-shrink:0;">Edit</button>`;
+  const editBtn = `<button class="door-pin-edit-btn" data-id="${escapeHtml(pin.id)}" style="background:none;border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:var(--text-note);color:#888;flex-shrink:0;">Edit</button>`;
   const placeBtn = !isPlaced
-    ? `<button class="door-pin-place-btn" data-id="${escapeHtml(pin.id)}" style="background:none;border:1px solid rgba(0,150,255,0.4);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;color:#4db8ff;flex-shrink:0;">📍 Place</button>${editBtn}`
+    ? `<button class="door-pin-place-btn" data-id="${escapeHtml(pin.id)}" style="background:none;border:1px solid rgba(0,150,255,0.4);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:var(--text-note);color:#4db8ff;flex-shrink:0;">📍 Place</button>${editBtn}`
     : editBtn;
   const ghostBtn = zone?.ha_area_id && pin.sensor_entity
-    ? `<button class="door-pin-ghost" data-entity-id="${escapeHtml(pin.sensor_entity)}" title="${excluded ? 'Restore entity' : 'Ghost entity — keep visible but ignore in Overwatch'}" style="background:none;border:1px solid ${excluded ? 'rgba(255,149,0,0.5)' : 'rgba(255,255,255,0.12)'};border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;color:${excluded ? '#ff9500' : '#555'};flex-shrink:0;">${excluded ? '👻 Hidden' : '👻'}</button>`
+    ? `<button class="door-pin-ghost" data-entity-id="${escapeHtml(pin.sensor_entity)}" title="${excluded ? 'Restore entity' : 'Ghost entity — keep visible but ignore in Overwatch'}" style="background:none;border:1px solid ${excluded ? 'rgba(255,149,0,0.5)' : 'rgba(255,255,255,0.12)'};border-radius:4px;padding:2px 6px;cursor:pointer;font-size:var(--text-note);color:${excluded ? '#ff9500' : '#555'};flex-shrink:0;">${excluded ? '👻 Hidden' : '👻'}</button>`
     : '';
   const linkBtn = zCount > 1
-    ? `<button class="door-pin-links-btn" data-id="${escapeHtml(pin.id)}" title="View linked zones" style="background:none;border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;color:#666;flex-shrink:0;">🔗 ${zCount}</button>`
+    ? `<button class="door-pin-links-btn" data-id="${escapeHtml(pin.id)}" title="View linked zones" style="background:none;border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:var(--text-note);color:#a9adb2;flex-shrink:0;">🔗 ${zCount}</button>`
     : '';
 
   return `<div class="ha-entity-row" data-door-pin-id="${escapeHtml(pin.id)}" style="flex-wrap:wrap;gap:6px;${excluded ? 'opacity:0.45;' : ''}">
     <div class="ha-entity-state" style="background:${colour};flex-shrink:0;"></div>
     <span class="ha-entity-id" title="${escapeHtml(pin.sensor_entity||'')}">${escapeHtml(pin.name || pin.sensor_entity?.split('.').pop() || 'Door')}</span>
-    <span class="ha-entity-type" style="font-size:10px;color:#555;">${excluded ? 'GHOSTED' : sState ? (isOpen?'OPEN':'CLOSED') : '—'}</span>
+    <span class="ha-entity-type" style="font-size:var(--text-note);color:#a9adb2;">${excluded ? 'GHOSTED' : sState ? (isOpen?'OPEN':'CLOSED') : '—'}</span>
     ${linkBtn}
     ${ghostBtn}
     ${placeBtn}
-    <button class="door-pin-delete-btn" data-id="${escapeHtml(pin.id)}" style="background:none;border:none;color:#ff3b30;cursor:pointer;font-size:12px;flex-shrink:0;">✕</button>
+    <button class="door-pin-delete-btn" data-id="${escapeHtml(pin.id)}" style="background:none;border:none;color:#ff3b30;cursor:pointer;font-size:var(--text-small);flex-shrink:0;">✕</button>
   </div>`;
 }
 
@@ -379,7 +379,7 @@ function deviceRow(entityId, devType, zone) {
   const isHAAreaEntity = isZoneHAAreaEntity(zone, entityId);
   const ghostBtn = isHAAreaEntity
     ? `<button class="ha-entity-ghost" data-entity-id="${escapeHtml(entityId)}" title="${excluded ? 'Restore HA Area entity (currently hidden from automations & search)' : 'Hide HA Area entity (ghost — removes from automations & search but keeps the area link)'}"
-        style="background:none;border:1px solid ${excluded ? 'rgba(255,149,0,0.5)' : 'rgba(255,255,255,0.12)'};border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;color:${excluded ? '#ff9500' : '#555'};flex-shrink:0;"
+        style="background:none;border:1px solid ${excluded ? 'rgba(255,149,0,0.5)' : 'rgba(255,255,255,0.12)'};border-radius:4px;padding:2px 6px;cursor:pointer;font-size:var(--text-note);color:${excluded ? '#ff9500' : '#555'};flex-shrink:0;"
         >${excluded ? '👻 Hidden' : '👻'}</button>`
     : '';
   const showDelete = !isHAAreaEntity;
@@ -392,7 +392,7 @@ function deviceRow(entityId, devType, zone) {
     const alreadyPlaced = pinArr.some(p => p.entity_id === entityId);
     pinBtn = `<button class="ha-entity-pin" data-entity-id="${escapeHtml(entityId)}" data-pin-type="${pinType}"
       title="${alreadyPlaced ? 'Reposition on map' : 'Place on map'}"
-      style="background:none;border:1px solid ${alreadyPlaced ? '#64b4ff' : 'rgba(255,255,255,0.2)'};border-radius:4px;padding:2px 5px;cursor:pointer;font-size:10px;color:${alreadyPlaced ? '#64b4ff' : '#666'};flex-shrink:0;">📍</button>`;
+      style="background:none;border:1px solid ${alreadyPlaced ? '#64b4ff' : 'rgba(255,255,255,0.2)'};border-radius:4px;padding:2px 5px;cursor:pointer;font-size:var(--text-note);color:${alreadyPlaced ? '#64b4ff' : '#666'};flex-shrink:0;">📍</button>`;
   }
 
   // Camera: low-res entity sub-row
@@ -403,22 +403,22 @@ function deviceRow(entityId, devType, zone) {
     const lowId = camLowResMap[entityId] || '';
     const forceHigh = localStorage.getItem('ow_cam_always_high_res') === 'true';
     return `<div class="cam-low-res-row" style="display:flex;align-items:center;gap:6px;padding:2px 0 4px 18px;width:100%;">
-      <span style="font-size:10px;color:#555;white-space:nowrap;" ${forceHigh && lowId ? 'title="Saved, but not used on this device: Settings > Cameras has Always use high resolution on"' : ''}>Low res${forceHigh && lowId ? ' (off here)' : ''}:</span>
+      <span style="font-size:var(--text-note);color:#a9adb2;white-space:nowrap;" ${forceHigh && lowId ? 'title="Saved, but not used on this device: Settings > Cameras has Always use high resolution on"' : ''}>Low res${forceHigh && lowId ? ' (off here)' : ''}:</span>
       <input class="cam-low-res-input" data-high="${escapeHtml(entityId)}"
         type="text" value="${escapeHtml(lowId === entityId ? '' : lowId)}"
         placeholder="camera.entity_low (optional)"
-        style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 6px;font-size:10px;color:#ccc;outline:none;"
+        style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 6px;font-size:var(--text-note);color:#ccc;outline:none;"
         autocomplete="off">
-      <span style="font-size:10px;color:#555;white-space:nowrap;" title="Order in the camera grid among this zone's cameras: lower is further left. Numbers may repeat; empty goes last.">Order:</span>
+      <span style="font-size:var(--text-note);color:#a9adb2;white-space:nowrap;" title="Order in the camera grid among this zone's cameras: lower is further left. Numbers may repeat; empty goes last.">Order:</span>
       <input class="cam-grid-order" data-cam="${escapeHtml(entityId)}" type="number" step="1" inputmode="numeric" placeholder="—"
         value="${escapeHtml(zone && Number.isFinite(Number(zone.camera_order?.[entityId])) && zone.camera_order?.[entityId] !== '' && zone.camera_order?.[entityId] != null ? String(zone.camera_order[entityId]) : '')}"
-        style="width:44px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 4px;font-size:10px;color:#ccc;outline:none;">
+        style="width:44px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 4px;font-size:var(--text-note);color:#ccc;outline:none;">
     </div>`;
   })() : '';
 
   return `
     <div class="ha-entity-row" data-entity-id="${escapeHtml(entityId)}" data-dev-type="${devType}" style="flex-wrap:wrap;${excluded ? 'opacity:0.4;' : ''}">
-      <span style="font-size:9px;color:#555;flex-shrink:0;">${icon}</span>
+      <span style="font-size:var(--text-note);color:#a9adb2;flex-shrink:0;">${icon}</span>
       <div class="ha-entity-state ${stateClass}"></div>
       <span class="ha-entity-id" title="${escapeHtml(entityId)}">${escapeHtml(displayName)}</span>
       <span class="ha-entity-type">${escapeHtml(stateStr)}</span>

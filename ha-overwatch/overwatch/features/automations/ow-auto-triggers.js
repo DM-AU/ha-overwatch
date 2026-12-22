@@ -24,19 +24,19 @@ function triggerCard(t) {
         <div style="flex:1;">
           <input id="trig-for-h-${t.id}" type="number" min="0" max="23" value="${AU.escH(_fH)}"
             placeholder="0" style="${AU.inputStyle}text-align:center;" autocomplete="off"/>
-          <div style="font-size:9px;color:#444;text-align:center;margin-top:2px;">Hours</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;text-align:center;margin-top:2px;">Hours</div>
         </div>
-        <span style="color:#555;font-size:18px;padding-bottom:14px;">:</span>
+        <span style="color:#a9adb2;font-size:var(--text-title);padding-bottom:14px;">:</span>
         <div style="flex:1;">
           <input id="trig-for-m-${t.id}" type="number" min="0" max="59" value="${AU.escH(_fM)}"
             placeholder="0" style="${AU.inputStyle}text-align:center;" autocomplete="off"/>
-          <div style="font-size:9px;color:#444;text-align:center;margin-top:2px;">Minutes</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;text-align:center;margin-top:2px;">Minutes</div>
         </div>
-        <span style="color:#555;font-size:18px;padding-bottom:14px;">:</span>
+        <span style="color:#a9adb2;font-size:var(--text-title);padding-bottom:14px;">:</span>
         <div style="flex:1;">
           <input id="trig-for-s-${t.id}" type="number" min="0" max="59" value="${AU.escH(_fS)}"
             placeholder="0" style="${AU.inputStyle}text-align:center;" autocomplete="off"/>
-          <div style="font-size:9px;color:#444;text-align:center;margin-top:2px;">Seconds</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;text-align:center;margin-top:2px;">Seconds</div>
         </div>
       </div>
     </div>`;
@@ -69,7 +69,7 @@ function triggerCard(t) {
     inner = `
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">${isDoor ? 'Door / Window sensors from zones' : 'Sensors from zones'}</label>
-        ${isDoor ? `<div style="font-size:11px;color:#555;margin-bottom:4px;">Shows only sensors configured in each zone's <strong style="color:#888;">Doors</strong> tab. Add window contact sensors there to include them here.</div>` : ''}
+        ${isDoor ? `<div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:4px;">Shows only sensors configured in each zone's <strong style="color:#888;">Doors</strong> tab. Add window contact sensors there to include them here.</div>` : ''}
         ${sensorsHierarchicalSelector(
           t.entity_ids||[],
           isDoor ? `trig-door-${t.id}` : `trig-sensor-${t.id}`,
@@ -122,7 +122,7 @@ function triggerCard(t) {
 
   if (t.type === 'alarm') {
     const alarms = AU.alarmOptions();
-    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(t.alarm_ids||[], alarms, `trig-alarm-${t.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Becomes</label>${AU.alarmStateSelect(`trig-alarm-event-${t.id}`, t.event, 'trigger')}</div>${forField}`;
+    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(t.alarm_ids||[], alarms, `trig-alarm-${t.id}`) : '<div style="color:#a9adb2;font-size:var(--text-note);">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Becomes</label>${AU.alarmStateSelect(`trig-alarm-event-${t.id}`, t.event, 'trigger')}</div>${forField}`;
   }
 
   if (t.type === 'entity') {
@@ -165,10 +165,10 @@ function zoneGroupSelector(t, id) {
           '</div>';
         return '<div data-zg-floor="' + AU.escH(node.id) + '" data-scbl-item data-scbl-label="' + AU.escH(node.name) + '">' +
           '<div style="display:flex;align-items:center;padding:5px 6px;gap:5px;background:rgba(255,255,255,0.03);border-radius:5px;margin-bottom:2px;">' +
-          '<button data-flo-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#666;cursor:pointer;font-size:10px;padding:0 2px;">' + (fCollapsed?'▶':'▼') + '</button>' +
+          '<button data-flo-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">' + (fCollapsed?'▶':'▼') + '</button>' +
           '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
           '<input type="checkbox" data-flo-cb="' + AU.escH(node.id) + '" ' + (node.groups.every(g=>g.zones.every(z=>selZones.includes(z.id)))&&node.ungrouped.every(z=>selZones.includes(z.id))?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-          '<span style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.06em;">' + AU.escH(node.name) + '</span>' +
+          '<span style="font-size:var(--text-note);font-weight:700;color:#aaa;">' + AU.escH(node.name) + '</span>' +
           stateBadge(fTriggered, fArmed, 'normal', badgeContext) +
           '</label>' +
           '</div>' + children + '</div>';
@@ -181,7 +181,7 @@ function zoneGroupSelector(t, id) {
     '<div style="position:relative;border-bottom:1px solid rgba(255,255,255,0.06);">' +
     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);opacity:0.35;pointer-events:none;"><circle cx="11" cy="11" r="7" stroke="white" stroke-width="2.5"/><path d="M16 16L21 21" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>' +
     '<input type="text" placeholder="Filter zones\u2026" autocomplete="off"' +
-    ' style="width:100%;background:none;border:none;color:#ccc;padding:7px 10px 7px 28px;font-size:12px;outline:none;box-sizing:border-box;"' +
+    ' style="width:100%;background:none;border:none;color:#ccc;padding:7px 10px 7px 28px;font-size:var(--text-small);outline:none;box-sizing:border-box;"' +
     ' data-scbl-filter="1"' +
     '/>' +
     '</div>' +
@@ -200,10 +200,10 @@ function zoneGroupBlock(g, selZones, selGroups, showSensors, badgeContext) {
     '</div>';
   return '<div data-zg-group="' + gId + '" data-scbl-item data-scbl-label="' + AU.escH(g.name) + '">' +
     '<div style="display:flex;align-items:center;padding:4px 6px;gap:6px;">' +
-    '<button data-grp-collapse="' + gId + '" style="background:none;border:none;color:#555;cursor:pointer;font-size:10px;padding:0 2px;flex-shrink:0;">' + (gCollapsed?'▶':'▼') + '</button>' +
+    '<button data-grp-collapse="' + gId + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (gCollapsed?'▶':'▼') + '</button>' +
     '<label style="display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;">' +
     '<input type="checkbox" data-grp-cb="' + gId + '" ' + (someSelected?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-    '<span style="font-size:12px;font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
+    '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
     stateBadge(g.triggered, g.armed, 'normal', badgeContext) +
     '</label></div>' + children + '</div>';
 }
@@ -217,7 +217,7 @@ function zoneRow(z, selZones, selGroups, groupId, showSensors, badgeContext='aut
   const zCollapsed = hasSensors && !zSelected && (AU._collapsedSteps['zzr-' + z.id] !== false);
   const state = stateBadge(AU.zoneTriggered(z), AU.zoneArmed(z), 'normal', badgeContext);
   const expandBtn = hasSensors
-    ? '<button data-zone-sensor-collapse="' + zId + '" style="background:none;border:none;color:#444;cursor:pointer;font-size:9px;padding:0 2px;flex-shrink:0;">' + (zCollapsed?'▶':'▼') + '</button>'
+    ? '<button data-zone-sensor-collapse="' + zId + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (zCollapsed?'▶':'▼') + '</button>'
     : '<span style="width:14px;flex-shrink:0;"></span>';
   const sensorRows = hasSensors ?
     '<div data-ow-children="zzr-' + zId + '" style="padding-left:20px;border-left:2px solid rgba(255,255,255,0.06);margin-left:6px;' + (zCollapsed?'display:none;':'') + '">' + sensors.map(eid => {
@@ -225,7 +225,7 @@ function zoneRow(z, selZones, selGroups, groupId, showSensors, badgeContext='aut
       const st = AU.haStates()[eid]?.state;
       return '<label style="display:flex;align-items:center;gap:7px;padding:2px 4px;cursor:pointer;border-radius:4px;" onmouseenter="this.style.background=\'rgba(255,255,255,0.04)\'" onmouseleave="this.style.background=\'\'">' +
         '<input type="checkbox" data-sensor-cb value="' + AU.escH(eid) + '" data-zone-id="' + zId + '" ' + (zSelected ? 'checked' : '') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-        '<span style="flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + AU.escH(fn) + '</span>' +
+        '<span style="flex:1;font-size:var(--text-note);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + AU.escH(fn) + '</span>' +
         (st !== undefined ? stateBadge(st==='on', null, 'small') : '') +
         '</label>';
     }).join('') + '</div>' : '';
@@ -234,7 +234,7 @@ function zoneRow(z, selZones, selGroups, groupId, showSensors, badgeContext='aut
     expandBtn +
     '<label style="display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;">' +
     '<input type="checkbox" data-zone-cb="' + zId + '" data-group-id="' + AU.escH(groupId||'') + '"' + (zSelected?' checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-    '<span style="font-size:11px;color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
+    '<span style="font-size:var(--text-note);color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
     state + '</label></div>' + sensorRows + '</div>';
 }
 
@@ -330,10 +330,10 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
     const allSel = sensors.every(e=>selectedIds.includes(e));
     return '<div data-sg-zone="' + AU.escH(z.id) + '" data-scbl-item data-scbl-label="' + AU.escH(z.name||z.id) + '">' +
       '<div style="display:flex;align-items:center;padding:3px 6px;gap:5px;padding-left:' + indent + 'px;">' +
-      '<button data-sz-collapse="' + AU.escH(z.id) + '" style="background:none;border:none;color:#444;cursor:pointer;font-size:9px;padding:0 2px;flex-shrink:0;">' + (zCollapsed?'▶':'▼') + '</button>' +
+      '<button data-sz-collapse="' + AU.escH(z.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (zCollapsed?'▶':'▼') + '</button>' +
       '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
       '<input type="checkbox" data-sz-zone-cb="' + AU.escH(z.id) + '" ' + (allSel?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-      '<span style="font-size:11px;font-weight:600;color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
+      '<span style="font-size:var(--text-note);font-weight:600;color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
       stateBadge(AU.zoneTriggered(z), AU.zoneArmed(z)) + '</label></div>' +
       '<div data-ow-children="sz-' + AU.escH(z.id) + '" style="padding-left:' + (indent+28) + 'px;' + (zCollapsed?'display:none;':'') + '">' +
       sensors.map(eid => {
@@ -341,7 +341,7 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
         const fn = AU.haStates()[eid]?.attributes?.friendly_name || eid.split('.').pop().replace(/_/g,' ');
         return '<label data-scbl-item data-scbl-label="' + AU.escH(fn+' '+eid) + '" style="display:flex;align-items:center;gap:7px;padding:3px 4px;cursor:pointer;border-radius:4px;">' +
           '<input type="checkbox" data-sensor-eid="' + AU.escH(eid) + '" ' + (selectedIds.includes(eid)?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-          '<span style="flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + AU.escH(fn) + '</span>' +
+          '<span style="flex:1;font-size:var(--text-note);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + AU.escH(fn) + '</span>' +
           (st!==undefined ? stateBadge(st==='on',null,'small') : '') + '</label>';
       }).join('') +
       '</div></div>';
@@ -354,10 +354,10 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
     const full = isFullS(g);
     return '<div data-sg-group="' + AU.escH(g.id) + '" data-scbl-item data-scbl-label="' + AU.escH(g.name) + '">' +
       '<div style="display:flex;align-items:center;padding:4px 6px;gap:5px;padding-left:' + indent + 'px;">' +
-      '<button data-sg-collapse="' + AU.escH(g.id) + '" style="background:none;border:none;color:#555;cursor:pointer;font-size:10px;padding:0 2px;flex-shrink:0;">' + (gCollapsed?'▶':'▼') + '</button>' +
+      '<button data-sg-collapse="' + AU.escH(g.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (gCollapsed?'▶':'▼') + '</button>' +
       '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
       '<input type="checkbox" data-sg-grp-cb="' + AU.escH(g.id) + '" ' + (full?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-      '<span style="font-size:12px;font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
+      '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
       stateBadge(g.triggered, g.armed) + '</label></div>' +
       '<div data-ow-children="sg-' + AU.escH(g.id) + '"' + (gCollapsed?' style="display:none"':'') + '>' +
       gZones.map(z=>renderSensorZone(z, indent+16)).join('') +
@@ -374,10 +374,10 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
       const childHtml = flGrps.map(g=>renderSensorGroup(g,16)).join('') + flUng.map(z=>renderSensorZone(z,16)).join('');
       return '<div data-sg-floor="' + AU.escH(node.id) + '" data-scbl-item data-scbl-label="' + AU.escH(node.name) + '">' +
         '<div style="display:flex;align-items:center;padding:5px 6px;gap:5px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;">' +
-        '<button data-sf-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#666;cursor:pointer;font-size:10px;padding:0 2px;flex-shrink:0;">' + (fCollapsed?'▶':'▼') + '</button>' +
+        '<button data-sf-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (fCollapsed?'▶':'▼') + '</button>' +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
         '<input type="checkbox" data-sf-cb="' + AU.escH(node.id) + '" ' + (full?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
-        '<span style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.06em;">' + AU.escH(node.name) + '</span>' +
+        '<span style="font-size:var(--text-note);font-weight:700;color:#aaa;">' + AU.escH(node.name) + '</span>' +
         '</label></div>' +
         '<div data-ow-children="sf-' + AU.escH(node.id) + '"' + (fCollapsed?' style="display:none"':'') + '>' + childHtml + '</div></div>';
     }
@@ -390,10 +390,10 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
     <div style="position:relative;border-bottom:1px solid rgba(255,255,255,0.06);">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);opacity:0.35;pointer-events:none;"><circle cx="11" cy="11" r="7" stroke="white" stroke-width="2.5"/><path d="M16 16L21 21" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
       <input type="text" placeholder="Filter sensors…" autocomplete="off"
-        style="width:100%;background:none;border:none;color:#ccc;padding:7px 10px 7px 28px;font-size:12px;outline:none;box-sizing:border-box;"
+        style="width:100%;background:none;border:none;color:#ccc;padding:7px 10px 7px 28px;font-size:var(--text-small);outline:none;box-sizing:border-box;"
         data-scbl-filter="1"/>
     </div>
-    <div style="padding:4px;">${body||'<div style="color:#555;font-size:11px;padding:6px;">No sensors found in zones.</div>'}</div>
+    <div style="padding:4px;">${body||'<div style="color:#a9adb2;font-size:var(--text-note);padding:6px;">No sensors found in zones.</div>'}</div>
   </div>`;
 }
 

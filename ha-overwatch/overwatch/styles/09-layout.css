@@ -170,7 +170,7 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
   border: none;
   border-bottom: 2px solid transparent;
   color: rgba(255,255,255,0.4);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
@@ -227,19 +227,18 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
 
 /* Read-only field display */
 .settings-readonly {
-  font-size: 13px;
+  font-size: var(--text-small);
   color: rgba(255,255,255,0.5);
   padding: 7px 10px;
   background: rgba(255,255,255,0.03);
   border: 1px solid rgba(255,255,255,0.07);
   border-radius: 8px;
-  font-family: monospace;
   word-break: break-all;
 }
 .settings-readonly-token { letter-spacing: 0.1em; }
 .settings-admin-hint {
-  font-size: 10px;
-  color: #555;
+  font-size: var(--text-note);
+  color: #a9adb2;
   margin-top: 3px;
 }
 
@@ -259,13 +258,13 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
   border-color: rgba(255,59,48,0.2);
 }
 .settings-connection-label {
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   margin-bottom: 3px;
 }
 .settings-connection-box.connected .settings-connection-label { color: #32d74b; }
 .settings-connection-box.disconnected .settings-connection-label { color: #ff453a; }
-.settings-connection-sub { font-size: var(--text-note); color: #666; }
+.settings-connection-sub { font-size: var(--text-note); color: #a9adb2; }
 
 /* Settings tab panels fill the body — each is a flex column with gap */
 .settings-tab-panel {

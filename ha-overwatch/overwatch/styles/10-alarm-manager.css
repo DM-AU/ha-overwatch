@@ -1,5 +1,5 @@
 /* Alarm Manager and alarm editor (modules/ow-alarms.js). The older .owa-* rules are still added by that file. */
-#owAlarmsPanel .owa-muted { font-size: 12px; line-height: 1.45; color: #a9adb2; }
+#owAlarmsPanel .owa-muted { font-size: var(--text-small); line-height: 1.45; color: #a9adb2; }
 #owAlarmsPanel .owa-sortlabel, #owAlarmsPanel .owa-response-empty, #owAlarmsPanel .owa-response-selected-count { color: #a9adb2; }
 #owAlarmsPanel p.owa-muted { margin: 0 0 10px; }
 #owAlarmsPanel .owa-btn { min-height: 40px; color: #e4e6e8; }
@@ -9,35 +9,35 @@
 
 .owa-card { align-items: center !important; max-width: 860px; box-sizing: border-box; }
 .owa-card-name { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
-.owa-card-name b { display: block; font-size: 15px; }
+.owa-card-name b { display: block; font-size: var(--text-main); }
 .owa-card .ow-alarm-state { flex-shrink: 0; }
 
-.owa-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 16px; }
+.owa-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: var(--text-main); }
 .owa-editor-head > div { display: flex; gap: 8px; }
 #owaEditorBody { flex: 1; overflow: auto; padding: 16px 18px 40px; }
 .owa-editor { max-width: 860px; }
 .owa-field { display: block; }
-.owa-field > span { display: block; margin-bottom: 6px; font-size: 13px; color: #c4c8cc; }
+.owa-field > span { display: block; margin-bottom: 6px; font-size: var(--text-small); color: #c4c8cc; }
 .owa-field textarea { min-height: 60px; resize: vertical; }
-#owaName { font-size: 17px; font-weight: 600; }
+#owaName { font-size: var(--text-main); font-weight: 600; }
 .owa-fields { display: flex; flex-wrap: wrap; gap: 14px; }
-#owAlarmsPanel .owa-fields .owa-input { margin: 6px 0; font-size: 15px; }
+#owAlarmsPanel .owa-fields .owa-input { margin: 6px 0; font-size: var(--text-main); }
 
 .owa-part { margin-top: 12px; border: 1px solid #2a2c2f; border-radius: 12px; background: #141617; }
 .owa-part > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 52px; padding: 8px 14px; box-sizing: border-box; cursor: pointer; list-style: none; }
 .owa-part > summary::-webkit-details-marker { display: none; }
 .owa-part > summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0 auto; border: solid #a9adb2; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .owa-part[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
-.owa-part > summary b { font-size: 15px; }
-.owa-part > summary span { flex: 0 1 auto; min-width: 0; font-size: 13px; color: #a9adb2; overflow-wrap: anywhere; }
+.owa-part > summary b { font-size: var(--text-main); }
+.owa-part > summary span { flex: 0 1 auto; min-width: 0; font-size: var(--text-small); color: #a9adb2; overflow-wrap: anywhere; }
 .owa-part-body { padding: 4px 14px 14px; }
 .owa-part .owa-section:first-child { margin-top: 0; }
 #owaTree .owa-row { min-height: 40px; }
-#owaTree .owa-exp { width: 32px; height: 40px; flex: 0 0 auto; padding: 0; font-size: 15px; }
+#owaTree .owa-exp { width: 32px; height: 40px; flex: 0 0 auto; padding: 0; font-size: var(--text-main); }
 .owa-checks { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .owa-checks label { display: flex; align-items: center; gap: 8px; min-width: 130px; min-height: 40px; }
 .owa-pick { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
-.owa-pick legend { margin-bottom: 6px; padding: 0; font-size: 13px; color: #c4c8cc; }
+.owa-pick legend { margin-bottom: 6px; padding: 0; font-size: var(--text-small); color: #c4c8cc; }
 .owa-pick .owa-input { margin-bottom: 6px; }
 .owa-pick .owa-tree { max-height: 230px; }
 .owa-pick .owa-row { min-height: 40px; }

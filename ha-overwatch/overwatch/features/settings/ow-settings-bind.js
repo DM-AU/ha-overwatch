@@ -383,10 +383,10 @@ function settingsBindAdmin() {
         <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
           <div style="flex:1;min-width:0;">
             <div style="color:#e0e0e0;">${escapeHtml(dev.name)}</div>
-            <div style="font-size:10px;color:#666;">${escapeHtml(dev.last_ip || "")} · last seen ${dev.last_seen_at ? escapeHtml(new Date(dev.last_seen_at).toLocaleString()) : "never"}</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;">${escapeHtml(dev.last_ip || "")} · last seen ${dev.last_seen_at ? escapeHtml(new Date(dev.last_seen_at).toLocaleString()) : "never"}</div>
           </div>
           <button class="settings-btn owRevokeDevBtn" data-id="${escapeHtml(dev.id)}" style="width:auto;padding:3px 10px;">Remove</button>
-        </div>`).join("") : '<div style="color:#666;">No devices paired yet.</div>';
+        </div>`).join("") : '<div style="color:#a9adb2;">No devices paired yet.</div>';
       box.querySelectorAll(".owRevokeDevBtn").forEach(btn => btn.addEventListener("click", async () => {
         if (!confirm("Remove this device? It will need a new pairing code to open Overwatch again.")) return;
         await fetch(apiPath("ow/auth/revoke"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: btn.dataset.id }) });

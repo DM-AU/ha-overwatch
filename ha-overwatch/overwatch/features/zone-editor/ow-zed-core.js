@@ -5,7 +5,7 @@
 /* ─── ZONES EDITOR PANEL (draggable) ──────────────────────── */
 let editorPosRestored = false;
 let editorDrag = { active: false, startX: 0, startY: 0 };
-let editorSize = { w: 560, h: 420 };
+let editorSize = { w: 600, h: 560 };
 let editorPos  = { x: 20, y: 70 };
 
 // Restore saved editor size and position
@@ -116,7 +116,7 @@ function renderZonesEditor(force = false) {
   container.innerHTML = `
     <div class="zones-editor" style="left:${editorPos.x}px;top:${editorPos.y}px;width:${editorW}px;height:${editorH}px;">
       <div class="zones-editor-titlebar">
-        <h3>Zones ${floors.length > 1 ? `<span style="font-size:10px;font-weight:400;color:#666;margin-left:6px;">— ${escapeHtml(activeFloor()?.name || '')}</span>` : ''}</h3>
+        <h3>Zones ${floors.length > 1 ? `<span style="font-size:var(--text-note);font-weight:400;color:#a9adb2;margin-left:6px;">— ${escapeHtml(activeFloor()?.name || '')}</span>` : ''}</h3>
         <button class="zones-editor-close" id="zonesCloseBtn" title="Close editor">✕</button>
       </div>
       <div class="zed-body">
@@ -124,12 +124,12 @@ function renderZonesEditor(force = false) {
           <div class="zed-left" style="${(!selectedZone && !selectedGroup && !activePinId) ? 'border-right:none;width:100%;' : '' }">
           ${floors.length > 1 ? (
             '<div style="padding:4px 8px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;gap:4px;">'
-            + '<select id="editorFloorSelect" style="flex:1;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#fff;font-size:12px;">'
+            + '<select id="editorFloorSelect" style="flex:1;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#fff;font-size:var(--text-small);">'
             + floors.map(f => '<option value="' + f.id + '"' + (f.id === activeFloorId ? ' selected' : '') + '>' + escapeHtml(f.name) + '</option>').join('')
             + '</select>'
-            + (!IS_DIRECT_MODE ? '<button id="floorConfigZedBtn" title="Configure floor" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#888;font-size:12px;cursor:pointer;flex-shrink:0;">⚙</button>' : '')
+            + (!IS_DIRECT_MODE ? '<button id="floorConfigZedBtn" title="Configure floor" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#888;font-size:var(--text-small);cursor:pointer;flex-shrink:0;">⚙</button>' : '')
             + '</div>'
-          ) : (!IS_DIRECT_MODE ? '<div style="padding:4px 8px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;justify-content:flex-end;"><button id="floorConfigZedBtn" title="Configure floor" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#888;font-size:12px;cursor:pointer;">⚙ Configure floor</button></div>' : '')}
+          ) : (!IS_DIRECT_MODE ? '<div style="padding:4px 8px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;justify-content:flex-end;"><button id="floorConfigZedBtn" title="Configure floor" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#888;font-size:var(--text-small);cursor:pointer;">⚙ Configure floor</button></div>' : '')}
           <div class="zed-list" id="zonesList">${zedZoneListHtml()}</div>
           <div class="zed-actions">
             <button id="addGroupBtn">+ Group</button>

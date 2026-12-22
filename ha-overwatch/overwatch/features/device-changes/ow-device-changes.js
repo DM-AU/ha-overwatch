@@ -40,14 +40,14 @@ function settingsDeviceChangesHtml(c) {
   return `
         <div class="settings-section" id="devChgSection">
           <div class="settings-section-title">Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:11px;color:#777;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). New devices are added to zones automatically; removed ones stay until you press Sync in the zone editor.</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). New devices are added to zones automatically; removed ones stay until you press Sync in the zone editor.</div>
           <div class="settings-field">
             <label><input type="checkbox" id="devChgHaNotify"> Also show a Home Assistant notification</label>
           </div>
           <div class="settings-field">
             <label>Daily email through</label>
             <select id="devChgService"><option value="">Off (no email)</option></select>
-            <div style="font-size:10px;color:#555;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. Sent only on days with changes, or while a zone device is unavailable.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. Sent only on days with changes, or while a zone device is unavailable.</div>
           </div>
           <div class="settings-field">
             <label>Send at</label>
@@ -59,16 +59,16 @@ function settingsDeviceChangesHtml(c) {
           </div>
           <div class="settings-field">
             <label>Body</label>
-            <textarea id="devChgBody" rows="7" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:11px;"></textarea>
-            <div style="font-size:10px;color:#555;margin-top:2px;">Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all} {unavailable} {unavailable_count}</div>
+            <textarea id="devChgBody" rows="7" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:var(--text-note);"></textarea>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all} {unavailable} {unavailable_count}</div>
           </div>
           <div style="display:flex;gap:6px;">
             <button class="settings-btn" id="devChgSave">Save</button>
             <button class="settings-btn" id="devChgTest" style="opacity:0.8;">Send test email</button>
           </div>
-          <div id="devChgStatus" style="font-size:11px;color:#888;margin-top:5px;min-height:14px;"></div>
+          <div id="devChgStatus" style="font-size:var(--text-note);color:#888;margin-top:5px;min-height:14px;"></div>
           <div class="settings-section-title" style="margin-top:10px;">Recent changes (30 days)</div>
-          <div id="devChgList" style="max-height:180px;overflow:auto;font-size:11px;color:#bbb;"></div>
+          <div id="devChgList" style="max-height:180px;overflow:auto;font-size:var(--text-note);color:#bbb;"></div>
         </div>`;
 }
 
