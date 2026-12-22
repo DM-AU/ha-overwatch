@@ -192,7 +192,7 @@ function renderStatusDropdown() {
     return `
       <section class="ow-area">
       <div class="status-dd-group-header" data-group-id="${g.id}" data-storage-key="${storageKey}">
-        <span class="status-dd-chevron" style="font-size:9px;color:#555;width:10px;flex-shrink:0;transition:transform 0.2s;display:inline-block;transform:rotate(${collapsed ? '-90' : '0'}deg);">▾</span>
+        <span class="status-dd-chevron" style="font-size:var(--text-note);color:#555;width:10px;flex-shrink:0;transition:transform 0.2s;display:inline-block;transform:rotate(${collapsed ? '-90' : '0'}deg);">▾</span>
         <div class="zone-list-dot${gDotFlash ? ' flashing' : ''}" data-group-dot="${g.id}"
           style="background:${gDotColour};opacity:${gDotOpacity};flex-shrink:0;width:8px;height:8px;border-radius:50%;"></div>
         <span class="ow-area-name">${escapeHtml(g.name || g.id)}</span>
@@ -206,7 +206,7 @@ function renderStatusDropdown() {
         </label>
       </div>
       <div class="status-dd-group-members" data-group-id="${g.id}" style="${collapsed ? 'display:none;' : ''}">
-        ${members.map(z => zoneRow(z, true)).join("") || `<div style="padding:4px 14px 4px 32px;font-size:11px;color:#888;">No zones</div>`}
+        ${members.map(z => zoneRow(z, true)).join("") || `<div style="padding:4px 14px 4px 32px;font-size:var(--text-main);color:#a9adb2;">No zones</div>`}
       </div>
       </section>`;
   }
@@ -227,7 +227,7 @@ function renderStatusDropdown() {
     return `
       <section class="ow-area">
       <div class="status-dd-group-header ungrouped-header" data-group-id="__ungrouped" data-storage-key="${storageKey}">
-        <span class="status-dd-chevron" style="font-size:9px;color:#555;width:10px;flex-shrink:0;transition:transform 0.2s;display:inline-block;transform:rotate(${collapsed ? '-90' : '0'}deg);">▾</span>
+        <span class="status-dd-chevron" style="font-size:var(--text-note);color:#555;width:10px;flex-shrink:0;transition:transform 0.2s;display:inline-block;transform:rotate(${collapsed ? '-90' : '0'}deg);">▾</span>
         <div class="zone-list-dot${dotFlash ? ' flashing' : ''}" data-group-dot="__ungrouped"
           style="background:${dotColour};opacity:${dotOpacity};flex-shrink:0;width:8px;height:8px;border-radius:50%;"></div>
         <span class="ow-area-name">Ungrouped</span>

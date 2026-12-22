@@ -140,6 +140,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-062 One light can stand for its zone** (2026-12-23, the owner approved a mock-up). A choice for each zone, off by default, stored in the zone file as `map_light: <entity>`, the light whose place on the map the icon uses. It stands for every light in the zone, on the map or not: lit when any is on, all off if any is on, else all on. When the chosen light leaves the zone or the map, every light shows again, so none can disappear by accident. The Zone Editor always shows every light.
 
+**D-063 One font, five sizes, clear section headers** (2026-12-23, the owner approved a mock-up and asked for headers that stand out). All text uses the font built into each device, so an old tablet downloads nothing, in 20, 16, 14, 13 or 12 px: the `--font` and `--text-*` variables in `styles/01-base.css`. Do not write another size; big countdowns and PIN dots are the only exceptions. A section header is 16 px bold white, centred on the `--band` colour across the full width. Devices are shown by their name in Home Assistant (`owDeviceName`), never by entity id alone; the id is in the tooltip.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

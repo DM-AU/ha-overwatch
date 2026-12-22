@@ -89,21 +89,12 @@ body[data-split-dir="v"] .split-handle::before {
 }
 body[data-split-dir="v"] .split-handle::after { width: 40px; height: 2px; }
 
-/* ── Zone detail popup ──────────────────────────────────── */
-#zonePopup {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255,255,255,0.12) transparent;
-}
-#zonePopup button:hover { opacity: 0.85; }
-#zonePopup img { border: 1px solid rgba(255,255,255,0.08); }
-
-
 .view-toggle-btn {
   background: transparent;
   border: 1px solid rgba(255,255,255,0.12);
   border-radius: 7px;
   color: rgba(255,255,255,0.45);
-  font-size: 11px;
+  font-size: var(--text-note);
   padding: 4px 8px;
   cursor: pointer;
   transition: all 0.15s;
@@ -195,7 +186,7 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
 
 /* Admin / browser badges */
 .settings-admin-badge {
-  font-size: 9px;
+  font-size: var(--text-note);
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;
@@ -207,7 +198,7 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
   letter-spacing: 0.04em;
 }
 .settings-browser-badge {
-  font-size: 9px;
+  font-size: var(--text-note);
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;
@@ -228,7 +219,7 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
   border: 1px solid rgba(255,149,0,0.2);
   border-radius: 8px;
   padding: 10px 12px;
-  font-size: 11px;
+  font-size: var(--text-note);
   color: #aaa;
   margin-bottom: 14px;
   line-height: 1.5;
@@ -274,7 +265,7 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
 }
 .settings-connection-box.connected .settings-connection-label { color: #32d74b; }
 .settings-connection-box.disconnected .settings-connection-label { color: #ff453a; }
-.settings-connection-sub { font-size: 11px; color: #666; }
+.settings-connection-sub { font-size: var(--text-note); color: #666; }
 
 /* Settings tab panels fill the body — each is a flex column with gap */
 .settings-tab-panel {
@@ -401,7 +392,7 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
   padding: 3px 10px;
-  font-size: 11px;
+  font-size: var(--text-note);
   font-weight: 600;
   color: rgba(255, 255, 255, 0.7);
   letter-spacing: 0.04em;
@@ -420,7 +411,7 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
 
 /* Sidebar zoom hint when multi-panel active */
 .fp-zoom-hint {
-  font-size: 9px;
+  font-size: var(--text-note);
   color: rgba(255,255,255,0.3);
   text-align: center;
   margin-top: 2px;

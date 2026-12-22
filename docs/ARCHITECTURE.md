@@ -165,7 +165,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/pickers/ow-group-floors.js` | The rule for a group with zones on several floors: its rows, what is stored and which zones it means (D-059). Also used by the server |
 | `features/pickers/ow-on-off-picker.js` | Picking a toggle, switch or sensor and on or off, shared by the alarm editor and the Automation Editor |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
-| `styles/01-base.css` ... `styles/11-notifications.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications). Order matters: later files win on equal specificity |
+| `styles/01-base.css` ... `styles/12-zone-popup.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications, zone pop-up). Fonts and text sizes are variables in `01-base.css` (D-063). Order matters: later files win on equal specificity |
 | `modules/*.html` | HTML fragments for panels |
 
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.

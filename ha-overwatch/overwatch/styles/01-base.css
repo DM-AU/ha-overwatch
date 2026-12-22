@@ -1,4 +1,4 @@
-/* HA Overwatch styles, part 1 of 9 (split from style.css): Scrollbars, form elements, main layout, floor plan, sidebar, expand button, zoom controls, status bar.
+/* HA Overwatch styles, part 1 of 12 (split from style.css): Scrollbars, form elements, main layout, floor plan, sidebar, expand button, zoom controls, status bar.
  * Loaded in file-number order; later files win on equal specificity, as in the old single file. */
 /* ============================================================
  * GLOBAL SCROLLBAR THEME
@@ -18,7 +18,7 @@ select {
   border-radius: 8px;
   color: #fff;
   padding: 5px 28px 5px 10px;
-  font-size: 13px;
+  font-size: var(--text-small);
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
@@ -73,6 +73,16 @@ select option { background: #1a1a1a; color: #fff; }
   --color-alarm-armed-away: #ff3b30;
   --color-alarm-triggered: #ff2d55;
   --color-alarm-pending: #ff9f0a;
+
+  --band: #2b3036;     /* behind a section header */
+
+  /* One font and five sizes for all text (D-063) */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-title: 20px;  /* titles */
+  --text-main: 16px;   /* section headers, names, states, buttons */
+  --text-small: 14px;  /* small states and small buttons */
+  --text-note: 13px;   /* times and notes */
+  --text-count: 12px;  /* counts on map icons, marks on camera pictures */
 }
 
 body {
@@ -80,7 +90,8 @@ body {
   padding: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: Arial, sans-serif;
+  font-family: var(--font);
+  font-size: var(--text-main);
   overflow: hidden;
 }
 
@@ -299,7 +310,7 @@ display: flex;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-main);
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: default;

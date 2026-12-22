@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.63] - 2026-12-23
+
+### Changed
+- Text on the wall panel is larger and uses one font in five sizes: the zone pop-up, the status overlay, the bar at the top, search and the camera grid.
+- Zone pop-up: devices show their name from Home Assistant instead of their entity id. Hold the pointer over a name to see the id.
+- Zone pop-up: each section header is centred in bold on its own lighter band, and buttons are at least 40 px high.
+- Zone pop-up: sensors say Detected or Clear, and doors Open or Closed. Times read "4 min ago".
+
 ## [0.05.36.62] - 2026-12-23
 
 ### Added

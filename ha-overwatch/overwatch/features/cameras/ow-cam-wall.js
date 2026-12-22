@@ -90,11 +90,11 @@ function openCameraFullscreen(entityId) {
 
   const label = document.createElement('div');
   label.textContent = CW.friendlyName(entityId);
-  label.style.cssText = 'position:absolute;top:12px;left:16px;color:#fff;font-size:14px;font-weight:600;opacity:0.8;z-index:2;';
+  label.style.cssText = 'position:absolute;top:12px;left:16px;color:#fff;font-size:var(--text-title);font-weight:600;opacity:0.8;z-index:2;';
 
   const closeBtn = document.createElement('button');
   closeBtn.textContent = '✕';
-  closeBtn.style.cssText = 'position:absolute;top:10px;right:14px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:16px;z-index:2;';
+  closeBtn.style.cssText = 'position:absolute;top:10px;right:14px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:var(--text-main);z-index:2;';
   const closeOverlay = () => {
     if (!document.body.contains(overlay)) return;
     if (fsLive) { fsLive.stop(); fsLive = null; }

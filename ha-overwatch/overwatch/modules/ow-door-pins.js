@@ -96,13 +96,13 @@ function openDoorLinksPopover(pinId, anchorEl) {
 
   const pop = document.createElement('div');
   pop.className = 'ow-door-links-popover';
-  pop.style.cssText = 'position:fixed;z-index:9000;background:rgba(14,14,14,0.98);border:1px solid rgba(255,255,255,0.12);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.65);padding:10px 12px;min-width:180px;max-width:260px;color:#e0e0e0;font-size:12px;';
+  pop.style.cssText = 'position:fixed;z-index:9000;background:rgba(14,14,14,0.98);border:1px solid rgba(255,255,255,0.12);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.65);padding:10px 12px;min-width:180px;max-width:260px;color:#e0e0e0;font-size:var(--text-small);';
   pop.innerHTML = `
-    <div style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#666;margin-bottom:6px;">Linked zones</div>
+    <div style="font-size:var(--text-main);font-weight:700;color:#fff;margin-bottom:6px;">Linked zones</div>
     <div style="max-height:160px;overflow:auto;">${rows}</div>
     <div style="margin-top:8px;display:flex;justify-content:flex-end;gap:6px;">
-      <button id="owDoorLinksEdit" style="background:rgba(0,150,255,0.15);border:1px solid rgba(0,150,255,0.35);color:#4db8ff;border-radius:7px;padding:4px 10px;cursor:pointer;font-size:11px;">Edit door…</button>
-      <button id="owDoorLinksClose" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:7px;padding:4px 10px;cursor:pointer;font-size:11px;">Close</button>
+      <button id="owDoorLinksEdit" style="background:rgba(0,150,255,0.15);border:1px solid rgba(0,150,255,0.35);color:#4db8ff;border-radius:7px;padding:4px 10px;cursor:pointer;min-height:40px;font-size:var(--text-small);">Edit door…</button>
+      <button id="owDoorLinksClose" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:7px;padding:4px 10px;cursor:pointer;min-height:40px;font-size:var(--text-small);">Close</button>
     </div>
   `;
 

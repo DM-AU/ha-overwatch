@@ -75,7 +75,7 @@ function runSearch(q) {
     if (autoHits.length) {
       const autoFrag = document.createDocumentFragment();
       const sep = document.createElement('div');
-      sep.style.cssText = 'font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:#444;padding:6px 10px 2px;';
+      sep.style.cssText = 'font-size:var(--text-main);font-weight:700;text-align:center;color:#fff;background:var(--band);padding:7px 10px;margin:6px 0;';
       sep.textContent = 'Automations';
       autoFrag.appendChild(sep);
       autoHits.slice(0, 10).forEach(h => {

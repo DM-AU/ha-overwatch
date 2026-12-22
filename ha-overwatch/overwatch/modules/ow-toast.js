@@ -32,7 +32,7 @@ function showToast(message, level = "warn") {
                                  "rgba(40,40,40,0.92)";
   toast.style.cssText = `
     background: ${bg}; color: #fff; border-radius: 10px;
-    padding: 9px 16px; font-size: 13px; font-weight: 500;
+    padding: 9px 16px; font-size: var(--text-main); font-weight: 500;
     box-shadow: 0 8px 24px rgba(0,0,0,0.4); pointer-events: none;
     max-width: 380px; text-align: center; line-height: 1.4;
     animation: toastIn 0.25s ease;
