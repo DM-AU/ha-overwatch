@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.19] - 2026-12-22
+
+### Changed
+- The "HA" time in the stream diagnostics now counts until Home Assistant sends the first bytes of a segment, not just its headers. Home Assistant can answer at once and send the video later, which the old figure hid.
+
 ## [0.05.36.18] - 2026-12-22
 
 ### Fixed
