@@ -19,12 +19,8 @@ let uiConfig = {
   ha_url: "",
   ha_token: "",
   ha_websocket: true,
-  alarm_entity: "",
-  alarm_entity_inverted: false,  // if true: entity OFF = armed, ON = disarmed
-  alarm_label_armed:    "Armed",
-  alarm_label_disarmed: "Disarmed",
 
-  // Triggered zone colours — ALARM ON (alarm system is armed/triggered)
+  // Triggered zone colours — zone armed
   color_on_person:  "#ff3b30",
   color_on_motion:  "#ff9500",
   color_on_door:    "#ff6b35",
@@ -35,7 +31,7 @@ let uiConfig = {
   color_on_vehicle: "#ff3b80",
   color_on_default: "#ff3b30",
 
-  // Triggered zone colours — ALARM OFF (alarm disarmed; sensor still active)
+  // Triggered zone colours — zone disarmed, sensor active
   color_off_person:  "#4cd964",
   color_off_motion:  "#5ac8fa",
   color_off_door:    "#ffcc00",

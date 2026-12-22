@@ -117,18 +117,10 @@ function connectHA() {
       haStatesLoaded = true; // mark states as fully loaded — safe to show fault state now
       logEvent("info", `Fetched ${msg.result.length} entity states from HA.`, "ha");
 
-      // Re-run subscribeHAEntities now that haStates is populated —
-      // the first call (at auth_ok) had an empty haStates so auto-detection was blind
+      // Rebuild the set of watched entities now that all states are known
       subscribeHAEntities();
 
-      // Apply alarm entity state immediately
-      const alarmEntity = uiConfig.alarm_entity;
-      if (alarmEntity && haStates[alarmEntity]) {
-        updateStatusFromAlarm(alarmEntity, haStates[alarmEntity]);
-      } else {
-        const autoAlarm = otherAlarmPanel();
-        if (autoAlarm) updateStatusFromAlarm(autoAlarm, haStates[autoAlarm]);
-      }
+      refreshMonitoringStatusBar();
       checkOfflineZoneEntities();
       checkZoneStateChanges();   // log any zones already triggered at connect time
       renderZones();
@@ -266,17 +258,6 @@ function connectHA() {
         }
 
         if (data.entity_id.startsWith("switch.overwatch_alarm_")) renderAlarmRows();
-
-        // Always update status bar for the configured alarm entity or any other alarm_control_panel
-        // This runs regardless of haSubscribedEntities to prevent missed status updates
-        const alarmEntity = uiConfig.alarm_entity || "";
-        const isAlarmEnt  = alarmEntity
-          ? data.entity_id === alarmEntity
-          : isOtherAlarmPanel(data.entity_id);
-        if (isAlarmEnt) {
-          updateStatusFromAlarm(data.entity_id, data.new_state);
-          renderStatusDropdown();
-        }
 
         // Log zone entity online/offline transitions
         const isZoneEntity = haSubscribedEntities.has(data.entity_id) &&
@@ -424,11 +405,6 @@ function startDirectModePoller() {
           if (window.camUpdate) window.camUpdate();
           // Refresh floor flyout dots if open
           if (document.getElementById("floorFlyout")) renderFloorFlyout();
-          const alarmEntity = uiConfig.alarm_entity ||
-            otherAlarmPanel();
-          if (alarmEntity && haStates[alarmEntity]) {
-            updateStatusFromAlarm(alarmEntity, haStates[alarmEntity]);
-          }
           }
         }
       }
@@ -513,14 +489,6 @@ function subscribeHAEntities() {
   haSubscribedEntities.clear();
   haSubscribedEntities.add("__subscribed__");
 
-  // Alarm panel entity (any domain — could be input_boolean, switch, etc.)
-  if (uiConfig.alarm_entity) haSubscribedEntities.add(uiConfig.alarm_entity);
-
-  // Auto-detect alarm_control_panel entities
-  Object.keys(haStates).forEach(id => {
-    if (isOtherAlarmPanel(id)) haSubscribedEntities.add(id);
-  });
-
   // All zone device entities
   for (const zone of zones) {
     for (const s of (zone.sensors || []))  haSubscribedEntities.add(s);
@@ -543,85 +511,6 @@ function subscribeHAEntities() {
   // Map pin entities (lights and sirens placed on map)
   for (const pin of lights) if (pin.entity_id) haSubscribedEntities.add(pin.entity_id);
   for (const pin of sirens) if (pin.entity_id) haSubscribedEntities.add(pin.entity_id);
-}
-
-/* Track last logged alarm state to avoid duplicate entries on reconnect */
-let lastLoggedAlarmState = null;
-
-function updateStatusFromAlarm(entityId, newState) {
-  const alarmEntity = uiConfig.alarm_entity || "";
-  const isAlarm = alarmEntity
-    ? entityId === alarmEntity
-    : isOtherAlarmPanel(entityId);
-  if (!isAlarm) return;
-
-  const rawState = (newState?.state || "").toLowerCase();
-  const inverted  = !!uiConfig.alarm_entity_inverted;
-
-  // For generic on/off entities, apply inversion to get effective state
-  let effectiveArmed;
-  if (rawState === "on")  effectiveArmed = !inverted;
-  else if (rawState === "off") effectiveArmed = inverted;
-  else effectiveArmed = isAlarmArmed();
-
-  const statusEl = document.getElementById("statusText");
-  const dotEl    = document.getElementById("statusDot");
-
-  // Human-readable label for this state
-  const labelArmed    = uiConfig.alarm_label_armed    || "Armed";
-  const labelDisarmed = uiConfig.alarm_label_disarmed || "Disarmed";
-
-  const labels = {
-    disarmed:    labelDisarmed,
-    armed_home:  `${labelArmed} Home`,
-    armed_away:  `${labelArmed} Away`,
-    armed_night: `${labelArmed} Night`,
-    armed_vacation: `${labelArmed} Vacation`,
-    armed_custom_bypass: "Partial",
-    triggered:   "⚠ TRIGGERED",
-    pending:     "Pending…",
-    arming:      "Arming…",
-    unavailable: "Unavailable",
-  };
-  let label = labels[rawState];
-  if (!label) {
-    if (rawState === "on")       label = inverted ? labelDisarmed : labelArmed;
-    else if (rawState === "off") label = inverted ? labelArmed    : labelDisarmed;
-    else                         label = rawState || uiConfig.status;
-  }
-
-  if (statusEl) statusEl.textContent = label;
-
-  if (dotEl) {
-    dotEl.className = "status-dot";
-    // Only pulse when a zone is actually triggered — not just because system is armed
-    const anyZoneTriggered = haConnected && zones.some(z => getZoneState(z) === "triggered");
-    if (rawState === "triggered" || anyZoneTriggered) {
-      dotEl.classList.add("triggered");         // red + pulse
-    } else if (rawState === "armed_away") {
-      dotEl.classList.add("armed-away");         // solid colour, no pulse
-    } else if (rawState === "armed_home" || rawState === "armed_night") {
-      dotEl.classList.add("armed-home");
-    } else if (rawState === "pending" || rawState === "arming") {
-      dotEl.classList.add("pending");
-    } else if (effectiveArmed) {
-      dotEl.classList.add("armed-away");         // generic armed — solid, no pulse
-    }
-  }
-
-  // Issue 27: log alarm state changes — only when state actually changes
-  refreshMonitoringStatusBar();
-
-  if (rawState !== lastLoggedAlarmState) {
-    lastLoggedAlarmState = rawState;
-
-    // Pick log level: triggered = error, everything else = info
-    let level = "info";
-    if (rawState === "triggered") level = "error";
-    else if (rawState === "disarmed" || rawState === "off") level = "ok";
-
-    logEvent(level, `Alarm: ${label} (${entityId})`, "ha");
-  }
 }
 
 /* ─── SETTINGS PANEL ──────────────────────────────────────── */

@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.60] - 2026-12-23
+
+### Removed
+- The original alarm setting: "Alarm Panel Entity", its invert option and its two labels, in Settings under Alarm. Overwatch has its own alarms now. Nothing changes in Home Assistant: the entity it pointed to, and automations that use it, stay as they are.
+
+### Fixed
+- A triggered zone that is armed could show in the disarmed colour, because the colour followed the original alarm entity instead of the zone.
+- "Treat Smoke & CO as always armed" now gives disarmed zones the armed colour for smoke and CO, as it says.
+
 ## [0.05.36.59] - 2026-12-23
 
 ### Changed

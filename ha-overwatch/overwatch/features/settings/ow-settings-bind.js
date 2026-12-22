@@ -301,35 +301,6 @@ function settingsBindPanel(panel, isAdmin) {
 }
 
 function settingsBindAdmin() {
-  // ── Alarm entity live search ─────────────────────────────────
-  const alarmInput   = document.getElementById("cfgAlarmEntity");
-  const alarmResults = document.getElementById("alarmEntityResults");
-  if (alarmInput && alarmResults) {
-    alarmInput.oninput = () => {
-      const q = alarmInput.value.trim().toLowerCase();
-      if (!q || !haConnected) { alarmResults.style.display = "none"; return; }
-      const hits = Object.keys(haStates).filter(id => id.toLowerCase().includes(q)).slice(0, 20)
-        .map(id => ({ id, state: haStates[id]?.state || "—", friendly: haStates[id]?.attributes?.friendly_name || "" }));
-      if (!hits.length) { alarmResults.style.display = "none"; return; }
-      alarmResults.innerHTML = hits.map(h => `
-        <div class="entity-search-result" data-entity-id="${escapeHtml(h.id)}">
-          <span class="entity-search-id">${escapeHtml(h.id)}</span>
-          <span class="entity-search-state">${escapeHtml(h.state)}</span>
-          ${h.friendly ? `<span class="entity-search-friendly">${escapeHtml(h.friendly)}</span>` : ""}
-        </div>`).join("");
-      alarmResults.style.display = "block";
-      alarmResults.querySelectorAll(".entity-search-result").forEach(el => {
-        el.onclick = () => { alarmInput.value = el.dataset.entityId; alarmResults.style.display = "none"; };
-      });
-    };
-    document.addEventListener("pointerdown", function hideAlarm(e) {
-      if (!alarmInput.contains(e.target) && !alarmResults.contains(e.target)) {
-        alarmResults.style.display = "none";
-        document.removeEventListener("pointerdown", hideAlarm);
-      }
-    });
-  }
-
   // ── Floors settings ────────────────────────────────────────────
   // Helper: upload a floorplan image and return the path
   async function uploadFloorplanFile(file, statusEl) {
@@ -350,10 +321,6 @@ function settingsBindAdmin() {
       `ui:\n` +
       `  ha_url: "${uiConfig.ha_url || ""}"\n` +
       `  ha_token: "${g("cfgHaToken") || uiConfig.ha_token || ""}"\n` +
-      `  alarm_entity: "${g("cfgAlarmEntity") || uiConfig.alarm_entity || ""}"\n` +
-      `  alarm_entity_inverted: ${document.getElementById("cfgAlarmInverted")?.checked ?? false}\n` +
-      `  alarm_label_armed: "${g("cfgLabelArmed") || uiConfig.alarm_label_armed || "Armed"}"\n` +
-      `  alarm_label_disarmed: "${g("cfgLabelDisarmed") || uiConfig.alarm_label_disarmed || "Disarmed"}"\n` +
       `  sidebar_position: "${uiConfig.sidebar_position}"\n` +
       `  floorplan: "${activeFloor()?.floorplan || uiConfig.floorplan || "img/floorplan.png"}"\n` +
       `  zone_fade_duration: ${g("cfgFadeDuration") || uiConfig.zone_fade_duration || 3}\n` +
@@ -475,7 +442,6 @@ function settingsBindAdmin() {
     };
   }
 
-  document.getElementById("settingsSaveAlarmBtn")?.addEventListener("click",   () => saveYaml("alarmSaveStatus"));
 
   // ── Zone Colours collapsible ─────────────────────────────────
   // Use document-level delegation so it works regardless of tab state

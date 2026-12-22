@@ -1,37 +1,6 @@
 /* HA Overwatch: dashboard runtime, part 4 of 10 (split from app.js). Alarm state helpers, zone fade, master alarm state, zone toggle source, entity sync to HA, zone state computation.
  * Classic script sharing globals with the other parts; load order is set in index.html and cameras.html. */
 /* ─── ALARM STATE HELPERS ─────────────────────────────────── */
-// An alarm panel that is not one of Overwatch's own. Overwatch's panels mirror its alarms, so the
-// status bar must not take one of them for the home's separate alarm system (D-040).
-function isOtherAlarmPanel(entityId) {
-  return entityId.startsWith("alarm_control_panel.") && !entityId.startsWith("alarm_control_panel.overwatch_alarm_");
-}
-function otherAlarmPanel() {
-  return Object.keys(haStates).find(isOtherAlarmPanel);
-}
-
-function isAlarmArmed() {
-  const alarmEntity = uiConfig.alarm_entity;
-  const checkId = alarmEntity || otherAlarmPanel();
-  if (!checkId) {
-    return zones.some(zoneIsArmed);
-  }
-  const st = haStates[checkId];
-  if (!st) {
-    return zones.some(zoneIsArmed);
-  }
-  const s = (st.state || "").toLowerCase();
-  const inverted = !!uiConfig.alarm_entity_inverted;
-  // Standard alarm panel states — not affected by inversion
-  if (s === "armed_home" || s === "armed_away" || s === "armed_night" ||
-      s === "armed_vacation" || s === "armed_custom_bypass" ||
-      s === "triggered" || s === "pending" || s === "arming") return true;
-  if (s === "disarmed") return false;
-  // Generic on/off entity — inversion swaps the meaning
-  if (inverted) return s === "off";  // off = armed when inverted
-  return s === "on";                  // on = armed normally
-}
-
 // v0.05.02 — effective Overwatch monitoring state.
 // This is separate from Home Assistant's alarm_control_panel state.
 // It resolves whether Overwatch is monitoring all configured zones, some zones, or none.
@@ -147,24 +116,18 @@ function refreshMonitoringStatusBar() {
   }
 }
 
+// Colour of a triggered zone that is armed. Whether a zone is armed is its own switch and nothing else (D-060).
 function entityTypeColour(type) {
-  const armed  = isAlarmArmed();
-  // If alarm is disarmed but smoke/CO always-armed is enabled, treat smoke & CO as armed
-  const treatAsArmed = armed || (
-    (type === 'smoke' || type === 'co') &&
-    localStorage.getItem('ow_smoke_co_always_armed') === 'true'
-  );
-  const prefix = treatAsArmed ? "color_on_" : "color_off_";
-  const newKey = prefix + type;
+  const key = "color_on_" + type;
   // localStorage override → uiConfig value → hard-coded default
-  const lsKey  = 'ow_' + newKey;
-  return localStorage.getItem(lsKey) || uiConfig[newKey] || (treatAsArmed ? "#ff3b30" : "#4cd964");
+  return localStorage.getItem("ow_" + key) || uiConfig[key] || "#ff3b30";
 }
 
-// Always returns the disarmed (off) colour regardless of alarm state
+// Colour of a disarmed zone with something active. Smoke and CO use the armed colour if set to count as always armed.
 function entityTypeColourOff(type) {
-  const lsKey = 'ow_color_off_' + type;
-  return localStorage.getItem(lsKey) || uiConfig[`color_off_${type}`] || "#4cd964";
+  if ((type === "smoke" || type === "co") && localStorage.getItem("ow_smoke_co_always_armed") === "true") return entityTypeColour(type);
+  const key = "color_off_" + type;
+  return localStorage.getItem("ow_" + key) || uiConfig[key] || "#4cd964";
 }
 
 /* ─── ZONE FADE STATE ─────────────────────────────────────── */

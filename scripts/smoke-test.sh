@@ -51,6 +51,7 @@ node scripts/test-cam-order.js
 
 echo "== HA area filter tests"
 node scripts/test-ha-filters.js
+node scripts/test-zone-colours.js
 
 echo "== Direct-port state delta tests"
 node scripts/test-states-delta.js

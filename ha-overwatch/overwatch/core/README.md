@@ -6,7 +6,7 @@ The parts of the dashboard runtime (formerly `app.js`) that are not one feature.
 | --- | --- |
 | `ow-app-state.js` | Config defaults and shared state: zones, search, HA states; the HTML module loader |
 | `ow-app-config.js` | Flat YAML parser, loading and applying `ui.yaml`, sidebar, zoom and pan, polling, coordinate helpers |
-| `ow-ha-client.js` | The browser's connection to HA: WebSocket (admins) or direct-mode polling (paired panels), reconnect, state fetch and subscriptions, status from the alarm entity |
+| `ow-ha-client.js` | The browser's connection to HA: WebSocket (admins) or direct-mode polling (paired panels), reconnect, state fetch and subscriptions |
 | `ow-app-init.js` | Search UI and floor switcher bindings, zone editor map helpers, start-up (`init`, run on DOMContentLoaded) and view mode. Load last |
 
 `ow-draggable.js` is separate from the runtime: `makeDraggable`, the shared helper that lets a floating panel (Settings, zone editor, log and others) be dragged by its title bar and remembers its position. It is loaded with the Settings parts.
