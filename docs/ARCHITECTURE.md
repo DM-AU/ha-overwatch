@@ -115,6 +115,8 @@ Pending and Triggered (D-044) are decided in `core/alarm-triggers.js`, which `bu
 
 What is not watched yet after arming (D-045) is in `core/alarm-arming.js`: leaving delays (`leaving_delay_s`) and doors that were open when their zone was armed. `ha-listener.js` tells it about alarm commands, with whether a person gave them (`context.user_id`), and about every zone switch change; `buildAlarmTriggeredState()` leaves out what it names. `GET /ow/alarms/arm-check?alarm_id=` lists open and offline devices, which `features/alarms/ow-arm-check.js` shows before arming. Tests: `scripts/test-alarm-arming.js`.
 
+Pause when someone goes out (D-047) is in `core/alarm-pause.js`, from the alarm's `pause` setting (`minutes`, `doors`, `motion`, `not_while`). `ha-listener.js` passes it every state change before storing it, so a door that pauses an alarm cannot set it off first. The editor section is `features/alarms/ow-alarm-pause-editor.js`. Tests: `scripts/test-alarm-pause.js`.
+
 ## Front end (`overwatch/`)
 
 Classic scripts sharing globals, loaded in this order by `index.html` (and `cameras.html`, which omits the Automation Editor):

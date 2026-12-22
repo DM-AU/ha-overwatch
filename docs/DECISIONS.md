@@ -105,6 +105,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-046 Alarm editor in sections, scopes stored as ticked** (2026-12-22, the owner asked for the tidy-up). Every setting of an alarm is a section with a summary, closed until opened. The editor now follows D-018: a ticked floor or group is stored as such, and taking one zone out splits it into the parts that stay. Ticking every zone of a group one by one is not the same as the group, and shows as partly ticked. Existing alarms are not converted, because adding zones to someone's alarm without asking could arm more than they expect. D-017 also holds in the editor: Away has no zone choice.
 
+**D-047 Pause when someone goes out** (2026-12-22, from the alarm spec the owner approved). A pause is an ordinary "disarm for" timer (D-041), so zones follow it as they do any disarm (D-038) and other alarms covering them are Partial meanwhile. It needs movement seen by a chosen inside sensor up to 60 seconds before a chosen door opens; only changes really seen count, never a device coming back online. It never silences an alarm that is Pending or Triggered, does not undo an arming still in its leaving delay, and starts no timer on a Disarmed alarm. A pause only lengthens a running "disarm for" timer, never shortens it.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

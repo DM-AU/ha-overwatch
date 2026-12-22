@@ -1,0 +1,43 @@
+/* HA Overwatch server: an alarm pauses when someone goes out (D-047).
+ * Someone goes out when a chosen door opens while, or just after, a chosen inside sensor saw them. The pause is an
+ * ordinary "disarm for" timer (alarm-timers.js), so it shows, stops and survives a restart like any other.
+ * createAlarmPause() has no I/O, so scripts/test-alarm-pause.js can run it without HA. */
+
+const SEEN_WITHIN_MS = 60000; // how long after the inside sensor clears a door still counts as opened from inside
+const MAX_MINUTES = 24 * 60;
+
+/* deps: listAlarms() -> [{ id, on, pause: { minutes, doors, motion, not_while: [alarm id] } }]
+ *       isActive(state) -> bool: open for a door, motion for a sensor
+ *       isBusy(id) -> bool: the alarm is Arming, Pending or Triggered
+ *       pauseFor(id, minutes, doorEntityId), getState(entityId) -> state or undefined, now() */
+function createAlarmPause(deps) {
+  const now = deps.now || Date.now;
+  const lastSeen = new Map(); // inside sensor -> when its detection ended
+  const known = state => !!state && !["unavailable", "unknown"].includes(state);
+
+  // Only a change that was really seen counts: HA restarting or a device coming back online is not someone moving.
+  function onState(entityId, from, to) {
+    if (!known(from) || from === to) return;
+    const was = deps.isActive(from), is = known(to) && deps.isActive(to);
+    if (was && !is && known(to)) lastSeen.set(entityId, now());
+    if (was || !is) return;
+    for (const alarm of deps.listAlarms()) {
+      const p = alarm.pause;
+      const minutes = Math.min(Number(p?.minutes) || 0, MAX_MINUTES);
+      if (!(minutes > 0) || !(p.doors || []).includes(entityId) || !seenInside(p.motion || [])) continue;
+      if (deps.isBusy(alarm.id)) continue;
+      const others = p.not_while || [];
+      if (others.length && deps.listAlarms().some(a => a.id !== alarm.id && others.includes(a.id) && a.on)) continue;
+      deps.pauseFor(alarm.id, minutes, entityId);
+    }
+  }
+
+  const seenInside = sensors => sensors.some(id => {
+    const state = deps.getState(id);
+    return (known(state) && deps.isActive(state)) || now() - (lastSeen.get(id) ?? -Infinity) <= SEEN_WITHIN_MS;
+  });
+
+  return { onState };
+}
+
+module.exports = { createAlarmPause, SEEN_WITHIN_MS };

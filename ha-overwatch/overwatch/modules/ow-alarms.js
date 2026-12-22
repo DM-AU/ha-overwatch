@@ -448,6 +448,7 @@ document.head.appendChild(s);
       ].filter(Boolean);
       return parts.join(', ') || 'None';
     },
+    pause: () => OW_AlarmPauseEditor.summary(draft, haStates()),
     timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min',
     actions() {
       const n = Object.values(draft.responses).reduce((sum, set) => sum + set.actions.length, 0);
@@ -518,6 +519,7 @@ document.head.appendChild(s);
           : '<p class="owa-muted">Tick a floor or group to include zones added to it later. Tick zones one by one to choose only those.</p><div id="owaTree" class="owa-tree"></div>')}
         ${sectionHtml('filters', 'What sets it off', triggerFiltersHtml())}
         ${sectionHtml('timing', 'Delays', timingHtml())}
+        ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
         ${sectionHtml('actions', 'What happens when it goes off', responseProfileHtml())}
         ${sectionHtml('timer', 'Timer buttons', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}
         ${sectionHtml('details', 'Description and Home Assistant name', `<label class="owa-field"><span>Description</span><textarea id="owaDesc" class="owa-input" rows="2" placeholder="Optional">${esc(draft.description)}</textarea></label><p class="owa-muted">In Home Assistant: <span id="owaEntity">${esc(alarmSwitchId(draft))}</span></p>`)}
@@ -533,6 +535,7 @@ document.head.appendChild(s);
     // Amounts for the plus buttons on this alarm's timer; empty means 15, 30 and 60.
     panel.querySelector('#owaTimerSteps').oninput = e => { draft.timer_steps = (e.target.value.match(/\d+/g) || []).map(Number).filter(n => n > 0 && n <= 1440).slice(0, 6); };
     wireTiming();
+    OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft);
     const tree = panel.querySelector('#owaTree');
     if (tree) renderTree(tree);
     wireResponseControls();

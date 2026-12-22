@@ -54,6 +54,19 @@ function createAlarmTimers(deps) {
     deps.log(`Timer for ${id}: ${timers.get(id).kind}, +${Math.round(ms / 60000)} min${by ? ` (${by})` : ""}`);
   }
 
+  // Disarm for this long from now. A running pause is only ever made longer, so going out again starts it over.
+  function pause(id, minutes, by) {
+    const running = timers.get(id);
+    if (!running) {
+      const alarm = deps.findAlarm(id);
+      const state = alarm && deps.connected() ? deps.stateOf(alarm) : null;
+      if (state?.on) add(id, minutes, by);
+    } else if (running.kind === "disarm") {
+      running.ends_at = Math.max(running.ends_at, now() + minutes * 60000);
+      save();
+    }
+  }
+
   // End the timer and put the alarm back as it was before.
   function stop(id) {
     const t = timers.get(id);
@@ -93,7 +106,7 @@ function createAlarmTimers(deps) {
   }
   const list = () => [...timers.keys()].map(id => ({ alarm_id: id, ...get(id) }));
 
-  return { add, stop, stay, onCommand, tick, get, list };
+  return { add, pause, stop, stay, onCommand, tick, get, list };
 }
 
 module.exports = { createAlarmTimers, TICK_MS, DEFAULT_STEPS };

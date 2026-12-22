@@ -36,3 +36,8 @@
 #owaTree .owa-exp { width: 32px; height: 40px; flex: 0 0 auto; padding: 0; font-size: 15px; }
 .owa-checks { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .owa-checks label { display: flex; align-items: center; gap: 8px; min-width: 130px; min-height: 40px; }
+.owa-pick { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+.owa-pick legend { margin-bottom: 6px; padding: 0; font-size: 13px; color: #c4c8cc; }
+.owa-pick .owa-input { margin-bottom: 6px; }
+.owa-pick .owa-tree { max-height: 230px; }
+.owa-pick .owa-row { min-height: 40px; }
