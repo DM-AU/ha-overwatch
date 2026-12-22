@@ -111,6 +111,8 @@ Work happens on a branch, one task per PR, editing only what the task needs. Rea
 
 **D-049 Zone triggers are pushed to Home Assistant** (2026-12-22). The zone trigger sensors were only as fresh as the integration's 5-second poll, so every automation started by a zone was up to 5 seconds late. The add-on now fires an event on Home Assistant's bus, over the connection it already has, with the zones that changed. The integration still owns the entities, so nothing can be left behind by a direct state write, and the poll stays to correct anything missed and to show Fault when the add-on stops.
 
+**D-050 Disarming stops an alarm's sirens** (2026-12-22, the owner asked for it). When an alarm that went off is disarmed, or every zone that set it off is, the server turns off the sirens in its actions straight away, whatever their "Silence" setting, and once more 8 seconds later because Home Assistant hears of a trigger up to 5 seconds late and may start one just after. It sends this without looking at the siren's state, because many sirens never report one. Left on: a siren used by another alarm that is still Triggered, and one that reported being on before the alarm went off. A switch chosen as a siren counts as one. Scripts and automations that an alarm runs are not undone: Overwatch cannot know what they started. When an alarm clears without being disarmed, the "Silence" setting decides, as before.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

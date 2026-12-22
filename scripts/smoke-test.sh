@@ -34,6 +34,7 @@ node scripts/test-alarm-arming.js
 node scripts/test-alarm-members.js
 node scripts/test-alarm-pause.js
 node scripts/test-alarm-pins.js
+node scripts/test-alarm-sirens.js
 
 echo "== Device changes tests"
 node scripts/test-device-changes.js

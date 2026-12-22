@@ -7,6 +7,7 @@ const S = require("./shared");
 const { alarmStateOf } = require("./alarm-rules");
 const { createAlarmTriggers } = require("./alarm-triggers");
 const { createAlarmArming } = require("./alarm-arming");
+const { createAlarmSirens } = require("./alarm-sirens");
 const { jsonFile } = require("./json-file");
 
 S.buildAlarmEffectiveState = buildAlarmEffectiveState;
@@ -130,6 +131,14 @@ S.alarmTriggers = alarmTriggers;
 // Leaving delays, and doors that were open when their zone was armed (alarm-arming.js, D-045).
 const alarmArming = createAlarmArming({
   ...jsonFile("alarm_arming.json"),
+  log: text => console.log(`[HA-Overwatch] ${text}`),
+});
+
+// Sirens to stop when a Triggered alarm is disarmed (alarm-sirens.js, D-050).
+const alarmSirens = createAlarmSirens({
+  ...jsonFile("alarm_sirens.json"),
+  isOn: id => S.serverHaStates[id]?.state === "on",
+  turnOff: ids => S.turnOffEntities(ids),
   log: text => console.log(`[HA-Overwatch] ${text}`),
 });
 
@@ -271,6 +280,16 @@ function buildAlarmTriggeredState() {
     generated_at: new Date().toISOString(),
   };
   _lastTriggered = { at: Date.now(), result };
+  alarmSirens.update(alarms.map((alarm, i) => {
+    const { triggered_armed, triggered_zones } = result.alarms[i];
+    return {
+      id: alarm.id,
+      on: knownOn(S.alarmSwitchEntityIds(alarm)),
+      triggered: triggered_armed,
+      zones: triggered_armed ? triggered_zones.filter(z => z.armed).map(z => z.zone_raw_id) : [],
+      get sirens() { return S.alarmSirenList(alarm); },   // looked up only for an alarm that went off
+    };
+  }), zoneOn);
   const deadlines = [alarmTriggers.nextDeadline(), alarmArming.nextDeadline()].filter(Boolean);
   const deadline = deadlines.length ? Math.min(...deadlines) : null;
   clearTimeout(_deadlineTimer);

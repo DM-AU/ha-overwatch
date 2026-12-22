@@ -594,7 +594,8 @@ document.head.appendChild(s);
   function binarySensorOptions() { return haEntityOptions(['binary_sensor']).map(eid => ({ entity_id:eid, label:entityLabel(eid) })); }
   function responseActionConfigured(a) { return !!(a.enabled || a.auto_zones || (a.entities||[]).length || (a.targets||[]).length || a.title || a.message || (a.clear_mode && a.clear_mode !== 'none')); }
   function responseActionCountText(a) { const count = (a.entities||[]).length + (a.targets||[]).length + (a.auto_zones ? 1 : 0); return count ? `${count} configured` : 'not configured'; }
-  function clearModePhrase(mode) { if (mode === 'when_alarm_clears') return 'the alarm is no longer triggered'; if (mode === 'when_alarm_disarmed') return 'the alarm is disarmed'; if (mode === 'when_alarm_clears_or_disarmed') return 'the alarm clears or is disarmed'; return 'the selected condition'; }
+  // A siren's wait is only for the alarm clearing: disarming silences it at once.
+  function clearModePhrase(mode, siren) { if (mode === 'when_alarm_clears' || (siren && mode === 'when_alarm_clears_or_disarmed')) return 'the alarm is no longer triggered'; if (mode === 'when_alarm_disarmed') return 'the alarm is disarmed'; if (mode === 'when_alarm_clears_or_disarmed') return 'the alarm clears or is disarmed'; return 'the selected condition'; }
   function actionTargetPhrase(a, meta) {
     if (a.type === 'notify') return `${(a.targets||[]).length || 'selected'} recipient${(a.targets||[]).length === 1 ? '' : 's'}`;
     const auto = a.auto_zones ? `the affected zone ${meta.plural}` : `the selected ${meta.plural}`;
@@ -609,7 +610,8 @@ document.head.appendChild(s);
     if (a.condition_mode === 'night') sentence += ', but only at night between sunset and sunrise';
     if (a.condition_mode === 'time') sentence += `, but only between ${a.time_after || '00:00'} and ${a.time_before || '23:59'}`;
     if (a.condition_mode === 'entity' && a.condition_entity) sentence += `, but only when ${a.condition_entity} is ON`;
-    if ((a.type === 'light' || a.type === 'siren') && a.clear_mode && a.clear_mode !== 'none') sentence += ` and ${responseOffVerb(a.type)} ${durationWords(a.clear_for || '00:00:00')} after ${clearModePhrase(a.clear_mode)}`;
+    if ((a.type === 'light' || a.type === 'siren') && a.clear_mode && a.clear_mode !== 'none') sentence += ` and ${responseOffVerb(a.type)} ${durationWords(a.clear_for || '00:00:00')} after ${clearModePhrase(a.clear_mode, a.type === 'siren')}`;
+    if (a.type === 'siren') sentence += '. Disarming silences it at once';
     return sentence + '.';
   }
   function addResponseAction(scope, type) { readResponseDraft(); const r = ensureResponses(draft); const meta = responseActionMeta()[type]; r[scope].actions.push(normaliseResponseAction({ id:uid(), type, enabled:true, trigger_for:'00:00:00', clear_mode:meta?.defaultClear || 'none', clear_for:'00:00:00', condition_mode:'always' }, type)); renderEditorPreserveScroll(); }
@@ -624,14 +626,15 @@ document.head.appendChild(s);
     const clear = action.clear_mode || meta.defaultClear || 'none';
     const off = responseOffVerb(action.type);
     const delayVisible = clear !== 'none';
-    return `<div class="owa-section" style="margin:8px 0 0;padding:8px"><label class="owa-muted">${esc(off)}</label><select class="owa-select" data-response-clear-mode="${base}" data-response-clear-off="${esc(off)}" style="width:100%;margin:5px 0 8px"><option value="none" ${clear === 'none' ? 'selected' : ''}>Do not ${esc(off.toLowerCase())} automatically</option><option value="when_alarm_clears" ${clear === 'when_alarm_clears' ? 'selected' : ''}>When alarm is no longer triggered</option><option value="when_alarm_disarmed" ${clear === 'when_alarm_disarmed' ? 'selected' : ''}>When alarm is disarmed</option><option value="when_alarm_clears_or_disarmed" ${clear === 'when_alarm_clears_or_disarmed' ? 'selected' : ''}>When alarm clears or is disarmed</option></select><div data-response-clear-delay="${base}" style="display:${delayVisible ? '' : 'none'}"><label class="owa-muted" data-response-clear-delay-label="${base}">${esc(off)} after ${esc(clearModePhrase(clear))} for</label><input class="owa-input" data-response-duration="${base}.clear_for" value="${esc(action.clear_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}"></div></div>`;
+    const siren = action.type === 'siren';
+    return `<div class="owa-section" style="margin:8px 0 0;padding:8px"><label class="owa-muted">${esc(off)}</label>${siren ? '<div class="owa-muted" style="margin-top:3px">Disarming the alarm after it goes off always silences its sirens at once.</div>' : ''}<select class="owa-select" data-response-clear-mode="${base}" data-response-clear-off="${esc(off)}" style="width:100%;margin:5px 0 8px"><option value="none" ${clear === 'none' ? 'selected' : ''}>${siren ? 'Only when the alarm is disarmed' : `Do not ${esc(off.toLowerCase())} automatically`}</option><option value="when_alarm_clears" ${clear === 'when_alarm_clears' ? 'selected' : ''}>When alarm is no longer triggered</option>${siren && clear !== 'when_alarm_disarmed' ? '' : `<option value="when_alarm_disarmed" ${clear === 'when_alarm_disarmed' ? 'selected' : ''}>When alarm is disarmed</option>`}<option value="when_alarm_clears_or_disarmed" ${clear === 'when_alarm_clears_or_disarmed' ? 'selected' : ''}>When alarm clears or is disarmed</option></select><div data-response-clear-delay="${base}" style="display:${delayVisible ? '' : 'none'}"><label class="owa-muted" data-response-clear-delay-label="${base}">${esc(off)} after ${esc(clearModePhrase(clear, siren))} for</label><input class="owa-input" data-response-duration="${base}.clear_for" value="${esc(action.clear_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}"></div></div>`;
   }
   function updateResponseClearDelay(base, mode, off = 'Turn OFF') {
     if (!base) return;
     const delay = panel?.querySelector(`[data-response-clear-delay="${CSS.escape(base)}"]`);
     const label = panel?.querySelector(`[data-response-clear-delay-label="${CSS.escape(base)}"]`);
     if (delay) delay.style.display = mode === 'none' ? 'none' : '';
-    if (label) label.textContent = `${off} after ${clearModePhrase(mode)} for`;
+    if (label) label.textContent = `${off} after ${clearModePhrase(mode, off === responseOffVerb('siren'))} for`;
   }
   
 function isDevCollapsed(key) { try { return sessionStorage.getItem('owa_dev_' + key) === '1'; } catch { return false; } }
