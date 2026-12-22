@@ -184,20 +184,47 @@
       try { const r = video.seekable; if (r && r.length) return r.end(r.length - 1) - video.currentTime; } catch {}
       return null;
     }
-    function jumpToLive() {
+    // Catch up without seeking past the video already downloaded. A seek
+    // beyond it throws away the segment being loaded, and on a slow link the
+    // player then never catches up (seen as "buf" below zero and endless
+    // buffering). So: jump forward only within what is buffered.
+    function bufferedEndAhead() {
       try {
-        if (hls && hls.liveSyncPosition) video.currentTime = hls.liveSyncPosition;
-        else if (video.seekable && video.seekable.length) video.currentTime = Math.max(0, video.seekable.end(video.seekable.length - 1) - 3);
+        const b = video.buffered, t = video.currentTime;
+        for (let i = 0; i < b.length; i++) if (b.end(i) > t + 0.5) return b.end(i);
+      } catch {}
+      return null;
+    }
+    function catchUp() {
+      try {
+        const end = bufferedEndAhead();
+        if (end == null) return;
+        let target = end - 1;
+        if (hls && hls.liveSyncPosition) target = Math.min(target, hls.liveSyncPosition);
+        if (target > video.currentTime + 2) video.currentTime = target;
         video.play?.().catch(() => {});
       } catch {}
+    }
+    // Stuck buffering: skip a hole if video is buffered further on; otherwise
+    // let the download finish, and only after STUCK_RELOAD_MS reload from live.
+    function recoverStall(stuckMs) {
+      try {
+        const b = video.buffered, t = video.currentTime;
+        for (let i = 0; i < b.length; i++) {
+          if (b.start(i) > t + 0.05) { video.currentTime = b.start(i) + 0.1; video.play?.().catch(() => {}); return true; }
+        }
+        if (stuckMs > STUCK_RELOAD_MS && hls) { hls.stopLoad(); hls.startLoad(-1); return true; }
+      } catch {}
+      return false;
     }
 
     // After a stall the player can stay far behind, and on a slow device it
     // drifts further each time (tiles were seen 40 s behind). Every 2 s: if the
     // picture is more than MAX_BEHIND_S behind the newest video twice in a row,
-    // or has been buffering for over STUCK_MS, jump to live.
+    // catch up within the buffer; if buffering lasts over STUCK_MS, recover.
     const MAX_BEHIND_S = opts.maxBehindSec || 15;
     const STUCK_MS = 8000;
+    const STUCK_RELOAD_MS = 20000;
     let farChecks = 0, bufferingSince = 0;
     // Stream diagnostics (Settings > Cameras: "Show stream diagnostics", per
     // device). One line on the view, updated with the badge every 2 s:
@@ -231,10 +258,9 @@
       farChecks = (!buffering && behind != null && behind > MAX_BEHIND_S) ? farChecks + 1 : 0;
       if (buffering && !bufferingSince) bufferingSince = Date.now();
       if (!buffering) bufferingSince = 0;
-      if (farChecks >= 2 || (bufferingSince && Date.now() - bufferingSince > STUCK_MS)) {
-        farChecks = 0; bufferingSince = 0;
-        jumpToLive();
-      }
+      if (farChecks >= 2) { farChecks = 0; catchUp(); }
+      const stuckMs = bufferingSince ? Date.now() - bufferingSince : 0;
+      if (stuckMs > STUCK_MS && recoverStall(stuckMs)) bufferingSince = Date.now();
     }
 
     function cleanupPlayer() {
