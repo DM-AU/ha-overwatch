@@ -215,6 +215,12 @@
 .ow-alarm-notice span { flex: 1; min-width: 0; }
 .ow-alarm-notice button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: #c4c8cc; font: inherit; text-decoration: underline; cursor: pointer; }
 .ow-alarm-notice button:disabled { opacity: 0.4; cursor: default; }
+#zpAlarms:not(:empty) { margin: 0 -14px 12px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+#zpAlarms h2 { margin: 0; padding: 2px 14px; font-size: 10px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.1em; color: #a9adb2; }
+.zp-arm-row { display: flex; gap: 10px; margin-bottom: 12px; }
+.zp-arm-row button { flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid #50545a; background: #26292c; color: #fff; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; }
+#zpArm[aria-pressed="true"] { border-color: #ff6b61; background: #8e1f19; }
+#zpDisarm[aria-pressed="true"] { border-color: #32d74b; background: #1c5a2a; }
 .ow-alarm-notice.open { border-left-color: #ff9f0a; background: rgba(255,159,10,0.08); }
 .ow-arm-check { width: min(432px, calc(100vw - 32px)); max-height: calc(100vh - 32px); box-sizing: border-box; padding: 22px; border: 1px solid #3a3d41; border-radius: 14px; background: #0e0e0e; color: #fff; }
 .ow-arm-check::backdrop { background: rgba(0,0,0,0.7); }

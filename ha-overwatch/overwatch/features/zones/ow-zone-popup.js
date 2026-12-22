@@ -17,7 +17,7 @@ function openZonePopup(zoneId, clientX, clientY) {
     border:1px solid rgba(255,255,255,0.12);
     border-radius:12px;
     box-shadow:0 8px 32px rgba(0,0,0,0.6);
-    width:300px; max-height:80vh;
+    width:360px; max-width:calc(100vw - 20px); box-sizing:border-box; max-height:80vh;
     overflow-y:auto;
     font-size:13px; color:#e0e0e0;
     pointer-events:all;
@@ -27,17 +27,25 @@ function openZonePopup(zoneId, clientX, clientY) {
   _zonePopupEl = popup;
 
   // Position: prefer right of click, flip left if near right edge
-  const pw = 308;
+  const pw = Math.min(368, window.innerWidth - 12);
   let left = clientX + 12;
   let top  = clientY - 40;
   if (left + pw > window.innerWidth  - 10) left = clientX - pw - 12;
   if (top  + 500 > window.innerHeight - 10) top  = window.innerHeight - 510;
   if (top  < 10) top = 10;
-  popup.style.left = left + 'px';
+  popup.style.left = Math.max(10, left) + 'px';
   popup.style.top  = top  + 'px';
 
   // ── Make draggable via title bar ─────────────────────────
   renderZonePopupContent();
+  // Opening an alarm's timer makes the popup taller, so check again whenever its size changes.
+  const keepOnScreen = () => {
+    const lowest = Math.max(10, window.innerHeight - popup.offsetHeight - 10);
+    if (popup.offsetTop > lowest) popup.style.top = lowest + 'px';
+  };
+  keepOnScreen();
+  popup._sizeWatch = window.ResizeObserver ? new ResizeObserver(keepOnScreen) : null;
+  popup._sizeWatch?.observe(popup);
 
   // ── Click-outside to close ────────────────────────────────
   // Defer by one frame so the opening click doesn't immediately close it
@@ -46,6 +54,7 @@ function openZonePopup(zoneId, clientX, clientY) {
       // Zone polygon clicks are handled by the map click-toggle logic.
       // Ignoring them here prevents the outside-close handler from eating same-zone toggles.
       if (e.target?.classList?.contains('zone-polygon')) return;
+      if (e.target?.closest?.('.ow-arm-check')) return; // answering a question the popup asked
       if (_zonePopupEl && !_zonePopupEl.contains(e.target)) {
         closeZonePopup();
         document.removeEventListener('pointerdown', _outsideClose, true);
@@ -91,6 +100,7 @@ function closeZonePopup() {
     if (_zonePopupEl._outsideClose) {
       document.removeEventListener('pointerdown', _zonePopupEl._outsideClose, true);
     }
+    _zonePopupEl._sizeWatch?.disconnect();
     _zonePopupEl.remove();
     _zonePopupEl = null;
   }
@@ -144,6 +154,18 @@ function _zpPaintLitReason(popup, zone) {
     : `Triggered by ${nameOf(r.entity)}${r.entity && nameOf(r.entity) !== r.entity ? ' (' + r.entity + ')' : ''}`;
 }
 
+// The zone's state in the title, and which of the two buttons (absent on a view-only device) applies.
+function _zpPaintArmed(popup, zone) {
+  const state = getZoneState(zone);
+  const armed = zoneIsArmed(zone);
+  const label = state === 'triggered' ? 'Triggered' : state === 'fault' ? 'Fault' : armed ? 'Armed' : 'Disarmed';
+  const status = popup.querySelector('#zpArmStatus');
+  status.textContent = label;
+  status.style.color = { Triggered: '#ff6b61', Fault: '#ff9f0a', Armed: '#ff6b61', Disarmed: '#32d74b' }[label];
+  popup.querySelector('#zpArm')?.setAttribute('aria-pressed', String(armed));
+  popup.querySelector('#zpDisarm')?.setAttribute('aria-pressed', String(!armed));
+}
+
 function renderZonePopupContent() {
   const popup = _zonePopupEl;
   if (!popup || !_zonePopupZoneId) return;
@@ -151,8 +173,6 @@ function renderZonePopupContent() {
   if (!zone) { closeZonePopup(); return; }
 
   const showThumbs = localStorage.getItem('ow_zone_popup_thumbs') === 'true';
-  const zState     = getZoneState(zone);
-  const isArmed    = zState !== 'disabled';
   const sensors_   = (zone.sensors || []).filter(e => !isEntityGhosted(e));
   const doors_     = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id) && (p.sensor_entity || p.control_entity) && !isEntityGhosted(p.sensor_entity) && !isEntityGhosted(p.control_entity));
   const lights_    = (zone.lights  || []).filter(e => !isEntityGhosted(e));
@@ -164,15 +184,16 @@ function renderZonePopupContent() {
   const armHtml = `
     <div id="zpTitlebar" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.08);">
       <div style="font-weight:600;font-size:14px;color:#fff;flex:1;">🏠 ${escapeHtml(zone.name)}</div>
-      <div style="display:flex;gap:5px;margin-left:8px;">
-        ${showArmDisarm ? `
-        <button id="zpArm"    style="background:${isArmed   ? 'rgba(0,150,255,0.3)'  : 'rgba(255,255,255,0.06)'};border:1px solid ${isArmed   ? 'rgba(0,150,255,0.6)'  : 'rgba(255,255,255,0.12)'};color:${isArmed   ? '#4db8ff' : '#666'};border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11px;font-weight:600;">Armed</button>
-        <button id="zpDisarm" style="background:${!isArmed  ? 'rgba(255,59,48,0.3)'  : 'rgba(255,255,255,0.06)'};border:1px solid ${!isArmed  ? 'rgba(255,59,48,0.6)'  : 'rgba(255,255,255,0.12)'};color:${!isArmed  ? '#ff6b6b' : '#666'};border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11px;font-weight:600;">Disarmed</button>
-        ` : `<span id="zpArmStatus" style="font-size:11px;color:#555;padding:4px 6px;">${isArmed ? '🔵 Armed' : '⚪ Disarmed'}</span>`}
-        <button id="zpClose"  style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;line-height:1;">✕</button>
-      </div>
+      <span id="zpArmStatus" class="ow-alarm-state"></span>
+      <button id="zpClose" aria-label="Close" style="margin-left:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;line-height:1;">✕</button>
     </div>
-    <div id="zpLitReason" style="display:none;margin:-6px 0 10px;font-size:11px;color:#ff6b6b;"></div>`;
+    ${showArmDisarm ? `
+    <div class="zp-arm-row">
+      <button type="button" id="zpArm">Arm</button>
+      <button type="button" id="zpDisarm">Disarm</button>
+    </div>` : ''}
+    <div id="zpLitReason" style="display:none;margin:-6px 0 10px;font-size:11px;color:#ff6b6b;"></div>
+    <section id="zpAlarms" data-zone-id="${escapeHtml(zone.id)}"></section>`;
 
   // ── Sensors ───────────────────────────────────────────────
   const sensorHtml = sensors_.length ? `
@@ -270,6 +291,8 @@ function renderZonePopupContent() {
   popup.innerHTML = `<div style="padding:14px;">${armHtml}${sensorHtml}${doorHtml}${lightHtml}${sirenHtml}${cameraHtml}</div>`;
   _zpPaintToggles(popup);
   _zpPaintLitReason(popup, zone);
+  _zpPaintArmed(popup, zone);
+  mountZonePopupAlarms();
 
   // ── Wire events ───────────────────────────────────────────
   popup.querySelector('#zpClose')?.addEventListener('click', closeZonePopup);
@@ -404,27 +427,8 @@ function refreshZonePopupIfOpen() {
 
   _zpPaintLitReason(popup, zone);
 
-  // Arm/Disarm buttons (only exist if canArmDisarm() was true when popup opened)
-  const zState  = getZoneState(zone);
-  const isArmed = zState !== 'disabled';
-  if (canArmDisarm()) {
-    const btnArm    = popup.querySelector('#zpArm');
-    const btnDisarm = popup.querySelector('#zpDisarm');
-    if (btnArm) {
-      btnArm.style.background   = isArmed ? 'rgba(0,150,255,0.3)'  : 'rgba(255,255,255,0.06)';
-      btnArm.style.borderColor  = isArmed ? 'rgba(0,150,255,0.6)'  : 'rgba(255,255,255,0.12)';
-      btnArm.style.color        = isArmed ? '#4db8ff' : '#666';
-    }
-    if (btnDisarm) {
-      btnDisarm.style.background  = !isArmed ? 'rgba(255,59,48,0.3)'  : 'rgba(255,255,255,0.06)';
-      btnDisarm.style.borderColor = !isArmed ? 'rgba(255,59,48,0.6)'  : 'rgba(255,255,255,0.12)';
-      btnDisarm.style.color       = !isArmed ? '#ff6b6b' : '#666';
-    }
-  } else {
-    // View-only — update the status text
-    const statusSpan = popup.querySelector('#zpArmStatus');
-    if (statusSpan) statusSpan.textContent = isArmed ? '🔵 Armed' : '⚪ Disarmed';
-  }
+  _zpPaintArmed(popup, zone);
+  renderAlarmRows();
 
   // Sensor dots + state text
   popup.querySelectorAll('[data-sensor-id]').forEach(row => {
