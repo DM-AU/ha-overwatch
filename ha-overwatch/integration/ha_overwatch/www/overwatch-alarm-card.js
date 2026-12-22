@@ -72,11 +72,16 @@
     .reasons b { display: block; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
     .reasons span { font-size: 14px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
     .main { display: flex; gap: 8px; }
-    .main button { flex: 1; font-size: 17px; }
-    button { min-height: 48px; padding: 0 14px; border: 1px solid var(--divider-color); border-radius: 10px;
-      background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
+    /* Greys that stand out from the card in any theme; a theme's own background colours may not. */
+    button { min-height: 48px; padding: 0 14px; border: 1px solid rgba(127,127,127,0.7); border-radius: 10px;
+      background: rgba(127,127,127,0.22); color: var(--primary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: default; }
     button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    /* The colour of the state the press leads to. */
+    .main button { flex: 1; min-height: 60px; border: 2px solid; font-size: 20px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .main button ha-icon { --mdc-icon-size: 28px; }
+    .main .arm { background: #c62828; border-color: #ff6b61; }
+    .main .disarm { background: #2e7d32; border-color: #66bb6a; }
     .steps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .steps button { flex: 1 1 72px; white-space: nowrap; }
     .stop { border-color: var(--primary-color); }
@@ -178,8 +183,8 @@
       const timer = a.timer && a.timer_ends_at;
       const adding = this._adding.get(id);
       const timedOnly = this._config.timed_disarm_only === true;
-      const main = (off || st.state === "armed_custom_bypass" ? button("arm", "Arm") : "")
-        + (off || timedOnly ? "" : button("disarm", "Disarm"));
+      const main = (off || st.state === "armed_custom_bypass" ? button("arm", `<ha-icon icon="mdi:shield-lock"></ha-icon>Arm`, "arm") : "")
+        + (off || timedOnly ? "" : button("disarm", `<ha-icon icon="mdi:shield-off"></ha-icon>Disarm`, "disarm"));
       // Stopping a countdown to arm would leave the alarm Disarmed with no end.
       const canStop = timer && !(timedOnly && a.timer === "arm");
       const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
