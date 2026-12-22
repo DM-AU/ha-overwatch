@@ -4,8 +4,9 @@
 const fs   = require("fs");
 const path = require("path");
 const { ensureTextDecoder } = require("./text-decoder");
+const { plain, TONES, ZONE } = require("./incident-email");
 
-const INK = "#17191c", SOFT = "#555b61", RED = "#b3141d", LINE = "#d5d8dc";
+const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
 const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40, GAP = 10;
 
 /* report: from buildIncidentEmail().report; its pictures need `file`. paper: "A4" or "LETTER".
@@ -33,15 +34,32 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     y += h;
   };
 
-  // One that cannot be read is left out.
+  // A text with zone names in it (marked by incident-email.js), which stand out. pdfkit wraps a text of several fonts itself,
+  // but measures only one: bold is the widest, so that never gives too little room.
+  const richHeight = (text, size, w) => height(plain(text), "bold", size, w);
+  function writeRich(text, font, size, colour, x, w, zoneColour = ZONE) {
+    const parts = String(text).split(/(\u0001[^\u0002]*\u0002)/).filter(Boolean), top = y;
+    parts.forEach((part, i) => {
+      const zone = part[0] === "\u0001";
+      doc.font(zone ? "bold" : font).fontSize(size).fillColor(zone ? zoneColour : colour);
+      const opts = { width: w, lineGap: 2, continued: i < parts.length - 1 };
+      if (i) doc.text(plain(part), opts); else doc.text(plain(part), x, top, opts);
+    });
+    y = top + richHeight(text, size, w);
+  }
+
+  // One that cannot be read is left out. The same picture may be shown twice, but is in the file once.
+  const opened = new Map();
   function open(p) {
-    try { return { p, image: doc.openImage(fs.readFileSync(p.file)) }; } catch { return null; }
+    if (!opened.has(p.file)) { try { opened.set(p.file, doc.openImage(fs.readFileSync(p.file))); } catch { opened.set(p.file, null); } }
+    const image = opened.get(p.file);
+    return image && { p, image };
   }
   // As wide as it is allowed, never taller than about half the page.
   const pictureSize = (image, w) => { const scale = Math.min(w / image.width, bottom * 0.5 / image.height); return [image.width * scale, image.height * scale]; };
   const CAPTION = 24;
   // How much smaller it has to be for the rest of this page: 1 when it fits, or when the next page is better.
-  const shrink = (h, above = 0) => { const left = bottom - y - above - CAPTION; return h > left && left > h * 0.7 ? left / h : 1; };
+  const shrink = (h, above = 0) => { const left = bottom - y - above - CAPTION; return h > left && left > h * 0.85 ? left / h : 1; };
   function picture({ p, image }, x, w, scale = 1) {
     const [pw, ph] = pictureSize(image, w).map(v => v * scale);
     room(ph + CAPTION - 1);
@@ -52,12 +70,12 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   }
 
   // Heading
-  const titleHeight = height(report.title, "bold", 21, width), summaryHeight = height(report.summary, "text", 11, width);
+  const titleHeight = height(report.title, "bold", 21, width), summaryHeight = richHeight(report.summary, 11, width);
   doc.rect(0, 0, doc.page.width, titleHeight + summaryHeight + 62).fill(RED);
   y = 28;
   write(report.title, "bold", 21, "#ffffff", MARGIN, width);
   y += 6;
-  write(report.summary, "text", 11, "#ffffff", MARGIN, width);
+  writeRich(report.summary, "text", 11, "#ffffff", MARGIN, width, "#ffffff");
   y += 28;
   if (report.open) {
     doc.rect(0, y, doc.page.width, height(report.open, "bold", 11, width) + 20).fill("#fff3d1");
@@ -68,10 +86,10 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   y += 18;
 
   for (const [name, value] of report.facts) {
-    const h = height(value, "text", 11, width - 110);
+    const h = richHeight(value, 11, width - 110);
     room(h + 6);
     doc.font("text").fontSize(9.5).fillColor(SOFT).text(name, MARGIN, y + 1, { width: 105, height: 14 });
-    write(value, "text", 11, INK, MARGIN + 110, width - 110);
+    writeRich(value, "text", 11, INK, MARGIN + 110, width - 110);
     y += 6;
   }
   const main = report.main && open(report.main);
@@ -79,22 +97,27 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
 
   y += 14;
   room(90);
-  write("What happened", "bold", 14, INK, MARGIN, width);
+  write("Timeline", "bold", 14, INK, MARGIN, width);
   y += 8;
-  const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH;
+  const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH - 8;
   const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
   for (const row of report.rows) {
     const pictures = row.pictures.map(open).filter(Boolean);
     const perLine = many || pictures.length > 2 ? 2 : 1, cw = (width - GAP * (perLine - 1)) / perLine;
     const tallest = some => Math.max(...some.map(p => pictureSize(p.image, cw)[1]));
-    const font = row.soft ? "text" : "bold", words = height(row.head, font, 10.5, w) + 14;
+    const tone = TONES[row.tone] || {}, font = row.tone === "alarm" || (row.tone === "good" && !row.devices) ? "bold" : "text";
+    const words = richHeight(row.head, 10.5, w) + (row.devices ? height(row.devices, "text", 9, w) + 2 : 0) + 14;
     const first = pictures.length ? tallest(pictures.slice(0, perLine)) : 0;
-    room(words + (first ? first * shrink(first, words) + CAPTION - 1 : 0));   // keep words and first picture together
+    room(words + (first ? 6 + first * shrink(first, words + 6) + CAPTION - 1 : 0));   // keep words and first picture together
+    if (tone.back) doc.rect(MARGIN, y, width, words).fill(tone.back);
+    if (tone.bar) doc.rect(MARGIN, y, 4, words).fill(tone.bar);
     doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.7).strokeColor(LINE).stroke();
     y += 7;
-    doc.font("text").fontSize(9.5).fillColor(SOFT).text(row.time, MARGIN, y + 1, { width: TIME_WIDTH, height: 14, lineBreak: false });
-    write(row.head, font, 10.5, row.red ? RED : row.soft ? SOFT : INK, x, w);
+    doc.font("text").fontSize(9.5).fillColor(DARK).text(row.time, MARGIN + 10, y + 1, { width: TIME_WIDTH - 10, height: 14, lineBreak: false });
+    writeRich(row.head, font, 10.5, INK, x, w);
+    if (row.devices) { y += 2; write(row.devices, "text", 9, DARK, x, w); }
     y += 7;
+    if (pictures.length) y += 6;
     for (let i = 0; i < pictures.length; i += perLine) {
       const some = pictures.slice(i, i + perLine), h = tallest(some), scale = shrink(h);
       room(h * scale + CAPTION - 1);

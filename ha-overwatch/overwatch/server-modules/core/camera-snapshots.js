@@ -126,7 +126,8 @@ function resolveCameraEntityIdFromSnapshotKey(rawKey) {
   return null;
 }
 
-// size: { width, height } asks HA for a smaller picture. from: another address in HA to get it from.
+// size: { width, height } asks HA for a smaller picture. from: { path: another address in HA to get it from, timeoutMs }; also
+// without a path, it does not wait for the pictures dashboards ask for.
 function fetchSnapshotFromHA(entity, size = null, from = null) {
   const resolvedCamera = resolveCameraEntityIdFromSnapshotKey(entity);
   if (!resolvedCamera) return Promise.reject(new Error(`invalid camera entity: ${entity}`));
@@ -170,7 +171,7 @@ function fetchSnapshotFromHA(entity, size = null, from = null) {
     haReq.on("error", reject);
     haReq.end();
   });
-  return from ? job() : scheduleSnapshotJob(job);   // a slow one must not hold up the others
+  return from ? job() : scheduleSnapshotJob(job);
 }
 
 function refreshSnapshotSingleFlight(entity) {

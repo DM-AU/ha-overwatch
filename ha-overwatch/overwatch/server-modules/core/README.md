@@ -12,6 +12,7 @@
 | `alarm-arming.js` | What is not watched yet after arming: leaving delays, open doors (D-045). No I/O; `alarm-state.js` uses it, `ha-listener.js` reports changes |
 | `alarm-incidents.js` | Records an incident from the first detection until every alarm in it is over (D-054). No I/O; `incident-reports.js` feeds it |
 | `incident-email.js` | An incident as subject, text and HTML. No I/O |
+| `first-picture.js` | The picture of a detection: tried again when it fails, and from the live video too when it is slow or small |
 | `incident-pdf.js` | The same content as a PDF, drawn with `pdfkit` |
 | `text-decoder.js` | Stands in for the text formats that the add-on image's Node cannot decode, which `pdfkit` needs |
 | `incident-reports.js` | Joins the two to alarms, cameras and HA: who armed and disarmed, sending and retrying, the link when a report is too big, the test report, deleting old pictures |
