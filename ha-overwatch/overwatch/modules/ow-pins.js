@@ -89,16 +89,18 @@ function renderPins(panelIdx) {
 
   const scale = (panelIdx !== undefined ? PANEL_ZOOMS[panelIdx]?.scale : zoom.scale) || 1;
 
+  const lightStands = editorMode ? new Map(lights.map(p => [p, [p.entity_id]])) : owLightsOnMap();
+
   // Icons that merge with others at this zoom (never in the Zone Editor): each keeps its glow, the merged icon is drawn last
   const merged = editorMode ? [] : mergedPins();
   const inMerged = new Set(merged.flatMap(m => m.pins));
   const look = pin => inMerged.has(pin) ? { part: 'glow' } : undefined;
 
   function mergedPins() {
-    const kinds = [['light', 'lights', hideLights ? [] : lights], ['siren', 'sirens', hideSirens ? [] : sirens], ['camera', 'cameras', hideCameras ? [] : cameraPins]];
+    const kinds = [['light', 'lights', hideLights ? [] : [...lightStands.keys()]], ['siren', 'sirens', hideSirens ? [] : sirens], ['camera', 'cameras', hideCameras ? [] : cameraPins]];
     const items = kinds.flatMap(([type, field, pins]) => pins.filter(pinOnFloor)
       .map(pin => ({ type, pin, zone: pin.entity_id ? zones.find(z => (z[field] || []).includes(pin.entity_id)) : null })));
-    return owMergePins(items, scale).filter(m => m.pins.length > 1);
+    return owMergePins(items, scale).filter(m => m.pins.length > 1).map(m => ({ ...m, stands: lightStands }));
   }
 
   // Helper: is pin visible on this floor?
@@ -109,11 +111,11 @@ function renderPins(panelIdx) {
 
   // Render lights
   if (!hideLights) {
-    lights.forEach(pin => {
+    lightStands.forEach((stands, pin) => {
       if (!pinOnFloor(pin)) return;
-      const isOn   = haStates[pin.entity_id]?.state === 'on';
+      const isOn   = stands.some(e => haStates[e]?.state === 'on');
       const isEdit = editorMode && activePinType === 'light' && activePinId === pin.id;
-      svg.appendChild(makeLightPin(pin, isOn, isEdit, scale, look(pin)));
+      svg.appendChild(makeLightPin(pin, isOn, isEdit, scale, { ...look(pin), stands }));
     });
   }
 
@@ -302,7 +304,7 @@ function makeLightPin(pin, isOn, isEdit, scale, look = {}) {
   if (editorMode) {
     makePinDraggable(g, pin, 'light');
   } else if (!look.part) {
-    bindPinTap(g, () => togglePinEntity(pin.entity_id, pin.id));
+    bindPinTap(g, () => look.stands?.length > 1 ? tapMergedPins('light', [pin], new Map([[pin, look.stands]])) : togglePinEntity(pin.entity_id, pin.id));
   }
 
   return g;
@@ -804,7 +806,7 @@ function startPinAnimLoop() {
     // or during drag (would interfere with pointer capture)
     if (editorMode || _pinDragging) { _pinAnimRunning = false; return; }
     const hasActiveSirens = sirens.some(p => haStates[p.entity_id]?.state === 'on');
-    const hasActiveLights = lights.some(p => haStates[p.entity_id]?.state === 'on');
+    const hasActiveLights = [...owLightsOnMap().values()].flat().some(e => haStates[e]?.state === 'on');
     const suppressDoorDisarmed = localStorage.getItem('ow_hide_door_alert_disarmed') === 'true';
     const hasOpenDoors    = doorPins.some(p => {
       if (p.sensor_entity && isEntityGhosted(p.sensor_entity)) return false;

@@ -18,6 +18,7 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] A triggered zone shows in the armed colour when it is armed and in the disarmed colour when it is not, whatever the other zones and alarms are
 - [ ] Zoomed out, lights, sirens and cameras that touch show as one icon with a count and split when zooming in; tapping merged lights switches them all, merged cameras give a list; every icon can still be picked in the Zone Editor
+- [ ] A zone set to "One light for the zone" shows one light icon, lit when any of its lights is on, and a tap switches all of them; "Every light" brings the others back
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
 - [ ] A zone-triggered light automation turns its lights on within about a second of the sensor, every time
 - [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone

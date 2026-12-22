@@ -53,6 +53,7 @@ echo "== HA area filter tests"
 node scripts/test-ha-filters.js
 node scripts/test-zone-colours.js
 node scripts/test-pin-merge.js
+node scripts/test-one-light.js
 
 echo "== Direct-port state delta tests"
 node scripts/test-states-delta.js

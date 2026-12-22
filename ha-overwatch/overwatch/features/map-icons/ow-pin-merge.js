@@ -69,11 +69,15 @@ const owPinIsOn = pin => {
   return state === 'on' || (state === 'unknown' && !!pin._localOn);
 };
 
+// One entry for each light the icons stand for (an icon can stand for a whole zone, D-062).
+const owStandIns = (pins, stands) => [...new Set(pins.flatMap(p => stands?.get(p) || [p.entity_id]))].map(e => ({ entity_id: e }));
+
 function makeMergedPin(group, scale) {
-  const { type, pins, x, y } = group;
-  const on = pins.filter(owPinIsOn).length;
+  const { type, pins, x, y, stands } = group;
+  const devices = type === 'light' ? owStandIns(pins, stands) : pins;
+  const on = devices.filter(owPinIsOn).length;
   const pin = { id: `merged-${pins[0].id}`, x, y };
-  const g = type === 'light' ? makeLightPin(pin, on === pins.length, false, scale, { part: 'icon', someOn: on > 0 })
+  const g = type === 'light' ? makeLightPin(pin, on === devices.length, false, scale, { part: 'icon', someOn: on > 0 })
     : type === 'siren' ? makeSirenPin(pin, on > 0, false, scale, { part: 'icon' })
     : makeCameraPin(pin, false, scale, { part: 'icon' });
   const mk = (tag, attrs, parent = g) => {
@@ -81,16 +85,17 @@ function makeMergedPin(group, scale) {
     Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
     return parent.appendChild(el);
   };
-  const count = String(pins.length), w = 12 + 7 * count.length;
+  const count = String(devices.length), w = 12 + 7 * count.length;
   const badge = mk('g', { transform: `translate(${x + 12 / scale},${y - 11 / scale}) scale(${1 / scale})` });
   mk('rect', { x: -w / 2, y: -9.5, width: w, height: 19, rx: 9.5, fill: '#fff', stroke: 'rgba(0,0,0,0.65)', 'stroke-width': 1 }, badge);
   mk('text', { x: 0, y: 4.3, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#111' }, badge).textContent = count;
-  mk('title', {}).textContent = `${pins.length} ${type}s${type === 'camera' ? '' : `, ${on} on`}: ${pins.map(owPinName).join(', ')}`;
-  bindPinTap(g, () => tapMergedPins(type, pins));
+  mk('title', {}).textContent = `${devices.length} ${type}s${type === 'camera' ? '' : `, ${on} on`}: ${devices.map(owPinName).join(', ')}`;
+  bindPinTap(g, () => tapMergedPins(type, pins, stands));
   return g;
 }
 
-function tapMergedPins(type, pins) {
+function tapMergedPins(type, icons, stands) {
+  const pins = type === 'light' ? owStandIns(icons, stands) : icons;
   if (type === 'camera') { pickCamera(pins.filter(p => p.entity_id)); return; }
   const entities = [...new Set(pins.map(p => p.entity_id).filter(Boolean))];
   const service = pins.some(owPinIsOn) ? 'turn_off' : 'turn_on';

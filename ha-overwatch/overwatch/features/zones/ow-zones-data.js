@@ -85,6 +85,7 @@ function zoneToYaml(z) {
   if (_gridNum(z.grid_order) !== null) out += `grid_order: ${_gridNum(z.grid_order)}\n`;
   const camOrder = Object.entries(z.camera_order || {}).filter(([id, n]) => (z.cameras || []).includes(id) && _gridNum(n) !== null);
   if (camOrder.length) out += `camera_order: "${camOrder.map(([id, n]) => `${id}=${_gridNum(n)}`).join(",")}"\n`;
+  if (z.map_light && (z.lights || []).includes(z.map_light)) out += `map_light: ${z.map_light}\n`;
   out += `points:\n`;
   (z.points || []).forEach(p => { out += ` - [${Math.round(p.x)}, ${Math.round(p.y)}]\n`; });
   out += `sensors:\n`;
@@ -141,6 +142,7 @@ function parseZoneYaml(text) {
       else if (key === "hidden")            z.hidden          = val === "true";
       else if (key === "floor_id")          z.floor_id        = val;
       else if (key === "ha_area_id")        z.ha_area_id      = val;
+      else if (key === "map_light")         z.map_light       = val;
       else if (key === "grid_order")        { const n = _gridNum(val); if (n !== null) z.grid_order = n; }
       else if (key === "camera_order")      z.camera_order    = _parseCameraOrder(val);
       else if (key === "color")             { z.colorHex = val; z.color = hexToRgba(val, 0.25); }
