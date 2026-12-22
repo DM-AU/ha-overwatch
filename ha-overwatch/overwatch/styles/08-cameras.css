@@ -15,7 +15,7 @@
 }
 
 .cam-mode-btn {
-  font-size: 11px;
+  font-size: var(--text-note);
   padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.12);
@@ -96,14 +96,14 @@
   bottom: 0; left: 0; right: 0;
   background: linear-gradient(transparent, rgba(0,0,0,0.75));
   color: #fff;
-  font-size: 11px;
+  font-size: var(--text-note);
   font-weight: 600;
   padding: 16px 8px 6px;
   z-index: 2;
 }
 
 .cam-tile-res.is-high { color: rgba(100,180,255,0.8); }
-.cam-tile-res { margin-left: 6px; font-size: 9px; font-weight: 500; color: rgba(255,255,255,0.55); text-transform: uppercase; letter-spacing: 0.04em; }
+.cam-tile-res { margin-left: 6px; font-size: var(--text-count); font-weight: 500; color: rgba(255,255,255,0.55); text-transform: uppercase; letter-spacing: 0.04em; }
 
 .cam-tile-pin {
   position: absolute;
@@ -155,7 +155,7 @@
 }
 
 .cam-modal-title {
-  font-size: 14px;
+  font-size: var(--text-title);
   font-weight: 600;
   color: #eee;
   flex: 1;
@@ -168,7 +168,7 @@
 }
 
 .cam-modal-btn {
-  font-size: 12px;
+  font-size: var(--text-main);
   padding: 5px 12px;
   border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.15);
@@ -186,7 +186,7 @@
   width: 28px; height: 28px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--text-main);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -228,7 +228,7 @@
   pointer-events: none;
 }
 /* Live: green dot plus how far behind real time ("5s"); amber with "buffering" while stalled */
-.cam-live-badge.is-live { width: auto; height: 16px; padding: 0 5px; gap: 4px; border-radius: 8px; background: rgba(0,0,0,0.5); color: rgba(255,255,255,0.85); font-size: 10px; font-weight: 600; line-height: 16px; }
+.cam-live-badge.is-live { width: auto; height: 16px; padding: 0 5px; gap: 4px; border-radius: 8px; background: rgba(0,0,0,0.5); color: rgba(255,255,255,0.85); font-size: var(--text-count); font-weight: 600; line-height: 16px; }
 .cam-live-badge.is-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #30d158; flex: none; }
 .cam-live-badge.is-live.is-buffering::before { background: #ff9f0a; }
 .cam-live-delay:empty { display: none; }
@@ -238,7 +238,7 @@
 
 /* HD / SD chip inside the badge: which stream a grid tile plays */
 .cam-live-badge.has-res { width: auto; height: 16px; padding: 0 5px; gap: 4px; border-radius: 8px; }
-.cam-res-chip { font-size: 9px; font-weight: 700; letter-spacing: 0.03em; line-height: 12px; padding: 0 3px; border-radius: 3px; border: 1px solid currentColor; }
+.cam-res-chip { font-size: var(--text-count); font-weight: 700; letter-spacing: 0.03em; line-height: 12px; padding: 0 3px; border-radius: 3px; border: 1px solid currentColor; }
 .cam-res-chip.is-hd { color: #64b4ff; }
 .cam-res-chip.is-sd { color: rgba(255,255,255,0.7); }
 

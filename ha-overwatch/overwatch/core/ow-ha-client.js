@@ -426,7 +426,7 @@ function showReconnectBanner(show) {
     if (!banner) {
       banner = document.createElement("div");
       banner.id = "owReconnectBanner";
-      banner.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:9999;background:rgba(255,149,0,0.92);color:#000;font-size:12px;font-weight:600;text-align:center;padding:4px 8px;pointer-events:none;";
+      banner.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:9999;background:rgba(255,149,0,0.92);color:#000;font-size:var(--text-small);font-weight:600;text-align:center;padding:4px 8px;pointer-events:none;";
       banner.textContent = "⚡ Reconnecting to Home Assistant…";
       document.body.appendChild(banner);
     }

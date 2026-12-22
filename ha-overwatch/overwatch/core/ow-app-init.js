@@ -76,7 +76,7 @@ function renderFloorFlyout() {
       border:1px solid ${isActive ? "rgba(0,150,255,0.35)" : "transparent"};
       border-radius:8px;padding:8px 10px;cursor:pointer;
       color:${isActive ? "#fff" : "rgba(255,255,255,0.7)"};
-      font-size:13px;font-weight:${isActive ? "600" : "400"};
+      font-size:var(--text-main);font-weight:${isActive ? "600" : "400"};
       text-align:left;transition:background 0.15s;
     `;
     row.onmouseover = () => { if (!isActive) row.style.background = "rgba(255,255,255,0.06)"; };
@@ -85,7 +85,7 @@ function renderFloorFlyout() {
     row.innerHTML = `
       <span style="width:8px;height:8px;border-radius:50%;background:${dotColour};flex-shrink:0;display:inline-block;${hasTriggered ? "animation:pulse-dot 0.8s infinite;" : ""}"></span>
       <span style="flex:1;">${escapeHtml(f.name)}</span>
-      <span style="font-size:10px;color:#555;">${floorZones.length} zone${floorZones.length !== 1 ? "s" : ""}</span>
+      <span style="font-size:var(--text-note);color:#a9adb2;">${floorZones.length} zone${floorZones.length !== 1 ? "s" : ""}</span>
     `;
 
     row.onclick = () => {

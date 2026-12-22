@@ -18,9 +18,9 @@ function openZonePopup(zoneId, clientX, clientY) {
     border:1px solid rgba(255,255,255,0.12);
     border-radius:12px;
     box-shadow:0 8px 32px rgba(0,0,0,0.6);
-    width:360px; max-width:calc(100vw - 20px); box-sizing:border-box; max-height:80vh;
+    width:400px; max-width:calc(100vw - 20px); box-sizing:border-box; max-height:80vh;
     overflow-y:auto;
-    font-size:13px; color:#e0e0e0;
+    font-size:16px; color:#fff;
     pointer-events:all;
     user-select:none;
   `;
@@ -28,7 +28,7 @@ function openZonePopup(zoneId, clientX, clientY) {
   _zonePopupEl = popup;
 
   // Position: prefer right of click, flip left if near right edge
-  const pw = Math.min(368, window.innerWidth - 12);
+  const pw = Math.min(408, window.innerWidth - 12);
   let left = clientX + 12;
   let top  = clientY - 40;
   if (left + pw > window.innerWidth  - 10) left = clientX - pw - 12;
@@ -109,26 +109,27 @@ function closeZonePopup() {
   _zonePopupZoneId = null;
 }
 
-// "Last on / detected" column (issue #77): "now" while the device is on, open or detecting,
+// "Last on / detected" line under each name (issue #77): "Now" while the device is on, open or detecting,
 // otherwise how long ago it last changed (HA's last_changed, i.e. when it last turned off or
 // closed). The tooltip gives the exact time. Blank for a Fault or a device HA has no time for.
 function _zpAgo(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
+  const ago = (n, unit) => `${n} ${unit}${n === 1 || unit === 'min' ? '' : 's'} ago`;
+  if (s < 60) return 'Less than a minute ago';
+  if (s < 3600) return ago(Math.floor(s / 60), 'min');
+  if (s < 86400) return ago(Math.floor(s / 3600), 'hour');
+  return ago(Math.floor(s / 86400), 'day');
 }
 function _zpLastSeen(entityId, activeNow) {
   if (!entityId || isEntityFaulted(entityId)) return { text: '', title: '' };
-  if (activeNow) return { text: 'now', title: 'On now' };
+  if (activeNow) return { text: 'Now', title: 'On now' };
   const t = Date.parse(haStates[entityId]?.last_changed || '');
   if (!t) return { text: '', title: '' };
   return { text: _zpAgo(Date.now() - t), title: `Last on or detected until ${new Date(t).toLocaleString()}` };
 }
 function _zpLastSeenCell(entityId, activeNow) {
   const v = _zpLastSeen(entityId, activeNow);
-  return `<span class="zp-last-seen" data-last-entity="${escapeHtml(entityId || '')}" title="${escapeHtml(v.title)}" style="color:#777;font-size:10px;min-width:30px;text-align:right;margin-left:6px;flex-shrink:0;">${escapeHtml(v.text)}</span>`;
+  return `<small class="zp-last-seen" data-last-entity="${escapeHtml(entityId || '')}" title="${escapeHtml(v.title)}">${escapeHtml(v.text)}</small>`;
 }
 // Repaints every last-seen cell from the current HA states (on refresh and every 30 s).
 function _zpPaintLastSeen(popup) {
@@ -144,37 +145,53 @@ function _zpPaintLastSeen(popup) {
   });
 }
 
-// Fault (D-012): an unavailable entity shows FAULT in orange, never on/off or closed.
+// The name from Home Assistant, or a readable form of the entity id when it has none.
+function owDeviceName(entityId) {
+  const own = haStates[entityId]?.attributes?.friendly_name;
+  if (own) return own;
+  const words = String(entityId || '').split('.').pop().replace(/_/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+// A door or window keeps the name it was given in the Zone Editor, which starts as its entity id.
+function _zpDoorName(pin) {
+  const entity = pin.sensor_entity || pin.control_entity || '';
+  const given = pin.name && pin.name !== entity && pin.name !== entity.split('.').pop() ? pin.name : '';
+  return given || owDeviceName(entity) || 'Door or window';
+}
+
+// Fault (D-012): an unavailable entity shows Fault in orange, never on/off or closed.
 const ZP_FAULT_COLOUR = '#ff9500';
+const ZP_OPENING = ['door', 'garage_door', 'opening', 'window'];
 function _zpSensorView(e) {
-  if (isEntityFaulted(e)) return { dot: ZP_FAULT_COLOUR, color: ZP_FAULT_COLOUR, text: 'FAULT' };
-  const triggered = isEntityTriggered(e);
-  const state = haStates[e]?.state || '—';
-  return { dot: triggered ? '#ff3b30' : '#34c759', color: triggered ? '#ff6b6b' : '#34c759', text: String(state).toUpperCase() };
+  if (isEntityFaulted(e)) return { color: ZP_FAULT_COLOUR, text: 'Fault' };
+  const triggered = isEntityTriggered(e), state = String(haStates[e]?.state || '—');
+  const words = ZP_OPENING.includes(haStates[e]?.attributes?.device_class) ? { on: 'Open', off: 'Closed' } : { on: 'Detected', off: 'Clear' };
+  return { color: triggered ? '#ff6b61' : '#32d74b', text: words[state] || state.charAt(0).toUpperCase() + state.slice(1) };
 }
 function _zpDoorView(pin) {
-  if (isEntityFaulted(pin.sensor_entity) || isEntityFaulted(pin.control_entity)) {
-    return { dot: ZP_FAULT_COLOUR, color: ZP_FAULT_COLOUR, text: 'FAULT' };
-  }
+  if (isEntityFaulted(pin.sensor_entity) || isEntityFaulted(pin.control_entity)) return { color: ZP_FAULT_COLOUR, text: 'Fault' };
   const open = pin.sensor_entity ? doorPinIsOpen(pin) : false;
-  const c = open ? '#ff9500' : '#34c759';
-  return { dot: c, color: c, text: String(doorPinDisplayState(pin)).toUpperCase() };
+  const text = String(doorPinDisplayState(pin)).toLowerCase();
+  return { color: open ? '#ff9f0a' : '#32d74b', text: text.charAt(0).toUpperCase() + text.slice(1) };
 }
 function _zpPaintToggles(popup) {
-  const paint = (sel, onBg, onBorder, onColour) => popup.querySelectorAll(sel).forEach(btn => {
+  popup.querySelectorAll('.zp-light-toggle, .zp-siren-toggle').forEach(btn => {
     const e = btn.dataset.entity;
     const fault = isEntityFaulted(e);
     const on = !fault && haStates[e]?.state === 'on';
-    btn.disabled           = fault;
-    btn.title              = fault ? 'Fault: unavailable in Home Assistant' : '';
-    btn.style.cursor       = fault ? 'default' : 'pointer';
-    btn.style.background   = fault ? 'rgba(255,149,0,0.12)' : on ? onBg : 'rgba(255,255,255,0.06)';
-    btn.style.borderColor  = fault ? 'rgba(255,149,0,0.5)'  : on ? onBorder : 'rgba(255,255,255,0.12)';
-    btn.style.color        = fault ? ZP_FAULT_COLOUR : on ? onColour : '#888';
-    btn.textContent        = fault ? 'FAULT' : on ? 'ON' : 'OFF';
+    btn.disabled = fault;
+    btn.title = fault ? 'Fault: unavailable in Home Assistant' : '';
+    btn.classList.toggle('on', on);
+    btn.classList.toggle('fault', fault);
+    btn.textContent = fault ? 'Fault' : on ? 'On' : 'Off';
   });
-  paint('.zp-light-toggle', 'rgba(255,204,0,0.2)', 'rgba(255,204,0,0.5)', '#ffcc00');
-  paint('.zp-siren-toggle', 'rgba(255,59,48,0.2)', 'rgba(255,59,48,0.5)', '#ff6b6b');
+  popup.querySelectorAll('.zp-all-lights, .zp-all-sirens').forEach(btn => {
+    const states = btn.dataset.entities.split(',').map(e => haStates[e]?.state === 'on');
+    const allOn = states.every(Boolean);
+    btn.textContent = allOn ? 'All off' : 'All on';
+    btn.dataset.on = allOn ? '0' : '1';
+    btn.classList.toggle('on', states.some(Boolean));
+  });
 }
 
 // "Triggered by" line under the title: names what is lighting the zone on the map, including a
@@ -183,12 +200,13 @@ function _zpPaintLitReason(popup, zone) {
   const el = popup.querySelector('#zpLitReason');
   if (!el) return;
   const r = zoneLitReason(zone);
-  const nameOf = id => haStates[id]?.attributes?.friendly_name || id || '';
+  const nameOf = id => id ? owDeviceName(id) : '';
   if (!r) { el.style.display = 'none'; el.textContent = ''; return; }
   el.style.display = 'block';
   el.textContent = r.group
     ? `Flashing with group ${r.group}: ${r.zone} triggered${r.entity ? ' by ' + nameOf(r.entity) : ''}`
-    : `Triggered by ${nameOf(r.entity)}${r.entity && nameOf(r.entity) !== r.entity ? ' (' + r.entity + ')' : ''}`;
+    : `Triggered by ${nameOf(r.entity)}`;
+  el.title = r.entity || '';
 }
 
 // The zone's state in the title, and which of the two buttons (absent on a view-only device) applies.
@@ -219,117 +237,61 @@ function renderZonePopupContent() {
   // ── Arm/Disarm row ────────────────────────────────────────
   const showArmDisarm = canArmDisarm();
   const armHtml = `
-    <div id="zpTitlebar" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.08);">
-      <div style="font-weight:600;font-size:14px;color:#fff;flex:1;">🏠 ${escapeHtml(zone.name)}</div>
-      <span id="zpArmStatus" class="ow-alarm-state"></span>
-      <button id="zpClose" aria-label="Close" style="margin-left:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;line-height:1;">✕</button>
+    <div id="zpTitlebar" class="zp-title">
+      <h2>${escapeHtml(zone.name)}</h2>
+      <span id="zpArmStatus"></span>
+      <button type="button" id="zpClose" aria-label="Close">✕</button>
     </div>
     ${showArmDisarm ? `
     <div class="zp-arm-row">
       <button type="button" id="zpArm">Arm</button>
       <button type="button" id="zpDisarm">Disarm</button>
     </div>` : ''}
-    <div id="zpLitReason" style="display:none;margin:-6px 0 10px;font-size:11px;color:#ff6b6b;"></div>
+    <div id="zpLitReason" style="display:none;"></div>
     <section id="zpAlarms" data-zone-id="${escapeHtml(zone.id)}"></section>`;
 
-  // ── Sensors ───────────────────────────────────────────────
-  const sensorHtml = sensors_.length ? `
-    <div style="margin-bottom:10px;">
-      <div style="font-size:10px;text-transform:uppercase;color:#555;letter-spacing:0.1em;margin-bottom:4px;">Sensors</div>
-      ${sensors_.map(e => {
-        const v = _zpSensorView(e);
-        return `<div data-sensor-id="${escapeHtml(e)}" style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
-          <span class="sensor-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${v.dot};margin-right:7px;flex-shrink:0;"></span>
-          <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(e.split('.').pop())}</span>
-          ${_zpLastSeenCell(e, isEntityTriggered(e))}
-          <span class="sensor-state" style="color:${v.color};font-size:11px;font-weight:600;margin-left:6px;">${escapeHtml(v.text)}</span>
-        </div>`;
-      }).join('')}
-    </div>` : '';
+  // A section: its header band, with an "All on" button when it has more than one device to switch, then its rows.
+  const section = (title, rows, allClass, entities) => rows.length ? `
+    <section>
+      <div class="zp-head"><h3>${title}</h3>${allClass && rows.length > 1 ? `<button type="button" class="zp-btn ${allClass}" data-entities="${escapeHtml(entities.join(','))}"></button>` : ''}</div>
+      ${rows.join('')}
+    </section>` : '';
+  const name = (entity, text, seen) => `<span class="zp-name" title="${escapeHtml(entity)}">${escapeHtml(text)}${seen}</span>`;
+  const state = v => `<span class="zp-state" style="color:${v.color}">${escapeHtml(v.text)}</span>`;
 
-  // ── Doors & Windows ───────────────────────────────────────
-  const doorHtml = doors_.length ? `
-    <div style="margin-bottom:10px;">
-      <div style="font-size:10px;text-transform:uppercase;color:#555;letter-spacing:0.1em;margin-bottom:4px;">Doors & Windows</div>
-      ${doors_.map(pin => {
-        const sensorId = pin.sensor_entity || '';
-        const v = _zpDoorView(pin);
-        const info = doorControlInfo(pin);
-        const label = pin.name || sensorId.split('.').pop() || pin.control_entity || 'door/window';
-        return `<div class="zp-door-row" data-door-pin-id="${escapeHtml(pin.id)}" data-door-sensor-id="${escapeHtml(sensorId)}" style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);gap:6px;">
-          <span class="door-dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${v.dot};flex-shrink:0;"></span>
-          <span title="${escapeHtml(sensorId)}" style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🚪 ${escapeHtml(label)}</span>
-          ${sensorId ? _zpLastSeenCell(sensorId, doorPinIsOpen(pin)) : ''}
-          <span class="door-state" style="color:${v.color};font-size:11px;font-weight:600;margin-left:4px;">${escapeHtml(v.text)}</span>
-          ${info ? `<button class="zp-door-control" data-pin-id="${escapeHtml(pin.id)}" ${isEntityFaulted(pin.control_entity) ? 'disabled title="Fault: unavailable in Home Assistant"' : ''} style="background:rgba(0,150,255,0.15);border:1px solid rgba(0,150,255,0.35);color:#4db8ff;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;flex-shrink:0;">${escapeHtml(info.label)}</button>` : ''}
-        </div>`;
-      }).join('')}
-    </div>` : '';
+  const sensorHtml = section('Sensors', sensors_.map(e => `
+      <div class="zp-row" data-sensor-id="${escapeHtml(e)}">
+        ${name(e, owDeviceName(e), _zpLastSeenCell(e, isEntityTriggered(e)))}${state(_zpSensorView(e))}
+      </div>`));
 
-  // ── Lights ────────────────────────────────────────────────
-  const allLightsOn  = lights_.length && lights_.every(e => haStates[e]?.state === 'on');
-  const someLight    = lights_.some(e => haStates[e]?.state === 'on');
-  const lightHtml = lights_.length ? `
-    <div style="margin-bottom:10px;">
-      <div style="display:flex;align-items:center;margin-bottom:4px;">
-        <div style="font-size:10px;text-transform:uppercase;color:#555;letter-spacing:0.1em;flex:1;">Lights</div>
-        ${lights_.length > 1 ? `<button class="zp-all-lights" data-on="${allLightsOn ? '0' : '1'}"
-          style="background:${someLight ? 'rgba(255,204,0,0.2)' : 'rgba(255,255,255,0.06)'};border:1px solid ${someLight ? 'rgba(255,204,0,0.4)' : 'rgba(255,255,255,0.1)'};color:${someLight ? '#ffcc00' : '#888'};border-radius:5px;padding:2px 8px;cursor:pointer;font-size:10px;font-weight:600;">
-          ${allLightsOn ? 'All OFF' : 'All ON'}</button>` : ''}
-      </div>
-      ${lights_.map(e => {
-        return `<div style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
-          <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">💡 ${escapeHtml(e.split('.').pop())}</span>
-          ${_zpLastSeenCell(e, haStates[e]?.state === 'on')}
-          <button class="zp-light-toggle" data-entity="${escapeHtml(e)}"
-            style="border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;"></button>
-        </div>`;
-      }).join('')}
-    </div>` : '';
+  const doorHtml = section('Doors and windows', doors_.map(pin => {
+    const sensorId = pin.sensor_entity || '', info = doorControlInfo(pin);
+    return `
+      <div class="zp-row" data-door-pin-id="${escapeHtml(pin.id)}">
+        ${name(sensorId || pin.control_entity, _zpDoorName(pin), sensorId ? _zpLastSeenCell(sensorId, doorPinIsOpen(pin)) : '')}${state(_zpDoorView(pin))}
+        ${info ? `<button type="button" class="zp-btn zp-door-control" data-pin-id="${escapeHtml(pin.id)}" ${isEntityFaulted(pin.control_entity) ? 'disabled title="Fault: unavailable in Home Assistant"' : ''}>${escapeHtml(info.label)}</button>` : ''}
+      </div>`;
+  }));
 
-  // ── Sirens ────────────────────────────────────────────────
-  const allSirensOn  = sirens_.length && sirens_.every(e => haStates[e]?.state === 'on');
-  const someSiren    = sirens_.some(e => haStates[e]?.state === 'on');
-  const sirenHtml = sirens_.length ? `
-    <div style="margin-bottom:10px;">
-      <div style="display:flex;align-items:center;margin-bottom:4px;">
-        <div style="font-size:10px;text-transform:uppercase;color:#555;letter-spacing:0.1em;flex:1;">Sirens</div>
-        ${sirens_.length > 1 ? `<button class="zp-all-sirens" data-on="${allSirensOn ? '0' : '1'}"
-          style="background:${someSiren ? 'rgba(255,59,48,0.2)' : 'rgba(255,255,255,0.06)'};border:1px solid ${someSiren ? 'rgba(255,59,48,0.4)' : 'rgba(255,255,255,0.1)'};color:${someSiren ? '#ff6b6b' : '#888'};border-radius:5px;padding:2px 8px;cursor:pointer;font-size:10px;font-weight:600;">
-          ${allSirensOn ? 'All OFF' : 'All ON'}</button>` : ''}
-      </div>
-      ${sirens_.map(e => {
-        return `<div style="display:flex;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
-          <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🔊 ${escapeHtml(e.split('.').pop())}</span>
-          ${_zpLastSeenCell(e, haStates[e]?.state === 'on')}
-          <button class="zp-siren-toggle" data-entity="${escapeHtml(e)}"
-            style="border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;font-weight:600;min-width:40px;"></button>
-        </div>`;
-      }).join('')}
-    </div>` : '';
+  const switchRow = (e, cls) => `
+      <div class="zp-row">
+        ${name(e, owDeviceName(e), _zpLastSeenCell(e, haStates[e]?.state === 'on'))}<button type="button" class="zp-btn ${cls}" data-entity="${escapeHtml(e)}"></button>
+      </div>`;
+  const lightHtml = section('Lights', lights_.map(e => switchRow(e, 'zp-light-toggle')), 'zp-all-lights', lights_);
+  const sirenHtml = section('Sirens', sirens_.map(e => switchRow(e, 'zp-siren-toggle')), 'zp-all-sirens', sirens_);
 
-  // ── Cameras ───────────────────────────────────────────────
-  const cameraHtml = cameras_.length ? `
-    <div style="margin-bottom:6px;">
-      <div style="font-size:10px;text-transform:uppercase;color:#555;letter-spacing:0.1em;margin-bottom:4px;">Cameras</div>
-      ${cameras_.map(e => {
-        const resolvedId = getCamLowRes(e);
-        const thumbUrl = showThumbs
-          ? ((window.OW && window.OW.apiPath)
-              ? window.OW.apiPath(`ow/snap-cache/${encodeURIComponent(resolvedId)}`)
-              : `ow/snap-cache/${encodeURIComponent(resolvedId)}`) + `?t=${Date.now()}`
-          : null;
-        return `<div style="margin-bottom:6px;">
-          ${showThumbs ? `<img data-cam="${escapeHtml(e)}" data-resolved-cam="${escapeHtml(resolvedId)}" src="${thumbUrl}" style="width:100%;height:120px;object-fit:cover;border-radius:6px;background:#111;display:block;margin-bottom:4px;" onerror="this.style.display='none'">` : ''}
-          <div style="display:flex;align-items:center;padding:2px 0;">
-            <span style="flex:1;color:#ccc;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📷 ${escapeHtml(e.split('.').pop())}</span>
-            <button class="zp-cam-view" data-entity="${escapeHtml(e)}" style="background:rgba(0,150,255,0.15);border:1px solid rgba(0,150,255,0.35);color:#0096ff;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px;">▶ View</button>
-          </div>
-        </div>`;
-      }).join('')}
-    </div>` : '';
+  const cameraHtml = section('Cameras', cameras_.map(e => {
+    const resolvedId = getCamLowRes(e);
+    const path = `ow/snap-cache/${encodeURIComponent(resolvedId)}`;
+    const thumbUrl = `${window.OW?.apiPath ? window.OW.apiPath(path) : path}?t=${Date.now()}`;
+    return `
+      ${showThumbs ? `<img class="zp-thumb" data-cam="${escapeHtml(e)}" data-resolved-cam="${escapeHtml(resolvedId)}" src="${thumbUrl}" alt="" onerror="this.style.display='none'">` : ''}
+      <div class="zp-row">
+        ${name(e, owDeviceName(e), '')}<button type="button" class="zp-btn zp-cam-view" data-entity="${escapeHtml(e)}">View</button>
+      </div>`;
+  }));
 
-  popup.innerHTML = `<div style="padding:14px;">${armHtml}${sensorHtml}${doorHtml}${lightHtml}${sirenHtml}${cameraHtml}</div>`;
+  popup.innerHTML = `<div class="zp-body">${armHtml}${sensorHtml}${doorHtml}${lightHtml}${sirenHtml}${cameraHtml}</div>`;
   _zpPaintToggles(popup);
   _zpPaintLitReason(popup, zone);
   _zpPaintArmed(popup, zone);
@@ -478,9 +440,7 @@ function refreshZonePopupIfOpen() {
   popup.querySelectorAll('[data-sensor-id]').forEach(row => {
     const e = row.dataset.sensorId;
     const v = _zpSensorView(e);
-    const dot  = row.querySelector('.sensor-dot');
-    const text = row.querySelector('.sensor-state');
-    if (dot)  { dot.style.background = v.dot; }
+    const text = row.querySelector('.zp-state');
     if (text) { text.textContent = v.text; text.style.color = v.color; }
   });
 
@@ -489,11 +449,9 @@ function refreshZonePopupIfOpen() {
     const pin = doorPins.find(p => p.id === row.dataset.doorPinId);
     if (!pin) return;
     const v = _zpDoorView(pin);
-    const dot = row.querySelector('.door-dot');
-    const text = row.querySelector('.door-state');
+    const text = row.querySelector('.zp-state');
     const btn = row.querySelector('.zp-door-control');
     const info = doorControlInfo(pin);
-    if (dot)  { dot.style.background = v.dot; }
     if (text) { text.textContent = v.text; text.style.color = v.color; }
     if (btn && info) btn.textContent = info.label;
     if (btn) btn.disabled = isEntityFaulted(pin.control_entity);
@@ -502,16 +460,6 @@ function refreshZonePopupIfOpen() {
   // Light and siren buttons (Fault when unavailable)
   _zpPaintToggles(popup);
   _zpPaintLastSeen(popup);
-
-  // All-on/off buttons
-  const lights_ = zone.lights || [];
-  const sirens_ = zone.sirens || [];
-  const allLightsOn = lights_.length && lights_.every(e => haStates[e]?.state === 'on');
-  const allSirensOn = sirens_.length && sirens_.every(e => haStates[e]?.state === 'on');
-  const allLightsBtn = popup.querySelector('.zp-all-lights');
-  const allSirensBtn = popup.querySelector('.zp-all-sirens');
-  if (allLightsBtn) { allLightsBtn.textContent = allLightsOn ? 'All OFF' : 'All ON'; allLightsBtn.dataset.on = allLightsOn ? '0' : '1'; }
-  if (allSirensBtn) { allSirensBtn.textContent = allSirensOn ? 'All OFF' : 'All ON'; allSirensBtn.dataset.on = allSirensOn ? '0' : '1'; }
 }
 
 /* ─── PIN ANIMATION LOOP moved to modules/ow-pins.js ───────────────────────── */
