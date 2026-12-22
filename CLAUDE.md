@@ -25,17 +25,19 @@ HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, d
 
 Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for each merged change to the add-on, and the middle segments when a roadmap phase completes. Version numbers are a record, not a promise.
 
-## Terminology (locked, see D-012)
+## Terminology (locked, see D-012 and D-039)
 
-- Alarm states: **Disarmed, Arming** (exit delay), **Armed, Pending** (entry delay), **Triggered**.
-- Zone states: **Armed, Disarmed, Bypassed** (manually taken out of watch from the zones list).
+- Alarm states: **Disarmed, Arming** (exit delay), **Armed, Partial** (on, but some of its zones are Disarmed), **Pending** (entry delay), **Triggered**.
+- Zone states: **Armed, Disarmed**.
 - **Fault**: a device or zone that is unavailable or erroring.
 - Do not use enabled/disabled or active/inactive for alarms.
 
 ## Invariants: never break these
 
-- Alarms are independent. Disarming one alarm never disarms a zone that another Armed alarm covers.
-- A manual zone bypass beats every alarm. Arming an alarm never clears a bypass.
+- Zones are the truth (D-038). Arming or disarming an alarm arms or disarms every zone in it, including zones shared with other alarms and zones changed by hand. Every alarm then works out from its own zones whether it is Armed, Partial or Disarmed.
+- A Disarmed alarm turns on only when it is armed, or when all its zones become armed. An alarm turns off when it is disarmed or its last zone is.
+- A Disarmed alarm never holds back another alarm's zones. Each alarm decides from its own state and the zone's whether a trigger counts as armed or disarmed.
+- Never change alarms or zones on missing information: Home Assistant restarting must leave every switch as it was.
 - The Away alarm covers every zone and its membership is not user-editable.
 - Selecting a floor, group or zone in an alarm or automation stores the scope, so devices added later are included.
 - Renaming an alarm updates its Overwatch-managed HA entities and generated automations.

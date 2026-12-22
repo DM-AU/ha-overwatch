@@ -793,16 +793,7 @@ function startPinAnimLoop() {
         const linked = doorPinZoneIds(p).map(zid => zones.find(z => z.id === zid)).filter(Boolean);
       const zone = linked[0] || null;
         if (!zone) return true;
-        let zoneEnabled;
-        if (!zoneUseServerState()) {
-          zoneEnabled = localStorage.getItem(ZONE_LOCAL_PREFIX + zone.id) !== 'false';
-        } else {
-          const sw = haStates[`switch.overwatch_zone_${zoneSlug(zone)}`];
-          zoneEnabled = sw ? sw.state !== 'off' : zone.enabled !== false;
-        }
-        const masterSw = haStates['switch.overwatch_zone_master'];
-        const masterOn = masterSw ? masterSw.state !== 'off' : masterEnabled;
-        if (!zoneEnabled || !masterOn) return false; // zone/master disarmed — suppress
+        if (!zoneIsArmed(zone)) return false; // zone disarmed — suppress
       }
       return true;
     });

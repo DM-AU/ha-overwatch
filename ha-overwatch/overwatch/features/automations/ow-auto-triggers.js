@@ -122,7 +122,7 @@ function triggerCard(t) {
 
   if (t.type === 'alarm') {
     const alarms = AU.alarmOptions();
-    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(t.alarm_ids||[], alarms, `trig-alarm-${t.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Event</label><select id="trig-alarm-event-${t.id}" style="${AU.selectStyle}"><option value="enabled" ${t.event==='enabled'?'selected':''}>Enabled</option><option value="disabled" ${t.event==='disabled'?'selected':''}>Disabled</option><option value="triggered" ${t.event==='triggered'?'selected':''}>Triggered</option><option value="cleared" ${t.event==='cleared'?'selected':''}>Cleared</option></select></div>${forField}`;
+    inner = `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Alarms</label>${alarms.length ? AU.searchableCheckboxList(t.alarm_ids||[], alarms, `trig-alarm-${t.id}`) : '<div style="color:#555;font-size:11px;">No alarms configured.</div>'}</div><div><label style="${AU.labelStyle}">Event</label><select id="trig-alarm-event-${t.id}" style="${AU.selectStyle}"><option value="enabled" ${t.event==='enabled'?'selected':''}>Armed</option><option value="disabled" ${t.event==='disabled'?'selected':''}>Disarmed</option><option value="triggered" ${t.event==='triggered'?'selected':''}>Triggered</option><option value="cleared" ${t.event==='cleared'?'selected':''}>Cleared</option></select></div>${forField}`;
   }
 
   if (t.type === 'entity') {
