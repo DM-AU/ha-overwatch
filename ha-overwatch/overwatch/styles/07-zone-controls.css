@@ -147,10 +147,7 @@
   min-height: 40px;
   padding: 0 14px;
   box-sizing: border-box;
-  transition: background 0.1s;
-  cursor: pointer;
 }
-.status-dd-zone:hover { background: rgba(255,255,255,0.04); }
 .status-dd-group-header {
   display: flex;
   align-items: center;

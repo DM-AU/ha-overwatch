@@ -155,7 +155,7 @@ function renderStatusDropdown() {
     return `
       <div class="status-dd-zone status-dd-zone-indented">
         <div class="zone-list-dot${dotFlashing ? ' flashing' : ''}" data-zone-id="${z.id}" style="background:${dotColour};flex-shrink:0;opacity:${dotOpacity};"></div>
-        <span class="status-dd-zname" title="Show on the map" style="opacity:${z.hidden ? 0.5 : 1}">${escapeHtml(z.name || z.id)}</span>
+        <span class="status-dd-zname" style="opacity:${z.hidden ? 0.5 : 1}">${escapeHtml(z.name || z.id)}</span>
         <span class="status-dd-state ${stateLabel}">${stateLabel}</span>
         <span data-cam-scope="zone:${z.id}"></span>
         <button class="zone-eye-btn" data-zone-id="${z.id}"
@@ -310,17 +310,6 @@ function renderStatusDropdown() {
     });
   });
 
-  // Zone row click → close the overlay, which covers the map, and highlight the zone there
-  body.querySelectorAll(".status-dd-zone").forEach(row => {
-    row.addEventListener("click", e => {
-      if (e.target.closest("button,input,label")) return;
-      const dot = row.querySelector(".zone-list-dot[data-zone-id]");
-      if (!dot) return;
-      const zid = dot.dataset.zoneId;
-      if (zid) { setStatusOverlayOpen(false); setHighlightFromDropdown(zid); }
-    });
-  });
-
   // Group eye buttons
   body.querySelectorAll(".group-eye-btn").forEach(btn => {
     btn.addEventListener("click", e => {
@@ -400,8 +389,4 @@ function bindStatusBar() {
   });
   document.getElementById("statusClose").addEventListener("click", () => setStatusOverlayOpen(false));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen()) setStatusOverlayOpen(false); });
-  // A tap on the empty part of the page closes it too.
-  dropdown.addEventListener("click", e => {
-    if (!e.target.closest(".ow-alarm-row, .ow-area, .status-dd-master, button") && e.target.isConnected) setStatusOverlayOpen(false);
-  });
 }
