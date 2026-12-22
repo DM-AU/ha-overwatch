@@ -175,13 +175,22 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
         alarm = self._find(self.coordinator)
         disarmed = [z["zone_name"] for z in alarm.get("suppression_reasons", [])]
         timer = alarm.get("timer") or {}
-        triggered = []
+        triggered, triggered_by = [], []
         if self.alarm_state == AlarmControlPanelState.TRIGGERED:
-            triggered = [
-                z["zone_name"]
-                for z in self._find(self._triggered).get("triggered_zones", [])
-                if z.get("armed")
-            ]
+            for zone in self._find(self._triggered).get("triggered_zones", []):
+                if not zone.get("armed"):
+                    continue
+                triggered.append(zone["zone_name"])
+                triggered_by += [
+                    {
+                        "zone": zone["zone_name"],
+                        "type": match.get("type"),
+                        "name": match.get("name") or match.get("entity_id"),
+                        "entity_id": match.get("entity_id"),
+                        "since": match.get("last_changed"),
+                    }
+                    for match in zone.get("matches", [])
+                ]
         # The add-on reports a moment after the switch: a Disarmed alarm is never Partial.
         if not self._partial or self.alarm_state in (None, AlarmControlPanelState.DISARMED):
             disarmed = []
@@ -189,6 +198,7 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             "partial": bool(disarmed),
             "disarmed_zones": disarmed,
             "triggered_zones": triggered,
+            "triggered_by": triggered_by,
             # "disarm": Disarmed for now, arms again at the end. "arm": arms at the end.
             "timer": timer.get("kind"),
             "timer_ends_at": timer.get("ends_at"),

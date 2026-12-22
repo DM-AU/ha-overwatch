@@ -11,11 +11,25 @@
   const TYPE = "overwatch-alarm-card";
   const DEFAULT_STEPS = [15, 30, 60];
   const STATES = {
-    disarmed:            { label: "Disarmed",  tone: "off" },
-    armed_away:          { label: "Armed",     tone: "on" },
-    armed_custom_bypass: { label: "Partial",   tone: "part" },
-    triggered:           { label: "Triggered", tone: "alert" },
+    disarmed:            { label: "Disarmed",  tone: "off",   icon: "mdi:shield-off" },
+    armed_away:          { label: "Armed",     tone: "on",    icon: "mdi:shield-lock" },
+    armed_custom_bypass: { label: "Partial",   tone: "part",  icon: "mdi:shield-half-full" },
+    triggered:           { label: "Triggered", tone: "alert", icon: "mdi:bell-ring" },
   };
+  const FAULT = { label: "Fault", tone: "fault", icon: "mdi:shield-alert" };
+  // What set an alarm off, most urgent first.
+  const TRIGGERS = {
+    smoke:   ["Smoke", "mdi:smoke-detector-variant-alert"],
+    gas:     ["Gas", "mdi:molecule-co"],
+    person:  ["Person", "mdi:walk"],
+    vehicle: ["Vehicle", "mdi:car"],
+    door:    ["Door open", "mdi:door-open"],
+    window:  ["Window open", "mdi:window-open-variant"],
+    animal:  ["Animal", "mdi:paw"],
+    motion:  ["Motion", "mdi:motion-sensor"],
+  };
+  const TRIGGER_ORDER = Object.keys(TRIGGERS);
+  const MAX_TRIGGERS = 5;
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
   const parseSteps = value => {
@@ -33,13 +47,28 @@
   const isOverwatchPanel = st => st.entity_id.startsWith("alarm_control_panel.overwatch_alarm_");
 
   const STYLE = `
-    .alarm { padding: 12px 16px; border-top: 1px solid var(--divider-color); }
-    .alarm:first-of-type { border-top: 0; }
-    .head { display: flex; align-items: center; gap: 12px; min-height: 48px; }
-    .name { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
-    .name small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
-    .state { font-weight: 700; }
-    .on, .alert { color: var(--error-color); } .part { color: var(--warning-color); } .off { color: var(--success-color); }
+    /* Fixed colours, dark enough for the white text in every theme. */
+    .on { --tone: #c62828; } .alert { --tone: #d50000; } .part { --tone: #b45309; } .off { --tone: #2e7d32; } .fault { --tone: #5f6368; }
+    ha-card { padding-bottom: 12px; }
+    ha-card:not([header]) { padding-top: 12px; }
+    .alarm { margin: 0 12px; border: 2px solid var(--tone); border-radius: 14px; overflow: hidden; }
+    .alarm + .alarm { margin-top: 12px; }
+    .band { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 14px; background: var(--tone); color: #fff; }
+    .band ha-icon { --mdc-icon-size: 34px; }
+    .name { flex: 1 1 130px; min-width: 0; font-size: 22px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+    .state { font-size: 22px; line-height: 1.2; font-weight: 800; }
+    .detail { flex: 1 0 100%; font-size: 15px; }
+    .alert .band { animation: flash 1.2s steps(2, jump-none) infinite; }
+    @keyframes flash { to { background: #7f0000; } }
+    @media (prefers-reduced-motion: reduce) { .alert .band { animation: none; } }
+    .body { padding: 12px 14px; }
+    .reasons { list-style: none; margin: 0 0 12px; padding: 0; }
+    .reasons li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+    .reasons ha-icon { --mdc-icon-size: 30px; color: var(--error-color); }
+    .reasons b { display: block; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
+    .reasons span { font-size: 14px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+    .main { display: flex; gap: 8px; }
+    .main button { flex: 1; font-size: 17px; }
     button { min-height: 48px; padding: 0 14px; border: 1px solid var(--divider-color); border-radius: 10px;
       background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: default; }
@@ -47,8 +76,8 @@
     .steps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .steps button { flex: 1 1 72px; white-space: nowrap; }
     .stop { border-color: var(--primary-color); }
-    .prompt { margin-top: 8px; font-size: 13px; color: var(--secondary-text-color); }
-    .running { margin-top: 8px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
+    .prompt { margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }
+    .running { margin-top: 12px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
     .running b { display: block; font-size: 40px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .stay { display: block; margin: 4px auto 0; border: 0; background: none; font-weight: 400; text-decoration: underline; }
     .empty { padding: 16px; color: var(--secondary-text-color); }`;
@@ -125,24 +154,19 @@
       const st = this._hass.states[id];
       const known = STATES[st?.state];
       if (!known) {
-        return `<div class="alarm"><div class="head"><div class="name">${esc(alarmName(st, id))}
-          <small>${st ? "Overwatch is not answering, so this alarm can't be changed now." : "This alarm was not found. It may have been renamed."}</small></div>
-          <span class="state part">Fault</span></div></div>`;
+        return this._shell(id, FAULT, st ? "Overwatch is not answering, so this alarm can't be changed now." : "This alarm was not found. It may have been renamed.");
       }
-      const a = st.attributes, off = st.state === "disarmed", name = esc(alarmName(st, id));
+      const a = st.attributes, off = st.state === "disarmed";
       const lock = this._busy.has(id) ? "disabled" : "";
       const button = (act, label, cls = "", min = "") =>
         `<button type="button" class="${cls}" data-id="${esc(id)}" data-act="${act}" data-min="${min}" ${lock}>${label}</button>`;
-      const detail = st.state === "triggered" ? (a.triggered_zones || []).join(", ")
-        : a.partial ? `Not armed: ${(a.disarmed_zones || []).join(", ")}` : "";
+      const detail = a.partial ? `Not armed: ${(a.disarmed_zones || []).join(", ")}` : "";
       const timer = a.timer && a.timer_ends_at;
       const adding = this._adding.get(id);
       const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
-      return `
-        <div class="alarm" role="group" aria-label="${name}">
-          <div class="head">
-            <div class="name">${name}${detail ? `<small>${esc(detail)}</small>` : ""}</div>
-            <span class="state ${known.tone}">${known.label}</span>
+      return this._shell(id, known, detail, `
+          ${st.state === "triggered" ? this._reasons(a.triggered_by) : ""}
+          <div class="main">
             ${off || st.state === "armed_custom_bypass" ? button("arm", "Arm") : ""}
             ${off ? "" : button("disarm", "Disarm")}
           </div>
@@ -154,7 +178,37 @@
             ${this._steps.map(min => button("add", stepLabel(min), "", min)).join("")}
             ${timer ? button("stop", "Stop", "stop") : ""}
           </div>
-          ${timer && a.timer === "disarm" ? button("stay", "Stay Disarmed with no timer", "stay") : ""}
+          ${timer && a.timer === "disarm" ? button("stay", "Stay Disarmed with no timer", "stay") : ""}`);
+    }
+
+    _reasons(list) {
+      const rows = [...(list || [])].sort((x, y) =>
+        TRIGGER_ORDER.indexOf(x.type) - TRIGGER_ORDER.indexOf(y.type) || Date.parse(x.since) - Date.parse(y.since));
+      if (!rows.length) return "";
+      const format = this._hass.locale?.time_format;
+      const clock = t => new Date(t).toLocaleTimeString(this._hass.locale?.language,
+        { hour: "numeric", minute: "2-digit", ...(format === "12" || format === "24" ? { hour12: format === "12" } : {}) });
+      return `<ul class="reasons">
+        ${rows.slice(0, MAX_TRIGGERS).map(r => {
+          const [what, icon] = TRIGGERS[r.type] || ["Triggered", "mdi:alert"];
+          return `<li><ha-icon icon="${icon}"></ha-icon><div><b>${what} in ${esc(r.zone)}</b>
+            <span>${esc(r.name)}${r.since ? `, since ${esc(clock(r.since))}` : ""}</span></div></li>`;
+        }).join("")}
+        ${rows.length > MAX_TRIGGERS ? `<li>and ${rows.length - MAX_TRIGGERS} more</li>` : ""}
+      </ul>`;
+    }
+
+    _shell(id, look, detail, body) {
+      const name = esc(alarmName(this._hass.states[id], id));
+      return `
+        <div class="alarm ${look.tone}" role="group" aria-label="${name}">
+          <div class="band">
+            <ha-icon icon="${look.icon}"></ha-icon>
+            <div class="name">${name}</div>
+            <div class="state">${look.label}</div>
+            ${detail ? `<div class="detail">${esc(detail)}</div>` : ""}
+          </div>
+          ${body ? `<div class="body">${body}</div>` : ""}
         </div>`;
     }
 
