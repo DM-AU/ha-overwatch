@@ -424,6 +424,14 @@ function settingsCamerasTabHtml(c) {
             </label>
           </div>
           <div class="settings-field" style="margin-top:6px;">
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+              <input type="checkbox" id="cfgCamDiag" ${localStorage.getItem('ow_cam_diag') === 'true' ? 'checked' : ''}
+                style="width:16px;height:16px;accent-color:#0096ff;cursor:pointer;">
+              <span>Show stream diagnostics on camera views (this device)</span>
+            </label>
+            <div style="font-size:11px;color:#777;margin-top:4px;">One line per view: connection (h2 or http/1.1), picture size, segment load time / length and wait before the first byte, seconds buffered, dropped frames, distance from live, stalls. Tiles on snapshots show why.</div>
+          </div>
+          <div class="settings-field" style="margin-top:6px;">
             <label>Live tiles on this device</label>
             <select id="cfgCamMaxLive" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:4px 8px;color:#fff;">
               ${[0,1,2,3,4,6,8].map(n => `<option value="${n}" ${String(parseInt(localStorage.getItem('ow_cam_max_live') || '0', 10) || 0) === String(n) ? 'selected' : ''}>${n === 0 ? 'All' : n}</option>`).join('')}

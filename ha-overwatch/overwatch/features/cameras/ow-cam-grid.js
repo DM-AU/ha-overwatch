@@ -228,12 +228,14 @@ function syncTileLive() {
       startTimeoutMs: 30000,
       onPlaying: () => {
         if (CW.camTileLive.get(camId) !== entry) return;
+        window.OWLive.setDiagText(media, '');
         entry.playing = true;
         if (img) img.style.display = 'none';
         entry.handle.video.style.display = '';
       },
-      onFallback: () => {
+      onFallback: (reason) => {
         if (CW.camTileLive.get(camId) !== entry) return;
+        window.OWLive.setDiagText(media, `snapshot: ${reason}`);
         CW.camTileLive.delete(camId);
         CW.camTileLiveFailed.set(camId, Date.now());
         if (img) { img.style.display = ''; img.src = CW.camSnapshotUrl(CW.tileEntityFor(camId)); }

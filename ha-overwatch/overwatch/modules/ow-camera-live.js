@@ -35,6 +35,13 @@
   const MAX_RESTARTS     = 2;       // re-ask HA for the stream after a fatal error
 
   let hlsJsPromise = null;
+
+  // 'h2' (through Home Assistant's HTTPS, no connection limit) or 'http/1.1'
+  // (the add-on's own port: six connections for the whole page).
+  function pageProtocol() {
+    try { const n = performance.getEntriesByType('navigation')[0]; if (n && n.nextHopProtocol) return n.nextHopProtocol; } catch {}
+    return location.protocol === 'https:' ? 'https' : 'http';
+  }
   const loggedFallbacks = new Set();
   const CAMERA_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm8 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>';
 
@@ -192,9 +199,34 @@
     const MAX_BEHIND_S = opts.maxBehindSec || 15;
     const STUCK_MS = 8000;
     let farChecks = 0, bufferingSince = 0;
+    // Stream diagnostics (Settings > Cameras: "Show stream diagnostics", per
+    // device). One line on the view, updated with the badge every 2 s:
+    // page protocol (h2 has no six-connection limit, http/1.1 does), picture
+    // size, average segment load time against segment length (load time near or
+    // above the length means the network or the connections cannot keep up),
+    // seconds buffered ahead, dropped frames (the device cannot decode fast
+    // enough) and stalls so far.
+    const diag = { frags: 0, loadMs: 0, waitMs: 0, fragDur: 0, stalls: 0 };
+    function renderDiag() {
+      let el = container.querySelector(':scope > .cam-diag');
+      if (localStorage.getItem('ow_cam_diag') !== 'true') { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement('div'); el.className = 'cam-diag'; container.appendChild(el); }
+      const parts = [];
+      parts.push(pageProtocol());
+      if (video.videoWidth) parts.push(`${video.videoWidth}x${video.videoHeight}`);
+      if (diag.frags) parts.push(`seg ${(diag.loadMs / diag.frags / 1000).toFixed(1)}s/${(diag.fragDur / diag.frags).toFixed(1)}s (wait ${(diag.waitMs / diag.frags / 1000).toFixed(1)}s)`);
+      try { const b = video.buffered; if (b.length) parts.push(`buf ${(b.end(b.length - 1) - video.currentTime).toFixed(1)}s`); } catch {}
+      try { const q = video.getVideoPlaybackQuality && video.getVideoPlaybackQuality(); if (q && q.totalVideoFrames) parts.push(`drop ${Math.round(100 * q.droppedVideoFrames / q.totalVideoFrames)}%`); } catch {}
+      const behind = behindEdge();
+      if (behind != null) parts.push(`edge ${behind.toFixed(1)}s`);
+      parts.push(`stalls ${diag.stalls}`);
+      el.textContent = parts.join(' · ');
+    }
+
     function updateInfo() {
       if (stopped || !started) return;
       setLiveInfo(container, delaySeconds(), buffering);
+      renderDiag();
       const behind = behindEdge();
       farChecks = (!buffering && behind != null && behind > MAX_BEHIND_S) ? farChecks + 1 : 0;
       if (buffering && !bufferingSince) bufferingSince = Date.now();
@@ -217,6 +249,7 @@
       clearInterval(infoTimer);
       cleanupPlayer();
       video.remove();
+      container.querySelector(':scope > .cam-diag')?.remove();
       setBadge(container, false);
     }
 
@@ -250,7 +283,7 @@
       updateInfo();
     });
     // 'waiting': playback stopped for lack of video (the pauses seen on screen).
-    video.addEventListener('waiting', () => { if (started && !stopped) { buffering = true; updateInfo(); } });
+    video.addEventListener('waiting', () => { if (started && !stopped) { if (!buffering) diag.stalls++; buffering = true; updateInfo(); } });
 
     async function restart(reason) {
       if (stopped) return;
@@ -292,7 +325,17 @@
             if (vcodec && MS && MS.isTypeSupported && !MS.isTypeSupported(`video/mp4; codecs="${vcodec}"`)) fail(`codec_unsupported_${vcodec}`);
           });
           hls.on(Hls.Events.LEVEL_LOADED, () => { if (!/^(frag|buffer)/.test(stage)) stage = 'playlist_loaded'; });
-          hls.on(Hls.Events.FRAG_LOADED, () => { if (stage !== 'buffered') stage = 'fragment_loaded'; });
+          hls.on(Hls.Events.FRAG_LOADED, (_evt, data) => {
+            if (stage !== 'buffered') stage = 'fragment_loaded';
+            // Load time from request to last byte, and the part spent before the
+            // first byte (queued in the browser or waiting on the add-on and HA).
+            const st = data && data.frag && data.frag.stats && data.frag.stats.loading;
+            if (st && st.end > st.start) {
+              diag.frags++; diag.loadMs += st.end - st.start; diag.waitMs += Math.max(0, (st.first || st.end) - st.start);
+              diag.fragDur += data.frag.duration || 0;
+              if (diag.frags > 20) { const k = 20 / diag.frags; diag.frags = 20; diag.loadMs *= k; diag.waitMs *= k; diag.fragDur *= k; }   // recent average
+            }
+          });
           hls.on(Hls.Events.FRAG_BUFFERED, () => { stage = 'buffered'; });
           hls.on(Hls.Events.ERROR, (_evt, data) => {
             if (!data) return;
@@ -334,5 +377,14 @@
     return { stop, video };
   }
 
-  window.OWLive = { attach, preferredMode, setPreferredMode, setBadge, setLiveInfo };
+  // Diagnostics line for a view that is not playing video (snapshot fallback).
+  function setDiagText(container, text) {
+    if (!container) return;
+    let el = container.querySelector(':scope > .cam-diag');
+    if (localStorage.getItem('ow_cam_diag') !== 'true' || !text) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.className = 'cam-diag'; container.appendChild(el); }
+    el.textContent = `${pageProtocol()} · ${text}`;
+  }
+
+  window.OWLive = { attach, preferredMode, setPreferredMode, setBadge, setLiveInfo, setDiagText };
 })();
