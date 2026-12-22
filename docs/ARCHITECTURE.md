@@ -147,6 +147,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-toast.js` | Save toasts |
 | `modules/ow-log.js` | Connection and event log, server health checks |
 | `modules/ow-pins.js` | Map pins (lights, sirens, cameras), tap actions, animation |
+| `features/map-icons/ow-pin-merge.js` | Merging map icons that touch at the current zoom, and what a tap on a merged icon does (D-061) |
 | `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, device rows and search (see its README) |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green dot live, camera icon snapshot, `OWLive.setBadge`); fallback reasons logged once, no pop-up; per-device Live/Snapshot preference |

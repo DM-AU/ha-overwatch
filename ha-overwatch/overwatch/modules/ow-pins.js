@@ -89,6 +89,18 @@ function renderPins(panelIdx) {
 
   const scale = (panelIdx !== undefined ? PANEL_ZOOMS[panelIdx]?.scale : zoom.scale) || 1;
 
+  // Icons that merge with others at this zoom (never in the Zone Editor): each keeps its glow, the merged icon is drawn last
+  const merged = editorMode ? [] : mergedPins();
+  const inMerged = new Set(merged.flatMap(m => m.pins));
+  const look = pin => inMerged.has(pin) ? { part: 'glow' } : undefined;
+
+  function mergedPins() {
+    const kinds = [['light', 'lights', hideLights ? [] : lights], ['siren', 'sirens', hideSirens ? [] : sirens], ['camera', 'cameras', hideCameras ? [] : cameraPins]];
+    const items = kinds.flatMap(([type, field, pins]) => pins.filter(pinOnFloor)
+      .map(pin => ({ type, pin, zone: pin.entity_id ? zones.find(z => (z[field] || []).includes(pin.entity_id)) : null })));
+    return owMergePins(items, scale).filter(m => m.pins.length > 1);
+  }
+
   // Helper: is pin visible on this floor?
   function pinOnFloor(pin) {
     if (!pin.floor_id) return isFirst;
@@ -101,7 +113,7 @@ function renderPins(panelIdx) {
       if (!pinOnFloor(pin)) return;
       const isOn   = haStates[pin.entity_id]?.state === 'on';
       const isEdit = editorMode && activePinType === 'light' && activePinId === pin.id;
-      svg.appendChild(makeLightPin(pin, isOn, isEdit, scale));
+      svg.appendChild(makeLightPin(pin, isOn, isEdit, scale, look(pin)));
     });
   }
 
@@ -112,14 +124,14 @@ function renderPins(panelIdx) {
       const sirenState = haStates[pin.entity_id]?.state;
       const isOn   = sirenState === 'on' || (sirenState === 'unknown' && pin._localOn);
       const isEdit = editorMode && activePinType === 'siren' && activePinId === pin.id;
-      svg.appendChild(makeSirenPin(pin, isOn || isEdit, isEdit, scale));
+      svg.appendChild(makeSirenPin(pin, isOn || isEdit, isEdit, scale, look(pin)));
     });
   }
 
   // Render camera pins
   if (!hideCameras) {
     cameraPins.forEach(pin => {
-      if (!pinOnFloor(pin)) return;
+      if (!pinOnFloor(pin) || inMerged.has(pin)) return;
       const isEdit = editorMode && activePinType === 'camera' && activePinId === pin.id;
       svg.appendChild(makeCameraPin(pin, isEdit, scale));
     });
@@ -132,9 +144,26 @@ function renderPins(panelIdx) {
     const isEdit = editorMode && activePinType === 'door' && activePinId === pin.id;
     svg.appendChild(makeDoorPin(pin, isEdit, scale));
   });
+
+  merged.forEach(m => svg.appendChild(makeMergedPin(m, scale)));
 }
 
-function makeLightPin(pin, isOn, isEdit, scale) {
+function renderAllPins() {
+  renderPins();
+  if (getNumPanels() > 1) for (let i = 0; i < getNumPanels(); i++) renderPins(i);
+}
+
+// A tap that did not move, in live mode.
+function bindPinTap(g, onTap) {
+  let moved = false;
+  g.addEventListener('pointerdown', e => { moved = false; e.stopPropagation(); });
+  g.addEventListener('pointermove', e => { if (Math.hypot(e.movementX, e.movementY) > 2) moved = true; });
+  g.addEventListener('pointerup', e => { e.stopPropagation(); if (!moved) onTap(); });
+}
+
+// look.part draws only the glow or only the icon, for icons that are merged (features/map-icons/).
+
+function makeLightPin(pin, isOn, isEdit, scale, look = {}) {
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   g.setAttribute('data-pin', 'light');
   g.setAttribute('data-pin-id', pin.id);
@@ -149,7 +178,7 @@ function makeLightPin(pin, isOn, isEdit, scale) {
   const imgW    = svgEl ? Number(svgEl.getAttribute('width') || 2000) : 2000;
   const glowRadius = (pin.radius || 3) * (imgW * 0.006); // smaller steps: 1→0.6%, 10→6%
 
-  const showGlow = isOn || (editorMode && isEdit);
+  const showGlow = look.part !== 'icon' && (isOn || (editorMode && isEdit));
 
   if (showGlow) {
     const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
@@ -235,11 +264,13 @@ function makeLightPin(pin, isOn, isEdit, scale) {
     }
   }
 
+  if (look.part === 'glow') { g.style.pointerEvents = 'none'; return g; }
+
   // Small subtle background to make icon readable on any background
   const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
   bg.setAttribute('cx', cx); bg.setAttribute('cy', cy); bg.setAttribute('r', ICON_R * 0.9);
   bg.setAttribute('fill', 'rgba(0,0,0,0.45)');
-  bg.setAttribute('stroke', isEdit ? '#0096ff' : (isOn ? 'rgba(255,220,0,0.6)' : 'rgba(255,255,255,0.12)'));
+  bg.setAttribute('stroke', isEdit ? '#0096ff' : (isOn || look.someOn ? 'rgba(255,220,0,0.6)' : 'rgba(255,255,255,0.12)'));
   bg.setAttribute('stroke-width', String((isEdit ? 2.5 : 1) / scale));
   g.appendChild(bg);
 
@@ -256,6 +287,10 @@ function makeLightPin(pin, isOn, isEdit, scale) {
     iconG.appendChild(mk('circle', {cx:'0',cy:'-1',r:'6',fill:'#ffee00'}));
     iconG.appendChild(mk('rect',   {x:'-3',y:'4',width:'6',height:'2.5',rx:'1',fill:'#ffcc00'}));
     iconG.appendChild(mk('circle', {cx:'-2',cy:'-3',r:'1.5',fill:'rgba(255,255,255,0.45)'}));
+  } else if (look.someOn) {
+    // Merged icon with only some of its lights on: a yellow outline
+    iconG.appendChild(mk('circle', {cx:'0',cy:'-1',r:'6',fill:'none',stroke:'#ffdd22','stroke-width':'1.8'}));
+    iconG.appendChild(mk('rect',   {x:'-3',y:'4',width:'6',height:'2.5',rx:'1',fill:'none',stroke:'#ffdd22','stroke-width':'1.8'}));
   } else {
     iconG.appendChild(mk('circle', {cx:'0',cy:'-1',r:'6',fill:'none',stroke:'#ccc','stroke-width':'1.8'}));
     iconG.appendChild(mk('rect',   {x:'-3',y:'4',width:'6',height:'2.5',rx:'1',fill:'none',stroke:'#ccc','stroke-width':'1.8'}));
@@ -266,17 +301,14 @@ function makeLightPin(pin, isOn, isEdit, scale) {
   // Live mode: tap to toggle. Editor mode: handled by makePinDraggable (tap=select, drag=move)
   if (editorMode) {
     makePinDraggable(g, pin, 'light');
-  } else {
-    let _moved = false;
-    g.addEventListener('pointerdown', e => { _moved = false; e.stopPropagation(); });
-    g.addEventListener('pointermove', e => { if (Math.hypot(e.movementX, e.movementY) > 2) _moved = true; });
-    g.addEventListener('pointerup',   e => { e.stopPropagation(); if (!_moved) togglePinEntity(pin.entity_id, pin.id); });
+  } else if (!look.part) {
+    bindPinTap(g, () => togglePinEntity(pin.entity_id, pin.id));
   }
 
   return g;
 }
 
-function makeSirenPin(pin, isOn, isEdit, scale) {
+function makeSirenPin(pin, isOn, isEdit, scale, look = {}) {
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   g.setAttribute('data-pin', 'siren');
   g.setAttribute('data-pin-id', pin.id);
@@ -287,7 +319,7 @@ function makeSirenPin(pin, isOn, isEdit, scale) {
   const cx = pin.x, cy = pin.y;
 
   // Pulsing rings + flash glow when on
-  if (isOn) {
+  if (isOn && look.part !== 'icon') {
     const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
     const grad = document.createElementNS('http://www.w3.org/2000/svg', 'radialGradient');
     grad.id = `sg-${pin.id}`;
@@ -322,6 +354,8 @@ function makeSirenPin(pin, isOn, isEdit, scale) {
       g.appendChild(ring);
     });
   }
+
+  if (look.part === 'glow') { g.style.pointerEvents = 'none'; return g; }
 
   // Subtle background circle — matches light icon style
   const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
@@ -360,17 +394,14 @@ function makeSirenPin(pin, isOn, isEdit, scale) {
 
   if (editorMode) {
     makePinDraggable(g, pin, 'siren');
-  } else {
-    let _moved = false;
-    g.addEventListener('pointerdown', e => { _moved = false; e.stopPropagation(); });
-    g.addEventListener('pointermove', e => { if (Math.hypot(e.movementX, e.movementY) > 2) _moved = true; });
-    g.addEventListener('pointerup',   e => { e.stopPropagation(); if (!_moved) togglePinEntity(pin.entity_id, pin.id); });
+  } else if (!look.part) {
+    bindPinTap(g, () => togglePinEntity(pin.entity_id, pin.id));
   }
 
   return g;
 }
 
-function makeCameraPin(pin, isEdit, scale) {
+function makeCameraPin(pin, isEdit, scale, look = {}) {
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   g.setAttribute('data-pin', 'camera');
   g.setAttribute('data-pin-id', pin.id);
@@ -408,16 +439,8 @@ function makeCameraPin(pin, isEdit, scale) {
   // Interaction
   if (editorMode) {
     makePinDraggable(g, pin, 'camera');
-  } else {
-    let _moved = false;
-    g.addEventListener('pointerdown', e => { _moved = false; e.stopPropagation(); });
-    g.addEventListener('pointermove', e => { if (Math.hypot(e.movementX, e.movementY) > 2) _moved = true; });
-    g.addEventListener('pointerup', e => {
-      e.stopPropagation();
-      if (!_moved && pin.entity_id && window.openCameraModal) {
-        window.openCameraModal(pin.entity_id);
-      }
-    });
+  } else if (!look.part) {
+    bindPinTap(g, () => { if (pin.entity_id) window.openCameraModal?.(pin.entity_id); });
   }
 
   return g;
@@ -798,11 +821,7 @@ function startPinAnimLoop() {
       return true;
     });
     if (hasActiveSirens || hasActiveLights || hasOpenDoors) {
-      renderPins();
-      if (getNumPanels() > 1) {
-        const n = getNumPanels();
-        for (let i = 0; i < n; i++) renderPins(i);
-      }
+      renderAllPins();
       // About 10 redraws a second is smooth enough for the rings and glow;
       // every screen frame (60 or more a second) rebuilt all pins and kept a
       // weak PC's CPU and GPU busy.

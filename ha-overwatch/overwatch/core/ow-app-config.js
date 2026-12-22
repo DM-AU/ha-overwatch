@@ -156,10 +156,13 @@ function applyStatusVisibility() {
 // This means zones ALWAYS align perfectly at any zoom/pan — no coordinate math needed for rendering.
 // Points are stored in "natural image px" space (image at scale=1, origin top-left of wrapper).
 
+let _drawnScale = null;
 function applyTransform() {
   const wrapper = document.getElementById("floorplanWrapper");
   if (wrapper) wrapper.style.transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
   if (editorMode) renderZones();
+  redrawPinsAfterZoom(_drawnScale, zoom.scale);
+  _drawnScale = zoom.scale;
 }
 
 function saveZoom() {

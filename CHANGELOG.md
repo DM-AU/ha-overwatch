@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.61] - 2026-12-23
+
+### Added
+- Light, siren and camera icons that touch at the current zoom become one icon with a count, in the middle of their zone. Zoom in and they split again. Doors never merge, and the Zone Editor always shows every icon.
+- Tapping a merged light icon turns all its lights off if any is on, otherwise all on. A yellow outline means only some are on.
+- Tapping a merged siren icon stops every siren in it. Starting several asks first.
+- Tapping a merged camera icon lists its cameras to choose from.
+
+### Fixed
+- Map icons kept their old size while zooming until something in the house changed. They now keep the same size on screen.
+
 ## [0.05.36.60] - 2026-12-23
 
 ### Removed

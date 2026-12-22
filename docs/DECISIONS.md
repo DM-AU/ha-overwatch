@@ -136,6 +136,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-060 No separate alarm entity** (2026-12-23, the owner decided). Overwatch no longer follows an alarm entity from outside it, neither one named in Settings nor another alarm panel it finds in Home Assistant. That entity decided whether every triggered zone was drawn in the armed or the disarmed colour, so an armed zone could look disarmed. The colour now follows the zone's own switch (D-038). An `alarm_entity` left in an old `ui.yaml` is ignored and goes at the next save. The entity itself is the owner's and is never touched.
 
+**D-061 Map icons that touch become one** (2026-12-23, the owner approved a mock-up). Icons of one kind in one zone closer than 36 px on screen are drawn as one icon with a count, in the middle of the zone once all of that kind have merged, else midway between them. Icons of different zones merge only when they really overlap, so one tap does not reach across rooms by surprise. A merged icon moves aside for other icons. One tap turns lights off if any is on, else on, and stops every siren; starting several sirens asks first; cameras give a list. Doors never merge, because each shows its own opening, and nothing merges in the Zone Editor. The glow of each light and siren stays in its own place.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.
