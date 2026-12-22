@@ -96,11 +96,15 @@
       b.className = 'cam-live-badge';
       container.appendChild(b);
     }
-    if (b.dataset.live === String(!!live)) return;
+    const res = container.dataset.res || '';   // 'HD' or 'SD' on grid tiles (set by the camera grid)
+    if (b.dataset.live === String(!!live) && b.dataset.res === res) return;
     b.dataset.live = String(!!live);
+    b.dataset.res = res;
     b.classList.toggle('is-live', !!live);
+    b.classList.toggle('has-res', !!res);
     b.classList.remove('is-buffering');
-    b.innerHTML = live ? '<span class="cam-live-delay"></span>' : CAMERA_ICON;
+    b.innerHTML = (live ? '<span class="cam-live-delay"></span>' : CAMERA_ICON)
+      + (res ? `<span class="cam-res-chip ${res === 'HD' ? 'is-hd' : 'is-sd'}">${res}</span>` : '');
     b.title = live ? 'Live video' : 'Snapshot';
     delete b.dataset.info;
   }
