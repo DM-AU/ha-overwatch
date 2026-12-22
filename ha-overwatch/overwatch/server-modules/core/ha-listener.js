@@ -5,6 +5,7 @@ const http    = require("http");
 const { createHAConnection } = require("../ha-connection");
 const { createAlarmRules } = require("./alarm-rules");
 const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
+const { createAlarmPause } = require("./alarm-pause");
 const { jsonFile } = require("./json-file");
 const S = require("./shared");
 
@@ -128,6 +129,8 @@ function startHAListener() {
       const { entity_id, new_state, old_state } = msg.event.data || {};
       if (!entity_id || !new_state) return;
       noteZoneSwitch(entity_id, new_state.state);
+      // Before the new state is stored, so a door that pauses an alarm does not set it off first.
+      alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       // Keep full state cache up to date
       S.serverHaStates[entity_id] = new_state;
       S.noteHaStateChange(entity_id);
@@ -199,6 +202,22 @@ function startHAListener() {
   });
   S.alarmTimers = alarmTimers;
   setInterval(alarmTimers.tick, TICK_MS);
+
+  // Pause when someone goes out (alarm-pause.js, D-047).
+  const alarmPause = createAlarmPause({
+    listAlarms: () => S.loadAlarms().map(a => ({ id: a.id, pause: a.pause, on: switchState(S.alarmSwitchEntityIds(a)[0]) === 'on' })),
+    isActive: S.isTriggeredStateValue,
+    isBusy: id => {
+      const a = S.recentAlarmTriggeredState().alarms.find(x => x.raw_id === id);
+      return !!(a && (a.triggered_armed || a.pending_ends_at || a.arming_ends_at));
+    },
+    getState: id => S.serverHaStates[id]?.state,
+    pauseFor: (id, minutes, door) => {
+      const name = S.serverHaStates[door]?.attributes?.friendly_name || door;
+      console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} pauses for ${minutes} min`);
+      alarmTimers.pause(id, minutes, `${name} opening`);
+    },
+  });
 
   // A timer button pressed in Home Assistant (the integration's services).
   function onTimerCommand({ alarm_id, action, minutes, by }) {

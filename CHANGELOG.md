@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.36] - 2026-12-22
+
+### Added
+- Pause when someone goes out, a section in the alarm editor. Choose the doors, the movement sensors inside and the minutes. When one of the doors opens within a minute of movement inside, the alarm is disarmed for that time and then arms again, with the usual countdown, Stop and Stay Disarmed. Going out again starts the time over. A door opened from outside does not pause the alarm, and neither does one that opens while it is Arming, Pending or Triggered. You can choose other alarms that prevent the pause while they are on. Off unless you set it.
+
 ## [0.05.36.35] - 2026-12-22
 
 ### Changed
