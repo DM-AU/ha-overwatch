@@ -72,11 +72,16 @@
     .reasons b { display: block; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
     .reasons span { font-size: 14px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
     .main { display: flex; gap: 8px; }
-    .main button { flex: 1; font-size: 17px; }
-    button { min-height: 48px; padding: 0 14px; border: 1px solid var(--divider-color); border-radius: 10px;
-      background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
+    /* Greys that stand out from the card in any theme; a theme's own background colours may not. */
+    button { min-height: 48px; padding: 0 14px; border: 1px solid rgba(127,127,127,0.7); border-radius: 10px;
+      background: rgba(127,127,127,0.22); color: var(--primary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: default; }
     button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    /* The colour of the state the press leads to. */
+    .main button { flex: 1; min-height: 60px; border: 2px solid; font-size: 20px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .main button ha-icon { --mdc-icon-size: 28px; }
+    .main .arm { background: #c62828; border-color: #ff6b61; }
+    .main .disarm { background: #2e7d32; border-color: #66bb6a; }
     .steps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .steps button { flex: 1 1 72px; white-space: nowrap; }
     .stop { border-color: var(--primary-color); }
@@ -84,6 +89,9 @@
     .running { margin-top: 12px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
     .open { margin: 0 0 12px; font-size: 14px; }
     .entry { margin: 0 0 12px; }
+    .last { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider-color); font-size: 14px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+    .last ha-icon { --mdc-icon-size: 22px; flex-shrink: 0; }
+    .last b { color: var(--primary-text-color); }
     .running b { display: block; font-size: 40px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .stay { display: block; margin: 4px auto 0; border: 0; background: none; font-weight: 400; text-decoration: underline; }
     .empty { padding: 16px; color: var(--secondary-text-color); }`;
@@ -175,8 +183,8 @@
       const timer = a.timer && a.timer_ends_at;
       const adding = this._adding.get(id);
       const timedOnly = this._config.timed_disarm_only === true;
-      const main = (off || st.state === "armed_custom_bypass" ? button("arm", "Arm") : "")
-        + (off || timedOnly ? "" : button("disarm", "Disarm"));
+      const main = (off || st.state === "armed_custom_bypass" ? button("arm", `<ha-icon icon="mdi:shield-lock"></ha-icon>Arm`, "arm") : "")
+        + (off || timedOnly ? "" : button("disarm", `<ha-icon icon="mdi:shield-off"></ha-icon>Disarm`, "disarm"));
       // Stopping a countdown to arm would leave the alarm Disarmed with no end.
       const canStop = timer && !(timedOnly && a.timer === "arm");
       const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
@@ -194,21 +202,35 @@
             ${this._steps.map(min => button("add", stepLabel(min), "", min)).join("")}
             ${canStop ? button("stop", "Stop", "stop") : ""}
           </div>
-          ${timer && a.timer === "disarm" && !timedOnly ? button("stay", "Stay Disarmed with no timer", "stay") : ""}`);
+          ${timer && a.timer === "disarm" && !timedOnly ? button("stay", "Stay Disarmed with no timer", "stay") : ""}
+          ${st.state === "triggered" || st.state === "pending" ? "" : this._last(a.last_triggered)}`);
+    }
+
+    // What set the alarm off last. It goes away when someone dismisses it on an Overwatch dashboard.
+    _last(last) {
+      if (!last?.at) return "";
+      const at = new Date(last.at);
+      const day = at.toDateString() === new Date().toDateString() ? ""
+        : `${at.toLocaleDateString(this._hass.locale?.language, { weekday: "short", day: "numeric", month: "short" })}, `;
+      const why = [...new Set((last.reasons || []).map(r => `${(TRIGGERS[r.type] || ["Trigger"])[0]} in ${r.zone}`))].join(", ");
+      return `<div class="last"><ha-icon icon="mdi:history"></ha-icon><div><b>Last triggered ${esc(day + this._clock(at))}</b>${last.count > 1 ? ` (${Number(last.count)} times)` : ""}<br>${esc(why)}</div></div>`;
+    }
+
+    _clock(time) {
+      const format = this._hass.locale?.time_format;
+      return new Date(time).toLocaleTimeString(this._hass.locale?.language,
+        { hour: "numeric", minute: "2-digit", ...(format === "12" || format === "24" ? { hour12: format === "12" } : {}) });
     }
 
     _reasons(list) {
       const rows = [...(list || [])].sort((x, y) =>
         TRIGGER_ORDER.indexOf(x.type) - TRIGGER_ORDER.indexOf(y.type) || Date.parse(x.since) - Date.parse(y.since));
       if (!rows.length) return "";
-      const format = this._hass.locale?.time_format;
-      const clock = t => new Date(t).toLocaleTimeString(this._hass.locale?.language,
-        { hour: "numeric", minute: "2-digit", ...(format === "12" || format === "24" ? { hour12: format === "12" } : {}) });
       return `<ul class="reasons">
         ${rows.slice(0, MAX_TRIGGERS).map(r => {
           const [what, icon] = TRIGGERS[r.type] || ["Triggered", "mdi:alert"];
           return `<li><ha-icon icon="${icon}"></ha-icon><div><b>${what} in ${esc(r.zone)}</b>
-            <span>${esc(r.name)}${r.since ? `, since ${esc(clock(r.since))}` : ""}</span></div></li>`;
+            <span>${esc(r.name)}${r.since ? `, since ${esc(this._clock(r.since))}` : ""}</span></div></li>`;
         }).join("")}
         ${rows.length > MAX_TRIGGERS ? `<li>and ${rows.length - MAX_TRIGGERS} more</li>` : ""}
       </ul>`;

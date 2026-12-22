@@ -54,7 +54,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Saving an alarm shows "Saving…", then "Alarm saved"; an alarm with response actions updates them in Home Assistant, and removing the actions removes their automations
 - [ ] "Overwatch alarms" is offered under Add card in Home Assistant; for a user who is not an administrator it arms, disarms, adds time, counts down and stops, and it shows Fault while the add-on is stopped
 - [ ] With "Only disarm for a set time" on, that card has no Disarm or Stay Disarmed, the plus buttons still disarm (also while Triggered), and Stop arms the alarm again
-- [ ] When an armed zone is triggered, that card flashes Triggered and names what was detected, the zone, the device and the time
+- [ ] When an armed zone is triggered, that card flashes Triggered and names what was detected, the zone, the device and the time; afterwards it keeps a "Last triggered" line until the notice is dismissed on a dashboard
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
 - [ ] Sync on an HA-linked zone puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors

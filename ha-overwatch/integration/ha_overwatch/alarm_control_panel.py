@@ -210,6 +210,8 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             "disarmed_zones": disarmed,
             "triggered_zones": triggered,
             "triggered_by": triggered_by,
+            # {at, count, reasons}, until someone dismisses it on an Overwatch dashboard.
+            "last_triggered": self._find(self._triggered).get("notice"),
             "arming_ends_at": alarm.get("arming_ends_at") if self.alarm_state == AlarmControlPanelState.ARMING else None,
             # Doors and windows that were open when their zone was armed: watched once they close.
             "not_watched": [f"{d['name']} ({d['zone']})" for d in alarm.get("not_watched", [])],

@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.34] - 2026-12-22
+
+Restart Home Assistant once after this update, then refresh any open Home Assistant page.
+
+### Added
+- After an alarm has gone off and cleared, the Home Assistant alarm card keeps a "Last triggered" line with the time, what was detected and where. It goes away when the notice is dismissed on an Overwatch dashboard. Automations can read it from the alarm panel's new `last_triggered` attribute.
+
+### Changed
+- On the Home Assistant alarm card, Arm and Disarm are now large solid buttons with an icon, red for Arm and green for Disarm, and the plus buttons stand out from the card on dark themes too.
+
 ## [0.05.36.33] - 2026-12-22
 
 ### Added
