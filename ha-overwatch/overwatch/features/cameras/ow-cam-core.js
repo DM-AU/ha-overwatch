@@ -201,7 +201,15 @@ function tileEntityFor(highResId) {
   // Per-client choice: ow_cam_always_high_res=true forces high-res on this browser only.
   // Otherwise this browser uses camLowResMap for low-res tile entities.
   if (localStorage.getItem('ow_cam_always_high_res') === 'true') return highResId;
-  return CW.camLowResMap[highResId] || highResId;
+  const low = CW.camLowResMap[highResId];
+  if (!low) return highResId;
+  // A mapped low-res camera that Home Assistant does not have (for example a
+  // disabled "low resolution channel" entity) or reports unavailable would
+  // only show an error: use the main camera instead.
+  const states = window.OW?.haStates || {};
+  // (Only judged once the main camera's state is known, i.e. states have loaded.)
+  if (states[highResId] && (!states[low] || states[low].state === 'unavailable')) return highResId;
+  return low;
 }
 
 /* A camera's display name without the stream suffix many integrations add

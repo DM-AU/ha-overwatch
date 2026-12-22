@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.36.23] - 2026-12-22
+## [0.05.36.24] - 2026-12-22
 
 Restart Home Assistant once after this update.
 
@@ -14,6 +14,11 @@ Restart Home Assistant once after this update.
 
 ### Fixed
 - The dashboard's status bar did not count a separate alarm panel as armed while it was in Home Assistant's vacation or custom bypass mode.
+
+## [0.05.36.23] - 2026-12-22
+
+### Fixed
+- A camera mapped to a low-res stream that Home Assistant does not have (for example a "low resolution channel" entity that is disabled in Home Assistant) or reports unavailable showed "Snapshot temporarily unavailable, backoff_404". The tile now uses the main camera instead until the low-res one is there.
 
 ## [0.05.36.22] - 2026-12-22
 
