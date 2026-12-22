@@ -3,12 +3,16 @@
  * The timers themselves run on the server (server-modules/core/alarm-timers.js); this only shows them
  * and passes on button presses. */
 const ALARM_TIMER_POLL_MS = 5000;
+const ALARM_QUICK_POLL_MS = 2500;
 const ALARM_TIMER_STEPS = [15, 30, 60]; // minutes, when the alarm has none of its own
 
 let owAlarmList = [];
 let owAlarmTimers = new Map();   // alarm id -> { kind: "disarm" | "arm", ends_at }
+let owAlarmTriggers = new Map(); // alarm id -> { state: "pending" | "triggered", ends_at, zones }
+let owAlarmNotices = new Map();  // alarm id -> { at, count, reasons }: last trigger, until dismissed
 let owAlarmClockOffset = 0;      // server clock minus this device's clock
 let owAlarmTicker = null;
+let owAlarmLastPoll = 0;
 const owAlarmOpen = new Set();   // alarms whose timer buttons are showing
 const owAlarmZonesOpen = new Set(); // alarms whose zones are showing
 
@@ -25,34 +29,45 @@ async function loadAlarmRows() {
 function applyAlarmTimers(data) {
   owAlarmClockOffset = Date.parse(data.now) - Date.now();
   owAlarmTimers = new Map((data.timers || []).map(t => [t.alarm_id, t]));
-  // Count down once a second only while there is a timer.
-  if (owAlarmTimers.size && !owAlarmTicker) owAlarmTicker = setInterval(updateAlarmCountdowns, 1000);
-  if (!owAlarmTimers.size && owAlarmTicker) { clearInterval(owAlarmTicker); owAlarmTicker = null; }
+  owAlarmTriggers = new Map((data.triggers || []).map(t => [t.alarm_id, t]));
+  owAlarmNotices = new Map((data.notices || []).map(n => [n.alarm_id, n]));
+  // Count down once a second only while there is something to count.
+  const counting = owAlarmTimers.size || alarmsPending().length;
+  if (counting && !owAlarmTicker) owAlarmTicker = setInterval(updateAlarmCountdowns, 1000);
+  if (!counting && owAlarmTicker) { clearInterval(owAlarmTicker); owAlarmTicker = null; }
   renderAlarmRows();
   updateAlarmCountdowns();
 }
 
+const alarmsPending = () => [...owAlarmTriggers.values()].filter(t => t.state === "pending" && t.ends_at);
+
 async function pollAlarmTimers() {
   if (document.hidden) return;
+  owAlarmLastPoll = Date.now();
   try {
     const r = await fetch(apiPath("ow/alarms/timers"), { cache: "no-store" });
     if (r.ok) applyAlarmTimers(await r.json());
   } catch {}
 }
 
-async function sendAlarmTimer(alarmId, action, minutes) {
+const sendAlarmTimer = (alarmId, action, minutes) =>
+  postAlarmChange("ow/alarms/timer", { alarm_id: alarmId, action, minutes }, "Alarm timer not changed");
+const dismissAlarmNotice = alarmId =>
+  postAlarmChange("ow/alarms/notice/dismiss", { alarm_id: alarmId }, "Not dismissed");
+
+async function postAlarmChange(path, body, failed) {
   let problem = "";
   try {
-    const r = await fetch(apiPath("ow/alarms/timer"), {
+    const r = await fetch(apiPath(path), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ alarm_id: alarmId, action, minutes }),
+      body: JSON.stringify(body),
     });
     const data = await r.json().catch(() => ({}));
     if (r.ok) applyAlarmTimers(data);
     else problem = data.error || `error ${r.status}`;
   } catch (e) { problem = e.message; }
-  if (problem) showToast(`Alarm timer not changed: ${problem}`, "error");
+  if (problem) showToast(`${failed}: ${problem}`, "error");
 }
 
 function alarmTimeLeft(timer) {
@@ -60,6 +75,21 @@ function alarmTimeLeft(timer) {
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   const pad = n => String(n).padStart(2, "0");
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+const ALARM_REASONS = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas" };
+
+// "Last triggered 4:44 PM: Person in Front Yard", until someone dismisses it.
+function alarmNoticeHtml(notice, lock) {
+  const at = new Date(notice.at);
+  const today = at.toDateString() === new Date().toDateString();
+  const when = at.toLocaleString([], { ...(today ? {} : { weekday: "short", day: "numeric", month: "short" }), hour: "numeric", minute: "2-digit" });
+  const why = [...new Set(notice.reasons.map(r => `${ALARM_REASONS[r.type] || "Trigger"} in ${r.zone}`))].join(", ");
+  return `
+    <div class="ow-alarm-notice">
+      <span>Last triggered ${escapeHtml(when)}${notice.count > 1 ? ` (${notice.count} times)` : ""}<br>${escapeHtml(why)}</span>
+      <button type="button" data-alarm-act="dismiss" ${lock}>Dismiss</button>
+    </div>`;
 }
 
 function alarmTimerSteps(alarm) {
@@ -101,20 +131,26 @@ function alarmZonesHtml(alarm, zoneIds, lock) {
     (parts.length > 1 ? `<div class="ow-area-title">${escapeHtml(p.name)}</div>` : "") + p.zones.map(row).join("")).join("")}</div>`;
 }
 
-const ALARM_ROW_COLOURS = { armed: "#ff6b61", partial: "#ff9f0a", disarmed: "#32d74b" };
+const ALARM_ROW_COLOURS = { armed: "#ff6b61", partial: "#ff9f0a", disarmed: "#32d74b", pending: "#ff9f0a", triggered: "#ff6b61" };
 
 function alarmRowHtml(alarm) {
   const eff = window.OW_Alarms.getAlarmEffectiveState(alarm);
   const timer = owAlarmTimers.get(alarm.id);
   const off = eff.state === "disarmed";
-  const colour = ALARM_ROW_COLOURS[eff.state];
-  const label = { armed: "Armed", partial: "Partial", disarmed: "Disarmed" }[eff.state];
+  const trigger = off ? null : owAlarmTriggers.get(alarm.id);
+  const notice = owAlarmNotices.get(alarm.id);
+  const state = trigger?.state || eff.state;
+  const colour = ALARM_ROW_COLOURS[state];
+  const label = { armed: "Armed", partial: "Partial", disarmed: "Disarmed", pending: "Pending", triggered: "Triggered" }[state];
   const id = escapeHtml(alarm.id), name = escapeHtml(alarm.name || alarm.id);
   const lock = canArmDisarm() ? "" : "disabled";
   const open = owAlarmOpen.has(alarm.id);
   const zonesOpen = owAlarmZonesOpen.has(alarm.id);
   const total = eff.selectedZoneIds.length;
-  const detail = timer
+  const detail = trigger?.state === "pending"
+    ? `Goes off in <span data-alarm-goes-off="${id}">${alarmTimeLeft(trigger)}</span>: ${escapeHtml(trigger.zones.join(", "))}`
+    : trigger ? escapeHtml(trigger.zones.join(", "))
+    : timer
     ? `${timer.kind === "disarm" ? "Arms again in" : "Arms in"} <span data-alarm-left="${id}">${alarmTimeLeft(timer)}</span>`
     : eff.state === "partial" ? `${eff.activeZoneIds.length} of ${total} zones armed`
     : `${total} zone${total === 1 ? "" : "s"}`;
@@ -132,7 +168,7 @@ function alarmRowHtml(alarm) {
   return `
     <div class="ow-alarm-row" data-alarm-id="${id}">
       <div class="ow-alarm-head">
-        <span class="zone-list-dot" style="background:${colour};flex-shrink:0;"></span>
+        <span class="zone-list-dot${trigger ? " flashing" : ""}" style="background:${colour};flex-shrink:0;"></span>
         <button type="button" class="ow-alarm-name" data-alarm-act="zones" aria-expanded="${zonesOpen}" title="Show the zones">
           <span>${name}<small>${detail}</small></span>
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
@@ -145,7 +181,7 @@ function alarmRowHtml(alarm) {
           <input type="checkbox" data-alarm-toggle aria-label="Arm ${name}" ${off ? "" : "checked"} ${lock}>
           <span class="zone-toggle-track"></span>
         </label>
-      </div>${panel}${zonesOpen ? alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
+      </div>${notice && !trigger ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
     </div>`;
 }
 
@@ -154,7 +190,7 @@ function renderAlarmRows() {
   const host = document.getElementById("statusDdAlarms");
   if (!host || !window.OW_Alarms) return;
   const html = owAlarmList.map(alarmRowHtml).join("");
-  const key = html.replace(/(data-alarm-left="[^"]*">)[^<]*/g, "$1");
+  const key = html.replace(/(data-alarm-(?:left|goes-off)="[^"]*">)[^<]*/g, "$1");
   if (host._owKey === key) return;
   host._owKey = key;
   host.innerHTML = html;
@@ -165,11 +201,17 @@ function updateAlarmCountdowns() {
     const timer = owAlarmTimers.get(el.dataset.alarmLeft);
     if (timer) el.textContent = alarmTimeLeft(timer);
   });
-  // The next timer to end also shows in the bar at the top.
+  document.querySelectorAll("[data-alarm-goes-off]").forEach(el => {
+    const t = owAlarmTriggers.get(el.dataset.alarmGoesOff);
+    if (t?.ends_at) el.textContent = alarmTimeLeft(t);
+  });
+  // In the bar at the top: an alarm about to go off, or else the next timer to end.
   const bar = document.getElementById("statusBar");
   if (!bar) return;
   let el = document.getElementById("statusTimer");
-  const next = [...owAlarmTimers.values()].sort((a, b) => Date.parse(a.ends_at) - Date.parse(b.ends_at))[0];
+  const soonest = list => list.sort((a, b) => Date.parse(a.ends_at) - Date.parse(b.ends_at))[0];
+  const pending = soonest(alarmsPending());
+  const next = pending || soonest([...owAlarmTimers.values()]);
   if (!next) { el?.remove(); return; }
   if (!el) {
     el = document.createElement("span");
@@ -177,8 +219,9 @@ function updateAlarmCountdowns() {
     document.getElementById("statusText")?.after(el);
   }
   const alarm = owAlarmList.find(a => a.id === next.alarm_id);
-  const more = owAlarmTimers.size > 1 ? ` +${owAlarmTimers.size - 1}` : "";
-  el.textContent = `${alarm?.name || "Alarm"} arms in ${alarmTimeLeft(next)}${more}`;
+  const more = !pending && owAlarmTimers.size > 1 ? ` +${owAlarmTimers.size - 1}` : "";
+  el.classList.toggle("pending", !!pending);
+  el.textContent = `${alarm?.name || "Alarm"} ${pending ? "goes off" : "arms"} in ${alarmTimeLeft(next)}${more}`;
 }
 
 // The dropdown rebuilds its body on opening; this fills in the alarms part and handles its buttons.
@@ -195,6 +238,8 @@ function mountAlarmRows() {
     } else if (btn.dataset.alarmAct === "zones") {
       if (!owAlarmZonesOpen.delete(id)) owAlarmZonesOpen.add(id);
       renderAlarmRows();
+    } else if (btn.dataset.alarmAct === "dismiss") {
+      if (canArmDisarm()) dismissAlarmNotice(id);
     } else if (canArmDisarm()) {
       sendAlarmTimer(id, btn.dataset.alarmAct, Number(btn.dataset.min) || undefined);
     }
@@ -215,4 +260,8 @@ function mountAlarmRows() {
 
 loadAlarmRows();
 pollAlarmTimers();
-setInterval(pollAlarmTimers, ALARM_TIMER_POLL_MS);
+setInterval(() => {
+  // An entry delay is short, so alarms that have one are followed more closely.
+  const quick = owAlarmList.some(a => a.entry_delay_s > 0);
+  if (quick || Date.now() - owAlarmLastPoll >= ALARM_TIMER_POLL_MS - 100) pollAlarmTimers();
+}, ALARM_QUICK_POLL_MS);

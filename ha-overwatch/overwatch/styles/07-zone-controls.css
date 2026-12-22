@@ -211,4 +211,9 @@
 .ow-alarm-steps .ow-alarm-stop { border-color: #8fc1ea; }
 .ow-alarm-stay { min-height: 40px; border: 0; background: none; color: #c4c8cc; font-size: 12px; font-family: inherit; text-decoration: underline; cursor: pointer; }
 .ow-alarm-timer button:disabled { opacity: 0.4; cursor: default; }
+.ow-alarm-notice { display: flex; align-items: center; gap: 10px; margin: 0 14px 8px; padding: 6px 6px 6px 10px; border-left: 3px solid #ff6b61; border-radius: 4px; background: rgba(255,107,97,0.08); font-size: 12px; line-height: 1.4; color: #e4e6e8; }
+.ow-alarm-notice span { flex: 1; min-width: 0; }
+.ow-alarm-notice button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: #c4c8cc; font: inherit; text-decoration: underline; cursor: pointer; }
+.ow-alarm-notice button:disabled { opacity: 0.4; cursor: default; }
+#statusTimer.pending { color: #ffb340; font-weight: 700; }
 #statusTimer { margin-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }

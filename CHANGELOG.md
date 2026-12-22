@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.30] - 2026-12-22
+
+Restart Home Assistant once after this update, then refresh any open Home Assistant page.
+
+### Added
+- Entry delay, a setting on each alarm: a trigger makes the alarm Pending, with a countdown in the status bar, the overlay and the Home Assistant alarm card, before it goes off. Disarming during the countdown cancels it. Zones can be marked instant, which skips the delay. Off unless you set it.
+- "Stay Triggered", a setting on each alarm: how long it stays Triggered after the last detection. 0, the default, keeps it as it was: until the sensor clears.
+- The status overlay shows when and why each alarm was last triggered, until you dismiss it. Alarms can be Pending or Triggered there too.
+- The Home Assistant alarm panels show Pending, with the end time in `pending_ends_at`.
+
 ## [0.05.36.29] - 2026-12-22
 
 ### Fixed

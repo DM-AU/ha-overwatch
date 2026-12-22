@@ -1,12 +1,11 @@
 /* HA Overwatch server: server-side HA state listener, switch cascade, browser WebSocket proxy.
  * Part of server.js, split out in Phase 2. Runs once, in order, when server.js loads.
  * Names shared with other parts are on S (see README.md in this folder). */
-const fs      = require("fs");
-const path    = require("path");
 const http    = require("http");
 const { createHAConnection } = require("../ha-connection");
 const { createAlarmRules } = require("./alarm-rules");
 const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
+const { jsonFile } = require("./json-file");
 const S = require("./shared");
 
 S.startHAListener = startHAListener;
@@ -180,7 +179,7 @@ function startHAListener() {
   S.alarmRules = alarmRules;
 
   // Alarm timers (alarm-timers.js, D-041).
-  const timersFile = path.join(S.DATA_DIR, "config", "alarm_timers.json");
+  const timersFile = jsonFile("alarm_timers.json");
   const alarmTimers = createAlarmTimers({
     findAlarm: id => listAlarms().find(a => a.id === id) || null,
     stateOf: alarm => {
@@ -190,20 +189,8 @@ function startHAListener() {
     },
     setAlarm: (alarm, on, zones) => alarmRules.set(alarm, on, zones),
     connected: () => S.haListenerConnected,
-    load: () => {
-      try { const saved = JSON.parse(fs.readFileSync(timersFile, "utf8")); return Array.isArray(saved) ? saved : []; }
-      catch (e) {
-        if (e.code !== "ENOENT") console.error("[HA-Overwatch] Alarm timers could not be read:", e.message);
-        return [];
-      }
-    },
-    save: timers => {
-      try {
-        fs.mkdirSync(path.dirname(timersFile), { recursive: true });
-        fs.writeFileSync(timersFile + ".tmp", JSON.stringify(timers, null, 2), "utf8");
-        fs.renameSync(timersFile + ".tmp", timersFile);
-      } catch (e) { console.error("[HA-Overwatch] Alarm timers could not be saved:", e.message); }
-    },
+    load: () => { const saved = timersFile.load(); return Array.isArray(saved) ? saved : []; },
+    save: timersFile.save,
     log: text => console.log(`[HA-Overwatch] ${text}`),
   });
   S.alarmTimers = alarmTimers;
@@ -399,6 +386,7 @@ function startHAListener() {
   function onStateChanged(entityId, state) {
     const zones = sensorToZones[entityId];
     if (!zones || !zones.length) return; // not a tracked sensor — fast exit
+    S.scheduleAlarmTriggerCheck();
 
     console.log(`[HA-Overwatch] Sensor state: ${entityId} → ${state} (affects ${zones.length} zone(s))`);
     const triggered = ["on","open","detected","home","triggered","motion"]

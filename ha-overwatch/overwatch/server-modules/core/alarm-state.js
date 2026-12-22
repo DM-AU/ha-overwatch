@@ -5,11 +5,15 @@ const fs      = require("fs");
 const path    = require("path");
 const S = require("./shared");
 const { alarmStateOf } = require("./alarm-rules");
+const { createAlarmTriggers } = require("./alarm-triggers");
+const { jsonFile } = require("./json-file");
 
 S.buildAlarmEffectiveState = buildAlarmEffectiveState;
 S.normaliseAlarmTriggerFilters = normaliseAlarmTriggerFilters;
 S.classifyAlarmTriggerType = classifyAlarmTriggerType;
 S.buildAlarmTriggeredState = buildAlarmTriggeredState;
+S.recentAlarmTriggeredState = recentAlarmTriggeredState;
+S.scheduleAlarmTriggerCheck = scheduleAlarmTriggerCheck;
 S.loadGroups = loadGroups;
 
 function zoneIsArmed(zone) {
@@ -110,15 +114,39 @@ function zoneAlarmTriggerMatches(zone, allowedTypes) {
   return matches;
 }
 
+// Entry delays, triggered-for times and notices (alarm-triggers.js, D-044).
+const alarmTriggers = createAlarmTriggers({
+  ...jsonFile("alarm_triggers.json"),
+  log: text => console.log(`[HA-Overwatch] ${text}`),
+});
+S.alarmTriggers = alarmTriggers;
+
+// "on" and "off" only: null while HA is starting or has not reported the switch.
+function knownOn(entityIds) {
+  for (const id of entityIds) {
+    const s = String(S.serverHaStates[id]?.state || "").toLowerCase();
+    if (s === "on" || s === "off") return s === "on";
+  }
+  return null;
+}
+
+const seconds = (value, max) => Math.min(Math.max(Number(value) || 0, 0), max) * 1000;
+
 // Each alarm is checked on its own. A trigger counts as "armed" when the alarm is on and the zone is
 // armed; in a disarmed zone, or in a disarmed alarm, it counts as "disarmed" (D-038).
 function buildAlarmTriggeredState() {
   const zones = S.loadZones();
   const groups = loadGroups();
   const floors = S.loadFloors();
+  const alarms = S.loadAlarms();
+  const zoneOn = id => {
+    const zone = zones.find(z => z.id === id);
+    return zone ? knownOn(S.zoneSwitchEntityIds(zone)) : false;
+  };
+  alarmTriggers.keepOnly(new Set(alarms.map(a => a.id)));
 
-  return {
-    alarms: S.loadAlarms().map(alarm => {
+  const result = {
+    alarms: alarms.map(alarm => {
       const isOn = alarmIsOn(alarm);
       const filters = normaliseAlarmTriggerFilters(alarm.trigger_filters || alarm.filters || null);
       const enabledTypes = new Set(S.ALARM_TRIGGER_FILTER_KEYS.filter(k => filters[k]));
@@ -126,7 +154,7 @@ function buildAlarmTriggeredState() {
 
       let triggered_armed = false;
       let triggered_disarmed = false;
-      const triggered_zones = [];
+      let triggered_zones = [];
 
       if (!warn_no_filters) {
         for (const zone of S.alarmSelectedZones(alarm, zones, groups, floors)) {
@@ -145,7 +173,25 @@ function buildAlarmTriggeredState() {
         }
       }
 
-      const state = triggered_armed ? "triggered_armed" : (triggered_disarmed ? "triggered_disarmed" : "clear");
+      // A zone whose switch HA has not reported counts as it always did: while something is detected.
+      const known = knownOn(S.alarmSwitchEntityIds(alarm));
+      const held = alarmTriggers.update({
+        id: alarm.id,
+        on: known,
+        entryMs: seconds(alarm.entry_delay_s, 600),
+        holdMs: seconds(alarm.triggered_for_s, 86400),
+        instant: new Set(alarm.instant_zone_ids || []),
+        hits: triggered_zones.filter(z => z.armed && zoneOn(z.zone_raw_id) === true),
+      }, zoneOn);
+      if (held) {
+        const heldIds = new Set(held.zones.map(z => z.zone_raw_id));
+        const others = triggered_zones.filter(z => !heldIds.has(z.zone_raw_id));
+        triggered_armed = held.state === "triggered" || others.some(z => z.armed);
+        triggered_zones = [...held.zones, ...others];
+      }
+      const pending = held?.state === "pending" && !triggered_armed;
+
+      const state = pending ? "pending" : triggered_armed ? "triggered_armed" : (triggered_disarmed ? "triggered_disarmed" : "clear");
       return {
         id: S.nameSlug(alarm.name) || alarm.id,
         raw_id: alarm.id,
@@ -158,10 +204,37 @@ function buildAlarmTriggeredState() {
         triggered_disarmed,
         state,
         triggered_zones,
+        pending_ends_at: pending ? new Date(held.ends_at).toISOString() : null,
+        notice: alarmTriggers.notice(alarm.id),
       };
     }),
     generated_at: new Date().toISOString(),
   };
+  _lastTriggered = { at: Date.now(), result };
+  const deadline = alarmTriggers.nextDeadline();
+  clearTimeout(_deadlineTimer);
+  if (deadline) _deadlineTimer = setTimeout(checkAlarmTriggers, deadline > Date.now() ? deadline - Date.now() + 20 : 2000);
+  return result;
+}
+
+let _lastTriggered = null;
+let _deadlineTimer = null;
+let _checkTimer = null;
+
+function checkAlarmTriggers() {
+  try { buildAlarmTriggeredState(); }
+  catch (e) { console.error("[HA-Overwatch] Alarm trigger check failed:", e.message); }
+}
+
+// Every dashboard asks for this every few seconds, so an answer is shared for a moment.
+function recentAlarmTriggeredState() {
+  return _lastTriggered && Date.now() - _lastTriggered.at < 1000 ? _lastTriggered.result : buildAlarmTriggeredState();
+}
+
+// A zone's sensor changed: look now, so a detection shorter than HA's 5 s poll still counts. Several at once are one check.
+function scheduleAlarmTriggerCheck() {
+  if (_checkTimer) return;
+  _checkTimer = setTimeout(() => { _checkTimer = null; checkAlarmTriggers(); }, 100);
 }
 
 

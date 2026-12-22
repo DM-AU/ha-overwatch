@@ -14,6 +14,7 @@
     disarmed:            { label: "Disarmed",  tone: "off",   icon: "mdi:shield-off" },
     armed_away:          { label: "Armed",     tone: "on",    icon: "mdi:shield-lock" },
     armed_custom_bypass: { label: "Partial",   tone: "part",  icon: "mdi:shield-half-full" },
+    pending:             { label: "Pending",   tone: "pend",  icon: "mdi:shield-alert" },
     triggered:           { label: "Triggered", tone: "alert", icon: "mdi:bell-ring" },
   };
   const FAULT = { label: "Fault", tone: "fault", icon: "mdi:shield-alert" };
@@ -48,7 +49,7 @@
 
   const STYLE = `
     /* Fixed colours, dark enough for the white text in every theme. */
-    .on { --tone: #c62828; } .alert { --tone: #d50000; } .part { --tone: #b45309; } .off { --tone: #2e7d32; } .fault { --tone: #5f6368; }
+    .on { --tone: #c62828; } .alert { --tone: #d50000; } .part, .pend { --tone: #b45309; } .off { --tone: #2e7d32; } .fault { --tone: #5f6368; }
     ha-card { padding-bottom: 12px; }
     ha-card:not([header]) { padding-top: 12px; }
     .alarm { margin: 0 12px; border: 2px solid var(--tone); border-radius: 14px; overflow: hidden; }
@@ -58,9 +59,10 @@
     .name { flex: 1 1 130px; min-width: 0; font-size: 22px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
     .state { font-size: 22px; line-height: 1.2; font-weight: 800; }
     .detail { flex: 1 0 100%; font-size: 15px; }
-    .alert .band { animation: flash 1.2s steps(2, jump-none) infinite; }
-    @keyframes flash { to { background: #7f0000; } }
-    @media (prefers-reduced-motion: reduce) { .alert .band { animation: none; } }
+    .alert .band { animation: flash 1.2s steps(2, jump-none) infinite; --dark: #7f0000; }
+    .pend .band { animation: flash 1.2s steps(2, jump-none) infinite; --dark: #7c2d12; }
+    @keyframes flash { to { background: var(--dark); } }
+    @media (prefers-reduced-motion: reduce) { .alert .band, .pend .band { animation: none; } }
     .body { padding: 12px 14px; }
     .reasons { list-style: none; margin: 0 0 12px; padding: 0; }
     .reasons li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
@@ -78,6 +80,7 @@
     .stop { border-color: var(--primary-color); }
     .prompt { margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }
     .running { margin-top: 12px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
+    .entry { margin: 0 0 12px; }
     .running b { display: block; font-size: 40px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .stay { display: block; margin: 4px auto 0; border: 0; background: none; font-weight: 400; text-decoration: underline; }
     .empty { padding: 16px; color: var(--secondary-text-color); }`;
@@ -165,7 +168,8 @@
       const adding = this._adding.get(id);
       const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
       return this._shell(id, known, detail, `
-          ${st.state === "triggered" ? this._reasons(a.triggered_by) : ""}
+          ${a.pending_ends_at ? `<div class="running entry">The alarm goes off in<b data-ends="${esc(a.pending_ends_at)}">${timeLeft(a.pending_ends_at)}</b></div>` : ""}
+          ${st.state === "triggered" || st.state === "pending" ? this._reasons(a.triggered_by) : ""}
           <div class="main">
             ${off || st.state === "armed_custom_bypass" ? button("arm", "Arm") : ""}
             ${off ? "" : button("disarm", "Disarm")}
