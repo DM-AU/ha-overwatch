@@ -37,6 +37,10 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] Toggling an alarm or zone in HA updates the panel within 2 s, and the reverse
 - [ ] Each alarm has an alarm panel in Home Assistant; arming and disarming it changes the alarm, its switch and its zones, a Partial alarm lists `disarmed_zones`, and the dashboard's status bar is unaffected
+- [ ] Status dropdown, clock button on an Armed alarm: a plus button disarms it, a second press adds time, and it arms again when the countdown ends
+- [ ] The same on a Disarmed alarm arms it at the end; Stop puts either alarm back as it was; arming the alarm by hand ends its timer
+- [ ] A timer keeps its end time through a restart of the add-on and of Home Assistant
+- [ ] `ha_overwatch.add_alarm_time` on an alarm panel starts the same timer, and the panel shows `timer_ends_at`
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
 - [ ] Sync on an HA-linked zone puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors

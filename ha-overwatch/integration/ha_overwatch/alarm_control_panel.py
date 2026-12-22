@@ -5,9 +5,13 @@ A panel holds no state of its own. On or off is the alarm's switch
 switch on or off, so both always agree and the add-on's rules apply (D-038).
 Partial and Triggered come from the add-on. HA has no Partial state: a Partial
 alarm shows as armed, with the disarmed zones in the attributes (D-040).
+
+Timers run in the add-on (D-041). The services here only pass a button press on
+to it; the attributes show what it reports back.
 """
 from __future__ import annotations
 import logging
+import voluptuous as vol
 from homeassistant.components.alarm_control_panel import (
     AlarmControlPanelEntity,
     AlarmControlPanelEntityFeature,
@@ -16,12 +20,12 @@ from homeassistant.components.alarm_control_panel import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import config_validation as cv, entity_platform, entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from .const import DOMAIN
+from .const import DOMAIN, EVENT_TIMER
 from . import AlarmEffectiveCoordinator, AlarmTriggeredCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +63,14 @@ async def async_setup_entry(
         known.update(alarms)
         if new:
             async_add_entities(OverwatchAlarmPanel(effective, triggered, alarms[uid]) for uid in new)
+
+    platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service(
+        "add_alarm_time",
+        {vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440))},
+        "async_add_alarm_time")
+    platform.async_register_entity_service("stop_alarm_timer", None, "async_stop_alarm_timer")
+    platform.async_register_entity_service("stay_disarmed", None, "async_stay_disarmed")
 
     _sync_entities()
     entry.async_on_unload(effective.async_add_listener(_sync_entities))
@@ -129,11 +141,28 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        disarmed = [z["zone_name"] for z in self._find(self.coordinator).get("suppression_reasons", [])]
+        alarm = self._find(self.coordinator)
+        disarmed = [z["zone_name"] for z in alarm.get("suppression_reasons", [])]
+        timer = alarm.get("timer") or {}
+        triggered = []
+        if self.alarm_state == AlarmControlPanelState.TRIGGERED:
+            triggered = [
+                z["zone_name"]
+                for z in self._find(self._triggered).get("triggered_zones", [])
+                if z.get("armed")
+            ]
         # The add-on reports up to 5 s after the switch: a Disarmed alarm is never Partial.
         if self.alarm_state in (None, AlarmControlPanelState.DISARMED):
             disarmed = []
-        return {"partial": bool(disarmed), "disarmed_zones": disarmed}
+        return {
+            "partial": bool(disarmed),
+            "disarmed_zones": disarmed,
+            "triggered_zones": triggered,
+            # "disarm": Disarmed for now, arms again at the end. "arm": arms at the end.
+            "timer": timer.get("kind"),
+            "timer_ends_at": timer.get("ends_at"),
+            "timer_started_by": timer.get("by"),
+        }
 
     async def async_alarm_arm_away(self, code: str | None = None) -> None:
         await self._set(True)
@@ -145,3 +174,27 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
         await self.hass.services.async_call(
             "switch", "turn_on" if on else "turn_off", {"entity_id": self._switch},
             blocking=True, context=self._context)
+
+    async def async_add_alarm_time(self, minutes: int) -> None:
+        await self._timer("add", minutes=minutes)
+
+    async def async_stop_alarm_timer(self) -> None:
+        await self._timer("stop")
+
+    async def async_stay_disarmed(self) -> None:
+        await self._timer("stay")
+
+    async def _timer(self, action: str, **data) -> None:
+        user_id = self._context.user_id if self._context else None
+        user = await self.hass.auth.async_get_user(user_id) if user_id else None
+        self.hass.bus.async_fire(
+            EVENT_TIMER,
+            {"alarm_id": self._alarm_id, "action": action,
+             "by": user.name if user else "Home Assistant", **data},
+            context=self._context)
+
+        # Show the result now rather than at the next poll.
+        async def _refresh(_now) -> None:
+            await self.coordinator.async_request_refresh()
+
+        self.async_on_remove(async_call_later(self.hass, 0.5, _refresh))

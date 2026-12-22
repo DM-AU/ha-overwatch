@@ -24,6 +24,7 @@ function updateStatusDropdownInPlace() {
     if (masterChk.closest('label')) masterChk.closest('label').style.opacity = mLocked ? '0.4' : '';
   }
   refreshMonitoringStatusBar();
+  renderAlarmRows();
 
   // Per-zone: toggle, eye, dot, state label
   body.querySelectorAll(".zone-enabled-chk[data-zone-id]").forEach(chk => {
@@ -249,6 +250,7 @@ function renderStatusDropdown() {
 
   body.innerHTML = `
     <div class="status-dd-zones">
+      <div id="statusDdAlarms"></div>
       <div class="status-dd-master">
         <span style="width:10px;flex-shrink:0;"></span>
         <div id="masterStateDot" class="zone-list-dot${masterMon.state === 'triggered' ? ' flashing' : ''}" style="background:${masterMon.colour};width:8px;height:8px;border-radius:50%;flex-shrink:0;opacity:${masterMon.state === 'disarmed' ? 0.85 : 1};"></div>
@@ -268,6 +270,8 @@ function renderStatusDropdown() {
       ${zones.length === 0 ? `<div class="status-dd-empty">No zones configured</div>` : ""}
     </div>
   `;
+
+  mountAlarmRows();
 
   // Master toggle
   document.getElementById("masterToggleChk")?.addEventListener("change", e => { if (canArmDisarm()) setMasterEnabled(e.target.checked); });

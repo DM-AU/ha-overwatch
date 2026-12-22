@@ -44,6 +44,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 | `config/zones/index.json`, `config/zones/groups_index.json` | Zones (polygons, linked devices) and groups |
 | `config/floors.json` | Floors and their images |
 | `config/alarms.json` | Alarm definitions |
+| `config/alarm_timers.json` | Running alarm timers with their end times |
 | `config/automations.json` | Overwatch-managed automation index |
 | `config/arm_allowed_ips.json` | Devices allowed to arm and disarm |
 | `config/auth.json` | Paired devices (token hashes), active pairing code (hash), integration key. Never served |
@@ -106,6 +107,8 @@ The zones change a moment after the alarm switch does. A script that arms an ala
 
 Alarm state comes from `alarm-state.js`: `/ow/alarms/effective` gives `armed`, `partial` or `disarmed` with the disarmed zones, and `/ow/alarms/triggered` gives `triggered_armed` and `triggered_disarmed` per alarm. `modules/ow-alarms.js` works out the same states in the browser. Tests: `scripts/test-alarm-rules.js`.
 
+Alarm timers (D-041) are in `core/alarm-timers.js`; `ha-listener.js` checks them every second. `GET /ow/alarms/timers` lists them, and `POST /ow/alarms/timer` (`alarm_id`, `action` of `add`, `stop` or `stay`, `minutes`) changes one, under the same allow-list as arming. In HA the integration's actions `add_alarm_time`, `stop_alarm_timer` and `stay_disarmed` fire `ha_overwatch_timer_command`, which the server listens for. `/ow/alarms/effective` includes each alarm's timer, which the alarm panel shows as attributes.
+
 ## Front end (`overwatch/`)
 
 Classic scripts sharing globals, loaded in this order by `index.html` (and `cameras.html`, which omits the Automation Editor):
@@ -128,6 +131,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `core/ow-app-state.js`, `core/ow-app-config.js` | Dashboard runtime, formerly `app.js`, part 1: shared state, config loading, zoom and pan, polling |
 | `features/zones/ow-zones-data.js` | Zone storage, groups, pins, undo |
 | `features/alarms/ow-alarm-zone-state.js` | Alarm and zone state computation, sync to HA |
+| `features/alarms/ow-alarm-rows.js` | Alarm rows and timers in the status dropdown, countdown in the top bar |
 | `features/zones/ow-zone-render.js`, `features/zones/ow-zone-popup.js` | Floor plan SVG, zone state logging, zone popups |
 | `core/ow-ha-client.js` | Browser HA connection (WebSocket or direct-mode polling) |
 | `features/search/ow-search.js`, `features/status-bar/ow-status-dropdown.js` | Search and status dropdowns |
@@ -147,7 +151,7 @@ Zone saves for one zone run in order through a per-zone queue. Shape edits (addi
 
 ## Home Assistant integration (`ha_overwatch`)
 
-Python package in `ha-overwatch/integration/ha_overwatch/` (`__init__.py`, `const.py`, `config_flow.py`, `switch.py`, `binary_sensor.py`, `sensor.py`, `alarm_control_panel.py`, `manifest.json`, translations, icon). The Dockerfile copies it to `/opt/ha-overwatch/integration/` (outside the served `/app`, D-031) and sets `OW_INTEGRATION_DIR`; on every start `writeCustomComponent()` in `server-modules/core/http-server.js` copies it to `/config/custom_components/ha_overwatch`, filling the integration key into `const.py` in place of `__OW_INTEGRATION_KEY__`, and copies the icon to `/config/www/brands/ha_overwatch`. Run from the repo, the server finds it at `../integration/ha_overwatch`. `scripts/check-integration.sh` (part of the smoke test) compiles the Python, parses the JSON and checks the placeholder. Edit these files directly; a change reaches HA after the add-on updates and HA restarts. Entities include `switch.overwatch_zone_<id>`, `switch.overwatch_zone_group_<id>`, `switch.overwatch_zone_floor_<id>`, `switch.overwatch_zone_master`, `switch.overwatch_alarm_<id>`, `alarm_control_panel.overwatch_alarm_<id>` (mirrors that switch, D-040), `switch.overwatch_camera_*`, `binary_sensor.overwatch_zone_<id>_triggered` and group and master equivalents. It polls the add-on rather than being pushed to, which is why structure changes can take up to an hour to appear in HA.
+Python package in `ha-overwatch/integration/ha_overwatch/` (`__init__.py`, `const.py`, `config_flow.py`, `switch.py`, `binary_sensor.py`, `sensor.py`, `alarm_control_panel.py`, `services.yaml`, `manifest.json`, translations, icon). The Dockerfile copies it to `/opt/ha-overwatch/integration/` (outside the served `/app`, D-031) and sets `OW_INTEGRATION_DIR`; on every start `writeCustomComponent()` in `server-modules/core/http-server.js` copies it to `/config/custom_components/ha_overwatch`, filling the integration key into `const.py` in place of `__OW_INTEGRATION_KEY__`, and copies the icon to `/config/www/brands/ha_overwatch`. Run from the repo, the server finds it at `../integration/ha_overwatch`. `scripts/check-integration.sh` (part of the smoke test) compiles the Python, parses the JSON and checks the placeholder. Edit these files directly; a change reaches HA after the add-on updates and HA restarts. Entities include `switch.overwatch_zone_<id>`, `switch.overwatch_zone_group_<id>`, `switch.overwatch_zone_floor_<id>`, `switch.overwatch_zone_master`, `switch.overwatch_alarm_<id>`, `alarm_control_panel.overwatch_alarm_<id>` (mirrors that switch, D-040), `switch.overwatch_camera_*`, `binary_sensor.overwatch_zone_<id>_triggered` and group and master equivalents. It polls the add-on rather than being pushed to, which is why structure changes can take up to an hour to appear in HA.
 
 ## Layout (Phase 2, done)
 

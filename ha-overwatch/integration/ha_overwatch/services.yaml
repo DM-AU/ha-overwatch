@@ -1,0 +1,36 @@
+add_alarm_time:
+  name: Add alarm time
+  description: >-
+    Start an alarm timer, or add time to the running one. An alarm that is on is
+    disarmed and arms again when the time is up. A Disarmed alarm arms when the
+    time is up.
+  target:
+    entity:
+      integration: ha_overwatch
+      domain: alarm_control_panel
+  fields:
+    minutes:
+      name: Minutes
+      description: How many minutes to add.
+      required: true
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+          mode: box
+stop_alarm_timer:
+  name: Stop alarm timer
+  description: End the timer and put the alarm back as it was before.
+  target:
+    entity:
+      integration: ha_overwatch
+      domain: alarm_control_panel
+stay_disarmed:
+  name: Stay disarmed
+  description: End the timer and leave the alarm Disarmed.
+  target:
+    entity:
+      integration: ha_overwatch
+      domain: alarm_control_panel

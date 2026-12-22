@@ -38,6 +38,7 @@ function buildAlarmEffectiveState() {
         name: alarm.name || alarm.id,
         role: alarm.role || null,
         builtin: !!alarm.builtin,
+        timer: S.alarmTimers?.get(alarm.id) || null,
         state: alarmStateOf(isOn, selectedZones.length, activeCount),
         selected_zones: selectedZones.length,
         active_zones: activeCount,
