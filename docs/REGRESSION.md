@@ -51,7 +51,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With an entry delay the alarm counts down as Pending, disarming cancels it, and otherwise it goes off and runs its actions; an instant zone goes off at once
 - [ ] With a siren sounding for a Triggered alarm, disarming stops it within a second or two: the alarm, its zone, "disarm for", and the panel in Home Assistant
 - [ ] A siren set to silence when the alarm clears still stops by itself after its set time
-- [ ] In the alarm editor, "Send a test report" arrives as an email with a camera picture
+- [ ] In the alarm editor, "Send a test report" arrives as an email with a camera picture and a PDF that opens
 - [ ] With the incident report on, setting the alarm off and disarming it sends one email with a timeline and pictures; disarming during the entry delay sends none
 - [ ] Settings > Zones > Device changes: "Send test email" still arrives
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection

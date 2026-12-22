@@ -31,8 +31,9 @@ function isPlainMessageTarget(target) {
   return !!S.serverHaStates[target] || registry().some(e => e.entity_id === target) || smtpEntitiesFor(target).length > 0;
 }
 
-// message: { subject, text, html, pictures: [{ media_id, content_type, cid, file }] }
-async function sendHaMessage(target, { subject, text, html, pictures = [] }) {
+// message: { subject, text, html, pictures: [{ media_id, content_type, cid }], files: [{ media_id, content_type, filename }] }
+// Pictures are shown in the HTML where it uses their cid; files are attached. Only an email gets them.
+async function sendHaMessage(target, { subject, text, html, pictures = [], files = [] }) {
   if (!/^notify\.[a-z0-9_]+$/.test(target)) throw new Error(`${target} is not a notify entity or action`);
   const entity = registry().find(e => e.entity_id === target);
   const smtp = entity ? (entity.platform === "smtp" ? [target] : []) : smtpEntitiesFor(target);
@@ -41,10 +42,12 @@ async function sendHaMessage(target, { subject, text, html, pictures = [] }) {
       entity_id: smtp, title: subject, message: text,
       ...(html ? {
         html,
-        attachments: pictures.map((p, i) => ({
-          media_source: { media_content_id: p.media_id, media_content_type: p.content_type },
-          filename: `picture-${i + 1}.${p.media_id.split(".").pop()}`,
-          content_id: p.cid,
+        attachments: [
+          ...pictures.map((p, i) => ({ ...p, filename: `picture-${i + 1}.${p.media_id.split(".").pop()}` })), ...files,
+        ].map(f => ({
+          media_source: { media_content_id: f.media_id, media_content_type: f.content_type },
+          filename: f.filename,
+          ...(f.cid ? { content_id: f.cid } : {}),
         })),
       } : {}),
     });

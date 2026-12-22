@@ -9,10 +9,12 @@ const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { createAlarmIncidents } = require("./alarm-incidents");
 const { buildIncidentEmail } = require("./incident-email");
+const { incidentPdf } = require("./incident-pdf");
 
 const FOLDER = "incidents";
 const RETRY_MIN = [1, 5, 15, 60];          // then every hour
 const GIVE_UP_MS = 24 * 3600000;
+const MAX_PICTURE_BYTES = 7 * 1024 * 1024;   // they are sent twice, in the email and in the PDF, and many mailboxes stop at 25 MB
 const NEAR_MS = 5000;                      // a dashboard's press and HA's report of the switch belong together
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 
@@ -118,6 +120,44 @@ async function mailOptions() {
   return _locale;
 }
 
+// Pictures that would make the email too large are left out, those from when the alarm went off last.
+function fitPictures(incident) {
+  const triggers = new Set(incident.events.filter(e => e.kind === "triggered").map(e => e.id));
+  const keep = new Set();
+  let total = 0;
+  for (const p of [...incident.pictures].sort((a, b) => triggers.has(b.event) - triggers.has(a.event))) {
+    if (total + p.bytes > MAX_PICTURE_BYTES) continue;
+    total += p.bytes;
+    keep.add(p);
+  }
+  if (keep.size < incident.pictures.length) log(`${incident.pictures.length - keep.size} pictures left out of the report: too large to email`);
+  return { ...incident, pictures: incident.pictures.filter(p => keep.has(p)) };
+}
+
+// The email, with the PDF when it could be made.
+async function compose(incident, options) {
+  const { locale, timeZone } = await mailOptions();
+  const email = buildIncidentEmail(fitPictures(incident), { locale, timeZone, ...options });
+  try {
+    const paper = /-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4";
+    const { media_id } = await S.saveMediaFile(`${FOLDER}/${incident.id}/${options.part ? "report-so-far" : "report"}.pdf`, await incidentPdf(email.report, { paper }));
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(incident.triggeredAt || incident.started));
+    email.files = [{ media_id, content_type: "application/pdf", filename: `Incident report ${day}.pdf` }];
+  } catch (e) { console.error("[HA-Overwatch] The PDF of the incident report could not be made:", e); }
+  return email;
+}
+
+// The report matters more than the PDF: when Home Assistant refuses the email, try once more without it.
+async function send(target, email) {
+  try { await S.sendHaMessage(target, email); return true; }
+  catch (e) {
+    if (!email.files?.length) throw e;
+    await S.sendHaMessage(target, { ...email, files: [] });
+    console.warn(`[HA-Overwatch] Incident report sent without its PDF: ${e.message}`);
+    return false;
+  }
+}
+
 let sending = false;
 async function sendWaiting() {
   if (sending) return;
@@ -126,7 +166,7 @@ async function sendWaiting() {
     for (const item of [...state.outbox]) {
       if (item.next > Date.now()) continue;
       try {
-        await S.sendHaMessage(item.target, buildIncidentEmail(item.incident, { ...await mailOptions(), part: item.part }));
+        await send(item.target, await compose(item.incident, { part: item.part }));
         state.outbox = state.outbox.filter(x => x !== item);
         state.last = { at: Date.now(), ok: true, target: item.target };
         log(`Incident report sent through ${item.target}`);
@@ -155,9 +195,10 @@ async function sendTestReport(alarm) {
     events: [{ id: 1, kind: "triggered", at: now, name: String(alarm.name || "Alarm") }],
     pictures: pictures.map(p => ({ ...p, event: 1 })), open: [],
   };
-  const email = buildIncidentEmail(incident, { ...await mailOptions(), test: true });
-  for (const target of targets) await S.sendHaMessage(target, email);
-  return { sent: targets.length, pictures: pictures.length, failed };
+  const email = await compose(incident, { test: true });
+  let pdf = !!email.files;
+  for (const target of targets) pdf = await send(target, email) && pdf;
+  return { sent: targets.length, pictures: pictures.length, pdf, failed };
 }
 
 function deleteOldPictures() {

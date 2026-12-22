@@ -25,7 +25,7 @@ function alarmTitle(names) {
 
 /* incident: as recorded, with `by` text on armed and disarmed events, and open: [names of doors still open]
  * options: { part, test, timeZone, locale }
- * Returns { subject, text, html, pictures: [{ ...picture, cid }] } */
+ * Returns { subject, text, html, pictures: [{ ...picture, cid }], report }. report holds the same content for the PDF. */
 function buildIncidentEmail(incident, { part = false, test = false, timeZone = "UTC", locale = "en" } = {}) {
   const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(new Date(ms)).replace(/\u202f/g, " "); };
   const clock = format({ hour: "numeric", minute: "2-digit", second: "2-digit" });
@@ -79,6 +79,9 @@ function buildIncidentEmail(incident, { part = false, test = false, timeZone = "
   const rows = events.length > MAX_ROWS ? [...events.slice(0, MAX_ROWS - 10), ...events.slice(-10)] : events;
   const gapAfter = skipped ? rows[MAX_ROWS - 11] || rows.at(-1) : null;
   const more = `${skipped} more not shown`;
+  const caption = p => `${p.name}, ${clock(p.at)}`;
+  const picturesOf = e => pictures.filter(p => p.event === e.id && p !== main);
+  const withCaption = p => ({ ...p, caption: caption(p) });
 
   const text = [
     title, "", summary, incident.open?.length ? `\nStill open: ${list(incident.open)}` : "", "",
@@ -87,7 +90,7 @@ function buildIncidentEmail(incident, { part = false, test = false, timeZone = "
     "", "Sent by HA Overwatch.",
   ].join("\n").replace(/\n{3,}/g, "\n\n");
 
-  const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(p.name)}, ${esc(clock(p.at))}</p>`;
+  const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(caption(p))}</p>`;
   const line = (time, head, detail, red, pics) => `<tr><td valign="top" style="${FONT}width:78px;padding:14px 0;font-size:14px;line-height:21px;color:#555b61;border-top:1px solid #e3e5e8;white-space:nowrap">${esc(time)}</td><td valign="top" style="${FONT}padding:14px 0 14px 12px;font-size:16px;line-height:22px;color:#17191c;border-top:1px solid #e3e5e8"><b style="color:${red ? "#b3141d" : "#17191c"}">${esc(head)}</b>${detail ? `<br><span style="font-size:14px;line-height:20px;color:#454a50">${esc(detail)}</span>` : ""}${pics.map(p => `<div style="margin-top:12px">${picture(p)}</div>`).join("")}</td></tr>`;
   const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
@@ -98,13 +101,22 @@ ${facts.length ? `<tr><td style="padding:18px 24px 10px">${table(facts.map(([k, 
 ${main ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
 <tr><td style="padding:20px 24px 24px"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">What happened</h2>${table(rows.map(e => {
     const [head, detail, red] = row(e);
-    return line(clock(e.at), head, detail, red, pictures.filter(p => p.event === e.id && p !== main)) + (e === gapAfter ? line("", more, "", false, []) : "");
+    return line(clock(e.at), head, detail, red, picturesOf(e)) + (e === gapAfter ? line("", more, "", false, []) : "");
   }).join("\n"))}</td></tr>
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. Choose which alarms send a report, and who gets it, in the alarm editor.</td></tr>
 </table></body></html>`;
 
   const subject = `${test ? "[Test] " : ""}${title}${part ? ", still going" : ""}${test ? "" : `: ${first ? `${first.name}, ` : ""}${short(started)}`}`;
-  return { subject, text, html, pictures };
+  const report = {
+    title: test ? `Test: ${title}` : title, summary, facts,
+    open: incident.open?.length ? `Still open when this was sent: ${list(incident.open)}` : "",
+    main: main && withCaption(main),
+    rows: rows.flatMap(e => {
+      const [head, detail = "", red = false] = row(e);
+      return [{ time: clock(e.at), head, detail, red, pictures: picturesOf(e).map(withCaption) }, ...(e === gapAfter ? [{ time: "", head: more, detail: "", red: false, pictures: [] }] : [])];
+    }),
+  };
+  return { subject, text, html, pictures, report };
 }
 
 module.exports = { buildIncidentEmail };
