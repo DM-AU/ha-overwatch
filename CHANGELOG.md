@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.41] - 2026-12-22
+
+### Fixed
+- Alarms and sensors in Home Assistant could show as unavailable for about 5 seconds every few minutes, so an automation that used one at that moment acted late or not at all. The server closed idle connections just as Home Assistant was about to use them again; it now keeps them open.
+
 ## [0.05.36.40] - 2026-12-22
 
 ### Added

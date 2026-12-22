@@ -228,6 +228,10 @@ S.server = http.createServer(async (req, res) => {
   }
 });
 
+// The HA integration polls every 5 s on connections it keeps open. Node's default closes an idle one
+// after 5 s, so a poll could land on a closing connection and turn every entity unavailable until the next.
+S.server.keepAliveTimeout = 65000;
+S.server.headersTimeout = 70000;         // Node wants this above keepAliveTimeout
 S.server.listen(S.PORT, "0.0.0.0", () => {
   console.log(`[HA-Overwatch] Server running at http://0.0.0.0:${S.PORT}`);
   console.log(`[HA-Overwatch] App directory:  ${S.APP_DIR}`);

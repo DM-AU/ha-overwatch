@@ -77,6 +77,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Removing a paired device in Settings sends it back to the pairing page within a minute
 - [ ] A paired tablet can tap lights and door controls, and hide or show a zone
 - [ ] HA Overwatch entities in Home Assistant keep updating after the add-on update and after an HA restart
+- [ ] An alarm's history in Home Assistant shows no short "unavailable" gaps over an hour (the add-on running, HA not restarted)
 
 ## Panel
 
