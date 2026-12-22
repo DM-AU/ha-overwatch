@@ -397,8 +397,15 @@ function zoneTriggerEntities(zone) {
 
 // Fault (D-012): an entity that is missing from HA or reports "unavailable".
 // Only judged once HA states have loaded, so startup never shows false faults.
+// Called for every entity of every zone on every redraw, so it must stay cheap:
+// the fallback stops counting at 51 instead of listing every HA entity (a
+// large HA has thousands, and listing them each call used most of a weak
+// PC's CPU).
 function haStatesReadyForFault() {
-  return haStatesLoaded || Object.keys(haStates).length > 50;
+  if (haStatesLoaded) return true;
+  let n = 0;
+  for (const _ in haStates) if (++n > 50) return true;
+  return false;
 }
 function isEntityFaulted(entityId) {
   if (!entityId || !haStatesReadyForFault()) return false;
