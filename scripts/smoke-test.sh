@@ -43,6 +43,9 @@ node scripts/test-device-changes.js
 echo "== Camera layout tests"
 node scripts/test-cam-layout.js
 
+echo "== Camera order tests"
+node scripts/test-cam-order.js
+
 echo "== HA area filter tests"
 node scripts/test-ha-filters.js
 

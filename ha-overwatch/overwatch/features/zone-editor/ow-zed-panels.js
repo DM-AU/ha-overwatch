@@ -69,6 +69,18 @@ function zedZoneItemHtml(z, indented) {
     </div>`;
 }
 
+/* Camera grid order number for a zone or group (#109): lower shows further left. */
+function zedGridOrderRow(id, value, what) {
+  const v = (value === '' || value == null || !Number.isFinite(Number(value))) ? '' : String(Number(value));
+  return `<div class="zones-editor-row" style="align-items:center;gap:8px;">
+            <label style="flex:0 0 auto;" for="${id}">Camera order</label>
+            <input type="number" id="${id}" step="1" value="${v}" placeholder="—" inputmode="numeric"
+              title="Where this ${what}'s cameras go in the camera grid when cameras are arranged by zone: lower is further left. Numbers may repeat; empty goes last."
+              style="width:64px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#fff;font-size:12px;">
+            <span style="font-size:10px;color:#666;">lower = further left</span>
+          </div>`;
+}
+
 /* ── Right panel for a light, siren, camera or door pin ── */
 function zedPinPanelHtml() {
   const pin = activePinType === 'light'   ? lights.find(p => p.id === activePinId)
@@ -252,6 +264,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
           <div class="zones-editor-row"><label>Colour</label>
             <input type="color" id="groupColorInput" value="${selectedGroup.colorHex || '#ff3b30'}">
           </div>
+          ${zedGridOrderRow('groupGridOrder', selectedGroup.grid_order, 'group')}
           <div class="zones-editor-row" style="align-items:center;">
             <label>Group Armed</label>
             <label class="zone-toggle-switch">
@@ -326,6 +339,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
               ${[...groups].sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id)).map(g => `<option value="${escapeHtml(g.id)}" ${currentGroupIdForZone(selectedZone.id) === g.id ? 'selected' : ''}>${escapeHtml(g.name || g.id)}</option>`).join('')}
             </select>
           </div>
+          ${zedGridOrderRow('zoneGridOrder', selectedZone.grid_order, 'zone')}
           <div class="zones-editor-row" style="align-items:center;">
             <label style="flex:0 0 auto;">HA Area</label>
             <select id="zoneHAAreaSelect" style="flex:1;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#fff;font-size:12px;">

@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.44] - 2026-12-22
+
+### Added
+- Camera order (#109). Settings > Cameras > "Camera order on this device": detection time earliest first (the new default), latest first (the old order), by zone with the first detection first, or by zone with Camera order numbers first. Pinned cameras always come first.
+- Zone Editor: a "Camera order" number for each zone and each zone group, and an "Order" number beside each camera in a zone. Lower is further left; numbers may repeat and have no limit; an empty one goes last. Floors follow the floor list order. The numbers are stored with the zones, so every dashboard uses them.
+
+### Changed
+- A camera's detection time is now when it started showing, so a zone that stays triggered no longer jumps its cameras around the grid.
+- Grid tiles change places without being rebuilt, so live video keeps playing when the order changes.
+
 ## [0.05.36.43] - 2026-12-22
 
 ### Added

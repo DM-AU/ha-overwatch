@@ -149,6 +149,11 @@ function settingsBindPanel(panel, isAdmin) {
     window.OW_CamInternal?.syncTileLive?.();
   });
 
+  document.getElementById("cfgCamOrder")?.addEventListener("change", function() {
+    localStorage.setItem('ow_cam_order', this.value);
+    window.OW_CamInternal?.renderCameraGrid?.();
+  });
+
   document.getElementById("cfgCamEqualGrid")?.addEventListener("change", function() {
     localStorage.setItem('ow_cam_equal_grid', this.checked ? 'true' : 'false');
     window.OW_CamInternal?.layoutCameraGrid?.();
@@ -372,7 +377,7 @@ function settingsBindAdmin() {
       `  cam_snapshot_interval: ${uiConfig.cam_snapshot_interval || 2}\n` +
       `  cam_cooldown: ${uiConfig.cam_cooldown || 30}\n` +
       `  cam_max_visible: ${uiConfig.cam_max_visible || 0}\n` +
-      `  cam_sort_order: "${uiConfig.cam_sort_order || "recent_first"}"\n` +
+      `  cam_sort_order: "${uiConfig.cam_sort_order || "earliest_first"}"\n` +
       `  cam_fail_hide_seconds: ${uiConfig.cam_fail_hide_seconds || 5}\n` +
       `  cam_low_res_map: '${uiConfig.cam_low_res_map || "{}"}'\n` +
       `  cam_pinned: '${uiConfig.cam_pinned || "[]"}'\n`

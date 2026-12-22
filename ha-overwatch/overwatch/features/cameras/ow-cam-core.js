@@ -289,40 +289,141 @@ function getActiveCameras() {
       if (CW.camHidden.has(entityId)) return;
 
       if (triggered) {
-        const until = now + cooldownMs;
-        CW.camCooldowns[entityId] = { until, zoneId: zone.id };
-        CW.camLastTrigger[entityId] = now;
-        cameraSet.set(entityId, { lastTrigger: now, fromZone: zone.id });
-      } else if (CW.camCooldowns[entityId] && CW.camCooldowns[entityId].until > now) {
+        // Detection time is when this showing of the camera began (#109): a zone that stays
+        // triggered, or triggers again within the cooldown, keeps its place in the order.
+        const cd = CW.camCooldowns[entityId];
+        if (!(cd && cd.until > now && CW.camLastTrigger[entityId])) CW.camLastTrigger[entityId] = now;
+        CW.camCooldowns[entityId] = { until: now + cooldownMs, zoneId: zone.id };
+        const prev = cameraSet.get(entityId);
+        if (!prev || !prev.triggered) cameraSet.set(entityId, { lastTrigger: CW.camLastTrigger[entityId], fromZone: zone.id, triggered: true });
+      } else if (!cameraSet.has(entityId) && CW.camCooldowns[entityId] && CW.camCooldowns[entityId].until > now) {
         const lt = CW.camLastTrigger[entityId] || 0;
-        cameraSet.set(entityId, { lastTrigger: lt, fromZone: zone.id });
+        cameraSet.set(entityId, { lastTrigger: lt, fromZone: CW.camCooldowns[entityId].zoneId || zone.id });
       }
     });
   });
 
-  // Pinned cameras
+  // Pinned cameras (a pinned camera that is also triggered keeps its detection time)
   CW.camPinned.forEach(entityId => {
     if (!camSwitchedOn(entityId)) return;
     if (camIsHidden(entityId)) return;
     if (CW.camHidden.has(entityId)) return;
-    if (!cameraSet.has(entityId)) {
-      cameraSet.set(entityId, { lastTrigger: 0, fromZone: null, pinned: true });
-    }
+    const prev = cameraSet.get(entityId);
+    cameraSet.set(entityId, prev ? { ...prev, pinned: true } : { lastTrigger: 0, fromZone: null, pinned: true });
   });
 
-  // Sort
-  const sortOrder = cfg.cam_sort_order || 'recent_first';
+  // Sort (#109, D-052): pinned first, then by this device's Camera order setting.
   let list = [...cameraSet.entries()].map(([id, meta]) => ({ id, ...meta }));
-  list.sort((a, b) => sortOrder === 'recent_first'
-    ? b.lastTrigger - a.lastTrigger
-    : a.lastTrigger - b.lastTrigger
-  );
+  list = orderCameras(list, {
+    mode: camOrderMode(), zones, groups: OW.groups || [], floors: allFloors, pinned: [...CW.camPinned],
+  });
 
   // Apply max visible limit
   if (CW.camMaxVisible > 0) list = list.slice(0, CW.camMaxVisible);
 
   return list;
 }
+
+/* ── Camera order (#109, D-052) ─────────────────────────────────
+ * Pinned cameras come first, then the rest; each part is ordered by the mode:
+ *  - earliest_first: by detection time, earliest first (default)
+ *  - recent_first:   by detection time, latest first (the old order)
+ *  - zone_detection: grouped by floor, then zone group, then zone; floors and groups
+ *                    that detected first go first, and inside a group zones and
+ *                    cameras follow their grid order numbers
+ *  - zone_preference: grouped the same way, but the numbers (and the floor list
+ *                    order) decide everywhere; detection time only breaks ties
+ * Grid order numbers live with the zone data, so they are the same on every dashboard:
+ * a zone's `grid_order` and `camera_order` (per camera in that zone), a group's
+ * `grid_order`, and the floors' order in the floor list. Lower is further left.
+ * Numbers may repeat and have no limit; a missing number sorts after every number.
+ * Ties fall to the next rule, then to detection time, then name, so the order is
+ * stable. A camera in several zones belongs to the zone that showed it (the one
+ * that triggered), else the first zone that lists it; its own number comes from
+ * that zone, else the lowest any of its zones gives it. Cameras that triggered at
+ * the same moment (a zone's cameras do) always line up by their numbers. */
+const CAM_ORDER_MODES = ['earliest_first', 'recent_first', 'zone_detection', 'zone_preference'];
+function camOrderMode() {
+  const own = localStorage.getItem('ow_cam_order');
+  if (CAM_ORDER_MODES.includes(own)) return own;
+  // ui.yaml's cam_sort_order had no setting before and "recent_first" was only the old default
+  // written back on save, so it does not count; the default is now earliest first.
+  const m = window.OW?.uiConfig?.cam_sort_order;
+  return CAM_ORDER_MODES.includes(m) && m !== 'recent_first' ? m : 'earliest_first';
+}
+
+function _camNum(v) {
+  if (v === '' || v == null) return Infinity;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : Infinity;
+}
+
+function orderCameras(list, { mode = 'earliest_first', zones = [], groups = [], floors = [], pinned = [] } = {}) {
+  const zoneById = new Map(zones.map(z => [z.id, z]));
+  const floorIdx = new Map(floors.map((f, i) => [f.id, i]));
+  const groupOfZone = new Map();
+  groups.forEach(g => (g.zone_ids || []).forEach(zid => { if (!groupOfZone.has(zid)) groupOfZone.set(zid, g); }));
+  const name = x => String(x?.name || x?.id || '').toLowerCase();
+
+  const info = list.map(cam => {
+    const homes = zones.filter(z => (z.cameras || []).includes(cam.id));
+    const zone = zoneById.get(cam.fromZone) || homes[0] || null;
+    const group = zone ? groupOfZone.get(zone.id) || null : null;
+    let camPref = _camNum(zone?.camera_order?.[cam.id]);
+    if (camPref === Infinity) homes.forEach(z => { camPref = Math.min(camPref, _camNum(z.camera_order?.[cam.id])); });
+    return {
+      cam, t: cam.lastTrigger > 0 ? cam.lastTrigger : Infinity,
+      floorKey: zone ? (zone.floor_id || floors[0]?.id || '') : '~',
+      floorPref: zone ? (floorIdx.has(zone.floor_id) ? floorIdx.get(zone.floor_id) : 0) : Infinity,
+      groupKey: group ? 'g:' + group.id : zone ? 'z:' + zone.id : '~',
+      groupPref: group ? _camNum(group.grid_order) : _camNum(zone?.grid_order),
+      groupName: group ? name(group) : name(zone),
+      zoneKey: zone ? zone.id : '~', zonePref: _camNum(zone?.grid_order), zoneName: name(zone),
+      camPref, camName: String(cam.id),
+    };
+  });
+
+  // Earliest detection of each floor, group and zone, within the pinned and unpinned parts.
+  const first = new Map();
+  const note = (k, t) => { if (!(first.get(k) <= t)) first.set(k, t); };
+  info.forEach(i => {
+    const p = i.cam.pinned ? 'p|' : 'u|';
+    note(p + 'f' + i.floorKey, i.t); note(p + 'g' + i.groupKey, i.t); note(p + 'z' + i.zoneKey, i.t);
+  });
+  const ft = (i, lvl, key) => first.get((i.cam.pinned ? 'p|' : 'u|') + lvl + key);
+
+  const cmpNum = (a, b) => (a === b ? 0 : a < b ? -1 : 1);
+  const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const pinIdx = id => { const k = pinned.indexOf(id); return k < 0 ? Infinity : k; };
+  const tail = (a, b) => cmpNum(a.zonePref, b.zonePref) || cmpNum(ft(a, 'z', a.zoneKey), ft(b, 'z', b.zoneKey))
+    || cmpStr(a.zoneName, b.zoneName) || cmpStr(a.zoneKey, b.zoneKey)
+    || cmpNum(a.camPref, b.camPref) || cmpNum(a.t, b.t) || cmpStr(a.camName, b.camName);
+
+  const byMode = {
+    earliest_first: (a, b) => cmpNum(a.t, b.t) || tail(a, b),
+    recent_first: (a, b) => cmpNum(b.t === Infinity ? -1 : b.t, a.t === Infinity ? -1 : a.t) || tail(a, b),
+    zone_detection: (a, b) =>
+      cmpNum(ft(a, 'f', a.floorKey), ft(b, 'f', b.floorKey)) || cmpNum(a.floorPref, b.floorPref) || cmpStr(a.floorKey, b.floorKey)
+      || cmpNum(ft(a, 'g', a.groupKey), ft(b, 'g', b.groupKey)) || cmpNum(a.groupPref, b.groupPref)
+      || cmpStr(a.groupName, b.groupName) || cmpStr(a.groupKey, b.groupKey) || tail(a, b),
+    zone_preference: (a, b) =>
+      cmpNum(a.floorPref, b.floorPref) || cmpNum(ft(a, 'f', a.floorKey), ft(b, 'f', b.floorKey)) || cmpStr(a.floorKey, b.floorKey)
+      || cmpNum(a.groupPref, b.groupPref) || cmpNum(ft(a, 'g', a.groupKey), ft(b, 'g', b.groupKey))
+      || cmpStr(a.groupName, b.groupName) || cmpStr(a.groupKey, b.groupKey) || tail(a, b),
+  };
+  const cmp = byMode[mode] || byMode.earliest_first;
+  const zoneMode = mode === 'zone_detection' || mode === 'zone_preference';
+  info.sort((a, b) => {
+    if (!!a.cam.pinned !== !!b.cam.pinned) return a.cam.pinned ? -1 : 1;
+    // Pinned cameras keep the order they were pinned in, unless cameras are arranged by zone.
+    if (a.cam.pinned && !zoneMode) return cmpNum(pinIdx(a.cam.id), pinIdx(b.cam.id));
+    return cmp(a, b);
+  });
+  return info.map(i => i.cam);
+}
+CW.orderCameras = orderCameras;
+CW.camOrderMode = camOrderMode;
+CW.CAM_ORDER_MODES = CAM_ORDER_MODES;
 
 /* ── Mosaic layout ───────────────────────────────────────────── */
 function computeGrid(n) {
