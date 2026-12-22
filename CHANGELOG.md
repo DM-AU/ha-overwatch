@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.56] - 2026-12-22
+
+### Fixed
+- A test report without a link to the full report says why, in the email and beside the button: Home Assistant has not been restarted since the update, or has no address for use away from home. It also says so when the link only works at home. A report that is too big to email gives the real reason too, instead of always asking for a restart.
+
 ## [0.05.36.55] - 2026-12-22
 
 After this update, restart Home Assistant once. Until then, links to reports are not available.

@@ -13,7 +13,8 @@ const MAX_LINES = 8, MAX_ASIDE_ROWS = 10;
 const MAX_ZONES = 8;
 const NOTES = {
   failed: "The PDF copy of this report could not be attached. The reason is in the add-on's log.",
-  no_link: "The PDF copy of this report is too big to email. Restart Home Assistant once, so that the next report can have a link to it.",
+  no_link: "The PDF copy of this report is too big to email.",
+  test_no_link: "",
   plain: "The full report, with its pictures, is in Home Assistant, which asks you to sign in.",
   test: "A report that is too big to email has a link like this one instead of the PDF. It opens Home Assistant, which asks you to sign in.",
   link: "The full report, with every picture, is too big to email. The link opens Home Assistant, which asks you to sign in.",
@@ -36,12 +37,13 @@ function alarmTitle(names) {
 
 /* incident: as recorded, with `by` text on armed and disarmed events, and open: [names of doors still open]
  * options: { part, test, timeZone, locale }
- * pdf: "attached", "link" (with `link`, its address), "no_link" (too big, and no address for it yet), "failed", "test" (attached,
+ * pdf: "attached", "link" (with `link`, its address), "no_link" (too big, and no address for it yet), "test_no_link" (attached, but there is no link to try), "failed", "test" (attached,
  *      and a link to try) or "plain" (a message without pictures, with a link if there is one)
+ * linkNote: why there is no link, or where it does not work
  * maxBytes: how much the pictures in the email may be together
  * Returns { subject, text, html, pictures: [{ ...picture, cid }], report }. report holds everything for the PDF; the
  * email shows a selection of the pictures. */
-function buildIncidentEmail(incident, { part = false, test = false, pdf = "attached", link = "", maxBytes = Infinity, timeZone = "UTC", locale = "en" } = {}) {
+function buildIncidentEmail(incident, { part = false, test = false, pdf = "attached", link = "", linkNote = "", maxBytes = Infinity, timeZone = "UTC", locale = "en" } = {}) {
   const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(new Date(ms)).replace(/\u202f/g, " "); };
   const clock = format({ hour: "numeric", minute: "2-digit", second: "2-digit" });
   const short = format({ hour: "numeric", minute: "2-digit" });
@@ -213,8 +215,9 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const shown = pictures.filter(p => chosen.has(p.cid));
   const some = pdf !== "plain" && shown.length < pictures.length ? `This email shows ${shown.length} of ${pictures.length} pictures.` : "";
   const notes = [
-    some && `${some}${["attached", "test"].includes(pdf) ? " The attached PDF has them all." : ""}`,
+    some && `${some}${["attached", "test", "test_no_link"].includes(pdf) ? " The attached PDF has them all." : ""}`,
     pdf === "plain" && !link ? "" : NOTES[pdf],
+    linkNote,
   ].filter(Boolean).join(" ");
 
   const text = [
