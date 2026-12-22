@@ -407,7 +407,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaSortReverse').onclick = () => { sortReverse = !sortReverse; persistSort(); renderList(false); };
     panel.querySelector('#owaNew').onclick = () => { editingId = 'new'; draft = { id:uid(), name:'New Alarm', description:'', role:'custom', builtin:false, default_armed:false, configured:true, trigger_filters: defaultTriggerFilters(), members:{ floor_ids:[], group_ids:[], zone_ids:[] } }; expanded.floors.clear(); expanded.groups.clear(); renderEditor(); };
     panel.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const a = alarms.find(x => x.id === el.dataset.edit); if (!a) return; editingId = a.id; draft = JSON.parse(JSON.stringify(a)); ensureDraftExplicit(); expanded.floors.clear(); expanded.groups.clear(); renderEditor(); });
-    panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onclick = e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; window.owCallSwitch?.(alarmSwitchId(a), !alarmArmed(a)); setTimeout(() => renderList(false), 250); });
+    panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onclick = e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; const done = alarmArmed(a) ? Promise.resolve(window.owCallSwitch?.(alarmSwitchId(a), false)) : armAlarmChecked(a); done.then(() => setTimeout(() => renderList(false), 250)); });
     panel.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.delete); if (!a || a.builtin) return; if (!confirm(`Delete ${a.name}?`) || !await canSave()) return; const before = alarms; btn.disabled = true; btn.textContent = '…'; alarms = alarms.filter(x => x.id !== a.id); try { await saveAlarms(); } catch (err) { alarms = before; window.showToast?.(`Could not delete the alarm: ${err.message}`, 'error'); } renderList(true); });
     const list = panel.querySelector('[data-owa-list]');
     if (list && !resetScroll) list.scrollTop = scrollTop;
@@ -435,10 +435,11 @@ document.head.appendChild(s);
     return eff;
   }
 
-  // Entry delay, instant zones and how long the alarm stays Triggered (D-044). 0 or empty means none.
+  // Leaving delay (D-045), entry delay, instant zones and how long the alarm stays Triggered (D-044). 0 or empty means none.
   function timingHtml() {
     const field = (id, label, value, help, max) => `<label style="flex:1 1 220px"><span class="owa-muted">${label}</span><input id="${id}" class="owa-input" type="number" min="0" max="${max}" step="any" placeholder="0" value="${value || ''}"><span class="owa-muted">${help}</span></label>`;
     return `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px">${
+      field('owaLeaving', 'Leaving delay (seconds)', draft.leaving_delay_s, 'Time to get out after someone arms it. Automations arm at once.', 600)}${
       field('owaEntry', 'Entry delay (seconds)', draft.entry_delay_s, 'Time to disarm after a trigger before the alarm goes off. 0 is none.', 600)}${
       field('owaHold', 'Stay Triggered (minutes)', (draft.triggered_for_s || 0) / 60, 'How long after the last detection. 0 is until the sensor clears.', 1440)}</div>
       <details id="owaInstant" style="margin-top:8px"><summary class="owa-muted" style="cursor:pointer">Instant zones that skip the entry delay (<span id="owaInstantCount">${instantIds().length}</span>)</summary><div class="owa-tree" style="margin-top:6px"></div></details>`;
@@ -446,6 +447,7 @@ document.head.appendChild(s);
   const instantIds = () => { const own = new Set(resolveAlarmZones(draft).map(z => z.id)); return (draft.instant_zone_ids || []).filter(id => own.has(id)); };
   function wireTiming() {
     const number = (id, key, scale, max) => { panel.querySelector(id).oninput = e => { draft[key] = Math.round(Math.min(Math.max(Number(e.target.value) || 0, 0), max) * scale); }; };
+    number('#owaLeaving', 'leaving_delay_s', 1, 600);
     number('#owaEntry', 'entry_delay_s', 1, 600);
     number('#owaHold', 'triggered_for_s', 60, 1440);
     const box = panel.querySelector('#owaInstant');

@@ -47,6 +47,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm with no entry delay triggers at once and clears with its sensor, as before
 - [ ] With an entry delay the alarm counts down as Pending, disarming cancels it, and otherwise it goes off and runs its actions; an instant zone goes off at once
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
+- [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
+- [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed
 - [ ] The overlay shows when and why an alarm was last triggered, until dismissed
 - [ ] Saving an alarm shows "Saving…", then "Alarm saved"; an alarm with response actions updates them in Home Assistant, and removing the actions removes their automations
 - [ ] "Overwatch alarms" is offered under Add card in Home Assistant; for a user who is not an administrator it arms, disarms, adds time, counts down and stops, and it shows Fault while the add-on is stopped

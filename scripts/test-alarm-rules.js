@@ -5,6 +5,7 @@ const assert = require("assert");
 const path = require("path");
 const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
 const S = require(path.join(core, "shared"));
+S.DATA_DIR = require("fs").mkdtempSync(path.join(require("os").tmpdir(), "ow-rules-"));
 const { createAlarmRules, alarmStateOf } = require(path.join(core, "alarm-rules"));
 
 const sw = id => `switch.overwatch_${id}`;

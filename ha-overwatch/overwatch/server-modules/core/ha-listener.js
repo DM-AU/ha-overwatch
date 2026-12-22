@@ -116,7 +116,7 @@ function startHAListener() {
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === COMMAND_EVENT) {
-      onSwitchCommand(String(msg.event.data?.entity_id || ""), msg.event.data?.on === true);
+      onSwitchCommand(String(msg.event.data?.entity_id || ""), msg.event.data?.on === true, byPerson(msg.event.context));
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === TIMER_EVENT) {
@@ -127,6 +127,7 @@ function startHAListener() {
       S.haListenerLastEventAt = Date.now();
       const { entity_id, new_state, old_state } = msg.event.data || {};
       if (!entity_id || !new_state) return;
+      noteZoneSwitch(entity_id, new_state.state);
       // Keep full state cache up to date
       S.serverHaStates[entity_id] = new_state;
       S.noteHaStateChange(entity_id);
@@ -137,7 +138,7 @@ function startHAListener() {
       onStateChanged(entity_id, new_state.state || "");
       // Cascade switch state changes server-side so /ow/states stays consistent
       // without relying on any browser being connected
-      cascadeSwitchState(entity_id, new_state.state || "", old_state ? old_state.state : null);
+      cascadeSwitchState(entity_id, new_state.state || "", old_state ? old_state.state : null, byPerson(new_state.context));
     }
 
     // Log a heartbeat every 50 events so we can confirm events are flowing
@@ -170,7 +171,10 @@ function startHAListener() {
   const alarmRules = createAlarmRules({
     listAlarms,
     getState: switchState,
-    onCommand: alarm => alarmTimers.onCommand(alarm.id),
+    onCommand: (alarm, on, person) => {
+      alarmTimers.onCommand(alarm.id);
+      S.noteAlarmCommand(alarm.id, on, person);
+    },
     write: (entityIds, on) => {
       console.log(`[HA-Overwatch] Alarm rules: ${entityIds.length === 1 ? entityIds[0] : entityIds.length + ' zones'} → ${on ? 'on' : 'off'}`);
       callHASwitch(entityIds, on);
@@ -207,14 +211,23 @@ function startHAListener() {
     } catch (e) { console.warn(`[HA-Overwatch] Timer command for ${alarm_id} refused: ${e.message}`); }
   }
 
+  // HA names the user behind a change; an automation has none. The dashboards arm as the add-on's own user.
+  const byPerson = context => !!context?.user_id;
+
+  // Called before the new state is stored, so our own writes and HA's report of them count once.
+  function noteZoneSwitch(entityId, state) {
+    if (!entityId.startsWith('switch.overwatch_zone_') || isZoneScopeSwitch(entityId)) return;
+    if (S.isSwitchFlip(S.serverHaStates[entityId]?.state, state)) S.noteZoneFlip(entityId, state === 'on');
+  }
+
   const isAlarmSwitch = id => id.startsWith('switch.overwatch_alarm_');
   const isZoneScopeSwitch = id => id === 'switch.overwatch_zone_master' || /^switch\.overwatch_zone_(group|floor)_/.test(id);
 
   // A turn_on or turn_off that may not have changed the switch, such as arming a Partial alarm.
   // When the switch did change, its state change arrived just before and has done the work.
   const lastFlip = new Map(); // zone scope switch -> { on, at }
-  function onSwitchCommand(entityId, on) {
-    if (isAlarmSwitch(entityId)) { alarmRules.onAlarmCommand(entityId, on); return; }
+  function onSwitchCommand(entityId, on, person) {
+    if (isAlarmSwitch(entityId)) { alarmRules.onAlarmCommand(entityId, on, person); return; }
     if (!isZoneScopeSwitch(entityId)) return;
     const flip = lastFlip.get(entityId);
     if (flip && flip.on === on && Date.now() - flip.at < 1000) return;
@@ -227,6 +240,7 @@ function startHAListener() {
     // Update local cache immediately so next /ow/states poll reflects it
     // Create a stub if entity not yet in cache (e.g. newly created floor entity)
     for (const entityId of [].concat(entityIds)) {
+      noteZoneSwitch(entityId, on ? 'on' : 'off');
       S.serverHaStates[entityId] = {
         ...(S.serverHaStates[entityId] || { entity_id: entityId, attributes: {} }),
         state: on ? 'on' : 'off',
@@ -251,7 +265,7 @@ function startHAListener() {
 
   // Cascade switch state changes server-side — mirrors what app.js does in the browser
   // This ensures /ow/states is always consistent regardless of any browser being open
-  function cascadeSwitchState(entityId, state, oldState) {
+  function cascadeSwitchState(entityId, state, oldState, person) {
     // Only process overwatch switch entities — skip sensors, cameras, etc.
     if (!entityId.startsWith('switch.overwatch_')) return;
     // Any news about a zone or alarm switch: check which alarms are now Armed, Partial or Disarmed.
@@ -266,7 +280,7 @@ function startHAListener() {
 
     // Alarm → every zone in it, including zones shared with other alarms
     if (isAlarmSwitch(entityId)) {
-      alarmRules.onAlarmFlip(entityId, on);
+      alarmRules.onAlarmFlip(entityId, on, person);
       return;
     }
 
