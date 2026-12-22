@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.18] - 2026-12-22
+
+### Fixed
+- Live tiles on cameras that send 2 s segments (often the low-res streams) jumping to live and stalling at only 10 s behind. The player's limits counted segments (2 to stay behind, 5 at most), so a 2 s stream had about 4 s of room and was pushed to live, past the downloaded video, at 10 s. Grid tiles now aim for 8 s behind and jump only past 30 s, whatever the segment length.
+
+### Added
+- Stream diagnostics split the wait before a segment starts into Home Assistant's part ("wait 2.0s, HA 1.8s"). The add-on sends that time with each segment. It tells a slow Home Assistant from a slow proxy or network.
+
 ## [0.05.36.17] - 2026-12-22
 
 Restart Home Assistant once after this update, so that a Partial alarm can be armed again.

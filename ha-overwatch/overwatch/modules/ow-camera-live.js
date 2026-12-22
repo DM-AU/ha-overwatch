@@ -233,7 +233,7 @@
     // above the length means the network or the connections cannot keep up),
     // seconds buffered ahead, dropped frames (the device cannot decode fast
     // enough) and stalls so far.
-    const diag = { frags: 0, loadMs: 0, waitMs: 0, fragDur: 0, stalls: 0 };
+    const diag = { frags: 0, loadMs: 0, waitMs: 0, fragDur: 0, stalls: 0, haFrags: 0, haMs: 0 };
     function renderDiag() {
       let el = container.querySelector(':scope > .cam-diag');
       if (localStorage.getItem('ow_cam_diag') !== 'true') { if (el) el.remove(); return; }
@@ -241,7 +241,7 @@
       const parts = [];
       parts.push(pageProtocol());
       if (video.videoWidth) parts.push(`${video.videoWidth}x${video.videoHeight}`);
-      if (diag.frags) parts.push(`seg ${(diag.loadMs / diag.frags / 1000).toFixed(1)}s/${(diag.fragDur / diag.frags).toFixed(1)}s (wait ${(diag.waitMs / diag.frags / 1000).toFixed(1)}s)`);
+      if (diag.frags) parts.push(`seg ${(diag.loadMs / diag.frags / 1000).toFixed(1)}s/${(diag.fragDur / diag.frags).toFixed(1)}s (wait ${(diag.waitMs / diag.frags / 1000).toFixed(1)}s${diag.haFrags ? `, HA ${(diag.haMs / diag.haFrags / 1000).toFixed(1)}s` : ''})`);
       try { const b = video.buffered; if (b.length) parts.push(`buf ${(b.end(b.length - 1) - video.currentTime).toFixed(1)}s`); } catch {}
       try { const q = video.getVideoPlaybackQuality && video.getVideoPlaybackQuality(); if (q && q.totalVideoFrames) parts.push(`drop ${Math.round(100 * q.droppedVideoFrames / q.totalVideoFrames)}%`); } catch {}
       const behind = behindEdge();
@@ -333,8 +333,13 @@
         if (Hls && Hls.isSupported()) {
           hls = new Hls({
             lowLatencyMode: lowLatency,    // HA serves LL-HLS; off for grid tiles (see above)
-            liveSyncDurationCount: 2,
-            liveMaxLatencyDurationCount: 5, // further behind than 5 segments: jump to live
+            // Grid tiles: how far behind live to play, in seconds, not segments.
+            // Cameras send 2 s or 5 s segments; counting segments left a 2 s
+            // stream only ~4 s of room (any slow segment stalled it) and made
+            // hls.js jump to live, past the downloaded video, at just 10 s
+            // behind. The pop-up (low latency) keeps hls.js's own targets.
+            ...(lowLatency ? { liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5 }
+                           : { liveSyncDuration: 8, liveMaxLatencyDuration: 30 }),
             maxLiveSyncPlaybackRate: 1.5,  // catch up after a stall instead of drifting behind
             backBufferLength: 10,          // keep memory low on old tablets
             maxBufferLength: 10,
@@ -361,6 +366,15 @@
               diag.fragDur += data.frag.duration || 0;
               if (diag.frags > 20) { const k = 20 / diag.frags; diag.frags = 20; diag.loadMs *= k; diag.waitMs *= k; diag.fragDur *= k; }   // recent average
             }
+            // The add-on reports how long HA took to start answering (X-OW-HA-Wait),
+            // so "wait" can be split into HA's part and the rest (add-on, proxy, network).
+            try {
+              const v = parseInt(data.networkDetails && data.networkDetails.getResponseHeader && data.networkDetails.getResponseHeader('X-OW-HA-Wait'), 10);
+              if (Number.isFinite(v)) {
+                diag.haFrags++; diag.haMs += v;
+                if (diag.haFrags > 20) { diag.haMs *= 20 / diag.haFrags; diag.haFrags = 20; }
+              }
+            } catch {}
           });
           hls.on(Hls.Events.FRAG_BUFFERED, () => { stage = 'buffered'; });
           hls.on(Hls.Events.ERROR, (_evt, data) => {

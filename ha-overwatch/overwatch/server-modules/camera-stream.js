@@ -205,6 +205,8 @@ function createCameraStreams({ haWsRequest, haHttpConfig, isCameraEntity, log = 
       const headers = {
         "Content-Type": upRes.headers["content-type"] || "application/octet-stream",
         "Cache-Control": "no-cache",
+        // How long HA took to start answering, shown in the stream diagnostics.
+        "X-OW-HA-Wait": String(waitMs),
       };
       if (upRes.headers["content-encoding"]) headers["Content-Encoding"] = upRes.headers["content-encoding"];
       if (upRes.headers["content-length"]) headers["Content-Length"] = upRes.headers["content-length"];
