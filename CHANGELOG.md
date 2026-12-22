@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.26] - 2026-12-22
+
+### Changed
+- Tapping a zone's name in the status overlay no longer closes it. Neither does tapping an empty part: only the status bar, ✕ or Escape closes it.
+
 ## [0.05.36.25] - 2026-12-22
 
 ### Changed

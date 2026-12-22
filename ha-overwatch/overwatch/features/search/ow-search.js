@@ -106,15 +106,6 @@ function focusZone(zoneId) {
   setSearchOpen(false);
 }
 
-function setHighlightFromDropdown(zoneId) {
-  highlightedZoneId    = zoneId;
-  highlightedUntil     = Date.now() + 15000;
-  highlightedGroupId   = null;
-  highlightedGroupUntil = 0;
-  renderZones();
-  setTimeout(() => renderZones(), 15100);
-}
-
 function animateZoomTo(scale, x, y, durationMs) {
   const start = performance.now();
   const s0 = zoom.scale, x0 = zoom.x, y0 = zoom.y;
