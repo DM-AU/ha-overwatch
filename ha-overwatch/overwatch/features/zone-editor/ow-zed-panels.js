@@ -369,6 +369,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
             <div class="ha-tab-panel" id="tabPanel_lights" style="${_activeZoneTab==='lights'?'flex:1;overflow-y:auto;':'display:none;'}">
               <div class="entity-search-wrap"><input type="text" id="lightSearchInput" class="entity-search-input" placeholder="Search light entities…" autocomplete="off">
               <div class="entity-search-results" id="lightSearchResults" style="display:none;"></div></div>
+              ${zoneMapLightHtml(selectedZone)}
               <div class="ha-entity-list" id="zoneLightList">${(selectedZone.lights||[]).map(e=>deviceRow(e,"lights",selectedZone)).join("")}</div>
             </div>
             <div class="ha-tab-panel" id="tabPanel_sirens" style="${_activeZoneTab==='sirens'?'flex:1;overflow-y:auto;':'display:none;'}">

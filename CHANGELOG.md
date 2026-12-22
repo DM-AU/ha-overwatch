@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.62] - 2026-12-23
+
+### Added
+- One light icon for a whole zone. In the Zone Editor, on a zone's Lights tab, choose "One light for the zone" and the light whose place it uses. The icon is lit when any light in the zone is on, also one that is not on the map, and one tap switches them all. Zones keep an icon for every light unless you choose this.
+
 ## [0.05.36.61] - 2026-12-23
 
 ### Added
