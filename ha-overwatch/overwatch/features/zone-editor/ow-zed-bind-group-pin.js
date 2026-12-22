@@ -29,6 +29,12 @@ function zedBindGroup(selectedZone, selectedGroup) {
       renderZonesEditor();
     });
 
+    document.getElementById("groupGridOrder")?.addEventListener("change", e => {
+      const n = e.target.value.trim() === '' ? null : Number(e.target.value);
+      if (n === null || !Number.isFinite(n)) delete selectedGroup.grid_order; else selectedGroup.grid_order = n;
+      saveGroup(selectedGroup);
+    });
+
     document.getElementById("groupArmedToggle")?.addEventListener("change", e => {
       setGroupArmed(selectedGroupId, e.target.checked);
     });

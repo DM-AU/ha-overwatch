@@ -47,8 +47,9 @@ function renderCameraGrid() {
     if (!currentIds.has(tile.dataset.entityId)) { stopTileLive(tile.dataset.entityId); tile.remove(); }
   });
 
-  // Add or update tiles
-  cameras.forEach(cam => {
+  // Add or update tiles. A tile's place comes from data-order (and CSS order), not
+  // from its place in the DOM: moving a playing <video> in the DOM pauses it.
+  cameras.forEach((cam, index) => {
     const tileId   = `cam-tile-${cam.id.replace(/\W/g, '_')}`;
     const tileEntity = CW.tileEntityFor(cam.id);
     let tile = document.getElementById(tileId);
@@ -94,6 +95,7 @@ function renderCameraGrid() {
       const label = tile.querySelector('.cam-tile-label');
       if (label) setTileLabel(label, cam.id, tileEntity);
     }
+    if (tile.dataset.order !== String(index)) { tile.dataset.order = String(index); tile.style.order = String(index); }
   });
 
   layoutCameraGrid();
@@ -129,10 +131,15 @@ function setTileLabel(label, camId, tileEntity) {
  * Settings > Cameras "Equal size camera tiles" keeps the old equal grid. */
 function camEqualGrid() { return localStorage.getItem('ow_cam_equal_grid') === 'true'; }
 
+// The grid's tiles in display order (data-order, set by renderCameraGrid).
+function orderedTiles(grid) {
+  return [...grid.querySelectorAll('.cam-tile')].sort((a, b) => (+a.dataset.order || 0) - (+b.dataset.order || 0));
+}
+
 function layoutCameraGrid() {
   const grid = document.getElementById('cameraGrid');
   if (!grid || grid.style.display === 'none') return;
-  const tiles = [...grid.querySelectorAll('.cam-tile')];
+  const tiles = orderedTiles(grid);
   if (camEqualGrid()) {
     grid.classList.remove('cam-grid-fit');
     const { cols, rows } = CW.computeGrid(tiles.length);
@@ -200,7 +207,7 @@ function stopAllTileLive() {
 function syncTileLive() {
   const grid = document.getElementById('cameraGrid');
   const wantLive = !!window.OWLive && camPreferredMode() === 'live' && !document.hidden;
-  const tiles = grid ? [...grid.querySelectorAll('.cam-tile')] : [];
+  const tiles = grid ? orderedTiles(grid) : [];
   const present = new Set(tiles.map(t => t.dataset.entityId));
   [...CW.camTileLive.keys()].forEach(id => { if (!wantLive || !present.has(id)) stopTileLive(id); });
   if (!wantLive) return;

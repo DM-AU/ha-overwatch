@@ -436,6 +436,14 @@ function settingsCamerasTabHtml(c) {
             <div style="font-size:11px;color:#777;margin-top:4px;">With Live on, only the first tiles in the grid play video; the rest show snapshots. Lower it on a tablet that buffers or falls behind.</div>
           </div>
           <div class="settings-field" style="margin-top:6px;">
+            <label>Camera order on this device</label>
+            <select id="cfgCamOrder" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:4px 8px;color:#fff;">
+              ${[['earliest_first', 'Detection time, earliest first'], ['recent_first', 'Detection time, latest first'], ['zone_detection', 'By zone, first detection first'], ['zone_preference', 'By zone, Camera order numbers first']]
+                .map(([v, t]) => `<option value="${v}" ${window.OW_CamInternal?.camOrderMode?.() === v ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+            <div style="font-size:11px;color:#777;margin-top:4px;">Pinned cameras always come first. "By zone" keeps cameras of the same floor, zone group and zone together and lines them up by the Camera order numbers set in the Zone Editor (lower is further left). With "Camera order numbers first" those numbers also decide between groups, so a detection never moves a group; detection time only breaks ties.</div>
+          </div>
+          <div class="settings-field" style="margin-top:6px;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
               <input type="checkbox" id="cfgCamEqualGrid" ${localStorage.getItem('ow_cam_equal_grid') === 'true' ? 'checked' : ''}
                 style="width:16px;height:16px;accent-color:#0096ff;cursor:pointer;">

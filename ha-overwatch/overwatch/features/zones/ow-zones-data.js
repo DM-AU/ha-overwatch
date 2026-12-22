@@ -55,6 +55,23 @@ function preserveEntitiesOnHAAreaAssignment(zone) {
   return changed;
 }
 
+// A grid order number as stored: a finite number, or null for none.
+function _gridNum(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+function _parseCameraOrder(val) {
+  const out = {};
+  String(val || "").split(",").forEach(part => {
+    const i = part.lastIndexOf("=");
+    if (i < 1) return;
+    const n = _gridNum(part.slice(i + 1).trim());
+    if (n !== null) out[part.slice(0, i).trim()] = n;
+  });
+  return out;
+}
+
 function zoneToYaml(z) {
   let out = `id: ${z.id}\n`;
   out += `name: "${(z.name || "").replace(/"/g, '\\"')}"\n`;
@@ -63,6 +80,11 @@ function zoneToYaml(z) {
   out += `hidden: ${z.hidden === true}\n`;
   if (z.floor_id)    out += `floor_id: ${z.floor_id}\n`;
   if (z.ha_area_id)  out += `ha_area_id: ${z.ha_area_id}\n`;
+  // Camera grid order (#109): the zone's number, and one per camera as "camera.x=2,camera.y=1"
+  // on a single line, so older readers of the zone file skip it.
+  if (_gridNum(z.grid_order) !== null) out += `grid_order: ${_gridNum(z.grid_order)}\n`;
+  const camOrder = Object.entries(z.camera_order || {}).filter(([id, n]) => (z.cameras || []).includes(id) && _gridNum(n) !== null);
+  if (camOrder.length) out += `camera_order: "${camOrder.map(([id, n]) => `${id}=${_gridNum(n)}`).join(",")}"\n`;
   out += `points:\n`;
   (z.points || []).forEach(p => { out += ` - [${Math.round(p.x)}, ${Math.round(p.y)}]\n`; });
   out += `sensors:\n`;
@@ -119,6 +141,8 @@ function parseZoneYaml(text) {
       else if (key === "hidden")            z.hidden          = val === "true";
       else if (key === "floor_id")          z.floor_id        = val;
       else if (key === "ha_area_id")        z.ha_area_id      = val;
+      else if (key === "grid_order")        { const n = _gridNum(val); if (n !== null) z.grid_order = n; }
+      else if (key === "camera_order")      z.camera_order    = _parseCameraOrder(val);
       else if (key === "color")             { z.colorHex = val; z.color = hexToRgba(val, 0.25); }
     }
   }
@@ -261,6 +285,7 @@ function groupToYaml(g) {
   let out = `id: ${g.id}\n`;
   out += `name: "${(g.name || "").replace(/"/g, '\\"')}"\n`;
   out += `color: "${g.colorHex || "#ff3b30"}"\n`;
+  if (_gridNum(g.grid_order) !== null) out += `grid_order: ${_gridNum(g.grid_order)}\n`;
   out += `zone_ids:\n`;
   (g.zone_ids || []).forEach(id => { out += ` - ${id}\n`; });
   return out;
@@ -285,6 +310,7 @@ function parseGroupYaml(text) {
       if (key === "id")    g.id    = val;
       if (key === "name")  g.name  = val;
       if (key === "color") g.colorHex = val;
+      if (key === "grid_order") { const n = _gridNum(val); if (n !== null) g.grid_order = n; }
     }
   }
   return g;

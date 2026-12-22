@@ -60,6 +60,12 @@ function zedBindZone(selectedZone) {
       setZoneGroup(selectedZone.id, e.target.value || null);
     });
 
+    document.getElementById("zoneGridOrder")?.addEventListener("change", e => {
+      const n = e.target.value.trim() === '' ? null : Number(e.target.value);
+      if (n === null || !Number.isFinite(n)) delete selectedZone.grid_order; else selectedZone.grid_order = n;
+      saveZone(selectedZone);
+    });
+
     // HA Area select — assignment/removal must not change floors.
     // When unlinking an area, default behaviour is to remove the old area's entities; Cancel keeps them as manual.
     document.getElementById("zoneHAAreaSelect")?.addEventListener("change", async e => {
@@ -402,6 +408,10 @@ function deviceRow(entityId, devType, zone) {
         placeholder="camera.entity_low (optional)"
         style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 6px;font-size:10px;color:#ccc;outline:none;"
         autocomplete="off">
+      <span style="font-size:10px;color:#555;white-space:nowrap;" title="Order in the camera grid among this zone's cameras: lower is further left. Numbers may repeat; empty goes last.">Order:</span>
+      <input class="cam-grid-order" data-cam="${escapeHtml(entityId)}" type="number" step="1" inputmode="numeric" placeholder="—"
+        value="${escapeHtml(zone && Number.isFinite(Number(zone.camera_order?.[entityId])) && zone.camera_order?.[entityId] !== '' && zone.camera_order?.[entityId] != null ? String(zone.camera_order[entityId]) : '')}"
+        style="width:44px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:2px 4px;font-size:10px;color:#ccc;outline:none;">
     </div>`;
   })() : '';
 
@@ -482,6 +492,17 @@ function bindDeviceSearch(selectedZone, inputId, resultsId, devType, listId) {
     });
     // Low-res camera input — dynamic camera.* lookup + save on select/blur/enter
     listEl.querySelectorAll(".cam-low-res-input").forEach(bindCamLowResLookup);
+    // Camera grid order within this zone (#109): saved on change, not per keystroke.
+    listEl.querySelectorAll(".cam-grid-order").forEach(inp => {
+      inp.onchange = () => {
+        const cam = inp.dataset.cam;
+        const n = inp.value.trim() === '' ? null : Number(inp.value);
+        selectedZone.camera_order = { ...(selectedZone.camera_order || {}) };
+        if (n === null || !Number.isFinite(n)) delete selectedZone.camera_order[cam];
+        else selectedZone.camera_order[cam] = n;
+        saveZone(selectedZone);
+      };
+    });
     // Pin button — enter placement mode for this entity
     listEl.querySelectorAll(".ha-entity-pin").forEach(btn => {
       btn.onclick = e => {
