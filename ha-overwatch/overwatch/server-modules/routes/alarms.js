@@ -188,6 +188,13 @@ async function handle(req, res, pathname, requestSearch, who) {
     return true;
   }
 
+  // "Send a test report" for detections that are not an alarm (D-076), administrators only.
+  if (pathname === "/ow/detection-reports/test" && req.method === "POST") {
+    try { json(res, await S.testDetectionReport(await readBody(req) || {})); }
+    catch (e) { err(res, e.message, e.status || 502); }
+    return true;
+  }
+
   if (pathname === "/ow/alarms/effective" && req.method === "GET") {
     try { json(res, buildAlarmEffectiveState()); }
     catch (e) { err(res, e.message, 500); }

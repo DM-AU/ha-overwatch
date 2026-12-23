@@ -103,6 +103,9 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] When an armed zone is triggered, that card flashes Triggered and names what was detected, the zone, the device and the time; afterwards it keeps a "Last triggered" line until it is ticked there or dismissed on a dashboard
 - [ ] Ticking "Last triggered" on that card fades it out, clears it on every other card and Overwatch dashboard, and it comes back at the next trigger; before Home Assistant is restarted after the update that added it, it asks for the restart
 - [ ] On that card the plus buttons, the infinity button (stay Disarmed with no timer) and Stop are on one line, also on a phone
+- [ ] An alarm with Animal set to Report: an animal notifies the chosen phones once, with a picture, in an Armed and in a Disarmed zone; the alarm does not show as Triggered and no siren sounds; the email comes once nothing has been seen for the chosen minutes
+- [ ] In that alarm a person or door set to Alarm still sets it off
+- [ ] Reports limited to night, a toggle or people home or away are only sent while that is so
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
 - [ ] A device put in a zone's Home Assistant area does not join the zone: within about half a minute the sidebar shows a number, and "Devices to sort out" and the Zone Editor list it with Add and Ghost

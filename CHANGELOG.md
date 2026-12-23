@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.94] - 2026-12-23
+### Added
+- Alarm editor: "What it reacts to" replaces "What sets it off" (D-076). For each kind of detection (person, animal, vehicle, motion, door, window, smoke, gas) choose Alarm, Report or Nothing while its zone is Armed, and Report or Nothing while it is Disarmed. Report tells people without setting off the alarm: no Triggered state, sirens, lights or critical sound.
+- Alarm editor: "Reports without an alarm" sets who is notified and who is emailed, with camera pictures, and has a test button. Everything seen until nothing has been seen for 5 minutes (adjustable) is one report. It can be limited to night, to a toggle, switch or sensor being on or off, and to chosen people being home or away. When more than one limit is set, all must hold.
+- Existing alarms react as before, and send no such reports until you choose them.
+
 ## [0.05.36.93] - 2026-12-23
 ### Changed
 - Door icons on the map are redrawn as floor-plan symbols (#29, round 2), so each type reads without a label. A hinged door is one solid leaf with its swing drawn as a quarter circle: faint when closed, filled when open. A double door has two leaves, each with its own swing. A sliding door has two panels on tracks; open, one has slid over the other, the gap is dashed and an arrow shows the way it went. A roller or garage door is a slatted curtain when shut and is drawn raised inside, dashed, when open. Doors already on the map keep their position, size, angle, hinge side and the room they open into. Zoomed far out, a small status dot is added so the door stays visible.
