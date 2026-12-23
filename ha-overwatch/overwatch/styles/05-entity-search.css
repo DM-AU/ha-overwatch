@@ -3,28 +3,6 @@
 /* ============================================================
  * ENTITY SEARCH (inside zone editor)
  * ============================================================ */
-.entity-search-wrap {
-  position: relative;
-  margin-bottom: 6px;
-}
-
-.entity-search-input {
-  width: 100%;
-  box-sizing: border-box;
-  background: #0a0a0a;
-  border: 1px solid #2a2a2a;
-  border-radius: 8px;
-  color: #fff;
-  padding: 7px 10px;
-  font-size: var(--text-small);
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.entity-search-input:focus {
-  border-color: rgba(255,204,0,0.5);
-}
-
 .zones-editor-input {
   width: 100%;
   box-sizing: border-box;
@@ -82,65 +60,3 @@
   color: #a9adb2;
 }
 
-.entity-search-friendly {
-  font-size: var(--text-note);
-  color: #888;
-  font-style: italic;
-}
-
-.ha-entity-list {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.ha-entity-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: #0a0a0a;
-  border: 1px solid #1e1e1e;
-  border-radius: 7px;
-  padding: 5px 8px;
-  font-size: var(--text-note);
-}
-
-.ha-entity-state {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: #444;
-  transition: background 0.3s;
-}
-
-.ha-entity-state.on  { background: var(--color-triggered-default); }
-.ha-entity-state.off { background: #32d74b; }
-.ha-entity-state.unavailable { background: #555; }
-
-.ha-entity-id {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #bbb;
-}
-
-.ha-entity-type {
-  color: #a9adb2;
-  font-size: var(--text-note);
-}
-
-.ha-entity-remove {
-  background: transparent;
-  border: none;
-  color: #a9adb2;
-  cursor: pointer;
-  font-size: var(--text-small);
-  padding: 0 2px;
-  line-height: 1;
-  transition: color 0.15s;
-  flex-shrink: 0;
-}
-
-.ha-entity-remove:hover { color: #ff3b30; }

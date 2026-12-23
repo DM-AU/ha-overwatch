@@ -5,7 +5,7 @@ How light, siren and camera icons on the floor plan are grouped, and one light i
 | File | Contents |
 | --- | --- |
 | `ow-pin-merge.js` | Merging icons that touch into one with a count (D-061): `owMergePins` works out the groups for a zoom scale, `makeMergedPin` draws one, `tapMergedPins` says what a tap does, `redrawPinsAfterZoom` draws the icons again while zooming |
-| `ow-one-light.js` | One light icon for a whole zone (D-062): which light icons to draw and what each stands for, and the choice in the Zone Editor's Lights tab |
+| `ow-one-light.js` | One light icon for a whole zone (D-062): which light icons to draw and what each stands for, and the choice under a zone's devices in the Zone Editor |
 
 Icons are never merged in the Zone Editor, where each one must be selectable; for the same reason it shows every light. Doors never merge. A merged light or siren keeps the glow of each device in its own place.
 

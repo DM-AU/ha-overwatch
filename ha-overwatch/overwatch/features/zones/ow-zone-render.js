@@ -542,26 +542,13 @@ function generateZonesYaml() {
 
 /* ─── ENTITY DOT REFRESH (issue 11 — avoids full re-render while typing) ── */
 function refreshEntityStateDots(container) {
-  if (!container) return;
-  // Update state class on each entity dot without touching inputs
-  container.querySelectorAll(".ha-entity-row").forEach(row => {
-    const entityId = row.dataset.entityId;
-    if (!entityId) return;
-    const dot = row.querySelector(".ha-entity-state");
-    const lbl = row.querySelector(".ha-entity-type");
-    const st = haStates[entityId];
-    const stateStr = st ? st.state : (haConnected ? "unavailable" : "—");
-    const stateClass = st ? (isEntityTriggered(entityId) ? "on" : "off") : "unavailable";
-    if (dot) { dot.className = "ha-entity-state " + stateClass; }
-    if (lbl) lbl.textContent = stateStr;
-  });
+  if (container) refreshZoneDeviceStates(container);   // features/zone-editor/ow-zed-devices.js
 }
 
 /* ─── ZONE EDITOR DOM PRESERVATION ─────────────────────── */
 function captureZoneEditorScrollState(container) {
   if (!container) return [];
-  // .ha-tab-panel is the box that scrolls a zone's device lists (Sensors, Cameras ...), issue #64.
-  return Array.from(container.querySelectorAll('.zed-list, .zed-right-content, .ha-tab-panel, .ha-entity-list, #groupMemberList'))
+  return Array.from(container.querySelectorAll('.zed-list, .zed-right-content, #groupMemberList'))
     .map(el => ({ selector: el.id ? `#${CSS.escape(el.id)}` : `.${Array.from(el.classList).map(c => CSS.escape(c)).join('.')}`, scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }));
 }
 function restoreZoneEditorScrollState(container, state) {
@@ -591,7 +578,7 @@ function zoneEditorHasActiveControl(container) {
   if (panel && zoneEditorUserScrolling()) return true;
   const activeEl = document.activeElement;
   if (!panel || !activeEl || !panel.contains(activeEl)) return false;
-  return activeEl.matches('input, textarea, select, [contenteditable="true"]') || !!activeEl.closest('.entity-search-results, .zone-handle, .ha-device-tabs');
+  return activeEl.matches('input, textarea, select, [contenteditable="true"]') || !!activeEl.closest('.entity-search-results, .zone-handle');
 }
 // A CSS selector that finds the same control again after a redraw. Most
 // editor inputs have no id (for example a camera's Low res box), so fall back

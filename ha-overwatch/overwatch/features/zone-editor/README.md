@@ -5,8 +5,9 @@ The floating Zones editor: the zone list on the left, and on the right the setti
 | File | Contents |
 | --- | --- |
 | `ow-zed-core.js` | Editor size and position, dragging and resizing (`makeDraggableEditor`), and `renderZonesEditor(force)`. It skips a redraw while a control is in use, builds the editor from the markup functions, then calls the binders below. Also `zedBindCommon` (list clicks, floors, add zone or group, delete, edit points) and `zedBindFrame` (undo, export, resize handle, dragging) |
-| `ow-zed-panels.js` | Markup, each returning an HTML string: `zedZoneListHtml` and `zedZoneItemHtml` (left), `zedPinPanelHtml` (a pin), `zedRightPanelHtml(selectedZone, selectedGroup)` (a zone or a group, with the zone's device tabs) |
+| `ow-zed-panels.js` | Markup, each returning an HTML string: `zedZoneListHtml` and `zedZoneItemHtml` (left), `zedPinPanelHtml` (a pin), `zedRightPanelHtml(selectedZone, selectedGroup)` (a zone or a group) |
 | `ow-zed-bind-group-pin.js` | `zedBindGroup`: the group panel. `zedBindPin`: the pin panel |
-| `ow-zed-zone.js` | `zedBindZone`: the zone panel (name, colour, HA area, devices, cameras, doors, behaviour). Then the helpers it uses: device and door pin rows, device and entity search, point-in-polygon and closest-edge maths |
+| `ow-zed-devices.js` | The zone's devices as one list (D-070): `zoneDevices(zone)` works out the rows, one for each HA device; `zoneDevicesHtml` and `zedBindDevices` draw and wire them, with the search that adds a device. `refreshZoneDeviceStates` updates the states without a redraw. Tests: `scripts/test-zone-devices.js` |
+| `ow-zed-zone.js` | `zedBindZone`: the zone panel (name, colour, HA area, behaviour). Then helpers: the low-res camera box, point-in-polygon and closest-edge maths |
 
 Shape edits only change a zone's points (D-029). Point editing on the map itself is in `core/ow-app-init.js` and `features/zones/`.

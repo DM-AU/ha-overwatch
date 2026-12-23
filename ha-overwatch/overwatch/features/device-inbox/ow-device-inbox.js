@@ -62,6 +62,11 @@ function deviceInboxZoneCount(zoneId) {
   return _inbox ? [..._inbox.waiting, ..._inbox.decide].filter(i => i.zone_id === zoneId).length : 0;
 }
 
+// The entities of a zone that "You decide" asks about, which its device list then leaves out.
+function deviceInboxDecides(zoneId) {
+  return new Set((_inbox?.decide || []).filter(i => i.zone_id === zoneId).flatMap(i => i.entities.map(e => e.id)));
+}
+
 /* ── Rows ── */
 const _GHOST_TIP = 'Ghost: the zone keeps it in its list, but Overwatch ignores it. You can bring it back in the Zone Editor.';
 
