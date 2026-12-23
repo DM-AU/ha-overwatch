@@ -445,8 +445,8 @@ function zoneOnlyDoorsActive(zone) {
   if (!sensors.length && !pins.length) return false;
   return sensors.every(e => { const t = detectEntityType(e); return t === 'door' || t === 'window'; });
 }
-// 'armed' (default): only an Armed zone flashes for a door or window; 'never'; 'always' (as before).
-const doorZoneFlashMode = () => localStorage.getItem('ow_door_zone_flash') || 'armed';
+// 'always' (default, the owner's choice): the zone flashes as it always has; 'armed': only an Armed zone; 'never'.
+const doorZoneFlashMode = () => localStorage.getItem('ow_door_zone_flash') || 'always';
 
 /* Track previous zone states to detect trigger→normal transitions */
 const zonePrevState = {};

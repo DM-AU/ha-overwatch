@@ -77,6 +77,11 @@ ${failed.slice(0,10).join('\n')}`);
     AU._panelEl.querySelector(`[data-auto-edit="${a.id}"]`)?.addEventListener('click',()=>{
       AU._editing=a.id;AU._draft=JSON.parse(JSON.stringify(a));AU._collapsedSteps={};renderEditor();
     });
+    // Copy (#22): opens the editor on a new automation with the same steps. Nothing is saved until Save.
+    AU._panelEl.querySelector(`[data-auto-copy="${a.id}"]`)?.addEventListener('click',e=>{
+      e.stopPropagation();
+      AU._editing='new';AU._draft=copyDraft(a);AU._collapsedSteps={};renderEditor();
+    });
     AU._panelEl.querySelector(`[data-auto-del="${a.id}"]`)?.addEventListener('click',async e=>{
       e.stopPropagation();
       if(!confirm(`Delete "${a.name}"?`))return;
@@ -102,11 +107,25 @@ ${err.message}`);
   });
 }
 
+// A copy gets its own ids, so saving it makes a new automation and never touches the original.
+function copyDraft(a) {
+  const copy = JSON.parse(JSON.stringify(a));
+  const freshId = () => AU.newDraft().id;
+  copy.id = freshId();
+  const taken = new Set(AU._automations.map(x => String(x.draft.name || '').toLowerCase()));
+  let name = `${a.name || 'Automation'} (copy)`;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${a.name || 'Automation'} (copy ${n})`;
+  copy.name = name;
+  for (const k of Object.keys(copy)) if (k.startsWith('_')) delete copy[k];
+  for (const list of [copy.triggers, copy.conditions, copy.actions]) (list || []).forEach(s => { if (s && typeof s === 'object') s.id = freshId(); });
+  return copy;
+}
+
 function autoCard(a, parseErr, runtimeErrors = []) {
   const enabled=a.enabled!==false, runtimeCount=runtimeErrors.length, latest=runtimeErrors[0], hasIssue=!!parseErr||runtimeCount>0;
   const parts=[a.triggers?.length&&`${a.triggers.length} trigger${a.triggers.length>1?'s':''}`,a.conditions?.length&&`${a.conditions.length} condition${a.conditions.length>1?'s':''}`,a.actions?.length&&`${a.actions.length} action${a.actions.length>1?'s':''}`].filter(Boolean);
   const sub=parseErr?`⚠ ${AU.escH(parseErr.warnings[0]||'Parse error')}`:runtimeCount?`⚠ ${runtimeCount} runtime error${runtimeCount===1?'':'s'} · last ${AU.escH(AU.formatErrorTime(AU.errorTimestampValue(latest)))} · ${AU.escH(latest?.message||latest?.status||'Trace failure')}`:(parts.join(' · ')||'Empty');
-  return `<div data-auto-edit="${AU.escH(a.id)}" style="background:rgba(255,255,255,0.03);border:1px solid ${hasIssue?'rgba(255,149,0,0.35)':`rgba(255,255,255,${enabled?'0.08':'0.04'})`};border-radius:10px;padding:13px 15px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:12px;opacity:${enabled?1:0.5};transition:background 0.12s;" onmouseenter="this.style.background='rgba(255,255,255,0.055)'" onmouseleave="this.style.background='rgba(255,255,255,0.03)'"><div style="width:30px;height:30px;border-radius:7px;flex-shrink:0;background:${hasIssue?'rgba(255,149,0,0.16)':enabled?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};display:flex;align-items:center;justify-content:center;">${hasIssue?'<span style="font-size:var(--text-main);">⚠</span>':`<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="${enabled?'#4db8ff':'#555'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}</div><div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:var(--text-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${AU.escH(a.name||'Unnamed')}</div><div style="font-size:var(--text-note);color:${parseErr?'#ff6b6b':runtimeCount?'#ffcc66':'#555'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sub}</div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-auto-tog="${AU.escH(a.id)}" title="${enabled?'Disable in HA':'Enable in HA'}" style="background:${enabled?'rgba(52,199,89,0.18)':'rgba(255,255,255,0.06)'};border:1px solid ${enabled?'rgba(52,199,89,0.45)':'rgba(255,255,255,0.12)'};color:${enabled?'#34c759':'#999'};border-radius:6px;padding:3px 9px;font-size:var(--text-note);font-weight:700;cursor:pointer;">${enabled?'ON':'OFF'}</button><button data-auto-del="${AU.escH(a.id)}" style="background:rgba(255,59,48,0.12);border:1px solid rgba(255,59,48,0.25);color:#ff453a;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">🗑</button></div></div>`;
+  return `<div data-auto-edit="${AU.escH(a.id)}" style="background:rgba(255,255,255,0.03);border:1px solid ${hasIssue?'rgba(255,149,0,0.35)':`rgba(255,255,255,${enabled?'0.08':'0.04'})`};border-radius:10px;padding:13px 15px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:12px;opacity:${enabled?1:0.5};transition:background 0.12s;" onmouseenter="this.style.background='rgba(255,255,255,0.055)'" onmouseleave="this.style.background='rgba(255,255,255,0.03)'"><div style="width:30px;height:30px;border-radius:7px;flex-shrink:0;background:${hasIssue?'rgba(255,149,0,0.16)':enabled?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};display:flex;align-items:center;justify-content:center;">${hasIssue?'<span style="font-size:var(--text-main);">⚠</span>':`<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="${enabled?'#4db8ff':'#555'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}</div><div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:var(--text-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${AU.escH(a.name||'Unnamed')}</div><div style="font-size:var(--text-note);color:${parseErr?'#ff6b6b':runtimeCount?'#ffcc66':'#555'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sub}</div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-auto-tog="${AU.escH(a.id)}" title="${enabled?'Disable in HA':'Enable in HA'}" style="background:${enabled?'rgba(52,199,89,0.18)':'rgba(255,255,255,0.06)'};border:1px solid ${enabled?'rgba(52,199,89,0.45)':'rgba(255,255,255,0.12)'};color:${enabled?'#34c759':'#999'};border-radius:6px;padding:3px 9px;font-size:var(--text-note);font-weight:700;cursor:pointer;">${enabled?'ON':'OFF'}</button><button data-auto-copy="${AU.escH(a.id)}" title="Copy to a new automation" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ddd;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">⧉</button><button data-auto-del="${AU.escH(a.id)}" style="background:rgba(255,59,48,0.12);border:1px solid rgba(255,59,48,0.25);color:#ff453a;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">🗑</button></div></div>`;
 }
 
 function loadingState() {
