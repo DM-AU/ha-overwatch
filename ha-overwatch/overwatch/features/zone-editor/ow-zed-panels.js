@@ -65,6 +65,7 @@ function zedZoneItemHtml(z, indented) {
   return `<div class="zones-list-item ${sel ? 'selected' : ''}" data-zone-id="${z.id}" style="${indented ? 'padding-left:20px;' : ''}">
       <div class="zone-list-dot" style="background:${dotColour};opacity:${isOff ? 0.4 : 1};"></div>
       <span style="flex:1;opacity:${isOff ? 0.5 : 1};font-size:var(--text-small);">${escapeHtml(z.name || z.id)}</span>
+      ${deviceInboxZoneCount(z.id) ? `<span class="inbox-zone-count" title="Devices to sort out">${deviceInboxZoneCount(z.id)}</span>` : ''}
       ${z.hidden ? `<span style="font-size:var(--text-note);color:#a9adb2;">hidden</span>` : state === "triggered" ? `<span style="font-size:var(--text-note);color:#ff3b30;">⚠</span>` : `<span style="font-size:var(--text-note);color:#a9adb2;">${(z.points||[]).length}pt</span>`}
     </div>`;
 }
@@ -346,8 +347,8 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
               <option value="">— None —</option>
               ${(_haRegistry.areas||[]).map(a => `<option value="${escapeHtml(a.area_id)}" ${selectedZone.ha_area_id === a.area_id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}
             </select>
-            ${selectedZone.ha_area_id ? `<button id="zoneHAAreaSync" title="Add what is missing from the HA area. Nothing is removed." style="background:rgba(0,150,255,0.1);border:1px solid rgba(0,150,255,0.3);color:#4db8ff;border-radius:7px;padding:5px 8px;cursor:pointer;font-size:var(--text-note);margin-left:6px;flex-shrink:0;">↻ Sync</button>` : ''}
           </div>
+          ${deviceInboxZoneHtml(selectedZone)}
           <div class="ha-section" style="margin-top:2px;flex:1;display:flex;flex-direction:column;">
             <div class="ha-device-tabs" id="haDeviceTabs">
               <button class="ha-device-tab ${_activeZoneTab==='sensors'?'active':''}" data-tab="sensors">Sensors</button>

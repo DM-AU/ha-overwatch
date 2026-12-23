@@ -6,12 +6,20 @@
  *   POST /ow/device-changes/settings      save them (admin)
  *   POST /ow/device-changes/test-email    send a test email now (admin)
  *   POST /ow/device-changes/check         compare against HA now (admin)
+ *   GET  /ow/device-inbox                 devices waiting to be added or ghosted, moved, or in no zone (admin)
+ *   POST /ow/device-inbox                 what to do with them, see changeDeviceInbox (admin)
  * POSTs are admin-only through the access policy in automation-monitor.js. */
 const S = require("../core/shared");
 
 function init() {}
 
 async function handle(req, res, pathname, requestSearch, who) {
+  if (pathname === "/ow/device-inbox" && req.method === "GET") { S.json(res, S.deviceInbox()); return true; }
+  if (pathname === "/ow/device-inbox" && req.method === "POST") {
+    try { S.json(res, await S.changeDeviceInbox(await S.readBody(req))); }
+    catch (e) { S.err(res, e.message, 400); }
+    return true;
+  }
   if (!pathname.startsWith("/ow/device-changes")) return false;
 
   if (pathname === "/ow/device-changes" && req.method === "GET") {

@@ -76,5 +76,7 @@ function bindCommonSidebarButtons() {
   const settingsBtn = document.getElementById("settingsBtn");
   const logBtn      = document.getElementById("logBtn");
   if (settingsBtn) settingsBtn.onclick = () => renderSettingsPanel();
+  const inboxBtn = document.getElementById("inboxBtn");
+  if (inboxBtn && typeof openDeviceInbox === "function") inboxBtn.onclick = openDeviceInbox;
   if (logBtn)      logBtn.onclick      = () => renderLogPanel(true);
 }

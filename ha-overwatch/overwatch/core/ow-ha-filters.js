@@ -1,5 +1,5 @@
 /* HA Overwatch: which entities of an HA area a zone uses, and as what: sensor, camera, light, siren or door.
- * Used by the browser to fill zones from their area, and by the server for the daily report. `stateOf` gives an entity's HA
+ * Used by the server for the devices to sort out and the daily report. `stateOf` gives an entity's HA
  * state, for its device class and name. Tests: scripts/test-ha-filters.js. */
 const OW_HAFilters = stateOf => {
   // Device class filters per OW tab

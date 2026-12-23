@@ -143,7 +143,8 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-door-pins.js` | Door pin schema, multi-zone doors |
 | `modules/ow-floors.js` | Floor CRUD, active floor, multi-panel layouts |
 | `features/settings/*.js` | Settings panel: opening and building it, one markup function per tab, event wiring (see its README) |
-| `features/floors/ow-floor-config.js` | Floor config panel, syncing or creating zones from HA areas |
+| `features/floors/ow-floor-config.js` | Floor config panel, creating zones from HA areas |
+| `features/device-inbox/ow-device-inbox.js` | Devices to sort out (D-069): the page, "You decide" in the zone editor, the number on the sidebar |
 | `core/ow-draggable.js` | `makeDraggable`: drag a floating panel by its title bar |
 | `modules/ow-sidebar.js` | Sidebar collapse and expand |
 | `modules/ow-toast.js` | Save toasts |
@@ -154,7 +155,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, device rows and search (see its README) |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green dot live, camera icon snapshot, `OWLive.setBadge`); fallback reasons logged once, no pop-up; per-device Live/Snapshot preference |
-| `core/ow-ha-filters.js` | Which entities of an HA area a zone uses, and as what. Also used by the server for the Daily Report (D-067) |
+| `core/ow-ha-filters.js` | Which entities of an HA area a zone can use, and as what. Only the server uses it, for the devices to sort out and the Daily Report |
 | `core/ow-app-state.js`, `core/ow-app-config.js` | Dashboard runtime, formerly `app.js`, part 1: shared state, config loading, zoom and pan, polling |
 | `features/zones/ow-zones-data.js` | Zone storage, groups, pins, undo |
 | `features/alarms/ow-alarm-zone-state.js` | Alarm and zone state computation, sync to HA |
@@ -168,12 +169,14 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/pickers/ow-group-floors.js` | The rule for a group with zones on several floors: its rows, what is stored and which zones it means (D-059). Also used by the server |
 | `features/pickers/ow-on-off-picker.js` | Picking a toggle, switch or sensor and on or off, shared by the alarm editor and the Automation Editor |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
-| `styles/01-base.css` ... `styles/12-zone-popup.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications, zone pop-up). Fonts and text sizes are variables in `01-base.css` (D-063). Order matters: later files win on equal specificity |
+| `styles/01-base.css` ... `styles/13-device-inbox.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications, zone pop-up, devices to sort out). Fonts and text sizes are variables in `01-base.css` (D-063). Order matters: later files win on equal specificity |
 | `modules/*.html` | HTML fragments for panels |
 
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.
 
-HA registry changes (new floors and areas, devices moved into an area) are picked up without a restart. The server's HA listener subscribes to `floor_registry_updated`, `area_registry_updated`, `device_registry_updated` and `entity_registry_updated`, refetches the registry once per burst (3 s debounce, 15 s at most), and swaps the new lists in only when all four have arrived. Each completed refresh bumps `haRegistryRevision` in `/ow/health`. When a dashboard sees it change, `onHARegistryChanged()` in `core/ow-app-state.js` re-reads the registry, creates zones for new areas on HA-linked floors, and adds new area devices to HA-linked zones. That background sync only adds, and so does the zone editor's Sync button, which also adds doors and windows (D-068). Only a person takes a device out of a zone.
+HA registry changes (new floors and areas, devices moved into an area) are picked up without a restart. The server's HA listener subscribes to `floor_registry_updated`, `area_registry_updated`, `device_registry_updated` and `entity_registry_updated`, refetches the registry once per burst (3 s debounce, 15 s at most), and swaps the new lists in only when all four have arrived. Each completed refresh bumps `haRegistryRevision` in `/ow/health`. When a dashboard sees it change, `onHARegistryChanged()` in `core/ow-app-state.js` re-reads the registry and creates zones for new areas on HA-linked floors. It adds no devices.
+
+Devices to sort out (D-069): `server-modules/core/device-inbox.js` works out which devices are in the area of a zone but neither used nor ghosted anywhere (waiting), which ones a zone still uses though HA moved or removed them, and which are in no zone. `GET /ow/device-inbox` returns them and `POST /ow/device-inbox` adds, ghosts, moves, removes, keeps or ignores them (admins only); it edits only the entity lists of the zone file. Ignored and kept devices are in `config/device-inbox.json`. `/ow/health` gives admins `devicesToSortOut`, the number shown on the sidebar. The dashboard side is `features/device-inbox/`. Tests: `scripts/test-device-inbox.js`.
 
 Device changes (D-035): after each registry refresh, and every 10 minutes, `server-modules/core/device-changes.js` compares the devices in each HA-linked zone's area with the last look (kept in `config/device-changes.json`, 30 days) and records joins, leaves, new zones and entities a zone uses that HA removed or moved ("needs a decision"). `/ow/health` reports `deviceChangesSeq`; dashboards fetch new entries from `GET /ow/device-changes?since=` into their event log (Devices). Admins set an optional HA notification and the Daily Report (D-067: an HA notify entity or action, sent by `core/ha-email.js`, a time, a subject, and a text for targets that are not email accounts) in Settings > Zones. `collectReport()` gathers changes, what needs action, unavailable devices and zones without an area; `core/device-email.js` lays it out; these live in `config/device-changes-settings.json` and are read and written only by admins (`/ow/device-changes/settings`, `/ow/device-changes/test-email`). Tests: `scripts/test-device-changes.js`, run by the smoke test.
 

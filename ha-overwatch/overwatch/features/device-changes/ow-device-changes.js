@@ -40,7 +40,8 @@ function settingsDeviceChangesHtml(c) {
   return `
         <div class="settings-section" id="devChgSection">
           <div class="settings-section-title">Daily Report and Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). New sensors, cameras, lights and sirens are added to the zone automatically while a dashboard is open. New doors and windows wait until you press Sync in the Zone Editor. Sync only adds; you take devices out of a zone yourself. The daily report says which.</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). No device is added to a zone by itself: new ones wait until you add or ghost them, and the daily report lists them.</div>
+          ${typeof openDeviceInbox === 'function' ? '<div class="settings-field"><button class="settings-btn" id="devChgInbox">Devices to sort out</button></div>' : ''}
           <div class="settings-field">
             <label><input type="checkbox" id="devChgHaNotify"> Also show a Home Assistant notification</label>
           </div>
@@ -76,6 +77,7 @@ async function settingsBindDeviceChanges() {
   const section = document.getElementById('devChgSection');
   if (!section) return;
   const $ = id => document.getElementById(id);
+  $('devChgInbox')?.addEventListener('click', openDeviceInbox);
   const status = (msg, colour = '#888') => { const s = $('devChgStatus'); if (s) { s.textContent = msg; s.style.color = colour; } };
 
   const [settings, reports, list] = await Promise.all([

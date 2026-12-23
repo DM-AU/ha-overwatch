@@ -13,9 +13,9 @@ const TONES = {
   plain: { back: "#f1f3f5", bar: "#9aa1a9" },
 };
 const JOINED = {
-  added: "added automatically, nothing to do",
-  sync: "needs a sync, see above",
-  hidden: "hidden in this zone in the Zone Editor, nothing to do",
+  added: "added to the zone",
+  waiting: "waiting for you, see above",
+  hidden: "ghosted, nothing to do",
   unused: "it has nothing that Overwatch uses, nothing to do",
   gone: "no longer in this area",
 };
@@ -40,7 +40,7 @@ function devicesByZone(unavailable) {
 
 /* changes: since the last report, as recorded, each with an optional `path`, its page in Home Assistant. One that joined, and
  *          a new zone, has a `status` (see joinedStatus in device-changes.js)
- * actions: changes, also earlier ones, that still need something done; one to sync has `missing`, the kinds not in the zone
+ * actions: the devices to sort out, from device-inbox.js: kind "waiting" with `what` it is, or "needs_decision" with the reason
  * unlinked: [{ name, devices: how many }], the zones without an area in Home Assistant, of `zoneCount` zones
  * unavailable: [{ entity_id, name, type, state, zones, device_id, device, path, since }]; since: ISO date it was first in a
  *              report, "" for the first time, undefined when not known
@@ -76,20 +76,20 @@ function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlink
     const since = d.entities.map(e => e.since).filter(Boolean).sort()[0];
     return [capital(what), d.entities.every(e => e.state === "missing") ? "not found in Home Assistant" : "", since ? `in this report since ${short(since)}` : ""].filter(Boolean).join(", ");
   };
-  const toDo = c => c.kind === "needs_decision" ? `${c.zone}: ${c.reason}. The zone still uses it: take it out in the Zone Editor, or put it back.`
-    : `${c.kind === "new_zone" ? "New zone" : c.zone}: ${c.missing.join(", ").replace("doors", "door or window sensors")} not in the zone yet. Press Sync to add.`;
+  const toDo = c => c.kind === "needs_decision" ? `${c.zone}: ${c.reason}. The zone still uses it: move it, remove it or keep it.`
+    : `${c.zone}: ${c.what}. Waiting: add it or ghost it.`;
   const zoneLine = z => room-- <= 0 ? (hidden++, "") : `<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:15px;line-height:20px;color:#17191c">${esc(z.name)}</td><td align="right" style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:14px;line-height:20px;color:#454a50;white-space:nowrap">${z.devices ? count(z.devices, "device") : "No devices"}</td></tr>`;
   // What needs doing comes first. The rows are made in that order, so that the limit cuts the least important ones.
   const body = [
-    section("Needs action", "Open the zone in the Zone Editor. Sync adds what is missing and never removes anything.", simple(actions, "warn", toDo)),
+    section("Needs action", "Open Devices to sort out in Overwatch. A device that waits is not watched: it cannot trigger an alarm until you add it.", simple(actions, "warn", toDo)),
     section("Unavailable now", "", zones.map(z => {
       const rows = z.devices.map(d => row("bad", d.name, d.path, describe(d), isNew(d) ? "New" : "")).join("");
       return rows && zoneRow(z.zone) + rows;
     }).join("")),
-    section("Joined", "", joined.map(c => row(c.status === "sync" ? "warn" : "good", c.name, c.path, `${c.zone}: ${JOINED[c.status] || JOINED.added}`)).join("")),
-    section("New zones", "", newZones.map(c => row(c.status === "sync" ? "warn" : "good", c.name, c.path, `Made automatically for the Home Assistant area ${c.area}. ${c.status === "sync" ? "Needs a sync, see above." : ""} Draw it on the floor plan in the Zone Editor.`.replace(/ {2,}/g, " "))).join("")),
+    section("Joined", "", joined.map(c => row(c.status === "waiting" ? "warn" : "good", c.name, c.path, `${c.zone}: ${JOINED[c.status] || JOINED.added}`)).join("")),
+    section("New zones", "", newZones.map(c => row(c.status === "waiting" ? "warn" : "good", c.name, c.path, `Made automatically for the Home Assistant area ${c.area}. ${c.status === "waiting" ? "Its devices are waiting, see above." : ""} Draw it on the floor plan in the Zone Editor.`.replace(/ {2,}/g, " "))).join("")),
     section("Left", "", simple(left, "plain", c => `No longer in ${c.zone}`)),
-    section("Zones not linked to Home Assistant", "New devices are never added to these zones or reported for them, because they have no Home Assistant area to follow. Add devices by hand, or choose an area in the Zone Editor. Devices in them that go offline are listed above.", unlinked.map(zoneLine).join("")),
+    section("Zones not linked to Home Assistant", "New devices are never offered for these zones or reported for them, because they have no Home Assistant area to follow. Add devices by hand, or choose an area in the Zone Editor. Devices in them that go offline are listed above.", unlinked.map(zoneLine).join("")),
   ].join("\n");
 
   const moves = [joined.length && `${joined.length} joined`, left.length && `${left.length} left`, newZones.length && count(newZones.length, "new zone")].filter(Boolean).join(", ");

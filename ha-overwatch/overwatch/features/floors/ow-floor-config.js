@@ -1,5 +1,5 @@
-/* HA Overwatch: the floor configuration panel, and syncing or creating zones from Home Assistant
- * areas (used by the floor panel and the zone editor). Classic script: functions are global.
+/* HA Overwatch: the floor configuration panel, and creating zones from Home Assistant
+ * areas. Classic script: functions are global.
  * See README.md in this folder. */
 
 function openFloorConfigPanel(floorId) {
@@ -191,33 +191,6 @@ function openFloorConfigPanel(floorId) {
       if (!panel.contains(e.target)) { panel.remove(); document.removeEventListener('pointerdown', dismiss); }
     });
   }, 100);
-}
-
-// Everything a zone uses: its device lists and the sensors of its door and window pins.
-function zoneEntityIds(zone) {
-  return new Set(['sensors', 'cameras', 'lights', 'sirens'].flatMap(kind => zone[kind] || [])
-    .concat(doorPins.filter(p => doorPinZoneIds(p).includes(zone.id)).map(p => p.sensor_entity)).filter(Boolean));
-}
-
-// Adds what a zone is missing from its linked HA area. It never removes anything (D-068): a device that is not in the area
-// may have been added by hand. What the zone already uses stays where it is, also when that is another tab.
-async function syncZoneFromHAArea(zone, opts = {}) {
-  if (!zone?.ha_area_id) { showToast('No HA area mapped to this zone', 'warn'); return; }
-  const before = zoneEntityIds(zone);   // a forced refresh already adds everything but the doors
-  if (opts.forceRefresh || !_haRegistry.loaded) await loadHARegistry(!!opts.forceRefresh);
-  if (!_haRegistry.loaded) { showToast('HA registry not loaded', 'warn'); return; }
-  const hidden = new Set(zone.ha_excluded_entities || []);
-  const missing = kind => { const used = zoneEntityIds(zone); return haAreaEntitiesByKind(zone.ha_area_id, kind).filter(id => !used.has(id) && !hidden.has(id)); };
-  for (const kind of ['sensors', 'cameras', 'lights', 'sirens']) zone[kind] = (zone[kind] || []).concat(missing(kind));
-  for (const id of missing('doors')) {
-    const entry = _haRegistry.entities.find(e => e.entity_id === id);
-    const pin = { id: 'door_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name: haStates[id]?.attributes?.friendly_name || entry?.name || id.split('.').pop().replace(/_/g,' '), sensor_entity: id, control_entity: null, zone_id: zone.id, floor_id: zone.floor_id || null, x: null, y: null, rotation: 0 };
-    doorPins.push(pin);
-    await saveDoorPin(pin);
-  }
-  const added = [...zoneEntityIds(zone)].filter(id => !before.has(id)).length;
-  await saveZone(zone); subscribeHAEntities(); renderZones(); if (window.renderCameraStatusBar) window.renderCameraStatusBar(); if (window.camUpdate) window.camUpdate();
-  showToast(added ? `Synced HA area: ${added} added ✓` : 'Synced HA area: nothing new to add', added ? 'ok' : 'info');
 }
 
 // Create an OW zone linked to a HA area with no map points

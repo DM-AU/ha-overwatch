@@ -4,6 +4,21 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.74] - 2026-12-23
+
+After this update, reload every dashboard. One that still runs the old version keeps adding devices by itself.
+
+### Added
+- Devices to sort out: one page with every new device, each with Add and Ghost. It also lists devices that moved or are gone in Home Assistant (move, remove or keep) and devices that are in no zone. A yellow number on the sidebar shows admins how many are waiting.
+- Zone Editor: "You decide" shows the same for the selected zone, with Add all, and the zone list shows how many each zone has.
+
+### Changed
+- No device joins a zone by itself any more. Sensors, cameras, lights and sirens used to be added automatically; now they wait like doors and windows. A waiting device cannot trigger an alarm until you add it.
+- The Daily Report lists every waiting device under "Needs action".
+
+### Removed
+- The Sync button in the Zone Editor. New devices show up without it.
+
 ## [0.05.36.73] - 2026-12-23
 
 ### Fixed

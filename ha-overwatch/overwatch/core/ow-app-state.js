@@ -203,7 +203,6 @@ async function loadHARegistry(force = false) {
     }
     if (_haRegistry.loaded) {
       await autoAddNewHAAreas();
-      if (force) await syncHAAreaZoneEntitiesFromRegistry();
     }
 
     if (force) {
@@ -237,8 +236,8 @@ async function loadHARegistry(force = false) {
 }
 
 // HA reported a registry change (server bumps haRegistryRevision; ow-log.js health check calls this).
-// Re-reads the registry, adds zones for new areas on HA-linked floors, and adds new area devices to
-// HA-linked zones. Additive only: never removes entities from a zone. Issue #8.
+// Re-reads the registry, and adds zones for new areas on HA-linked floors. Devices are never added to a
+// zone here: they wait until an admin adds or ghosts them (D-069). Issue #8.
 let _haRegistryChangeRunning = false;
 let _haRegistryChangeQueued = false;
 async function onHARegistryChanged() {
@@ -251,14 +250,13 @@ async function onHARegistryChanged() {
     const beforeZones = zones.length;
     await loadHARegistry(false); // also runs autoAddNewHAAreas()
     if (!_haRegistry.loaded) return;
-    const { added } = await syncHAAreaZoneEntitiesFromRegistry();
     if (window.OW_Automations?.refreshEntityCache) await window.OW_Automations.refreshEntityCache(true).catch(() => {});
     if (zones.length !== beforeZones) scheduleHAReload();
     subscribeHAEntities();
     renderZones();
     if (editorMode) renderZonesEditorStable(true, true);
     if (window._updateFloorBtn) window._updateFloorBtn();
-    logEvent('info', `HA registry changed — re-read ${(_haRegistry.areas || []).length} areas${added ? `, added ${added} new device entities to zones` : ''}.`, 'ha');
+    logEvent('info', `HA registry changed — re-read ${(_haRegistry.areas || []).length} areas.`, 'ha');
   } catch (e) {
     logEvent('warn', `HA registry change could not be applied: ${e.message || e}`, 'ha');
   } finally {
@@ -298,42 +296,6 @@ function haEntitiesForArea(areaId) {
   ).filter(e => !e.disabled_by && !e.hidden_by); // skip disabled/hidden entities
 }
 
-// Which kind of thing an HA entity is for a zone: shared with the server, which says in the daily report what still needs a Sync.
-const { isHADoorEntity, HA_AREA_FILTERS } = OW_HAFilters(entityId => haStates[entityId]);
-
-function haAreaEntitiesByKind(areaId, kind) {
-  const filter = HA_AREA_FILTERS[kind];
-  if (!filter) return [];
-  return haEntitiesForArea(areaId).filter(filter).map(e => e.entity_id).filter(Boolean).sort((a,b)=>a.localeCompare(b, undefined, { sensitivity:'base', numeric:true }));
-}
-
-async function syncHAAreaZoneEntitiesFromRegistry() {
-  if (!_haRegistry.loaded) return { changed: 0, added: 0 };
-  let changed = 0;
-  let added = 0;
-  for (const zone of zones) {
-    if (!zone?.ha_area_id) continue;
-    const excluded = new Set((zone.ha_excluded_entities || []).map(String));
-    let zoneChanged = false;
-    for (const kind of ['sensors', 'cameras', 'lights', 'sirens']) {
-      const current = new Set((zone[kind] || []).map(String).filter(Boolean));
-      const candidates = haAreaEntitiesByKind(zone.ha_area_id, kind).filter(entityId => !excluded.has(entityId));
-      for (const entityId of candidates) {
-        if (current.has(entityId)) continue;
-        current.add(entityId);
-        zoneChanged = true;
-        added++;
-      }
-      zone[kind] = [...current].sort((a,b)=>a.localeCompare(b, undefined, { sensitivity:'base', numeric:true }));
-    }
-    if (zoneChanged) {
-      changed++;
-      await saveZone(zone);
-    }
-  }
-  if (changed) logEvent('ok', `HA area sync added ${added} entities across ${changed} zone${changed === 1 ? '' : 's'}.`, 'ha');
-  return { changed, added };
-}
 let haMsgId = 1;
 let haPendingCmds = {};
 let mapLocked = localStorage.getItem('ow_map_locked') === 'true'; // prevent pan/zoom when true

@@ -104,7 +104,7 @@ function zedBindZone(selectedZone) {
 
         selectedZone.ha_area_id = newAreaId;
         await saveZone(selectedZone);
-        if (newAreaId && typeof syncZoneFromHAArea === 'function') await syncZoneFromHAArea(selectedZone, { forceRefresh: true });
+        await loadDeviceInbox();   // the area's devices wait under "You decide"
       } finally {
         if (prevActiveFloorId && floors.some(f => f.id === prevActiveFloorId)) activeFloorId = prevActiveFloorId;
         if (activeFloorId) localStorage.setItem("ow_active_floor", activeFloorId);
@@ -113,27 +113,6 @@ function zedBindZone(selectedZone) {
         window._owSuppressFloorChange = prevSuppressFloorChange;
       }
 
-      renderZones();
-      renderZonesEditorStable ? renderZonesEditorStable(true) : renderZonesEditor(true);
-      if (window._updateFloorBtn) window._updateFloorBtn();
-    });
-
-    // HA Area sync button — adds what the zone is missing from its HA area, without changing floors
-    document.getElementById("zoneHAAreaSync")?.addEventListener("click", async () => {
-      const prevActiveFloorId = activeFloorId;
-      const prevSelectedZoneId = selectedZoneId;
-      const prevSelectedGroupId = selectedGroupId;
-      const prevSuppressFloorChange = window._owSuppressFloorChange === true;
-      window._owSuppressFloorChange = true;
-      try {
-        if (typeof syncZoneFromHAArea === 'function') await syncZoneFromHAArea(selectedZone, { forceRefresh: true });
-      } finally {
-        if (prevActiveFloorId && floors.some(f => f.id === prevActiveFloorId)) activeFloorId = prevActiveFloorId;
-        if (activeFloorId) localStorage.setItem("ow_active_floor", activeFloorId);
-        if (prevSelectedZoneId && zones.some(z => z.id === prevSelectedZoneId)) selectedZoneId = prevSelectedZoneId;
-        if (prevSelectedGroupId && groups.some(g => g.id === prevSelectedGroupId)) selectedGroupId = prevSelectedGroupId;
-        window._owSuppressFloorChange = prevSuppressFloorChange;
-      }
       renderZones();
       renderZonesEditorStable ? renderZonesEditorStable(true) : renderZonesEditor(true);
       if (window._updateFloorBtn) window._updateFloorBtn();
