@@ -42,7 +42,7 @@ const kinds = i => i.events.map(e => e.kind);
   h.t += DISARMED_MS;
   h.inc.update([alarm({ on: false })]);
   assert.strictEqual(h.finished.length, 1);
-  assert.strictEqual(h.inc.current(), null);
+  assert.strictEqual(h.inc.open().length, 0);
   const { i, part } = h.finished[0];
   assert.strictEqual(part, false);
   assert.deepStrictEqual(kinds(i), ["armed", "detected", "triggered", "siren_on", "disarmed", "siren_off"]);
@@ -67,7 +67,7 @@ const kinds = i => i.events.map(e => e.kind);
   h.inc.update([alarm({ on: false })]);
   assert.strictEqual(h.finished.length, 0);
   assert.strictEqual(h.discarded.length, 1);
-  assert.strictEqual(h.inc.current(), null);
+  assert.strictEqual(h.inc.open().length, 0);
 }
 
 // Clears and goes off again within the quiet time: one incident, and every detection has its line. Two alarms share it.
@@ -93,6 +93,48 @@ const kinds = i => i.events.map(e => e.kind);
   ]);
 }
 
+// An alarm that stays triggered does not hold back one that goes off later, also when it goes off again after a restart.
+{
+  let h = setup();
+  const at = min => T0 + min * 60000, inside = hit("Cellar", "presence", "motion", T0);
+  const stuck = () => alarm({ id: "c", name: "Cellar", phase: "triggered", since: T0, hits: [inside], zones: [inside], get sirens() { return []; } });
+  const later = min => { const x = hit("Path", "pir", "motion", at(min)); return alarm({ phase: "triggered", since: at(min), hits: [x], zones: [x] }); };
+  h.detecting = { pir: false, presence: true };
+  h.inc.update([alarm(), stuck()]);
+  for (const min of [6, 48]) {
+    h.t = at(min); h.inc.update([later(min), stuck()]);
+    assert.strictEqual(h.inc.open().length, 2);
+    h.inc.addPicture(h.asked.at(-1).id, h.asked.at(-1).event, { name: "Path camera", at: h.t, media_id: "media-source://x/p.jpg" });
+    h = Object.assign(setup(h.saved), { t: h.t + 10000, finished: h.finished, detecting: h.detecting, asked: h.asked });
+    h.inc.update([alarm(), stuck()]);
+    h.t += QUIET_MS; h.inc.update([alarm(), stuck()]);
+  }
+  assert.deepStrictEqual(h.finished.map(f => [Object.values(f.i.alarms).map(a => a.name).join(), f.part]), [["Night", false], ["Cellar", true], ["Night", false]]);
+  for (const f of [h.finished[0], h.finished[2]]) {
+    assert.deepStrictEqual(kinds(f.i), ["armed", "detected", "triggered", "stopped", "cleared"]);
+    assert.strictEqual(f.i.pictures.length, 1);
+  }
+  h.inc.update([alarm(), alarm({ id: "c", name: "Cellar", on: false })]);
+  h.t += DISARMED_MS; h.inc.update([alarm(), alarm({ id: "c", name: "Cellar", on: false })]);
+  assert(!h.finished.at(-1).part && h.finished.at(-1).i.alarms.c && h.inc.open().length === 0);
+}
+
+// The same when they went off together at first: the one that cleared starts an incident of its own the next time.
+// An incident saved by an older version goes on.
+{
+  let h = setup(), x = hit("Path", "pir", "motion", T0), y = hit("Cellar", "presence", "motion", T0);
+  const on = { phase: "triggered", since: T0 }, stuck = alarm({ id: "c", name: "Cellar", ...on, hits: [y], zones: [y] });
+  h.inc.update([alarm({ ...on, hits: [x], zones: [x] }), stuck]);
+  assert.strictEqual(h.inc.open().length, 1);
+  h = Object.assign(setup({ current: h.saved.incidents[0] }), { t: T0 + 5000 });
+  h.inc.update([alarm(), stuck]);
+  h.t += QUIET_MS; h.inc.update([alarm(), stuck]);
+  x = hit("Path", "pir", "motion", h.t);
+  h.inc.update([alarm({ phase: "triggered", since: h.t, hits: [x], zones: [x] }), stuck]);
+  assert.strictEqual(h.inc.open().length, 2);
+  assert.strictEqual(h.inc.open()[0].events.filter(e => e.kind === "triggered").length, 2);
+}
+
 // Still going after 15 minutes: a part report once, then the full one. Survives a restart. Pictures are limited.
 {
   let h = setup();
@@ -105,7 +147,7 @@ const kinds = i => i.events.map(e => e.kind);
   assert.deepStrictEqual(h.finished.map(f => f.part), [true]);
   assert(buildIncidentEmail({ ...h.finished[0].i, asOf: h.t }, { part: true, locale: "en" }).subject.includes("(still active)"));
   for (let k = 0; k < 80; k++) { h.t += 40000; h.inc.update([going(hit("Path", `pir${k}`, "motion", h.t))]); }
-  assert(h.inc.current().asked <= MAX_PICTURES);
+  assert(h.inc.open()[0].asked <= MAX_PICTURES);
   h.inc.update([alarm({ on: false })]);
   h.t += DISARMED_MS;
   h.inc.update([alarm({ on: false })]);
@@ -283,7 +325,7 @@ for (const stuck of [true, false]) {
     h.detecting = { pir: on };
     h.inc.update([alarm({ phase: on ? "triggered" : null, since: h.t, hits: on ? [m] : [], zones: on ? [m] : [], zoneOn: () => true })]);
   }
-  assert(h.asked.filter(a => a.event !== "held").length <= MAX_PICTURES && h.asked.length < 1500 && h.inc.current().events.length <= 1000, `${h.asked.length}`);
+  assert(h.asked.filter(a => a.event !== "held").length <= MAX_PICTURES && h.asked.length < 1500 && h.inc.open()[0].events.length <= 1000, `${h.asked.length}`);
 }
 
 // Disarmed while the door is still open: the door is the cause, not also something from a disarmed zone.

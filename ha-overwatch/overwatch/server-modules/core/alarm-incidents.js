@@ -1,10 +1,12 @@
 /* HA Overwatch server: records what happens from an alarm being set off until it is over, for the report (D-054).
- * Alarms that go off together, or shortly after each other, share one incident, because arming one alarm often arms others.
+ * Alarms that go off within two minutes of each other share one incident, because arming one alarm often arms others. One that
+ * goes off later has its own, so an alarm that stays triggered for hours never holds back another alarm's report (D-071).
  * createAlarmIncidents() has no I/O of its own, so scripts/test-alarm-incidents.js can run it without HA. The rest is in
  * incident-reports.js. */
 
 const QUIET_MS = 120000;        // not disarmed: over once nothing has gone off for this long
 const DISARMED_MS = 10000;      // disarmed: over almost at once, but sirens still have to stop and pictures arrive
+const TOGETHER_MS = 120000;     // alarms that go off within this of each other share an incident
 const PART_MS = 15 * 60000;     // still going after this long: send what there is
 /* Pictures that show who was there (D-057, D-058): one when something is detected, one from shortly before that ended, and
  * one a minute while it goes on. A sensor reports the end only after the person has left, so while something is detected each
@@ -47,8 +49,46 @@ const MAX_ASIDE_PICTURES = 60;  // not counted in MAX_PICTURES, so armed zones k
  *       sirens: [{ id, name, on, uses: [{ delayMs, runs, why }] }] }]   uses: see alarmSirenPlan() in alarm-responses.js */
 function createAlarmIncidents(deps) {
   const now = deps.now || Date.now;
-  let cur = deps.load()?.current || null;
-  const save = () => deps.save({ current: cur });
+  const saved = deps.load();
+  const save = () => deps.save({ incidents: list() });
+  const make = (cur, others) => createRecorder(deps, now, save, cur, others);
+  let open = (saved?.incidents || [saved?.current]).filter(Boolean).map(cur => make(cur, cur.aside || []));   // current: before 0.05.36.78
+  let next = make(null, []);   // follows the other zones until something goes off, and then records it
+  const list = () => [...open, next].map(r => r.current()).filter(Boolean);
+
+  function update(alarms) {
+    const t = now(), owner = new Map();
+    for (const a of alarms) { const r = open.find(r => r.owns(a.id)); if (r) owner.set(a.id, r); }
+    const started = alarms.filter(a => a.phase && !owner.has(a.id));
+    let idle = next;
+    if (started.length) {
+      let r = open.findLast(r => t - r.lastJoined() < TOGETHER_MS);
+      if (!r) {
+        r = next;
+        idle = make(null, JSON.parse(JSON.stringify(next.others())));
+      }
+      for (const a of started) owner.set(a.id, r);
+    }
+    // Each recorder sees the alarms of other incidents as quiet. Object.create, because some of their values are worked out when read.
+    for (const r of new Set([...open, next, idle])) {
+      r.update(alarms.map(a => (!a.phase || owner.get(a.id) === r ? a : Object.create(a, { phase: { value: null } }))));
+    }
+    if (idle !== next) open.push(next);
+    next = idle;
+    open = open.filter(r => r.current());
+  }
+
+  function addPicture(incidentId, eventId, picture, camera) {
+    const r = open.find(r => r.current()?.id === incidentId);
+    if (r) r.addPicture(eventId, picture, camera);
+    else if (picture && eventId === "held") deps.deletePicture?.(picture);
+  }
+
+  return { update, addPicture, open: list };
+}
+
+// Records one incident. cur: one that was going on before a restart, or null. others: what other zones detected until now.
+function createRecorder(deps, now, save, cur, others) {
 
   function addEvent(kind, at, data) {
     if (cur.events.length >= MAX_EVENTS) { cur.dropped += 1; return null; }
@@ -135,7 +175,6 @@ function createAlarmIncidents(deps) {
   /* What the other zones detect, also before anything went off: [{ id, entity, alarms, type, name, zone, disarmed, at,
    * until, on, since }]. Each time a sensor detects something is an entry of its own. An incident keeps a copy of what belongs to it in cur.aside. */
   const leadOf = a => a.leadMs ?? LEAD_MS;
-  let others = cur?.aside || [];
   let lastOther = others.reduce((n, o) => Math.max(n, Number(o.id.slice(1))), 0);
   function noteOthers(alarms) {
     const t = now(), found = new Map();
@@ -205,6 +244,10 @@ function createAlarmIncidents(deps) {
     }
   }
 
+  // An alarm that has been quiet for long enough is done with this incident, also when others in it go on.
+  const left = rec => !!rec.quietAt && now() - rec.quietAt >= QUIET_MS;
+  const owns = id => !!cur?.alarms[id] && !left(cur.alarms[id]);
+
   function update(alarms) {
     const active = alarms.filter(a => a.phase);
     const t = now(), before = JSON.stringify(cur);
@@ -219,6 +262,7 @@ function createAlarmIncidents(deps) {
 
     for (const a of active) {
       if (cur.alarms[a.id]) continue;
+      cur.lastJoined = t;
       cur.alarms[a.id] = { name: a.name, phase: null, on: true, triggered: false, leadMs: a.leadMs };
       if (a.armedAt) addEvent("armed", a.armedAt, { alarm: a.id, name: a.name });
     }
@@ -257,8 +301,10 @@ function createAlarmIncidents(deps) {
     }
 
     for (const [id, rec] of Object.entries(cur.alarms)) {
+      if (left(rec)) continue;
       const a = byId.get(id);
       const phase = a?.phase || null;   // an alarm that was deleted, or no longer reports, is over
+      if (phase) rec.quietAt = null; else rec.quietAt ||= t;
       if (phase === "triggered" && rec.phase !== "triggered") {
         const again = rec.triggered;
         if (!again) rec.disarmedZones = a.disarmedZones || [];
@@ -306,7 +352,7 @@ function createAlarmIncidents(deps) {
         deps.log("Incident dropped: disarmed before the alarm went off");
         deps.discard(cur.id);
         cur = null;
-      } else if (t - cur.quietSince >= (recs.every(r => !r.on) ? DISARMED_MS : QUIET_MS)) {
+      } else if (t - cur.quietSince >= (recs.every(r => !r.on || left(r)) ? DISARMED_MS : QUIET_MS)) {
         cur.endedAt = cur.quietSince;
         // Still detected when it is over, such as a person who disarmed it.
         for (const d of Object.values(cur.detecting)) if (!d.stopped && !isDoor(d.type) && d.event) keepHeld(d, d.event, d.since + 5000, d.at, false);
@@ -322,8 +368,7 @@ function createAlarmIncidents(deps) {
   }
 
   // eventId: as given to takePictures(), "held" for one that is only held. picture: { entity_id, name, at, file, media_id, ... } or null when `camera` did not answer
-  function addPicture(incidentId, eventId, picture, camera) {
-    if (cur?.id !== incidentId) { if (picture && eventId === "held") deps.deletePicture?.(picture); return; }
+  function addPicture(eventId, picture, camera) {
     if (eventId === "held") {
       if (!picture) return;
       const held = [...(cur.held[picture.entity_id] || []), picture].sort((a, b) => a.at - b.at);
@@ -337,7 +382,7 @@ function createAlarmIncidents(deps) {
     save();
   }
 
-  return { update, addPicture, current: () => cur };
+  return { update, addPicture, owns, current: () => cur, others: () => others, lastJoined: () => cur.lastJoined || cur.started };
 }
 
 module.exports = { createAlarmIncidents, QUIET_MS, DISARMED_MS, PART_MS, MAX_PICTURES };
