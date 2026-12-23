@@ -158,7 +158,7 @@ const reports = alarm => alarm.report?.enabled === true;
 S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.filter(r => reports(r.alarm));
   if (mine.length && !_timeZone) learnTimeZone();
-  if (!incidents.current() && !mine.length) return;
+  if (!incidents.open().length && !mine.length) return;
   // The smallest zone group a zone is in, such as "Driveway".
   let groups;
   const groupOf = zoneId => {
@@ -313,14 +313,14 @@ async function sendTestReport(alarm) {
 }
 
 function deleteOldPictures() {
-  const keep = settings.keep_days * 86400000, busy = new Set([incidents.current()?.id, ...state.outbox.map(x => x.incident.id)]);
+  const keep = settings.keep_days * 86400000, busy = new Set([...incidents.open().map(i => i.id), ...state.outbox.map(x => x.incident.id)]);
   S.deleteAlarmPictures(FOLDER, (name, modified) => !busy.has(name) && Date.now() - modified > keep);
   S.trimMediaFolder(FOLDER, MAX_FOLDER_BYTES, name => busy.has(name));
 }
 
 if (!process.env.OW_NO_TIMERS) {
   // While an incident is open, time alone can end it, and pictures are due.
-  setInterval(() => { if (incidents.current()) S.scheduleAlarmTriggerCheck(); }, 2000).unref?.();
+  setInterval(() => { if (incidents.open().length) S.scheduleAlarmTriggerCheck(); }, 2000).unref?.();
   setInterval(() => { if (state.outbox.length && S.haListenerConnected) sendWaiting(); }, 30000).unref?.();
   setInterval(deleteOldPictures, 6 * 3600000).unref?.();
   setTimeout(deleteOldPictures, 60000).unref?.();

@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.78] - 2026-12-23
+
+### Fixed
+- An alarm that stayed triggered for hours held back the incident reports of the other alarms: anything they detected was added to its report, which only comes after 15 minutes and again when that alarm ends. An alarm that goes off more than two minutes after the others now gets its own report, sent when it is over.
+
 ## [0.05.36.77] - 2026-12-23
 After this update, restart Home Assistant once, so a renamed zone keeps its state.
 
