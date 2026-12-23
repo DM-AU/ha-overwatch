@@ -441,7 +441,7 @@ function _sourceClearExpr(sourceClearSources = []) {
     const key = `${entityId}::${activeState}`;
     if (seen.has(key)) return;
     seen.add(key);
-    parts.push(`not is_state('${_jinjaString(entityId)}', '${_jinjaString(activeState)}')`);
+    parts.push(scopes.isAway(entityId, activeState) ? scopes.hereExpr(entityId) : `not is_state('${_jinjaString(entityId)}', '${_jinjaString(activeState)}')`);
   });
   return parts.length ? parts.join(' and ') : "is_state(trigger.entity_id, 'off')";
 }
@@ -595,7 +595,7 @@ function _sourceActiveExpr(sourceClearSources = []) {
     const key = `${entityId}::${activeState}`;
     if (seen.has(key)) return;
     seen.add(key);
-    parts.push(`is_state('${_jinjaString(entityId)}', '${_jinjaString(activeState)}')`);
+    parts.push(scopes.isAway(entityId, activeState) ? scopes.awayExpr(entityId) : `is_state('${_jinjaString(entityId)}', '${_jinjaString(activeState)}')`);
   });
   return parts.length ? parts.join(' or ') : "is_state(trigger.entity_id, 'on')";
 }
@@ -629,7 +629,7 @@ function _automationActionTurnOffId(autoOrId, actionOrId) { const autoId = typeo
 function _isTurnOffAutomationConfig(a) { const id = String(a?.id || a?.variables?.ow_id || ''); return id.endsWith('_turn_off') || a?.variables?.ow_cleanup === true || a?.variables?.ow_child_type === 'turn_off'; }
 function _flattenEntityIds(value) { if (!value) return []; return [...new Set((Array.isArray(value) ? value : [value]).filter(Boolean).map(String))]; }
 function _durationObject(value) { const s = _autoDuration(value) || '00:00:00'; const [hours, minutes, seconds] = s.split(':').map(v => Math.max(0, parseInt(v, 10) || 0)); return { hours, minutes, seconds }; }
-function _sourceClearSourcesFromTriggers(triggers = []) { const out = [], seen = new Set(); (triggers || []).forEach(t => { if (!t || (t.trigger || t.platform) !== 'state') return; const activeState = String(t.to || 'on'); _flattenEntityIds(t.entity_id).forEach(entityId => { const key = `${entityId}::${activeState}`; if (seen.has(key)) return; seen.add(key); out.push({ entity_id: entityId, active_state: activeState }); }); }); return out; }
+function _sourceClearSourcesFromTriggers(triggers = []) { const out = [], seen = new Set(); (triggers || []).forEach(t => { const away = t && scopes.awayTriggerWho(t); if (away) t = { trigger:'state', entity_id:away, to:'not_home' }; if (!t || (t.trigger || t.platform) !== 'state') return; const activeState = String(t.to || 'on'); _flattenEntityIds(t.entity_id).forEach(entityId => { const key = `${entityId}::${activeState}`; if (seen.has(key)) return; seen.add(key); out.push({ entity_id: entityId, active_state: activeState }); }); }); return out; }
 function _canUseSimpleStateClearTrigger(sourceClearSources = []) { return sourceClearSources.length === 1 && String(sourceClearSources[0]?.active_state || 'on') === 'on'; }
 function _clearTriggerIdForAction(a) { return `clear_${a?.id || 'action'}`; }
 function _offTriggerForAction(a, sourceClearSources = [], auto = null) {

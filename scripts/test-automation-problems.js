@@ -46,6 +46,10 @@ const lightStep = el => ({ "action/0": {}, "action/0/sequence/0": el, "action/0/
   await m.scan();
   assert.strictEqual(m.list().length, 0, "conditions not met is not a problem");
   assert.strictEqual(m.lastRuns().auto_away.text, "A condition was not met, so it did nothing. That is normal. Sam was home, not away.");
+  run("auto_away", { "condition/0": { result: { result: false } }, "condition/0/conditions/0/entity_id/0": { result: { result: true, state: "home", wanted_state: "home" } } }, "failed_conditions",
+    { config: { conditions: [{ condition: "not", conditions: [{ condition: "state", entity_id: "person.sam", state: ["home", "unknown", "unavailable"] }] }] } });
+  await m.scan();
+  assert.strictEqual(m.lastRuns().auto_away.text, "A condition was not met, so it did nothing. That is normal. Sam was home, not away.");
   later(1000); run("auto_away", {}, "failed_single"); await m.scan();
   assert.strictEqual(m.list().length, 0, "still busy is not a problem");
   assert.strictEqual(m.lastRuns().auto_away.outcome, "busy");

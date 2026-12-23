@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.97] - 2026-12-24
+### Changed
+- In automations, "Away" now means anywhere but home (D-079). Someone at another place that Home Assistant knows, such as Work, counted as neither home nor away, so "arm when everyone has left" did not run while they were there. Someone whose location is not known still does not count as away, and going from one place to another does not count as leaving again.
+- Automations made earlier that use Away are updated in Home Assistant about a minute after the add-on starts, except ones that were changed in Home Assistant itself: open and save those to have the new meaning.
+
 ## [0.05.36.96] - 2026-12-24
 ### Added
 - Automations follow the home (D-078). When a zone, group, floor or device is added, removed, moved or renamed, Overwatch updates the automations it affects in Home Assistant by itself, within seconds. Before, that happened only when someone opened the automation and saved it. The same goes for an alarm's lights and sirens set to follow its zones.
