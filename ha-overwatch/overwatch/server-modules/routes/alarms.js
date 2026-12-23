@@ -26,7 +26,7 @@ function alarmLiveState() {
     if (a.notice) notices.push({ alarm_id: a.raw_id, ...a.notice });
   }
   const not_watched = Object.fromEntries(S.buildAlarmEffectiveState().alarms.filter(a => a.not_watched.length).map(a => [a.raw_id, a.not_watched]));
-  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], triggers, notices, not_watched, pins: S.pinsInUse() };
+  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], zone_timers: S.zoneTimers?.list() || [], triggers, notices, not_watched, pins: S.pinsInUse() };
 }
 
 // An alarm that lost a siren or an alert is found in the log: "Alarm Front Yard saved: actions siren, notify -> none".
@@ -102,6 +102,28 @@ async function handle(req, res, pathname, requestSearch, who) {
     } catch (e) { err(res, e.message, 500); }
     return true;
   }
+  // Disarm one zone for a while (#83). Same rules as disarming the zone from a dashboard:
+  // the allow-list for a panel, and a PIN where an alarm covering the zone asks for one.
+  if (pathname === "/ow/zones/timer" && req.method === "POST") {
+    if (who.role !== "admin" && !canArm(who)) { err(res, "This device is not on the arm/disarm allow-list", 403); return true; }
+    if (!S.zoneTimers) { err(res, "Not connected to Home Assistant", 503); return true; }
+    try {
+      const { zone_id, action, minutes, pin } = await readBody(req) || {};
+      const zone = S.loadZones().find(z => z.id === String(zone_id || ""));
+      if (!zone) { err(res, "No such zone", 404); return true; }
+      const entity = `switch.overwatch_zone_${S.nameSlug(zone.name) || zone.id}`;
+      let person = null;
+      if (action === "add" || action === "stay") person = await S.pinForDisarm(who, [entity], pin);
+      if (action === "add") S.zoneTimers.add(zone.id, minutes, person || who.device?.name || who.user || "dashboard");
+      else if (action === "stop") S.zoneTimers.stop(zone.id);
+      else if (action === "stay") S.zoneTimers.stay(zone.id);
+      else { err(res, "action must be add, stop or stay", 400); return true; }
+      S.noteDashboardUse(who, person);
+      json(res, { ok: true, ...alarmLiveState() });
+    } catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); }
+    return true;
+  }
+
   if (pathname === "/ow/alarms/timer" && req.method === "POST") {
     // Same rule as arming through /ow/call-service: a panel must be on the allow-list.
     if (who.role !== "admin" && !canArm(who)) { err(res, "This device is not on the arm/disarm allow-list", 403); return true; }

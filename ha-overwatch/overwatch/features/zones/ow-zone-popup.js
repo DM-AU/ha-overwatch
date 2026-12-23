@@ -209,6 +209,27 @@ function _zpPaintLitReason(popup, zone) {
   el.title = r.entity || '';
 }
 
+// Disarm this zone for a while, then it arms again by itself (#83). The timer runs on the server.
+function _zpPaintZoneTimer(popup, zone) {
+  const el = popup.querySelector('#zpZoneTimer');
+  if (!el) return;
+  const timer = owZoneTimers.get(zone.id);
+  const key = timer ? 'run|' + timer.ends_at : 'idle';
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  const mins = n => n >= 60 && n % 60 === 0 ? `${n / 60} h` : `${n} min`;
+  el.innerHTML = timer
+    ? `<span class="zp-zone-timer-left">Arms again in <b data-zone-left="${escapeHtml(zone.id)}">${alarmTimeLeft(timer)}</b></span>
+       <button type="button" data-zt="add" data-min="${ALARM_TIMER_STEPS[0]}">+${mins(ALARM_TIMER_STEPS[0])}</button>
+       <button type="button" data-zt="stop" title="Arm the zone now">Arm now</button>
+       <button type="button" data-zt="stay" title="Stop the countdown and leave the zone Disarmed">∞</button>`
+    : `<span class="zp-zone-timer-left">Disarm for</span>${ALARM_TIMER_STEPS.map(n => `<button type="button" data-zt="add" data-min="${n}">${mins(n)}</button>`).join('')}`;
+  el.onclick = e => {
+    const b = e.target.closest('[data-zt]');
+    if (b) sendZoneTimer(zone.id, b.dataset.zt, Number(b.dataset.min) || undefined);
+  };
+}
+
 // The zone's state in the title, and which of the two buttons (absent on a view-only device) applies.
 function _zpPaintArmed(popup, zone) {
   const state = getZoneState(zone);
@@ -246,7 +267,8 @@ function renderZonePopupContent() {
     <div class="zp-arm-row">
       <button type="button" id="zpArm">Arm</button>
       <button type="button" id="zpDisarm">Disarm</button>
-    </div>` : ''}
+    </div>
+    <div id="zpZoneTimer" class="zp-zone-timer"></div>` : ''}
     <div id="zpLitReason" style="display:none;"></div>
     <section id="zpAlarms" data-zone-id="${escapeHtml(zone.id)}"></section>`;
 
@@ -295,6 +317,7 @@ function renderZonePopupContent() {
   _zpPaintToggles(popup);
   _zpPaintLitReason(popup, zone);
   _zpPaintArmed(popup, zone);
+  _zpPaintZoneTimer(popup, zone);
   mountZonePopupAlarms();
   // Relative times age even with no state change: repaint the small column every 30 s.
   if (_zpAgoTimer) clearInterval(_zpAgoTimer);
@@ -434,6 +457,7 @@ function refreshZonePopupIfOpen() {
   _zpPaintLitReason(popup, zone);
 
   _zpPaintArmed(popup, zone);
+  _zpPaintZoneTimer(popup, zone);
   renderAlarmRows();
 
   // Sensor dots + state text

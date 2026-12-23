@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.83] - 2026-12-23
+### Added
+- Disarm one zone for a while (#83). The zone pop-up has "Disarm for 15 min, 30 min, 1 h". While it counts down the pop-up shows "Arms again in", with buttons to add 15 minutes, arm now, or keep it Disarmed with no timer (∞). The status overlay shows the time left beside the zone. The timer runs on the add-on, so every dashboard shows it and it carries on after a restart; it waits while Home Assistant is not connected rather than act on missing information. Arming the zone, or an alarm that covers it, by any means cancels the timer. A zone that asks for a PIN asks for it here too. No switch is renamed or added.
+
 ## [0.05.36.82] - 2026-12-24
 
 ### Fixed

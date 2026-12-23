@@ -8,6 +8,7 @@ const ALARM_TIMER_STEPS = [15, 30, 60]; // minutes, when the alarm has none of i
 
 let owAlarmList = [];
 let owAlarmTimers = new Map();   // alarm id -> { kind: "disarm" | "arm", ends_at }
+let owZoneTimers = new Map();    // zone id -> { ends_at, by }: zone disarmed for a while (#83)
 let owAlarmTriggers = new Map(); // alarm id -> { state: "arming" | "pending" | "triggered", ends_at, zones }
 let owAlarmNotWatched = {};      // alarm id -> doors open when armed: [{ zone, name }]
 let owAlarmNotices = new Map();  // alarm id -> { at, count, reasons }: last trigger, until dismissed
@@ -31,14 +32,18 @@ async function loadAlarmRows() {
 function applyAlarmTimers(data) {
   owAlarmClockOffset = Date.parse(data.now) - Date.now();
   owAlarmTimers = new Map((data.timers || []).map(t => [t.alarm_id, t]));
+  const zoneTimersBefore = JSON.stringify([...owZoneTimers]);
+  owZoneTimers = new Map((data.zone_timers || []).map(t => [t.zone_id, t]));
   owAlarmTriggers = new Map((data.triggers || []).map(t => [t.alarm_id, t]));
   owAlarmNotWatched = data.not_watched || {};
   owAlarmNotices = new Map((data.notices || []).map(n => [n.alarm_id, n]));
   // Count down once a second only while there is something to count.
-  const counting = owAlarmTimers.size || alarmsCounting().length;
+  const counting = owAlarmTimers.size || owZoneTimers.size || alarmsCounting().length;
   if (counting && !owAlarmTicker) owAlarmTicker = setInterval(updateAlarmCountdowns, 1000);
   if (!counting && owAlarmTicker) { clearInterval(owAlarmTicker); owAlarmTicker = null; }
   renderAlarmRows();
+  // The zone pop-up shows a zone's timer: redraw that part only when the timers changed.
+  if (JSON.stringify([...owZoneTimers]) !== zoneTimersBefore && typeof refreshZonePopupIfOpen === "function") refreshZonePopupIfOpen();
   updateAlarmCountdowns();
 }
 
@@ -53,6 +58,15 @@ async function pollAlarmTimers() {
   } catch {}
 }
 
+// Starting a timer disarms the zone and "Arm now" arms it: show that at once, as the Arm and Disarm buttons do.
+async function sendZoneTimer(zoneId, action, minutes) {
+  const ok = await postAlarmChange("ow/zones/timer", { zone_id: zoneId, action, minutes }, "Zone timer not changed");
+  const zone = ok && action !== "stay" && zones.find(z => z.id === zoneId);
+  if (!zone) return;
+  const id = `switch.overwatch_zone_${zoneSlug(zone)}`;
+  haStates[id] = { ...(haStates[id] || {}), state: action === "add" ? "off" : "on" };
+  if (typeof refreshZonePopupIfOpen === "function") refreshZonePopupIfOpen();
+}
 const sendAlarmTimer = (alarmId, action, minutes) =>
   postAlarmChange("ow/alarms/timer", { alarm_id: alarmId, action, minutes }, "Alarm timer not changed");
 const dismissAlarmNotice = alarmId =>
@@ -66,6 +80,7 @@ async function postAlarmChange(path, body, failed) {
     else if (!res.cancelled) problem = res.data.error || `error ${res.status}`;
   } catch (e) { problem = e.message; }
   if (problem) showToast(`${failed}: ${problem}`, "error");
+  return !problem;
 }
 
 function alarmTimeLeft(timer) {
@@ -118,7 +133,7 @@ function alarmZonesHtml(alarm, zoneIds, lock) {
       <div class="ow-alarm-zone">
         <span class="zone-list-dot${st === "triggered" ? " flashing" : ""}" style="background:${colour};flex-shrink:0;"></span>
         <span class="ow-alarm-zone-name">${name}</span>
-        <span class="ow-alarm-state" style="color:${colour}">${label}</span>
+        <span class="ow-alarm-state" style="color:${colour}">${label}${!armed && owZoneTimers.has(z.id) ? `, arms in <span data-zone-left="${escapeHtml(z.id)}">${alarmTimeLeft(owZoneTimers.get(z.id))}</span>` : ""}</span>
         <label class="zone-toggle-switch" style="flex-shrink:0;${lock ? "opacity:0.4;" : ""}">
           <input type="checkbox" data-alarm-zone="${escapeHtml(z.id)}" aria-label="Arm ${name}" ${armed ? "checked" : ""} ${lock}>
           <span class="zone-toggle-track"></span>
@@ -215,6 +230,10 @@ function drawAlarmRows(host, build) {
 function updateAlarmCountdowns() {
   document.querySelectorAll("[data-alarm-left]").forEach(el => {
     const timer = owAlarmTimers.get(el.dataset.alarmLeft);
+    if (timer) el.textContent = alarmTimeLeft(timer);
+  });
+  document.querySelectorAll("[data-zone-left]").forEach(el => {
+    const timer = owZoneTimers.get(el.dataset.zoneLeft);
     if (timer) el.textContent = alarmTimeLeft(timer);
   });
   document.querySelectorAll("[data-alarm-goes-off]").forEach(el => {
