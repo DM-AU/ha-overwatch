@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+/* What is ticked in an automation covers what is added to it later (D-078): what is generated from a ticked floor, group,
+ * zone or device, and updating Home Assistant's copy when the home changes. A small stand-in keeps automations.yaml as HA does. */
+"use strict";
+const assert = require("assert");
+const fs = require("fs");
+const http = require("http");
+const os = require("os");
+const path = require("path");
+const core = path.join(__dirname, "../ha-overwatch/overwatch/server-modules");
+const YAML = require(require.resolve("yaml", { paths: [path.join(__dirname, "../ha-overwatch")] }));
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ow-sync-"));
+fs.mkdirSync(path.join(dir, "config"));
+const file = path.join(dir, "automations.yaml");
+const read = () => YAML.parse(fs.readFileSync(file, "utf8")) || [];
+const write = list => fs.writeFileSync(file, YAML.stringify(list));
+const inHA = id => read().find(a => a.id === id);
+let calls = [], refuse = false;
+const server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", c => body += c).on("end", () => {
+    const id = req.url.match(/config\/automation\/config\/(.+)$/)?.[1];
+    calls.push(`${req.method} ${id || req.url}`);
+    if (refuse) { res.statusCode = 500; return res.end("no"); }
+    if (id && req.method === "POST") write([...read().filter(a => a.id !== id), { id, ...JSON.parse(body) }]);
+    if (id && req.method === "DELETE") write(read().filter(a => a.id !== id));
+    res.end("{}");
+  });
+});
+
+const KEYS = ["person", "animal", "motion", "door", "window", "vehicle", "smoke", "gas"];
+const start = () => ({
+  floors: [{ id: "up", name: "Up" }, { id: "down", name: "Down" }],
+  groups: [{ id: "yard", name: "Yard", zone_ids: ["gate", "drive"] }],
+  zones: [
+    { id: "gate", name: "Gate", floor_id: "up", sensors: ["binary_sensor.gate_motion"], lights: ["light.gate"], sirens: [], cameras: ["camera.gate"] },
+    { id: "drive", name: "Drive", floor_id: "up", sensors: ["binary_sensor.drive_motion", "binary_sensor.drive_animal"], lights: ["light.drive"], sirens: [], cameras: [] },
+    { id: "den", name: "Den", floor_id: "down", sensors: ["binary_sensor.den_motion"], lights: ["light.den", "light.den_lamp"], sirens: ["siren.den"], cameras: [] },
+  ],
+  pins: [{ id: "p", linked_zone_ids: ["den"], sensor_entity: "binary_sensor.den_contact" }],
+});
+let home = start();
+const S = require(path.join(core, "core/shared"));
+delete process.env.SUPERVISOR_TOKEN;
+process.env.OW_HA_CONFIG_DIR = dir;
+Object.assign(S, {
+  DATA_DIR: dir, server: { on() {}, listen() {} }, haRegistry: { entities: [{ entity_id: "light.gate" }] }, haListenerConnected: true,
+  serverHaStates: { "switch.overwatch_zone_group_yard": { state: "off" }, "switch.overwatch_zone_gate": { state: "off" }, "light.gate": { state: "off" }, "light.den": { state: "off" }, "light.den_lamp": { state: "off" } },
+  loadConfig: () => ({}), getHAConfig: () => ({ ha_url: `http://127.0.0.1:${server.address().port}`, ha_token: "x" }),
+  nameSlug: n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""),
+  alarmSwitchEntityIds: a => [`switch.overwatch_alarm_${S.nameSlug(a.name)}`],
+  ALARM_TRIGGER_FILTER_KEYS: KEYS, normaliseAlarmTriggerFilters: f => Object.fromEntries(KEYS.map(k => [k, f?.[k] !== false])),
+  classifyAlarmTriggerType: id => KEYS.find(k => id.endsWith(`_${k}`)) || null,
+  automationsFileReader: require(path.join(core, "ha-automations-file")).createAutomationsFileReader(),
+});
+require(path.join(core, "core/zones-pins-floors"));
+Object.assign(S, { loadZones: () => home.zones, loadGroups: () => home.groups, loadFloors: () => home.floors, loadPins: () => home.pins, loadAlarms: () => [], });
+require(path.join(core, "core/alarm-responses"));
+require(path.join(core, "core/automation-builder"));
+require(path.join(core, "core/automation-sync"));
+
+const set = d => S.buildHAAutomationSet({ id: "auto_x", name: "X", triggers: [], conditions: [], actions: [], ...d });
+const trigger = t => set({ triggers: [{ id: "t", type: "zone", event: "triggered", ...t }] })[0].triggers[0];
+const target = a => [].concat(set({ actions: [{ id: "a", service: "turn_on", ...a }] })[0].actions[0]?.sequence[0].target.entity_id || []);
+const zoneOn = (...z) => z.map(x => `binary_sensor.overwatch_zone_${x}_triggered`);
+const zoneSw = (...z) => z.map(x => `switch.overwatch_zone_${x}`);
+const NEVER = "{{ false }}";
+
+function generated() {
+  assert.deepStrictEqual(trigger({ floor_ids: ["up"] }).entity_id, zoneOn("gate", "drive"));
+  assert.deepStrictEqual(trigger({ group_ids: ["yard"], zone_ids: ["gate", "drive"] }).entity_id, zoneOn("gate", "drive"), "one trigger for one detection");
+  assert.deepStrictEqual(trigger({ zone_ids: ["gate"], device_ids: ["light.den"] }).entity_id, [...zoneOn("gate"), "light.den"]);
+  assert.deepStrictEqual(trigger({}).entity_id, ["binary_sensor.overwatch_zone_master_triggered"], "nothing ticked still means any zone");
+  assert.strictEqual(trigger({ zone_ids: ["gone"] }).value_template, NEVER, "a deleted zone does not become any zone");
+  assert.strictEqual(trigger({ type: "zone_arm", state: "armed", zone_ids: ["gone"] }).value_template, NEVER);
+  const quiet = { trigger_filters: { animal: false } };
+  assert.deepStrictEqual(trigger({ group_ids: ["yard"], ...quiet }).entity_id, ["binary_sensor.gate_motion", "binary_sensor.drive_motion"]);
+  assert.deepStrictEqual(trigger({ floor_ids: ["down"], ...quiet }).entity_id, ["binary_sensor.den_motion", "binary_sensor.den_contact"], "a door still counts with another type unticked");
+  assert.deepStrictEqual(trigger({ type: "sensor", group_ids: ["yard"] }).entity_id, ["binary_sensor.gate_motion", "binary_sensor.drive_motion", "binary_sensor.drive_animal"]);
+  assert.deepStrictEqual(trigger({ type: "door", floor_ids: ["down"] }).entity_id, ["binary_sensor.den_contact"]);
+  assert.deepStrictEqual(set({ conditions: [{ id: "c", type: "zone_arm", state: "disarmed", floor_ids: ["up"] }] })[0].conditions.map(c => [c.entity_id, c.state]), zoneSw("gate", "drive").map(e => [e, "off"]));
+  assert.strictEqual(set({ conditions: [{ id: "c", type: "zone_arm", state: "disarmed", zone_ids: ["gone"] }] })[0].conditions[0].value_template, NEVER);
+  console.log("ok   triggers and conditions follow the zones of what is ticked");
+
+  assert.deepStrictEqual(target({ type: "arm", floor_ids: ["up"] }), ["switch.overwatch_zone_floor_up", "switch.overwatch_zone_group_yard", ...zoneSw("gate", "drive")]);
+  assert.deepStrictEqual(target({ type: "arm", zone_ids: ["gate", "drive"] }), zoneSw("gate", "drive"), "zones ticked one by one leave the group's switch alone");
+  assert.deepStrictEqual(target({ type: "light", zone_ids: ["gate"], device_ids: ["light.den"] }), ["light.gate", "light.den"], "a light of another zone is kept");
+  assert.deepStrictEqual(target({ type: "light", zone_ids: ["gate"], entity_ids_zone: ["light.gate"] }), ["light.gate"]);
+  assert.deepStrictEqual(target({ type: "camera_view", floor_ids: ["up"] }), ["switch.overwatch_camera_gate"], "camera views are Overwatch's switches");
+  console.log("ok   actions follow the zones of what is ticked");
+}
+
+async function synced() {
+  const light = { id: "a", type: "light", service: "turn_on", clear_mode: "source_clears", clear_for: "00:05:00" };
+  const own = { id: "17", alias: "Mine", triggers: [{ trigger: "state", entity_id: zoneOn("gate") }], actions: [] };
+  const made = [
+    set({ id: "auto_yard", name: "Yard", triggers: [{ id: "t", type: "zone", event: "triggered", group_ids: ["yard"] }], actions: [{ ...light, group_ids: ["yard"] }] }),
+    set({ id: "auto_den", name: "Den", triggers: [{ id: "t", type: "zone", event: "triggered", zone_ids: ["den"] }], actions: [{ ...light, zone_ids: ["den"] }] }),
+    set({ id: "auto_arm", name: "Arm", actions: [{ id: "a", type: "arm", service: "turn_on", entity_ids: ["switch.overwatch_zone_group_yard", "switch.overwatch_zone_gate"] }] }),
+    set({ id: "auto_hand", name: "Hand", triggers: [{ id: "t", type: "zone", event: "triggered", group_ids: ["yard"] }], actions: [{ ...light, clear_mode: "none", group_ids: ["yard"] }] }),
+  ].flat();
+  const plain = JSON.parse(JSON.stringify(made));
+  plain.find(a => a.id === "auto_hand").conditions = [{ condition: "state", entity_id: "input_boolean.guests", state: "off" }];
+  write([own, ...plain]);
+
+  assert.strictEqual(await S.syncAutomations(), true); assert.deepStrictEqual(calls, []);
+  assert.strictEqual(await S.syncAutomations(), true); assert.deepStrictEqual(calls, [], "nothing is sent when nothing changed");
+
+  const before = Object.fromEntries(read().map(a => [a.id, a]));
+  home = start(); home.zones.push({ id: "shed", name: "Shed", floor_id: "up", sensors: ["binary_sensor.shed_motion"], lights: ["light.shed"], sirens: [], cameras: [] }); home.groups[0].zone_ids.push("shed");
+  assert.strictEqual(await S.syncAutomations(), true);
+  assert.deepStrictEqual(calls, ["POST auto_yard", "POST auto_yard_turn_off_a", "POST /api/services/automation/reload"]);
+  assert.deepStrictEqual(inHA("auto_yard").triggers[0].entity_id, zoneOn("gate", "drive", "shed"));
+  assert(JSON.stringify(inHA("auto_yard").actions).includes("light.shed")); assert(JSON.stringify(inHA("auto_yard_turn_off_a").actions).includes("light.shed"));
+  for (const id of ["17", "auto_den", "auto_arm", "auto_hand"]) assert.deepStrictEqual(inHA(id), before[id], id);
+  console.log("ok   a zone added to a ticked group joins the automation, and one changed in Home Assistant is left alone");
+
+  // A new device in a ticked zone; the zone then goes away, and with it the part that turns the light off.
+  calls = []; home.zones[2].lights.push("light.den_new");
+  await S.syncAutomations();
+  assert(JSON.stringify(inHA("auto_den").actions).includes("light.den_new"));
+  home.zones.splice(2, 1);
+  await S.syncAutomations();
+  assert.strictEqual(inHA("auto_den").triggers[0].value_template, NEVER); assert.strictEqual(inHA("auto_den_turn_off_a"), undefined);
+  console.log("ok   devices follow too, and a deleted zone leaves nothing behind");
+
+  calls = []; home.zones.find(z => z.id === "gate").name = "Front gate"; home.groups[0].name = "Garden";
+  await S.syncAutomations();
+  assert.deepStrictEqual(inHA("auto_arm").actions[0].sequence[0].target.entity_id, ["switch.overwatch_zone_group_garden", "switch.overwatch_zone_front_gate"]);
+  assert(inHA("auto_yard").triggers[0].entity_id.includes("binary_sensor.overwatch_zone_front_gate_triggered"));
+  console.log("ok   a renamed zone or group is followed, also where an older automation names its switch");
+
+  // Missing information and refusals: wait, then catch up.
+  const add = () => { home.zones.push({ id: "pool", name: "Pool", floor_id: "up", sensors: [], lights: ["light.pool"], sirens: [], cameras: [] }); home.groups[0].zone_ids.push("pool"); };
+  calls = []; const all = home.zones; home.zones = [];
+  assert.strictEqual(await S.syncAutomations(), false);
+  home.zones = all; add(); S.haListenerConnected = false;
+  assert.strictEqual(await S.syncAutomations(), false); assert.deepStrictEqual(calls, []);
+  S.haListenerConnected = true; refuse = true;
+  assert.strictEqual(await S.syncAutomations(), false);
+  refuse = false;
+  assert.strictEqual(await S.syncAutomations(), true); assert(JSON.stringify(inHA("auto_yard").actions).includes("light.pool"));
+  console.log("ok   nothing is changed on missing information, and a refused update is tried again");
+
+  // From before Overwatch stamped what it sends: told apart by its steps.
+  const old = read().map(a => { if (a.variables) delete a.variables.ow_built; return a; });
+  old.find(a => a.id === "auto_yard").triggers[0].entity_id.unshift("binary_sensor.overwatch_zone_group_garden_triggered");
+  write(old); calls = []; home.zones.pop(); home.groups[0].zone_ids.pop();
+  await S.syncAutomations();
+  assert.deepStrictEqual(calls.filter(c => c.startsWith("POST auto")), ["POST auto_yard", "POST auto_yard_turn_off_a"]);
+  assert.deepStrictEqual(inHA("auto_yard").triggers[0].entity_id, zoneOn("front_gate", "drive", "shed"));
+  console.log("ok   automations saved by an older version are kept up to date as well");
+}
+
+server.listen(0, "127.0.0.1", async () => {
+  try { generated(); await synced(); }
+  catch (e) { console.error("FAIL", e.message, e.stack); process.exitCode = 1; }
+  server.close();
+});

@@ -44,6 +44,8 @@
 | `ha-listener.js` | The server-side HA state listener, the switch cascade, the browser WebSocket proxy |
 | `alarm-responses.js` | Managed alarm response automations, automation action controls. Saving alarms sends HA only the automations that differ from its own file |
 | `automation-builder.js` | Builds HA automation configs from Overwatch drafts |
+| `automation-scopes.js` | What the floors, groups, zones and devices ticked in a step stand for, and whether an automation was changed in Home Assistant (D-078) |
+| `automation-sync.js` | Sends Home Assistant the automations that a changed zone, group, floor or device changes (D-078) |
 | `device-changes.js` | Devices that joined or left zones after HA registry changes, the optional HA notification and the Daily Report (D-035, D-067) |
 | `device-inbox.js` | Devices to sort out: what waits to be added or ghosted, moved or is gone, and doing what is chosen (D-069) |
 | `device-email.js` | The Daily Report as HTML. No I/O |

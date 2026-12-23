@@ -97,6 +97,8 @@ The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervi
 
 `GET /ow/ha-automations` (the Automation Editor's list) reads HA's `automations.yaml` (or `automations/*.yaml`) from `/config` and parses it in full with the `yaml` package, cached against each file's size and modified time, so a repeat open costs a file `stat`. It used to parse only names and ids, then ask HA's REST API for each Overwatch automation separately, and HA re-reads and parses the whole file for every one of those calls (D-034). A file that will not parse in full is parsed automation by automation; any entry that still fails is fetched from HA as before. On or off comes from the automation's live entity, matched by its stored id. Without a supervisor token (local runs) the route uses HA's REST API, or `OW_HA_CONFIG_DIR` for tests.
 
+Automations follow the home (D-078): `S.bumpDataVersion()` calls `S.homeChanged()`, and 5 s later `core/automation-sync.js` compares the home with the one in `config/automation_home.json` and sends Home Assistant the automations that come out differently. `core/automation-scopes.js` turns what is ticked into zones, switches and sensors, and tells whether an automation was changed in Home Assistant.
+
 ### Automation problems (`overwatch/server-modules/core/automation-problems.js`)
 
 Within a minute of any automation running, the server lists HA's traces (`trace/list`), reads each finished run of an Overwatch automation it has not read before (`trace/get`), and records the steps with an error, also in runs HA calls finished because the step continues on error. `history/history_during_period` tells which of the step's devices were not as asked. A paired Turn OFF automation counts for its parent. `GET /ow/automation-errors` (admin only) returns the problems and last runs as text; `POST .../scan` checks now and `POST .../ack` clears. Tests: `scripts/test-automation-problems.js` (D-077).
@@ -176,7 +178,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/cameras/*.js` | Camera wall, in four parts sharing `window.OW_CamInternal` (see its README): grid driven by triggered zones; in Live mode tiles, pop-up and full screen play video through `OWLive` (`syncTileLive` for tiles: plain HLS without low latency, started one at a time, because a browser allows only six connections to the add-on port), else snapshots |
 | `features/pickers/ow-group-floors.js` | The rule for a group with zones on several floors: its rows, what is stored and which zones it means (D-059). Also used by the server |
 | `features/pickers/ow-on-off-picker.js` | Picking a toggle, switch or sensor and on or off, shared by the alarm editor and the Automation Editor |
-| `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
+| `features/automations/*.js` (loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
 | `styles/01-base.css` ... `styles/14-zone-devices.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications, zone pop-up, devices to sort out, device list of a zone). Fonts and text sizes are variables in `01-base.css` (D-063). Order matters: later files win on equal specificity |
 | `modules/*.html` | HTML fragments for panels |
 

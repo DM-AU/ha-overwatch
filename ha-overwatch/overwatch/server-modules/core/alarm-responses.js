@@ -10,14 +10,12 @@ const { isDeepStrictEqual } = require("util");
 const S = require("./shared");
 const groupFloors = require("../../features/pickers/ow-group-floors");
 const { jsonFile } = require("./json-file");
+const scopes = require("./automation-scopes");
 
 S._haApiRequest = _haApiRequest;
 S._reloadHAAutomations = _reloadHAAutomations;
 S.syncAlarmResponseAutomations = syncAlarmResponseAutomations;
 S.buildAutomationActionBranch = buildAutomationActionBranch;
-S._resolveAutomationScopedEntityIds = _resolveAutomationScopedEntityIds;
-S._pruneZoneStoredEntityIds = _pruneZoneStoredEntityIds;
-S._pruneKnownVisibleEntityIds = _pruneKnownVisibleEntityIds;
 S._automationRunMode = _automationRunMode;
 S._automationTurnOffId = _automationTurnOffId;
 S._isTurnOffAutomationConfig = _isTurnOffAutomationConfig;
@@ -26,10 +24,13 @@ S._alarmTriggeredForAutomationId = _alarmTriggeredForAutomationId;
 S._autoAllFiltersEnabled = _autoAllFiltersEnabled;
 S._autoNoFiltersEnabled = _autoNoFiltersEnabled;
 S._filteredZoneSensorEntityIdsForTrigger = _filteredZoneSensorEntityIdsForTrigger;
-S._automationZoneArmEntities = _automationZoneArmEntities;
 S._alarmConditionTemplate = _alarmConditionTemplate;
 S._alarmStateTrigger = _alarmStateTrigger;
-S._armActionFor = _armActionFor;
+S._automationActionCall = _automationActionCall;
+S.haAutomationsById = haAutomationsById;
+S.pushHAAutomation = _pushManagedAlarmAutomation;
+S.deleteHAAutomation = _deleteManagedAlarmAutomation;
+S.buildHAAutomationTurnOffSet = buildHAAutomationTurnOffSet;
 S.renameAlarmsInAutomations = renameAlarmsInAutomations;
 S.buildHAAutomationSet = buildHAAutomationSet;
 S.alarmSirenList = alarmSirenList;
@@ -533,9 +534,10 @@ function _pruneKnownVisibleEntityIds(entityIds) {
 }
 function _sanitizeManagedAutomationDraft(auto, zoneList = [], groupList = []) {
   const clean = JSON.parse(JSON.stringify(auto || {}));
+  if (!Object.keys(S.serverHaStates).length) return clean;   // Home Assistant's devices are not known yet: nothing can be called gone
   const floorList = S.loadFloors();
   (clean.triggers || []).forEach(t => {
-    if (Array.isArray(t.entity_ids)) t.entity_ids = _pruneKnownVisibleEntityIds(t.entity_ids);
+    ['entity_ids','device_ids'].forEach(k => { if (Array.isArray(t[k])) t[k] = _pruneKnownVisibleEntityIds(t[k]); });
     if (t.entity_id && (!_serverEntityKnown(t.entity_id) || _serverEntityHidden(t.entity_id))) t.entity_id = '';
   });
   (clean.conditions || []).forEach(c => {
@@ -543,7 +545,7 @@ function _sanitizeManagedAutomationDraft(auto, zoneList = [], groupList = []) {
     if (c.entity_id && (!_serverEntityKnown(c.entity_id) || _serverEntityHidden(c.entity_id))) c.entity_id = '';
   });
   (clean.actions || []).forEach(a => {
-    ['entity_ids','entity_ids_other','entity_ids_extra'].forEach(k => { if (Array.isArray(a[k])) a[k] = _pruneKnownVisibleEntityIds(a[k]); });
+    ['entity_ids','entity_ids_other','entity_ids_extra','device_ids'].forEach(k => { if (Array.isArray(a[k])) a[k] = _pruneKnownVisibleEntityIds(a[k]); });
     if (Array.isArray(a.entity_ids_zone)) {
       const key = a.type === 'camera' || a.type === 'camera_view' ? 'cameras' : (a.type === 'siren' ? 'sirens' : 'lights');
       a.entity_ids_zone = _pruneZoneStoredEntityIds(a, key, zoneList, groupList, floorList);
@@ -657,9 +659,17 @@ function _autoTriggerFilters(t) { return S.normaliseAlarmTriggerFilters(t?.trigg
 function _autoEnabledFilterTypes(t) { const f = _autoTriggerFilters(t); return S.ALARM_TRIGGER_FILTER_KEYS.filter(k => f[k]); }
 function _autoAllFiltersEnabled(t) { return _autoEnabledFilterTypes(t).length === S.ALARM_TRIGGER_FILTER_KEYS.length; }
 function _autoNoFiltersEnabled(t) { return _autoEnabledFilterTypes(t).length === 0; }
-function _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList) { const out = new Set(); const add = zid => { if (zid) out.add(String(zid)); }; const zoneIdsForFloor = fid => { const isFirst = floorList.length === 0 || floorList[0]?.id === fid; return zoneList.filter(z => z.floor_id === fid || (!z.floor_id && isFirst)).map(z => z.id); }; (t.floor_ids || []).forEach(fid => zoneIdsForFloor(fid).forEach(add)); (t.group_ids || []).forEach(gid => groupFloors.zones({ zones: zoneList, groups: groupList, floors: floorList }, gid).forEach(add)); (t.zone_ids || []).forEach(add); return [...out]; }
-function _filteredZoneSensorEntityIdsForTrigger(t, zoneList, groupList, floorList) { const enabled = new Set(_autoEnabledFilterTypes(t)); if (!enabled.size) return []; const out = new Set(); _zoneIdsForAutoTriggerScope(t, zoneList, groupList, floorList).forEach(zid => { const z = zoneList.find(x => x.id === zid); (z?.sensors || []).forEach(entityId => { if (!entityId || _serverEntityHidden(entityId)) return; const st = S.serverHaStates[entityId]; const type = S.classifyAlarmTriggerType(entityId, st); if (type && enabled.has(type)) out.add(entityId); }); }); return [...out]; }
-function _automationZoneArmEntities(c, zoneList, groupList, floorList) { const ids = []; const zoneById = id => zoneList.find(z => z.id === id); const zoneSlugByIdLocal = id => { const z = zoneById(id); return z ? (S.nameSlug(z.name) || z.id) : S.nameSlug(id); }; const groupSlugByIdLocal = id => { const g = groupList.find(g => g.id === id); return g ? (S.nameSlug(g.name) || g.id) : S.nameSlug(id); }; (c.floor_ids || []).forEach(fid => ids.push(`switch.overwatch_zone_floor_${fid}`)); const home = { zones: zoneList, groups: groupList, floors: floorList }; (c.group_ids || []).forEach(gid => { if (groupFloors.isPart(home, gid)) groupFloors.zones(home, gid).forEach(zid => ids.push(`switch.overwatch_zone_${zoneSlugByIdLocal(zid)}`)); else ids.push(`switch.overwatch_zone_group_${groupSlugByIdLocal(gid)}`); }); (c.zone_ids || []).forEach(zid => ids.push(`switch.overwatch_zone_${zoneSlugByIdLocal(zid)}`)); return [...new Set(ids.filter(Boolean))]; }
+// With some types unticked, the sensors of the ticked zones that are of the other types: the zone's own, its doors' and any
+// ticked one by one.
+function _filteredZoneSensorEntityIdsForTrigger(t, zones, groups, floors) {
+  const enabled = new Set(_autoEnabledFilterTypes(t));
+  const wanted = (id, isDoor) => enabled.has(S.classifyAlarmTriggerType(id, S.serverHaStates[id]) || (isDoor ? "door" : ""));
+  const ids = scopes.zonesOf(t, { zones, groups, floors }).flatMap(z => {
+    const { trigger_ids, door_ids } = scopes.sourcesOf(z), own = new Set(z.sensors || []);
+    return trigger_ids.filter(id => wanted(id, door_ids.includes(id) || !own.has(id)));
+  });
+  return [...new Set([...ids, ...(t.device_ids || []).filter(id => wanted(id))])].filter(id => !_serverEntityHidden(id));
+}
 function _alarmSlugForAutomationId(id) { return S.nameSlug(_alarmByAutomationId(id)?.name || id); }
 
 /* ── Alarm states in the Automation Editor (D-051). "enabled", "disabled", "triggered" and "cleared" came first and still
@@ -688,11 +698,30 @@ const NEW_ALARM_CONDITIONS = {
   triggered_disarmed: s => `is_state('binary_sensor.overwatch_alarm_${s}_triggered_disarmed','on')`,
 };
 
-// What an "Arm / Disarm" action switches: the alarms chosen, then the zone and group switches chosen.
-function _armActionFor(a) {
-  const alarms = (a.alarm_ids || []).filter(_alarmByAutomationId).map(_alarmSwitchForAutomationId);
-  const service = ["turn_on", "turn_off", "toggle"].includes(a.service) ? a.service : a.service === "alarm_disarm" ? "turn_off" : "turn_on";
-  return { action: `switch.${service}`, ids: [...new Set([...alarms, ...(a.entity_ids || [])].filter(Boolean))] };
+const _targetFor = ids => ({ entity_id: ids.length === 1 ? ids[0] : ids });
+// The one service call an action stands for, or null when it has nothing to work on. Notify is in automation-builder.js.
+function _automationActionCall(a, home) {
+  const { zones, groups, floors } = home;
+  const scoped = key => [..._resolveAutomationScopedEntityIds(a, key, zones, groups, floors), ..._pruneZoneStoredEntityIds(a, key, zones, groups, floors), ...(a.device_ids || [])];
+  const call = (action, list) => { const ids = [...new Set(list.filter(Boolean))]; return ids.length ? { action, target: _targetFor(ids) } : null; };
+  if (a.type === 'siren') return call(`siren.${a.service || 'turn_on'}`, [...scoped('sirens'), ...(a.entity_ids || []), ...(a.entity_ids_extra || [])]);
+  if (a.type === 'light') return call(`light.${a.service || 'turn_on'}`, [...scoped('lights'), ...(a.entity_ids_other || []), ...(a.entity_ids || [])]);
+  if (a.type === 'camera') {
+    const act = a.service ? call(`camera.${a.service}`, [...scoped('cameras'), ..._pruneKnownVisibleEntityIds(a.entity_ids)]) : null;
+    if (act && a.service_data && Object.keys(a.service_data).length) act.data = a.service_data;
+    return act;
+  }
+  // Camera views are switched with Overwatch's own switches, not the cameras themselves.
+  if (a.type === 'camera_view') return call(`switch.${a.service || 'turn_on'}`, [...scoped('cameras'), ..._pruneKnownVisibleEntityIds(a.entity_ids)].map(_cameraToOverwatchSwitch));
+  if (a.type === 'entity' && a.entity_id) return call(`${a.entity_id.split('.')[0]}.${a.service || 'turn_on'}`, [a.entity_id]);
+  if (a.type === 'arm') {
+    // The alarms chosen, then the floors, groups and zones.
+    const alarms = (a.alarm_ids || []).filter(_alarmByAutomationId).map(_alarmSwitchForAutomationId);
+    const service = ["turn_on", "turn_off", "toggle"].includes(a.service) ? a.service : a.service === "alarm_disarm" ? "turn_off" : "turn_on";
+    return call(`switch.${service}`, [...alarms, ...(a.entity_ids || []), ...scopes.armSwitches(a, home)])
+      || (a.entity_id ? call(`alarm_control_panel.${a.service || 'alarm_arm_away'}`, [a.entity_id]) : null);
+  }
+  return null;
 }
 
 // An alarm that was renamed has new entities in HA. Automations made in the Automation Editor that use it are generated
@@ -718,8 +747,8 @@ async function renameAlarmsInAutomations(before, after) {
     if (JSON.stringify(renamed) === text && !usesAlarm(draft)) continue;
     try {
       // Not buildHAAutomationSet: it drops entities HA does not have, and HA adds the renamed ones only a little later.
-      const zones = S.loadZones(), groups = S.loadGroups(), main = S.buildHAAutomation(renamed, zones, groups);
-      for (const made of [main, ...buildHAAutomationTurnOffSet(renamed, zones, groups, main)]) await _pushManagedAlarmAutomation(made);
+      const { zones, groups, floors } = scopes.homeForAutomations(), main = S.buildHAAutomation(renamed, zones, groups, floors);
+      for (const made of [main, ...buildHAAutomationTurnOffSet(renamed, zones, groups, main, floors)]) await _pushManagedAlarmAutomation(made);
       updated.push(id);
     } catch (e) { console.warn(`[OW-Auto] ${id} could not be updated for a renamed alarm: ${e.message}`); }
   }
@@ -737,26 +766,21 @@ function _turnOffAutomationForAction(auto, action, actionObj, sourceClearSources
   const branchWrap = _turnOffChooseBranchForAction(action, actionObj, scopedSources);
   if (!trig || !branchWrap || !scopedSources.length) return null;
   const id = _automationActionTurnOffId(auto, action);
-  return { id, alias:`HA-Overwatch — ${auto.name} - Turn OFF - ${action.id}`, description:'Created by HA-Overwatch', variables:{ ow_id:id, ow_name:`${auto.name} - Turn OFF - ${action.id}`, ow_draft:auto, ow_cleanup:true, ow_child_type:'turn_off', ow_parent_automation_id:auto.id, ow_action_id:action.id }, mode:'restart', triggers:[trig], conditions:[], actions:branchWrap.branch.sequence };
+  return scopes.stamp({ id, alias:`HA-Overwatch — ${auto.name} - Turn OFF - ${action.id}`, description:'Created by HA-Overwatch', variables:{ ow_id:id, ow_name:`${auto.name} - Turn OFF - ${action.id}`, ow_draft:auto, ow_cleanup:true, ow_child_type:'turn_off', ow_parent_automation_id:auto.id, ow_action_id:action.id }, mode:'restart', triggers:[trig], conditions:[], actions:branchWrap.branch.sequence });
 }
-function buildHAAutomationTurnOffSet(auto, allZones, allGroups, mainAutomation = null) {
-  const main = mainAutomation || S.buildHAAutomation(auto, allZones, allGroups);
-  const sourceClearSources = _sourceClearSourcesFromTriggers(main.triggers || main.trigger || []);
+function buildHAAutomationTurnOffSet(auto, allZones, allGroups, main, allFloors = S.loadFloors()) {
+  const sourceClearSources = _sourceClearSourcesFromTriggers(main.triggers || []);
   if (!sourceClearSources.length) return [];
-  const zoneList = allZones || [], groupList = allGroups || [], floorList = S.loadFloors();
-  const uniq = ids => [...new Set((ids || []).filter(Boolean))];
-  const targetFor = ids => ({ entity_id: uniq(ids) });
-  const out = [];
-  function addTurnOff(a, actionObj) { const child = _turnOffAutomationForAction(auto, a, actionObj, sourceClearSources); if (child) out.push(child); }
-  for (const a of (auto.actions || [])) {
-    if (a.type === 'siren') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'sirens',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'sirens',zoneList,groupList,floorList), ...(a.entity_ids||[]), ...(a.entity_ids_extra||[])]); if (ids.length) addTurnOff(a,{action:`siren.${a.service||'turn_on'}`,target:targetFor(ids)}); }
-    else if (a.type === 'light') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'lights',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'lights',zoneList,groupList,floorList), ...(a.entity_ids_other||[]), ...(a.entity_ids||[])]); if (ids.length) addTurnOff(a,{action:`light.${a.service||'turn_on'}`,target:targetFor(ids)}); }
-    else if (a.type === 'camera_view') { const ids = uniq([..._resolveAutomationScopedEntityIds(a,'cameras',zoneList,groupList,floorList), ..._pruneZoneStoredEntityIds(a,'cameras',zoneList,groupList,floorList), ..._pruneKnownVisibleEntityIds(a.entity_ids)]); if (ids.length) addTurnOff(a,{action:`switch.${a.service||'turn_on'}`,target:targetFor(ids)}); }
-    else if (a.type === 'entity' && a.entity_id) { const domain = a.entity_id.split('.')[0]; addTurnOff(a,{action:`${domain}.${a.service||'turn_on'}`,target:{entity_id:[a.entity_id]}}); }
-    else if (a.type === 'arm') { const act = _armActionFor(a); if (act.ids.length) addTurnOff(a,{action:act.action,target:targetFor(act.ids)}); }
-  }
-  return out;
+  const home = { zones: allZones || [], groups: allGroups || [], floors: allFloors || [] };
+  return (auto.actions || []).map(a => {
+    const call = a.type === 'camera' || a.type === 'notify' ? null : _automationActionCall(a, home);
+    return call && _turnOffAutomationForAction(auto, a, call, sourceClearSources);
+  }).filter(Boolean);
 }
-function buildHAAutomationTurnOff(auto, allZones, allGroups, mainAutomation = null) { return buildHAAutomationTurnOffSet(auto, allZones, allGroups, mainAutomation)[0] || null; }
 
-function buildHAAutomationSet(auto, allZones, allGroups) { const cleanAuto = _sanitizeManagedAutomationDraft(auto, allZones || [], allGroups || []); const main = S.buildHAAutomation(cleanAuto, allZones, allGroups); return [main, ...buildHAAutomationTurnOffSet(cleanAuto, allZones, allGroups, main)]; }
+function buildHAAutomationSet(auto) {
+  const { zones, groups, floors } = scopes.homeForAutomations();
+  const cleanAuto = _sanitizeManagedAutomationDraft(auto, zones, groups);
+  const main = S.buildHAAutomation(cleanAuto, zones, groups, floors);
+  return [main, ...buildHAAutomationTurnOffSet(cleanAuto, zones, groups, main, floors)];
+}

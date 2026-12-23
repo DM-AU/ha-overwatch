@@ -31,11 +31,6 @@ function zedBindGroup(selectedZone, selectedGroup) {
       const newName = e.target.value.trim();
       if (newName === _groupOrigName.trim()) return;
       _groupOrigName = newName;
-      if (newName && window.OW_Automations?.repushAll) {
-        window.OW_Automations.repushAll().then(() =>
-          logEvent("ok", `Automations updated for renamed group "${newName}".`, "system")
-        );
-      }
     });
 
     document.getElementById("groupColorInput")?.addEventListener("input", e => {

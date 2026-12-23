@@ -35,7 +35,7 @@ Object.assign(S, {
   serverHaStates: Object.fromEntries(["switch.overwatch_alarm_front", "switch.overwatch_zone_group_house", "switch.overwatch_zone_hall", "alarm_control_panel.other"].map(id => [id, { state: "on" }])),
   loadConfig: () => ({}), getHAConfig: () => ({ ha_url: `http://127.0.0.1:${server.address().port}`, ha_token: "x" }),
   nameSlug: n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""),
-  loadZones: () => [], loadGroups: () => [], loadFloors: () => [], loadAlarms: () => alarms,
+  loadZones: () => [], loadGroups: () => [], loadFloors: () => [], loadPins: () => [], ghostedEntityIds: () => new Set(), loadAlarms: () => alarms,
   alarmSwitchEntityIds: a => [`switch.overwatch_alarm_${S.nameSlug(a.name)}`],
   ALARM_TRIGGER_FILTER_KEYS: KEYS, normaliseAlarmTriggerFilters: () => Object.fromEntries(KEYS.map(k => [k, true])),
   automationsFileReader: require(path.join(core, "ha-automations-file")).createAutomationsFileReader(),
@@ -43,7 +43,7 @@ Object.assign(S, {
 require(path.join(core, "core/alarm-responses"));
 require(path.join(core, "core/automation-builder"));
 
-const build = d => S.buildHAAutomationSet({ id: "auto_x", name: "X", triggers: [], conditions: [], actions: [], ...d }, [], []);
+const build = d => S.buildHAAutomationSet({ id: "auto_x", name: "X", triggers: [], conditions: [], actions: [], ...d });
 const trigger = (event, extra) => build({ triggers: [{ id: "t", type: "alarm", alarm_ids: ["a1", "a2"], event, ...extra }] })[0].triggers[0];
 const condition = (state, ids = ["a1", "a2"]) => build({ conditions: [{ id: "c", type: "alarm", alarm_ids: ids, state }] })[0].conditions[0].value_template;
 const arm = a => build({ actions: [{ id: "x", type: "arm", ...a }] })[0].actions[0]?.sequence?.[0];

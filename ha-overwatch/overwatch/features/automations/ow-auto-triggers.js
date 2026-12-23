@@ -71,7 +71,6 @@ function triggerCard(t) {
         <label style="${AU.labelStyle}">${isDoor ? 'Door / Window sensors from zones' : 'Sensors from zones'}</label>
         ${isDoor ? `<div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:4px;">Shows only sensors configured in each zone's <strong style="color:#888;">Doors</strong> tab. Add window contact sensors there to include them here.</div>` : ''}
         ${sensorsHierarchicalSelector(
-          t.entity_ids||[],
           isDoor ? `trig-door-${t.id}` : `trig-sensor-${t.id}`,
           isDoor ? AU.doorSensorsForZone : null
         )}
@@ -145,35 +144,33 @@ function triggerCard(t) {
 /* ── Zone/Group selector for zone event / zone_arm triggers ── */
 function zoneGroupSelector(t, id) {
   const tree = AU.zoneGroupTree();
-  const selZones = t.zone_ids||[];
-  const selGroups = t.group_ids||[];
   const showSensors = (t.type === 'zone');
   const badgeContext = t.type === 'zone' ? 'event' : 'arm';
 
   function renderTree() {
     return tree.map(node => {
       if (node.type === 'ungrouped') {
-        return node.zones.map(z => zoneRow(z, selZones, selGroups, null, showSensors, badgeContext)).join('');
+        return node.zones.map(z => zoneRow(z, t, showSensors, badgeContext)).join('');
       }
       if (node.type === 'floor') {
         const fCollapsed = !!AU._collapsedSteps['zf-' + node.id];
         const fTriggered = node.groups.some(g=>g.triggered) || node.ungrouped.some(z=>AU.zoneTriggered(z));
         const fArmed = node.groups.some(g=>g.armed) || node.ungrouped.some(z=>AU.zoneArmed(z));
         const children = '<div data-ow-children="zf-' + AU.escH(node.id) + '" style="padding-left:8px;' + (fCollapsed?'display:none;':'') + '">' +
-          node.groups.map(g => zoneGroupBlock(g, selZones, selGroups, showSensors, badgeContext)).join('') +
-          node.ungrouped.map(z => zoneRow(z, selZones, selGroups, null, showSensors, badgeContext)).join('') +
+          node.groups.map(g => zoneGroupBlock(g, t, showSensors, badgeContext)).join('') +
+          node.ungrouped.map(z => zoneRow(z, t, showSensors, badgeContext)).join('') +
           '</div>';
         return '<div data-zg-floor="' + AU.escH(node.id) + '" data-scbl-item data-scbl-label="' + AU.escH(node.name) + '">' +
           '<div style="display:flex;align-items:center;padding:5px 6px;gap:5px;background:rgba(255,255,255,0.03);border-radius:5px;margin-bottom:2px;">' +
           '<button data-flo-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">' + (fCollapsed?'▶':'▼') + '</button>' +
           '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
-          '<input type="checkbox" data-flo-cb="' + AU.escH(node.id) + '" ' + (node.groups.every(g=>g.zones.every(z=>selZones.includes(z.id)))&&node.ungrouped.every(z=>selZones.includes(z.id))?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+          '<input type="checkbox" data-flo-cb="' + AU.escH(node.id) + '" style="accent-color:#0064d2;flex-shrink:0;">' +
           '<span style="font-size:var(--text-note);font-weight:700;color:#aaa;">' + AU.escH(node.name) + '</span>' +
           stateBadge(fTriggered, fArmed, 'normal', badgeContext) +
           '</label>' +
           '</div>' + children + '</div>';
       }
-      return zoneGroupBlock(node, selZones, selGroups, showSensors, badgeContext);
+      return zoneGroupBlock(node, t, showSensors, badgeContext);
     }).join('');
   }
 
@@ -189,30 +186,29 @@ function zoneGroupSelector(t, id) {
     '</div>';
 }
 
-function zoneGroupBlock(g, selZones, selGroups, showSensors, badgeContext) {
+function zoneGroupBlock(g, t, showSensors, badgeContext) {
   const gId = AU.escH(g.id);
   // Collapsed by default unless something is selected inside
-  const hasSelection = g.zones.some(z=>selZones.includes(z.id)) || OW_GroupFloors.chosen(AU.home(), selGroups, g.id);
+  const hasSelection = AU.stepState(t, 'group', g.id) !== 'off';
   const gCollapsed = !hasSelection && (AU._collapsedSteps['zg-' + g.id] !== false);
-  const someSelected = hasSelection;
   const children = '<div data-ow-children="zg-' + gId + '" style="padding-left:16px;' + (gCollapsed?'display:none;':'') + '">' +
-    g.zones.map(z => zoneRow(z, selZones, selGroups, g.id, showSensors, badgeContext)).join('') +
+    g.zones.map(z => zoneRow(z, t, showSensors, badgeContext)).join('') +
     '</div>';
   return '<div data-zg-group="' + gId + '" data-scbl-item data-scbl-label="' + AU.escH(g.name) + '">' +
     '<div style="display:flex;align-items:center;padding:4px 6px;gap:6px;">' +
     '<button data-grp-collapse="' + gId + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (gCollapsed?'▶':'▼') + '</button>' +
     '<label style="display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;">' +
-    '<input type="checkbox" data-grp-cb="' + gId + '" ' + (someSelected?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+    '<input type="checkbox" data-grp-cb="' + gId + '" style="accent-color:#0064d2;flex-shrink:0;">' +
     '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
     stateBadge(g.triggered, g.armed, 'normal', badgeContext) +
     '</label></div>' + children + '</div>';
 }
 
-function zoneRow(z, selZones, selGroups, groupId, showSensors, badgeContext='auto') {
+function zoneRow(z, t, showSensors, badgeContext='auto') {
   const zId = AU.escH(z.id);
   const sensors = showSensors ? AU.zoneTriggerSensorIds(z, true) : [];
   const hasSensors = showSensors && sensors.length > 0;
-  const zSelected = selZones.includes(z.id);
+  const zSelected = AU.stepState(t, 'zone', z.id) !== 'off';
   // Zones collapsed by default unless selected
   const zCollapsed = hasSensors && !zSelected && (AU._collapsedSteps['zzr-' + z.id] !== false);
   const state = stateBadge(AU.zoneTriggered(z), AU.zoneArmed(z), 'normal', badgeContext);
@@ -224,7 +220,7 @@ function zoneRow(z, selZones, selGroups, groupId, showSensors, badgeContext='aut
       const fn = (AU.haStates()[eid]?.attributes?.friendly_name) || eid.split('.').pop().replace(/_/g,' ');
       const st = AU.haStates()[eid]?.state;
       return '<label style="display:flex;align-items:center;gap:7px;padding:2px 4px;cursor:pointer;border-radius:4px;" onmouseenter="this.style.background=\'rgba(255,255,255,0.04)\'" onmouseleave="this.style.background=\'\'">' +
-        '<input type="checkbox" data-sensor-cb value="' + AU.escH(eid) + '" data-zone-id="' + zId + '" ' + (zSelected ? 'checked' : '') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+        '<input type="checkbox" data-sensor-cb="' + AU.escH(eid) + '" style="accent-color:#0064d2;flex-shrink:0;">' +
         '<span style="flex:1;font-size:var(--text-note);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + AU.escH(fn) + '</span>' +
         (st !== undefined ? stateBadge(st==='on', null, 'small') : '') +
         '</label>';
@@ -233,7 +229,7 @@ function zoneRow(z, selZones, selGroups, groupId, showSensors, badgeContext='aut
     '<div style="display:flex;align-items:center;padding:4px 6px;gap:6px;">' +
     expandBtn +
     '<label style="display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;">' +
-    '<input type="checkbox" data-zone-cb="' + zId + '" data-group-id="' + AU.escH(groupId||'') + '"' + (zSelected?' checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+    '<input type="checkbox" data-zone-cb="' + zId + '" style="accent-color:#0064d2;flex-shrink:0;">' +
     '<span style="font-size:var(--text-note);color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
     state + '</label></div>' + sensorRows + '</div>';
 }
@@ -253,71 +249,15 @@ function wireZoneGroupSelector(t, id) {
     btn.onclick=e=>{e.stopPropagation();e.preventDefault();const key='zzr-'+btn.dataset.zoneSensorCollapse;const ch=btn.parentElement?.nextElementSibling;const nowC=ch&&ch.style.display==='none';AU._collapsedSteps[key]=!nowC;if(ch)ch.style.display=nowC?'':'none';btn.textContent=nowC?'▼':'▶';};
   });
 
-  function allZoneCbsIn(c) { return [...c.querySelectorAll('[data-zone-cb]')]; }
-  function collectSelections() {
-    t.zone_ids  = [...el.querySelectorAll('[data-zone-cb]:checked')].map(cb=>cb.dataset.zoneCb);
-    t.group_ids = [...el.querySelectorAll('[data-grp-cb]:checked')]
-      .filter(cb=>!cb.indeterminate).map(cb=>cb.dataset.grpCb)
-      .filter(gid=>OW_GroupFloors.zones(AU.home(), gid).every(zid=>t.zone_ids.includes(zid)));
-  }
-  function updateParentsZG(zoneCb) {
-    const grpDiv=zoneCb.closest('[data-zg-group]');
-    if(grpDiv){const grpCb=grpDiv.querySelector('[data-grp-cb]');if(grpCb){const zc=allZoneCbsIn(grpDiv);const n=zc.filter(c=>c.checked).length;grpCb.indeterminate=n>0&&n<zc.length;if(!grpCb.indeterminate)grpCb.checked=(n===zc.length);}}
-    const flDiv=zoneCb.closest('[data-zg-floor]');
-    if(flDiv){const flCb=flDiv.querySelector('[data-flo-cb]');if(flCb){const zc=allZoneCbsIn(flDiv);const n=zc.filter(c=>c.checked).length;flCb.indeterminate=n>0&&n<zc.length;if(!flCb.indeterminate)flCb.checked=(n===zc.length);}}
-  }
-  el.querySelectorAll('[data-flo-cb]').forEach(flCb=>{
-    flCb.onchange=()=>{
-      const flDiv=flCb.closest('[data-zg-floor]');
-      if(flDiv){allZoneCbsIn(flDiv).forEach(zc=>zc.checked=flCb.checked);flDiv.querySelectorAll('[data-grp-cb]').forEach(gc=>{gc.checked=flCb.checked;gc.indeterminate=false;});flDiv.querySelectorAll('[data-sensor-cb]').forEach(sc=>sc.checked=flCb.checked);}
-      flCb.indeterminate=false;collectSelections();
-    };
-  });
-  el.querySelectorAll('[data-grp-cb]').forEach(grpCb=>{
-    grpCb.onchange=()=>{
-      const grpDiv=grpCb.closest('[data-zg-group]');
-      if(grpDiv){allZoneCbsIn(grpDiv).forEach(zc=>zc.checked=grpCb.checked);grpDiv.querySelectorAll('[data-sensor-cb]').forEach(sc=>sc.checked=grpCb.checked);}
-      grpCb.indeterminate=false;
-      const flDiv=grpCb.closest('[data-zg-floor]');
-      if(flDiv){const flCb=flDiv.querySelector('[data-flo-cb]');if(flCb){const zc=allZoneCbsIn(flDiv);const n=zc.filter(c=>c.checked).length;flCb.indeterminate=n>0&&n<zc.length;if(!flCb.indeterminate)flCb.checked=(n===zc.length);}}
-      collectSelections();
-    };
-  });
-  el.querySelectorAll('[data-zone-cb]').forEach(zoneCb=>{
-    zoneCb.onchange=()=>{
-      el.querySelectorAll(`[data-sensor-cb][data-zone-id="${CSS.escape(zoneCb.dataset.zoneCb)}"]`).forEach(sc=>sc.checked=zoneCb.checked);
-      updateParentsZG(zoneCb);collectSelections();
-    };
-  });
-  el.querySelectorAll('[data-sensor-cb]').forEach(scb=>{
-    scb.onchange=()=>{
-      const zid=scb.dataset.zoneId;
-      const zoneCb=el.querySelector(`[data-zone-cb="${CSS.escape(zid)}"]`);
-      if(zoneCb){const s=[...el.querySelectorAll(`[data-sensor-cb][data-zone-id="${CSS.escape(zid)}"]`)];const n=s.filter(c=>c.checked).length;zoneCb.indeterminate=n>0&&n<s.length;if(!zoneCb.indeterminate)zoneCb.checked=n===s.length;updateParentsZG(zoneCb);}
-      collectSelections();
-    };
-  });
-  el.querySelectorAll('[data-zone-cb]:checked').forEach(zc=>updateParentsZG(zc));
+  AU.wireStepScope(el, t, { floor: 'data-flo-cb', group: 'data-grp-cb', zone: 'data-zone-cb', device: 'data-sensor-cb' });
 }
 
 
-function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
+function sensorsHierarchicalSelector(id, overrideSensorsFn) {
   const tree = AU.zoneGroupTree();
   // overrideSensorsFn: optional (zoneId) => [entityId, ...] — REPLACES z.sensors when set
   // Used by door trigger to show only door pin sensors for each zone
 
-  function allSensorsIn(node) {
-    function zoneSensors(z) {
-      return (overrideSensorsFn ? overrideSensorsFn(z.id) : (z.sensors||[])).filter(eid => eid && !AU.isEntityGhostedInZone(z, eid) && !AU.isEntityGhostedAnywhere(eid));
-    }
-    if (node.sensors) return zoneSensors(node); // bare zone
-    if (node.type === 'group' || node.zones) return (node.zones||[]).flatMap(z=>zoneSensors(z));
-    return [
-      ...(node.groups||[]).flatMap(g=>(g.zones||[]).flatMap(z=>zoneSensors(z))),
-      ...(node.ungrouped||[]).flatMap(z=>zoneSensors(z))
-    ];
-  }
-  function isFullS(node) { const a=allSensorsIn(node); return a.length>0 && a.every(e=>selectedIds.includes(e)); }
   // Returns true if this zone has any sensors (respects override)
   function zoneHasSensors(z) {
     return overrideSensorsFn ? overrideSensorsFn(z.id).length > 0 : (z.sensors||[]).length > 0;
@@ -327,12 +267,11 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
     const zCollapsed = AU._collapsedSteps['sz-'+z.id] !== false;
     const sensors = overrideSensorsFn ? overrideSensorsFn(z.id) : (z.sensors||[]);
     if (!sensors.length) return '';
-    const allSel = sensors.every(e=>selectedIds.includes(e));
     return '<div data-sg-zone="' + AU.escH(z.id) + '" data-scbl-item data-scbl-label="' + AU.escH(z.name||z.id) + '">' +
       '<div style="display:flex;align-items:center;padding:3px 6px;gap:5px;padding-left:' + indent + 'px;">' +
       '<button data-sz-collapse="' + AU.escH(z.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (zCollapsed?'▶':'▼') + '</button>' +
       '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
-      '<input type="checkbox" data-sz-zone-cb="' + AU.escH(z.id) + '" ' + (allSel?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+      '<input type="checkbox" data-sz-zone-cb="' + AU.escH(z.id) + '" style="accent-color:#0064d2;flex-shrink:0;">' +
       '<span style="font-size:var(--text-note);font-weight:600;color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
       stateBadge(AU.zoneTriggered(z), AU.zoneArmed(z)) + '</label></div>' +
       '<div data-ow-children="sz-' + AU.escH(z.id) + '" style="padding-left:' + (indent+28) + 'px;' + (zCollapsed?'display:none;':'') + '">' +
@@ -340,7 +279,7 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
         const st = AU.haStates()[eid]?.state;
         const fn = AU.haStates()[eid]?.attributes?.friendly_name || eid.split('.').pop().replace(/_/g,' ');
         return '<label data-scbl-item data-scbl-label="' + AU.escH(fn+' '+eid) + '" style="display:flex;align-items:center;gap:7px;padding:3px 4px;cursor:pointer;border-radius:4px;">' +
-          '<input type="checkbox" data-sensor-eid="' + AU.escH(eid) + '" ' + (selectedIds.includes(eid)?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+          '<input type="checkbox" data-sensor-eid="' + AU.escH(eid) + '" style="accent-color:#0064d2;flex-shrink:0;">' +
           '<span style="flex:1;font-size:var(--text-note);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + AU.escH(fn) + '</span>' +
           (st!==undefined ? stateBadge(st==='on',null,'small') : '') + '</label>';
       }).join('') +
@@ -351,12 +290,11 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
     const gZones = g.zones.filter(z=>zoneHasSensors(z));
     if (!gZones.length) return '';
     const gCollapsed = AU._collapsedSteps['sg-'+g.id] !== false;
-    const full = isFullS(g);
     return '<div data-sg-group="' + AU.escH(g.id) + '" data-scbl-item data-scbl-label="' + AU.escH(g.name) + '">' +
       '<div style="display:flex;align-items:center;padding:4px 6px;gap:5px;padding-left:' + indent + 'px;">' +
       '<button data-sg-collapse="' + AU.escH(g.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (gCollapsed?'▶':'▼') + '</button>' +
       '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
-      '<input type="checkbox" data-sg-grp-cb="' + AU.escH(g.id) + '" ' + (full?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+      '<input type="checkbox" data-sg-grp-cb="' + AU.escH(g.id) + '" style="accent-color:#0064d2;flex-shrink:0;">' +
       '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
       stateBadge(g.triggered, g.armed) + '</label></div>' +
       '<div data-ow-children="sg-' + AU.escH(g.id) + '"' + (gCollapsed?' style="display:none"':'') + '>' +
@@ -370,13 +308,12 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
       const flGrps = (node.groups||[]).filter(g=>g.zones.some(z=>zoneHasSensors(z)));
       const flUng  = (node.ungrouped||[]).filter(z=>zoneHasSensors(z));
       if (!flGrps.length && !flUng.length) return '';
-      const full = isFullS(node);
       const childHtml = flGrps.map(g=>renderSensorGroup(g,16)).join('') + flUng.map(z=>renderSensorZone(z,16)).join('');
       return '<div data-sg-floor="' + AU.escH(node.id) + '" data-scbl-item data-scbl-label="' + AU.escH(node.name) + '">' +
         '<div style="display:flex;align-items:center;padding:5px 6px;gap:5px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;">' +
         '<button data-sf-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;flex-shrink:0;">' + (fCollapsed?'▶':'▼') + '</button>' +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
-        '<input type="checkbox" data-sf-cb="' + AU.escH(node.id) + '" ' + (full?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+        '<input type="checkbox" data-sf-cb="' + AU.escH(node.id) + '" style="accent-color:#0064d2;flex-shrink:0;">' +
         '<span style="font-size:var(--text-note);font-weight:700;color:#aaa;">' + AU.escH(node.name) + '</span>' +
         '</label></div>' +
         '<div data-ow-children="sf-' + AU.escH(node.id) + '"' + (fCollapsed?' style="display:none"':'') + '>' + childHtml + '</div></div>';
@@ -397,7 +334,7 @@ function sensorsHierarchicalSelector(selectedIds, id, overrideSensorsFn) {
   </div>`;
 }
 
-function wireSensorHierarchicalSelector(id, fn) {
+function wireSensorHierarchicalSelector(t, id) {
   const el = AU._panelEl?.querySelector(`#${CSS.escape(id)}`);
   if (!el) return;
 
@@ -417,73 +354,7 @@ function wireSensorHierarchicalSelector(id, fn) {
     });
   });
 
-  // ── Helpers ───────────────────────────────────────────────
-  function collect() { return [...el.querySelectorAll('input[data-sensor-eid]:checked')].map(c=>c.dataset.sensorEid); }
-
-  function updateParentsS(startEl) {
-    const zDiv  = startEl.closest('[data-sg-zone]');
-    const gDiv  = startEl.closest('[data-sg-group]');
-    const fDiv  = startEl.closest('[data-sg-floor]');
-    [
-      [zDiv,  '[data-sz-zone-cb]'],
-      [gDiv,  '[data-sg-grp-cb]'],
-      [fDiv,  '[data-sf-cb]'],
-    ].forEach(([div, cbSel]) => {
-      if (!div) return;
-      const cb = div.querySelector(cbSel);
-      if (!cb) return;
-      const total = [...div.querySelectorAll('input[data-sensor-eid]')].length;
-      const n     = [...div.querySelectorAll('input[data-sensor-eid]:checked')].length;
-      cb.indeterminate = n > 0 && n < total;
-      if (!cb.indeterminate) cb.checked = (n === total);
-    });
-  }
-
-  // ── Floor ─────────────────────────────────────────────────
-  el.querySelectorAll('[data-sf-cb]').forEach(flCb=>{
-    flCb.onchange=()=>{
-      const fDiv=flCb.closest('[data-sg-floor]');
-      if(fDiv) {
-        fDiv.querySelectorAll('input[data-sensor-eid]').forEach(c=>c.checked=flCb.checked);
-        fDiv.querySelectorAll('[data-sg-grp-cb],[data-sz-zone-cb]').forEach(c=>{c.checked=flCb.checked;c.indeterminate=false;});
-      }
-      flCb.indeterminate=false;
-      fn(collect());
-    };
-  });
-
-  // ── Group ─────────────────────────────────────────────────
-  el.querySelectorAll('[data-sg-grp-cb]').forEach(grpCb=>{
-    grpCb.onchange=()=>{
-      const gDiv=grpCb.closest('[data-sg-group]');
-      if(gDiv) {
-        gDiv.querySelectorAll('input[data-sensor-eid]').forEach(c=>c.checked=grpCb.checked);
-        gDiv.querySelectorAll('[data-sz-zone-cb]').forEach(c=>{c.checked=grpCb.checked;c.indeterminate=false;});
-      }
-      grpCb.indeterminate=false;
-      updateParentsS(grpCb);
-      fn(collect());
-    };
-  });
-
-  // ── Zone ──────────────────────────────────────────────────
-  el.querySelectorAll('[data-sz-zone-cb]').forEach(zCb=>{
-    zCb.onchange=()=>{
-      const zDiv=zCb.closest('[data-sg-zone]');
-      if(zDiv) zDiv.querySelectorAll('input[data-sensor-eid]').forEach(c=>c.checked=zCb.checked);
-      zCb.indeterminate=false;
-      updateParentsS(zCb);
-      fn(collect());
-    };
-  });
-
-  // ── Individual sensor ─────────────────────────────────────
-  el.querySelectorAll('input[data-sensor-eid]').forEach(sCb=>{
-    sCb.onchange=()=>{ updateParentsS(sCb); fn(collect()); };
-  });
-
-  // Initial indeterminate
-  el.querySelectorAll('input[data-sensor-eid]:checked').forEach(c=>updateParentsS(c));
+  AU.wireStepScope(el, t, { floor: 'data-sf-cb', group: 'data-sg-grp-cb', zone: 'data-sz-zone-cb', device: 'data-sensor-eid' });
 }
 
 

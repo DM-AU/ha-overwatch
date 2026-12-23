@@ -3,6 +3,28 @@
 All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions match `ha-overwatch/config.yaml`.
 
 ## [Unreleased]
+
+## [0.05.36.96] - 2026-12-24
+### Added
+- Automations follow the home (D-078). When a zone, group, floor or device is added, removed, moved or renamed, Overwatch updates the automations it affects in Home Assistant by itself, within seconds. Before, that happened only when someone opened the automation and saved it. The same goes for an alarm's lights and sirens set to follow its zones.
+- Automation Editor: a ticked floor, group or zone stays ticked and covers what is added to it later, in every list of tick boxes: zone, sensor and door triggers, armed conditions, and light, siren, camera and Arm/Disarm actions. Before, floors were never remembered, and a new zone or device showed its floor or group as only partly ticked.
+- Automation Editor: an automation that was changed in Home Assistant itself is marked in the list and is not updated by Overwatch. Saving it asks first, and "Export all" leaves it out.
+- Arm/Disarm action: "All zones, also any added later".
+
+### Changed
+- Ticking every zone one by one is not the same as ticking the floor or group: only the floor or group takes in later additions, as in the alarm editor. The floor or group then shows as partly ticked. Automations saved before stay as they are in Home Assistant until you save them or something in them changes; to have one take in new zones on a floor, tick that floor and save.
+
+### Fixed
+- An automation triggered by a group no longer starts twice for one detection, and starts for each zone in the group, also while another of its zones is still triggered.
+- "Zone armed" triggers and conditions on a group look at its zones. They looked at the group's own switch, which stays off when the zones are armed one by one.
+- With one of the trigger types unticked, a zone's doors still start the automation.
+- A light, siren or camera ticked by itself is kept when another zone is ticked as a whole. It was dropped on saving.
+- Ticking a single sensor under a zone in a zone trigger now does something: only that sensor starts the automation.
+- Camera view actions no longer send cameras to a service that cannot switch them, and offer zones that are in no group.
+- An automation whose zones have all been deleted does nothing.
+- The ON/OFF button only switches the automation. It also sent it again, which undid changes made in Home Assistant.
+- Renaming a zone or group updates automations also when the Automation Editor has not been opened, and no longer sends every automation again.
+- Saving an automation just after Overwatch starts no longer empties its device lists.
 ### Fixed
 - The automatic check no longer fails now and then when the random characters in its PIN test happen to contain the test PIN. The add-on itself is unchanged.
 

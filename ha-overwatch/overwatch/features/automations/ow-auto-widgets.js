@@ -15,7 +15,6 @@ AU.editorSection = editorSection;
 AU.emptyStepMsg = emptyStepMsg;
 AU.timeModeBtn = timeModeBtn;
 AU.btnStyle = btnStyle;
-AU.updateIndeterminateStates = updateIndeterminateStates;
 
 /* ════════════════════════════════════════════════════════════
  * SHARED WIDGETS
@@ -153,44 +152,6 @@ AU.selectStyle = `background:rgba(255,255,255,0.06);border:1px solid rgba(255,25
 AU.inputStyle  = `width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:#fff;padding:7px 10px;font-size:var(--text-small);outline:none;box-sizing:border-box;`;
 function btnStyle(bg,border,ghost=false){return `background:${bg};border:1px solid ${ghost?'rgba(255,255,255,0.1)':border};color:${ghost?'#aaa':'#fff'};border-radius:8px;padding:7px 14px;cursor:pointer;font-size:var(--text-small);font-weight:600;`;}
 
-/* ════════════════════════════════════════════════════════════
- * INDETERMINATE (PARTIAL) CHECKBOX STATE
- * Called after render and after any checkbox change.
- * Walks up from individual checkboxes to set indeterminate on
- * parent group/zone/floor checkboxes when only some children checked.
- * ═══════════════════════════════════════════════════════════ */
-function updateIndeterminateStates(root) {
-  if (!root) return;
-
-  // ── Zone group selector (zone event / zone arm triggers) ──
-  root.querySelectorAll('[data-grp-cb]').forEach(grpCb => {
-    const zoneCbs = [...(grpCb.closest('[data-zg-group]')?.querySelectorAll('[data-zone-cb]') || [])];
-    if (!zoneCbs.length) return;
-    const checkedCount = zoneCbs.filter(cb=>cb.checked).length;
-    grpCb.indeterminate = checkedCount > 0 && checkedCount < zoneCbs.length;
-    if (checkedCount === zoneCbs.length) grpCb.checked = true;
-    if (checkedCount === 0) grpCb.checked = false;
-  });
-
-  // ── Device action tree: handled by wireDeviceActionTree.updateParents() ─
-
-  // ── Sensor selector ────────────────────────────────────────
-  root.querySelectorAll('[data-sz-zone-cb]').forEach(zCb => {
-    const zid = zCb.dataset.szZoneCb;
-    const z = AU.zones().find(z=>z.id===zid);
-    if (!z) return;
-    const sensInputs = [...root.querySelectorAll('input[value]')]
-      .filter(cb=>(z.sensors||[]).includes(cb.value));
-    if (!sensInputs.length) return;
-    const n = sensInputs.filter(c=>c.checked).length;
-    zCb.indeterminate = n > 0 && n < sensInputs.length;
-    if (n === sensInputs.length) zCb.checked = true;
-    if (n === 0) zCb.checked = false;
-  });
-
-  // ── Arm/disarm: handled inline in wireActionFields for 'arm' type ─
-}
-
 function injectStyles(){
   if(document.getElementById('ow-auto-styles'))return;
   const s=document.createElement('style');s.id='ow-auto-styles';
@@ -226,16 +187,7 @@ function init(){
   reg();
 }
 
-// Re-push all OW automations to HA — called when zone/group names change so entity IDs update
-async function repushAll() {
-  if (!AU._automations.length) return;
-  logEvent?.('info', `Updating ${AU._automations.length} automation(s) after rename…`, 'system');
-  for (const a of AU._automations) {
-    try { await AU.pushToHA(a.draft); } catch(e) { console.warn('[OW-Auto] repush failed:', e); }
-  }
-}
-
-window.OW_Automations={toggle: AU.toggle,open: AU.open,close: AU.close,searchAutomations,repushAll,refreshEntityCache};
+window.OW_Automations={toggle: AU.toggle,open: AU.open,close: AU.close,searchAutomations,refreshEntityCache};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
 else init();
 })();

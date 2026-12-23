@@ -2,12 +2,14 @@
 /* HA Overwatch server routes: Overwatch automations, HA automations, HA registry and services, push and delete automation.
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
+const { homeForAutomations, editedInHA } = require("../core/automation-scopes");
+const S = require("../core/shared");
 let ctx;
-let DATA_DIR, URL, _automationTurnOffId, _haApiRequest, _isTurnOffAutomationConfig, automationsFileReader, buildHAAutomationSet, err, fs, getHAConfig, haRegistry, http, https, json, loadConfig, loadGroups, loadZones, path, readBody, refetchHARegistry, serverHaStates, waitForHARegistryRefresh;
+let DATA_DIR, URL, _automationTurnOffId, _haApiRequest, _isTurnOffAutomationConfig, automationsFileReader, buildHAAutomationSet, err, fs, getHAConfig, haRegistry, http, https, json, loadConfig, path, readBody, refetchHARegistry, serverHaStates, waitForHARegistryRefresh;
 
 function init(c) {
   ctx = c;
-  ({ DATA_DIR, URL, _automationTurnOffId, _haApiRequest, _isTurnOffAutomationConfig, automationsFileReader, buildHAAutomationSet, err, fs, getHAConfig, haRegistry, http, https, json, loadConfig, loadGroups, loadZones, path, readBody, refetchHARegistry, serverHaStates, waitForHARegistryRefresh } = c);
+  ({ DATA_DIR, URL, _automationTurnOffId, _haApiRequest, _isTurnOffAutomationConfig, automationsFileReader, buildHAAutomationSet, err, fs, getHAConfig, haRegistry, http, https, json, loadConfig, path, readBody, refetchHARegistry, serverHaStates, waitForHARegistryRefresh } = c);
 }
 
 async function handle(req, res, pathname, requestSearch, who) {
@@ -162,8 +164,14 @@ async function handle(req, res, pathname, requestSearch, who) {
       Object.values(serverHaStates).forEach(st => {
         if (st?.entity_id?.startsWith("automation.") && st.attributes?.id != null) liveStateById.set(String(st.attributes.id), st.state);
       });
+      const home = homeForAutomations();
+      const edited = a => {
+        const draft = a.variables?.ow_draft;
+        try { return !!draft && editedInHA(a, S.buildHAAutomation(draft, home.zones, home.groups, home.floors)); } catch { return false; }
+      };
       const visibleAutomations = fullAutomations
         .filter(a => !_isTurnOffAutomationConfig(a))
+        .map(a => (edited(a) ? { ...a, ow_edited: true } : a))
         .map(a => { const live = liveStateById.get(String(a.id)); return live ? { ...a, state: live } : a; });
       console.log(`[OW-Auto] ha-automations: found ${visibleAutomations.length} OW parent automations (${readFromDisk?"disk":"REST"}); hidden ${fullAutomations.length - visibleAutomations.length} generated child automations`);
       json(res, visibleAutomations);
@@ -256,7 +264,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       const auto = await readBody(req);
       const cfg  = getHAConfig(loadConfig());
       if (!cfg.ha_url && !process.env.SUPERVISOR_TOKEN) { err(res, "HA not configured", 503); return true; }
-      const haAutos = buildHAAutomationSet(auto, loadZones(), loadGroups());
+      const haAutos = buildHAAutomationSet(auto);
       const generatedIds = new Set(haAutos.map(a => String(a.id)));
       const staleTurnOffId = _automationTurnOffId(auto.id);
       let hostname, port, basePath, token, lib;

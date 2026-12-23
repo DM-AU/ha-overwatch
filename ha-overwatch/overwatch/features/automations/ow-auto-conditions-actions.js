@@ -97,7 +97,7 @@ function actionCard(a, idx, total) {
     inner = `
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">Sirens</label>
-        ${sirenTree.length ? AU.deviceActionTree(sirenTree, a.entity_ids||[], `act-sirens-${a.id}`, a) : '<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:6px;">No sirens in zones.</div>'}
+        ${sirenTree.length ? AU.deviceActionTree(sirenTree, `act-sirens-${a.id}`) : '<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:6px;">No sirens in zones.</div>'}
         ${extraSirens.length ? `<div style="margin-top:6px;"><label style="${AU.labelStyle}">Other sirens</label>${AU.searchableCheckboxList(a.entity_ids_extra||[],extraSirens,`act-sirens-extra-${a.id}`)}</div>` : ''}
       </div>
       <div><label style="${AU.labelStyle}">Action</label>
@@ -115,13 +115,13 @@ function actionCard(a, idx, total) {
       return !allZoneLightIds.has(e.entity_id) && !AU.isEntityGhostedAnywhere(e.entity_id);
     });
     inner = `
-      ${tree.length ? AU.deviceActionTree(tree, a.entity_ids_zone||[], `act-light-${a.id}`, a) : ''}
+      ${tree.length ? AU.deviceActionTree(tree, `act-light-${a.id}`) : ''}
       ${otherLights.length ? '<div style="margin-bottom:10px;">' +
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">' +
         '<button id="act-light-other-toggle-' + AU.escH(a.id) + '" style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:5px;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:2px 8px;">▶ Other lights from HA (' + otherLights.length + ')</button>' +
         '</div>' +
         '<div id="act-light-other-wrap-' + AU.escH(a.id) + '" style="display:none;max-height:180px;overflow-y:auto;border-radius:8px;">' +
-        AU.searchableCheckboxList([...new Set([...(a.entity_ids_other||[]), ...(a.entity_ids_zone||[]).filter(id=>otherLights.some(l=>l.entity_id===id))])], otherLights, 'act-light-other-' + a.id) +
+        AU.searchableCheckboxList([...new Set([...(a.entity_ids_other||[]), ...(a.entity_ids_zone||[]), ...(a.device_ids||[])])].filter(id=>otherLights.some(l=>l.entity_id===id)), otherLights, 'act-light-other-' + a.id) +
         '</div></div>' : ''}
       ${!tree.length&&!otherLights.length?`<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:8px;">No lights found in zones.</div>`:''}
       <div><label style="${AU.labelStyle}">Action</label>
@@ -145,7 +145,7 @@ function actionCard(a, idx, total) {
     inner = `
       <div style="margin-bottom:10px;">
         <label style="${AU.labelStyle}">Cameras</label>
-        ${camTree.length ? AU.deviceActionTree(camTree, a.entity_ids||[], `act-cam-${a.id}`, a) : `<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:6px;">No cameras in zones — search HA:</div>${AU.entityAutocomplete(`act-cam-ac-${a.id}`,a.entity_ids?.[0]||'','camera.*',null,['camera'])}`}
+        ${camTree.length ? AU.deviceActionTree(camTree, `act-cam-${a.id}`) : `<div style="color:#a9adb2;font-size:var(--text-note);margin-bottom:6px;">No cameras in zones — search HA:</div>${AU.entityAutocomplete(`act-cam-ac-${a.id}`,a.entity_ids?.[0]||'','camera.*',null,['camera'])}`}
       </div>
       <div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Action</label>
         <select id="act-cam-svc-${a.id}" style="${AU.selectStyle}">
@@ -170,7 +170,7 @@ function actionCard(a, idx, total) {
     // Build OW zone arm switches from zone/group hierarchy
     const armTree = AU.zoneGroupTree();
     // Also include master switch if it exists
-    const masterSwitch = AU.allEntities().find(e=>e.entity_id==='switch.overwatch_master');
+    const masterSwitch = AU.allEntities().find(e=>e.entity_id==='switch.overwatch_zone_master');
 
     function buildArmRows(tree) {
       let rows = '';
@@ -178,22 +178,17 @@ function actionCard(a, idx, total) {
         const isSel = (a.entity_ids||[]).includes(masterSwitch.entity_id);
         rows += '<label style="display:flex;align-items:center;gap:8px;padding:5px 6px;cursor:pointer;border-radius:5px;background:rgba(255,255,255,0.04);margin-bottom:4px;">' +
           '<input type="checkbox" data-arm-cb value="' + AU.escH(masterSwitch.entity_id) + '" ' + (isSel?'checked':'') + ' style="accent-color:#0064d2;">' +
-          '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">All Zones (master)</span>' +
+          '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">All zones, also any added later</span>' +
           AU.stateBadge(false, masterSwitch.state==='on', 'normal', 'arm') + '</label>';
       }
       tree.forEach(node=>{
         if (node.type==='floor') {
           const fCollapsed = !!AU._collapsedSteps['armf-'+node.id];
-          const allFloorEids = [
-            ...(node.groups||[]).map(g=>'switch.overwatch_zone_group_'+(AU.nameSlug(g.name)||g.id)),
-            ...(node.ungrouped||[]).map(z=>'switch.overwatch_zone_'+(AU.nameSlug(z.name)||z.id)),
-          ];
-          const fAllSel = allFloorEids.length && allFloorEids.every(e=>(a.entity_ids||[]).includes(e));
           rows += '<div>' +
             '<div style="display:flex;align-items:center;gap:5px;padding:4px 6px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;">' +
             '<button data-armf-collapse="' + AU.escH(node.id) + '" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">' + (fCollapsed?'▶':'▼') + '</button>' +
             '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
-            '<input type="checkbox" data-armf-cb value="' + AU.escH(node.id) + '" ' + (fAllSel?'checked':'') + ' style="accent-color:#0064d2;flex-shrink:0;">' +
+            '<input type="checkbox" data-armf-cb="' + AU.escH(node.id) + '" style="accent-color:#0064d2;flex-shrink:0;">' +
             '<span style="font-size:var(--text-note);font-weight:700;color:#aaa;">' + AU.escH(node.name) + '</span>' +
             '</label></div>';
           const armFlCh = (node.groups||[]).map(g=>buildGroupArmRow(g,12,node.id)).join('')+(node.ungrouped||[]).map(z=>buildZoneArmRow(z,12)).join('');
@@ -209,41 +204,29 @@ function actionCard(a, idx, total) {
     }
     function buildGroupArmRow(g, indent, floorId) {
       indent = indent || 6;
-      const slug = AU.nameSlug(g.name)||g.id;
-      const geid = 'switch.overwatch_zone_group_' + slug;
-      const isSel = (a.entity_ids||[]).includes(geid);
       const gKey = 'armg-'+g.id+(floorId?'-'+floorId:'');
-      const armGroupKey = g.id+(floorId?'-'+floorId:'');
       const gC = AU._collapsedSteps[gKey] !== false; // collapsed by default
       const memberZones = (g.zones||[]);
-      // Compute partial: some zones checked but not group switch itself
-      const zoneEids = memberZones.map(z=>'switch.overwatch_zone_'+(AU.nameSlug(z.name)||z.id));
-      const checkedZones = zoneEids.filter(e=>(a.entity_ids||[]).includes(e)).length;
-      const zoneRows = memberZones.map(z=>buildZoneArmRow(z, indent, OW_GroupFloors.split(AU.home(), g.id).group)).join('');
-      return '<div data-arm-group="'+AU.escH(armGroupKey)+'">' +
+      const zoneRows = memberZones.map(z=>buildZoneArmRow(z, indent)).join('');
+      return '<div>' +
         '<div style="display:flex;align-items:center;gap:5px;padding:3px 6px;padding-left:'+indent+'px;">' +
         (memberZones.length ? '<button data-armg-collapse="'+AU.escH(gKey)+'" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">'+(gC?'▶':'▼')+'</button>' : '<span style="width:14px;flex-shrink:0;"></span>') +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
-        '<input type="checkbox" data-arm-grp-cb="'+AU.escH(armGroupKey)+'" data-arm-grp-eid="'+AU.escH(geid)+'" '+( isSel?'checked':'')+' style="accent-color:#0064d2;flex-shrink:0;">' +
+        '<input type="checkbox" data-arm-grp-cb="'+AU.escH(g.id)+'" style="accent-color:#0064d2;flex-shrink:0;">' +
         '<span style="font-size:var(--text-small);font-weight:600;color:#ccc;">' + AU.escH(g.name) + '</span>' +
         AU.stateBadge(false, g.armed, 'normal', 'arm') +
         '</label></div>' +
         '<div data-ow-children="'+AU.escH(gKey)+'"' + (gC?' style="display:none"':'') + '>' + zoneRows + '</div>' +
         '</div>';
     }
-    function buildZoneArmRow(z, groupIndent, groupId) {
+    function buildZoneArmRow(z, groupIndent) {
       // indent: same as group, then add spacer for button + extra step
       const indent = groupIndent || 6;
-      const slug = AU.nameSlug(z.name)||z.id;
-      const eid = 'switch.overwatch_zone_' + slug;
-      const parentGroup = AU.groups().find(gr => gr.id === groupId);
-      const parentGroupEid = parentGroup ? 'switch.overwatch_zone_group_' + (AU.nameSlug(parentGroup.name)||parentGroup.id) : '';
-      const isSel = (a.entity_ids||[]).includes(eid) || (!!parentGroupEid && (a.entity_ids||[]).includes(parentGroupEid));
       // padding-left = group indent + 14px (button) + 10px (step) = indent+24
       return '<div style="display:flex;align-items:center;padding:2px 6px;padding-left:'+(indent+14)+'px;">' +
         '<span style="width:14px;flex-shrink:0;"></span>' +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;">' +
-        '<input type="checkbox" data-arm-zone-cb="'+AU.escH(eid)+'" data-arm-group-id="'+AU.escH(groupId||'')+'" '+( isSel?'checked':'')+' style="accent-color:#0064d2;flex-shrink:0;">' +
+        '<input type="checkbox" data-arm-zone-cb="'+AU.escH(z.id)+'" style="accent-color:#0064d2;flex-shrink:0;">' +
         '<span style="font-size:var(--text-note);color:#bbb;">' + AU.escH(z.name||z.id) + '</span>' +
         AU.stateBadge(false, AU.zoneArmed(z), 'normal', 'arm') +
         '</label></div>';
@@ -282,9 +265,11 @@ function actionCard(a, idx, total) {
       const sw = findSw(camSwitchId(camId));
       return sw ? { entity_id: sw.entity_id, name: camName(camId), source: camId, state: sw.state } : null;
     }).filter(Boolean);
-    const floorList = AU.ow().floors || [];
-    const firstFloorId = floorList[0]?.id;
-    const belongsToFloor = (z, f) => z && (z.floor_id === f.id || (!z.floor_id && f.id === firstFloorId));
+    const floors = AU.ow().floors || [], floorList = floors.length ? floors : [{ id:'', name:'All zones' }];
+    const firstFloorId = floorList[0].id;
+    const belongsToFloor = (z, f) => z && (!floors.length || z.floor_id === f.id || (!z.floor_id && f.id === firstFloorId));
+    const groupedZones = new Set(AU.groups().flatMap(g => g.zone_ids || []));
+    const zoneInfo = z => ({ id:z.id, name:z.name || z.id, sw:findSw(`switch.overwatch_camera_zone_${z.id}`, `switch.overwatch_camera_zone_${objectSlug(z)}`), cameras:zoneCamRows(z) });
     const selected = a.entity_ids || [];
     const masterSw = findSw('switch.overwatch_camera_all');
     const floorRows = floorList.map(f => {
@@ -293,10 +278,11 @@ function actionCard(a, idx, total) {
         const gZones = (g.zone_ids || []).map(id => AU.zones().find(z=>z.id===id)).filter(z => belongsToFloor(z, f));
         if (!gZones.length) return null;
         const gsw = findSw(`switch.overwatch_camera_group_${g.id}`, `switch.overwatch_camera_group_${objectSlug(g)}`);
-        return { id:g.id, name:g.name || g.id, sw:gsw, zones:gZones.map(z => ({ id:z.id, name:z.name || z.id, sw:findSw(`switch.overwatch_camera_zone_${z.id}`, `switch.overwatch_camera_zone_${objectSlug(z)}`), cameras:zoneCamRows(z) })) };
+        return { id:g.id, name:g.name || g.id, sw:gsw, zones:gZones.map(zoneInfo) };
       }).filter(Boolean);
-      return { id:f.id, name:f.name || f.id, sw:floorSw, groups:groupRows };
-    }).filter(f => f.groups.length);
+      const loose = AU.zones().filter(z => !groupedZones.has(z.id) && belongsToFloor(z, f)).map(zoneInfo).filter(z => z.cameras.length);
+      return { id:f.id, name:f.name || f.id, sw:floorSw, groups:groupRows, zones:loose };
+    }).filter(f => f.groups.length || f.zones.length);
     const renderCamCb = (entityId, checked, extraAttrs='') => `<input type="checkbox" data-camview-cb value="${AU.escH(entityId)}" ${extraAttrs} ${checked?'checked':''} style="accent-color:#0064d2;flex-shrink:0;">`;
     inner = `
       <div style="margin-bottom:10px;">
@@ -307,19 +293,20 @@ function actionCard(a, idx, total) {
             const fCollapsed=!!AU._collapsedSteps['cvf-'+fl.id];
             const fVal = fl.sw?.entity_id || '';
             const fChecked = fVal && selected.includes(fVal);
+            const zoneHtml = (z, parentChecked) => {
+              const zC = AU._collapsedSteps['cvz-'+z.id]!==false;
+              const zVal = z.sw?.entity_id || '';
+              const zChecked = parentChecked || (zVal && selected.includes(zVal));
+              const camsHtml = z.cameras.map(cam => `<div data-cv-camera-row style="display:flex;align-items:center;padding:2px 6px 2px 46px;"><span style="width:12px;flex-shrink:0;"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${renderCamCb(cam.entity_id, zChecked || selected.includes(cam.entity_id), 'data-cv-camera-cb')}<span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(cam.name)}</span>${AU.entityStateBadge(cam.entity_id, cam.state, 'small')}</label></div>`).join('');
+              return `<div data-cv-zone="${AU.escH(z.id)}"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px 2px 30px;">${z.cameras.length?`<button data-cvz-collapse="${AU.escH(z.id)}" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">${zC?'▶':'▼'}</button>`:'<span style="width:12px;"></span>'}<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${zVal?renderCamCb(zVal, zChecked, 'data-cv-zone-cb'):'<input type="checkbox" data-cv-zone-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(z.name)}</span>${zVal?'<span style="font-size:var(--text-note);color:#a9adb2;">zone</span>':''}</label></div><div data-ow-children="cvz-${AU.escH(z.id)}"${zC?' style="display:none"':''}>${camsHtml}</div></div>`;
+            };
             const groupsHtml = fl.groups.map(g=>{
               const gC = AU._collapsedSteps['cvg-'+fl.id+'-'+g.id]!==false;
               const gVal = g.sw?.entity_id || '';
               const gChecked = fChecked || (gVal && selected.includes(gVal));
-              const zonesHtml = g.zones.map(z=>{
-                const zC = AU._collapsedSteps['cvz-'+z.id]!==false;
-                const zVal = z.sw?.entity_id || '';
-                const zChecked = gChecked || (zVal && selected.includes(zVal));
-                const camsHtml = z.cameras.map(cam => `<div data-cv-camera-row style="display:flex;align-items:center;padding:2px 6px 2px 46px;"><span style="width:12px;flex-shrink:0;"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${renderCamCb(cam.entity_id, zChecked || selected.includes(cam.entity_id), 'data-cv-camera-cb')}<span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(cam.name)}</span>${AU.entityStateBadge(cam.entity_id, cam.state, 'small')}</label></div>`).join('');
-                return `<div data-cv-zone="${AU.escH(z.id)}"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px 2px 30px;">${z.cameras.length?`<button data-cvz-collapse="${AU.escH(z.id)}" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">${zC?'▶':'▼'}</button>`:'<span style="width:12px;"></span>'}<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${zVal?renderCamCb(zVal, zChecked, 'data-cv-zone-cb'):'<input type="checkbox" data-cv-zone-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(z.name)}</span>${zVal?'<span style="font-size:var(--text-note);color:#a9adb2;">zone</span>':''}</label></div><div data-ow-children="cvz-${AU.escH(z.id)}"${zC?' style="display:none"':''}>${camsHtml}</div></div>`;
-              }).join('');
+              const zonesHtml = g.zones.map(z=>zoneHtml(z, gChecked)).join('');
               return `<div data-cv-group="${AU.escH(g.id)}"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px 2px 14px;">${g.zones.length?`<button data-cvg-collapse="${AU.escH(fl.id+'-'+g.id)}" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">${gC?'▶':'▼'}</button>`:'<span style="width:12px;"></span>'}<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${gVal?renderCamCb(gVal, gChecked, 'data-cv-group-cb'):'<input type="checkbox" data-cv-group-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:var(--text-note);font-weight:600;color:#ccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(g.name)}</span>${gVal?'<span style="font-size:var(--text-note);color:#a9adb2;">group</span>':''}</label></div><div data-ow-children="cvg-${AU.escH(fl.id+'-'+g.id)}"${gC?' style="display:none"':''}>${zonesHtml}</div></div>`;
-            }).join('');
+            }).join('') + fl.zones.map(z=>zoneHtml(z, fChecked)).join('');
             return `<div data-cv-floor="${AU.escH(fl.id)}"><div style="display:flex;align-items:center;gap:5px;padding:3px 6px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;"><button data-cvf-collapse="${AU.escH(fl.id)}" style="background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;">${fCollapsed?'▶':'▼'}</button><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;">${fVal?renderCamCb(fVal, fChecked, 'data-cv-floor-cb'):'<input type="checkbox" data-cv-floor-cb style="accent-color:#0064d2;flex-shrink:0;">'}<span style="font-size:var(--text-note);font-weight:700;color:#aaa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${AU.escH(fl.name)}</span>${fVal?'<span style="font-size:var(--text-note);color:#a9adb2;">floor</span>':''}</label></div><div data-ow-children="cvf-${AU.escH(fl.id)}"${fCollapsed?' style="display:none"':''}>${groupsHtml}</div></div>`;
           }).join('')}
           ${!floorRows.length && !masterSw ? '<div style="color:#a9adb2;font-size:var(--text-note);">No OW camera view switches found.</div>' : ''}

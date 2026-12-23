@@ -59,7 +59,7 @@ const build = d => S.buildHAAutomation({ id: "x", name: "X", triggers: [], condi
 const ids = (type, g) => build({ triggers: [{ id: "t", type, state: "armed", event: "triggered", group_ids: [g] }] }).triggers[0].entity_id;
 assert.deepStrictEqual(ids("zone", down), ["binary_sensor.overwatch_zone_den_triggered"]);
 assert.deepStrictEqual(ids("zone_arm", up), ["switch.overwatch_zone_hall", "switch.overwatch_zone_store"]);
-assert.deepStrictEqual(ids("zone_arm", "house"), ["switch.overwatch_zone_group_house"]);
+assert.deepStrictEqual(ids("zone_arm", "house"), ["hall", "store", "den"].map(z => `switch.overwatch_zone_${z}`), "zones are the truth, not the group's own switch");
 assert.deepStrictEqual(build({ conditions: [{ id: "c", type: "zone_arm", state: "armed", group_ids: [down] }] }).conditions.map(c => c.entity_id), ["switch.overwatch_zone_den"]);
 const lights = g => JSON.stringify(build({ actions: [{ id: "a", type: "light", service: "turn_on", group_ids: [g] }] }).actions).match(/light\.(?!turn)\w+/g);
 assert.deepStrictEqual([lights(down), lights(up), lights("house")], [["light.den"], ["light.hall", "light.store"], ["light.hall", "light.store", "light.den"]]);

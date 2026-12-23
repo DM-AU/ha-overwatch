@@ -24,31 +24,28 @@ AU.wireActionFields = wireActionFields;
 AU.TREE_BASE  = 4;   // px left-padding for floor header
 AU.TREE_STEP  = 16;  // px indent per depth level
 
-function deviceActionTree(tree, selectedIds, baseId, scope = {}) {
-  const selectedFloors = scope.floor_ids || [], selectedGroups = scope.group_ids || [], selectedZones = scope.zone_ids || [];
-  function allDevIds(node){ if(node.devices)return node.devices.map(d=>d.entity_id); if(node.zones)return node.zones.flatMap(z=>(z.devices||[]).map(d=>d.entity_id)); return [...(node.groups||[]).flatMap(g=>(g.zones||[]).flatMap(z=>(z.devices||[]).map(d=>d.entity_id))), ...(node.ungrouped||[]).flatMap(z=>(z.devices||[]).map(d=>d.entity_id))]; }
-  function nodeZoneIds(node){ if(node.devices)return [node.id].filter(Boolean); if(node.zones)return (node.zones||[]).map(z=>z.id); return [...(node.groups||[]).flatMap(g=>(g.zones||[]).map(z=>z.id)), ...(node.ungrouped||[]).map(z=>z.id)].filter(Boolean); }
-  function nodeGroupIds(node){ if(node.groups)return (node.groups||[]).map(g=>g.id); return node.type==='group'?[node.id]:[]; }
-  function isFull(node,type){ if(type==='floor'&&selectedFloors.includes(node.id))return true; if(type==='group'&&OW_GroupFloors.chosen(AU.home(),selectedGroups,node.id))return true; if(type==='zone'&&selectedZones.includes(node.id))return true; const ids=allDevIds(node); return ids.length>0&&ids.every(id=>selectedIds.includes(id)); }
-  function isPartial(node,type){ if(isFull(node,type))return false; return allDevIds(node).some(id=>selectedIds.includes(id))||nodeZoneIds(node).some(id=>selectedZones.includes(id))||nodeGroupIds(node).some(id=>OW_GroupFloors.chosen(AU.home(),selectedGroups,id)); }
+function deviceActionTree(tree, baseId) {
   function collapseBtn(key,dataAttr,collapsed,extraData){ return '<button '+dataAttr+'="'+key+'"'+(extraData||'')+' style="flex-shrink:0;background:none;border:none;color:#a9adb2;cursor:pointer;font-size:var(--text-note);padding:0 2px;line-height:1;">'+(collapsed?'▶':'▼')+'</button>'; }
-  function renderDevice(d,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,sel=selectedIds.includes(d.entity_id),badge=AU.entityStateBadge(d.entity_id,d.state,'small'); return '<div data-dl-device data-scbl-item data-scbl-label="'+AU.escH(d.name+' '+d.entity_id)+'" style="display:flex;align-items:center;gap:6px;padding:2px 6px;padding-left:'+pad+'px;"><span style="flex-shrink:0;width:14px;"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dl-cb="'+AU.escH(d.entity_id)+'" data-base-id="'+AU.escH(baseId)+'" '+(sel?'checked':'')+' style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:48%;">'+AU.escH(d.name)+'</span>'+badge+'</label></div>'; }
-  function renderZone(zone,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,key='dlz-'+zone.id+'-'+baseId,collapsed=AU._collapsedSteps[key]!==false,full=isFull(zone,'zone'),part=isPartial(zone,'zone'); const devHtml=(zone.devices||[]).map(d=>renderDevice(d,depth+1)).join(''); const empty=(!zone.devices||!zone.devices.length)?'<span style="font-size:var(--text-note);color:#a9adb2;margin-left:4px;">empty</span>':''; return '<div data-dl-zone="'+AU.escH(zone.id)+'" data-base-id="'+AU.escH(baseId)+'"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px;padding-left:'+pad+'px;">'+(zone.devices?.length?collapseBtn(key,'data-dlz-collapse',collapsed,' data-base-id="'+AU.escH(baseId)+'"'):'<span style="flex-shrink:0;width:14px;"></span>')+'<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dlz-cb="'+AU.escH(zone.id)+'" data-base-id="'+AU.escH(baseId)+'" '+(full?'checked':'')+' data-partial="'+(part?'1':'0')+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+AU.escH(zone.name||zone.id)+'</span>'+empty+'</label></div><div data-ow-children="'+AU.escH(key)+'"'+(collapsed?' style="display:none"':'')+'>'+devHtml+'</div></div>'; }
-  function renderGroup(g,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,key='dlg-'+g.id+'-'+baseId,collapsed=AU._collapsedSteps[key]!==false,full=isFull(g,'group'),part=isPartial(g,'group'),zonesHtml=(g.zones||[]).map(z=>renderZone(z,depth+1)).join(''); return '<div data-dl-group="'+AU.escH(g.id)+'" data-base-id="'+AU.escH(baseId)+'"><div style="display:flex;align-items:center;gap:5px;padding:3px 6px;padding-left:'+pad+'px;">'+((g.zones?.length)?collapseBtn(key,'data-dlg-collapse',collapsed,' data-base-id="'+AU.escH(baseId)+'"'):'<span style="flex-shrink:0;width:14px;"></span>')+'<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dlg-cb="'+AU.escH(g.id)+'" data-base-id="'+AU.escH(baseId)+'" '+(full?'checked':'')+' data-partial="'+(part?'1':'0')+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);font-weight:600;color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+AU.escH(g.name||g.id)+'</span></label></div><div data-ow-children="'+AU.escH(key)+'"'+(collapsed?' style="display:none"':'')+'>'+zonesHtml+'</div></div>'; }
-  function renderFloor(f,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,key='dlf-'+f.id+'-'+baseId,collapsed=!!AU._collapsedSteps[key],full=isFull(f,'floor'),part=isPartial(f,'floor'),html=(f.groups||[]).map(g=>renderGroup(g,depth+1)).join('')+(f.ungrouped||[]).map(z=>renderZone(z,depth+1)).join(''); return '<div data-dl-floor="'+AU.escH(f.id)+'" data-base-id="'+AU.escH(baseId)+'"><div style="display:flex;align-items:center;gap:5px;padding:3px 6px;padding-left:'+pad+'px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;">'+collapseBtn(key,'data-dlf-collapse',collapsed,' data-base-id="'+AU.escH(baseId)+'"')+'<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dlf-cb="'+AU.escH(f.id)+'" data-base-id="'+AU.escH(baseId)+'" '+(full?'checked':'')+' data-partial="'+(part?'1':'0')+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);font-weight:700;color:#aaa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+AU.escH(f.name||f.id)+'</span></label></div><div data-ow-children="'+AU.escH(key)+'"'+(collapsed?' style="display:none"':'')+'>'+html+'</div></div>'; }
+  function renderDevice(d,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,badge=AU.entityStateBadge(d.entity_id,d.state,'small'); return '<div data-dl-device data-scbl-item data-scbl-label="'+AU.escH(d.name+' '+d.entity_id)+'" style="display:flex;align-items:center;gap:6px;padding:2px 6px;padding-left:'+pad+'px;"><span style="flex-shrink:0;width:14px;"></span><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dl-cb="'+AU.escH(d.entity_id)+'" data-base-id="'+AU.escH(baseId)+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:48%;">'+AU.escH(d.name)+'</span>'+badge+'</label></div>'; }
+  function renderZone(zone,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,key='dlz-'+zone.id+'-'+baseId,collapsed=AU._collapsedSteps[key]!==false; const devHtml=(zone.devices||[]).map(d=>renderDevice(d,depth+1)).join(''); const empty=(!zone.devices||!zone.devices.length)?'<span style="font-size:var(--text-note);color:#a9adb2;margin-left:4px;">empty</span>':''; return '<div data-dl-zone="'+AU.escH(zone.id)+'" data-base-id="'+AU.escH(baseId)+'"><div style="display:flex;align-items:center;gap:5px;padding:2px 6px;padding-left:'+pad+'px;">'+(zone.devices?.length?collapseBtn(key,'data-dlz-collapse',collapsed,' data-base-id="'+AU.escH(baseId)+'"'):'<span style="flex-shrink:0;width:14px;"></span>')+'<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dlz-cb="'+AU.escH(zone.id)+'" data-base-id="'+AU.escH(baseId)+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+AU.escH(zone.name||zone.id)+'</span>'+empty+'</label></div><div data-ow-children="'+AU.escH(key)+'"'+(collapsed?' style="display:none"':'')+'>'+devHtml+'</div></div>'; }
+  function renderGroup(g,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,key='dlg-'+g.id+'-'+baseId,collapsed=AU._collapsedSteps[key]!==false,zonesHtml=(g.zones||[]).map(z=>renderZone(z,depth+1)).join(''); return '<div data-dl-group="'+AU.escH(g.id)+'" data-base-id="'+AU.escH(baseId)+'"><div style="display:flex;align-items:center;gap:5px;padding:3px 6px;padding-left:'+pad+'px;">'+((g.zones?.length)?collapseBtn(key,'data-dlg-collapse',collapsed,' data-base-id="'+AU.escH(baseId)+'"'):'<span style="flex-shrink:0;width:14px;"></span>')+'<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dlg-cb="'+AU.escH(g.id)+'" data-base-id="'+AU.escH(baseId)+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);font-weight:600;color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+AU.escH(g.name||g.id)+'</span></label></div><div data-ow-children="'+AU.escH(key)+'"'+(collapsed?' style="display:none"':'')+'>'+zonesHtml+'</div></div>'; }
+  function renderFloor(f,depth){ const pad=AU.TREE_BASE+depth*AU.TREE_STEP,key='dlf-'+f.id+'-'+baseId,collapsed=!!AU._collapsedSteps[key],html=(f.groups||[]).map(g=>renderGroup(g,depth+1)).join('')+(f.ungrouped||[]).map(z=>renderZone(z,depth+1)).join(''); return '<div data-dl-floor="'+AU.escH(f.id)+'" data-base-id="'+AU.escH(baseId)+'"><div style="display:flex;align-items:center;gap:5px;padding:3px 6px;padding-left:'+pad+'px;background:rgba(255,255,255,0.03);border-radius:4px;margin-bottom:2px;">'+collapseBtn(key,'data-dlf-collapse',collapsed,' data-base-id="'+AU.escH(baseId)+'"')+'<label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;"><input type="checkbox" data-dlf-cb="'+AU.escH(f.id)+'" data-base-id="'+AU.escH(baseId)+'" style="accent-color:#0064d2;flex-shrink:0;"><span style="font-size:var(--text-note);font-weight:700;color:#aaa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+AU.escH(f.name||f.id)+'</span></label></div><div data-ow-children="'+AU.escH(key)+'"'+(collapsed?' style="display:none"':'')+'>'+html+'</div></div>'; }
   function renderNode(node,depth){ if(node.type==='floor')return renderFloor(node,depth); if(node.type==='group')return renderGroup(node,depth); if(node.type==='ungrouped')return (node.zones||[]).map(z=>renderZone(z,depth)).join(''); return renderZone(node,depth); }
-  return '<div class="ow-scbl" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;overflow:hidden;margin-bottom:8px;"><div style="padding:4px;">'+tree.map(n=>renderNode(n,0)).join('')+'</div></div>';
+  return '<div id="'+AU.escH(baseId)+'" class="ow-scbl" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;overflow:hidden;margin-bottom:8px;"><div style="padding:4px;">'+tree.map(n=>renderNode(n,0)).join('')+'</div></div>';
 }
-function wireDeviceActionTree(selectedIds,onUpdate,baseId){
-  const el=AU._panelEl;if(!el)return;const rootSel='[data-base-id="'+CSS.escape(baseId)+'"]';const boxes=sel=>[...el.querySelectorAll(sel+rootSel)];
-  const collectDeviceIds=()=>boxes('[data-dl-cb]').filter(c=>c.checked).map(c=>c.dataset.dlCb);const collectScopeIds=attr=>boxes('['+attr+']').filter(c=>c.checked).map(c=>c.getAttribute(attr));
-  function recomputeBox(container, childSel, cbSel){const cb=container.querySelector(':scope > div '+cbSel+rootSel); if(!cb)return; const kids=[...container.querySelectorAll(childSel+rootSel)]; if(!kids.length){cb.indeterminate=false;return;} const checked=kids.filter(k=>k.checked).length, partial=kids.some(k=>k.indeterminate); cb.indeterminate=(checked>0&&checked<kids.length)||partial; if(checked===kids.length&&!partial)cb.checked=true; else if(checked===0&&!partial)cb.checked=false;}
-  function updatePartialStates(){boxes('[data-dlz-cb], [data-dlg-cb], [data-dlf-cb]').forEach(cb=>{cb.indeterminate=cb.dataset.partial==='1'&&!cb.checked;}); [...el.querySelectorAll('[data-dl-zone]'+rootSel)].forEach(z=>recomputeBox(z,'[data-dl-cb]','[data-dlz-cb]')); [...el.querySelectorAll('[data-dl-group]'+rootSel)].forEach(g=>recomputeBox(g,'[data-dlz-cb], [data-dl-cb]','[data-dlg-cb]')); [...el.querySelectorAll('[data-dl-floor]'+rootSel)].forEach(f=>recomputeBox(f,'[data-dlg-cb], [data-dlz-cb], [data-dl-cb]','[data-dlf-cb]'));}
-  function emit(){updatePartialStates();onUpdate(collectDeviceIds(),{floor_ids:collectScopeIds('data-dlf-cb'),group_ids:collectScopeIds('data-dlg-cb'),zone_ids:collectScopeIds('data-dlz-cb')});}
-  function wireCollapse(selector,dataName,prefix){boxes(selector).forEach(btn=>{btn.onclick=e=>{e.stopPropagation();e.preventDefault();const key=prefix+btn.getAttribute(dataName)+'-'+baseId;const ch=btn.parentElement?.nextElementSibling;const isOpen=ch&&ch.style.display!=='none';AU._collapsedSteps[key]=isOpen;if(ch)ch.style.display=isOpen?'none':'';btn.textContent=isOpen?'▶':'▼';};});}
-  function setDescendants(container,checked){container.querySelectorAll('[data-dl-cb]'+rootSel+', [data-dlz-cb]'+rootSel+', [data-dlg-cb]'+rootSel).forEach(c=>{c.checked=checked;c.indeterminate=false;c.dataset.partial='0';});}
-  wireCollapse('[data-dlf-collapse]','data-dlf-collapse','dlf-');wireCollapse('[data-dlg-collapse]','data-dlg-collapse','dlg-');wireCollapse('[data-dlz-collapse]','data-dlz-collapse','dlz-');
-  boxes('[data-dlf-cb]').forEach(cb=>cb.onchange=()=>{const box=cb.closest('[data-dl-floor]');if(box)setDescendants(box,cb.checked);emit();}); boxes('[data-dlg-cb]').forEach(cb=>cb.onchange=()=>{const box=cb.closest('[data-dl-group]');if(box)setDescendants(box,cb.checked);emit();}); boxes('[data-dlz-cb]').forEach(cb=>cb.onchange=()=>{const box=cb.closest('[data-dl-zone]');if(box)box.querySelectorAll('[data-dl-cb]'+rootSel).forEach(c=>c.checked=cb.checked);cb.indeterminate=false;cb.dataset.partial='0';emit();}); boxes('[data-dl-cb]').forEach(cb=>cb.onchange=emit); updatePartialStates();
+function wireDeviceActionTree(a, baseId) {
+  const el = AU._panelEl?.querySelector(`#${CSS.escape(baseId)}`);
+  if (!el) return;
+  ['data-dlf-collapse', 'data-dlg-collapse', 'data-dlz-collapse'].forEach(attr => el.querySelectorAll(`[${attr}]`).forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation(); e.preventDefault();
+      const ch = btn.parentElement?.nextElementSibling, isOpen = ch && ch.style.display !== 'none';
+      AU._collapsedSteps[btn.getAttribute(attr)] = isOpen;
+      if (ch) ch.style.display = isOpen ? 'none' : '';
+      btn.textContent = isOpen ? '\u25B6' : '\u25BC';
+    };
+  }));
+  AU.wireStepScope(el, a, { floor: 'data-dlf-cb', group: 'data-dlg-cb', zone: 'data-dlz-cb', device: 'data-dl-cb' }, () => showSummary(a));
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -65,8 +62,8 @@ function wireTriggerFields(t) {
     }
     else AU.wireSelect(`trig-armstate-${t.id}`,v=>t.state=v);
   }
-  if (t.type==='sensor') { AU.wireSensorHierarchicalSelector(`trig-sensor-${t.id}`,ids=>t.entity_ids=ids); AU.wireSelect(`trig-sensorstate-${t.id}`,v=>t.state=v); }
-  if (t.type==='door')   { AU.wireSensorHierarchicalSelector(`trig-door-${t.id}`,ids=>t.entity_ids=ids);   AU.wireSelect(`trig-doorstate-${t.id}`,v=>t.state=v); }
+  if (t.type==='sensor') { AU.wireSensorHierarchicalSelector(t, `trig-sensor-${t.id}`); AU.wireSelect(`trig-sensorstate-${t.id}`,v=>t.state=v); }
+  if (t.type==='door')   { AU.wireSensorHierarchicalSelector(t, `trig-door-${t.id}`);   AU.wireSelect(`trig-doorstate-${t.id}`,v=>t.state=v); }
   if (t.type==='person') { AU.wireSelect(`trig-personstate-${t.id}`,v=>t.state=v); AU.wireSearchableCheckbox(`trig-person-${t.id}`,ids=>t.entity_ids=ids); AU.wireAutocomplete(`trig-person-ac-${t.id}`,v=>t.entity_ids=v?[v]:[]); }
   if (t.type==='device') { AU.wireSelect(`trig-devicestate-${t.id}`,v=>t.state=v); AU.wireSearchableCheckbox(`trig-device-${t.id}`,ids=>t.entity_ids=ids); AU.wireAutocomplete(`trig-device-ac-${t.id}`,v=>t.entity_ids=v?[v]:[]); }
   if (t.type==='entity') { AU.wireAutocomplete(`trig-entity-ac-${t.id}`,v=>t.entity_id=v); AU.wireInput(`trig-to-${t.id}`,v=>t.to=v); }
@@ -134,19 +131,25 @@ function mountNotifyOptions(a) {
       a.target = options.targets[0] || '';
       showSummary(a);
     },
-    test: () => ({ automation: a.title || AU._draft.name || 'Automation', zone_ids: (AU._draft.triggers || []).flatMap(t => t.zone_ids || []), camera: options.picture ? options.camera : '' }),
+    test: () => ({ automation: a.title || AU._draft.name || 'Automation', zone_ids: (AU._draft.triggers || []).filter(t => ['zone', 'zone_arm'].includes(t.type)).flatMap(t => AU.stepZones(t).map(z => z.id)), camera: options.picture ? options.camera : '' }),
   });
 }
 
 function wireActionFields(a) {
   if (a.type==='siren') {
-    wireDeviceActionTree(a.entity_ids||[], (ids,scope)=>{ a.entity_ids=ids; a.floor_ids=scope.floor_ids; a.group_ids=scope.group_ids; a.zone_ids=scope.zone_ids; }, `act-sirens-${a.id}`);
+    wireDeviceActionTree(a, `act-sirens-${a.id}`);
     AU.wireSearchableCheckbox(`act-sirens-extra-${a.id}`,ids=>a.entity_ids_extra=ids);
     AU.wireSelect(`act-siren-svc-${a.id}`,v=>a.service=v);
   }
   if (a.type==='light') {
-    wireDeviceActionTree(a.entity_ids_zone||[], (ids,scope)=>{ a.entity_ids_zone=ids; a.floor_ids=scope.floor_ids; a.group_ids=scope.group_ids; a.zone_ids=scope.zone_ids; }, `act-light-${a.id}`);
-    AU.wireSearchableCheckbox(`act-light-other-${a.id}`,ids=>a.entity_ids_other=ids);
+    wireDeviceActionTree(a, `act-light-${a.id}`);
+    AU.wireSearchableCheckbox(`act-light-other-${a.id}`,ids=>{
+      // Lights in no zone are kept in one list, also those an older version kept with the zones' lights.
+      const inZones=new Set(AU.zones().flatMap(z=>z.lights||[]));
+      a.entity_ids_other=ids;
+      ['entity_ids_zone','device_ids'].forEach(k=>{if(a[k])a[k]=a[k].filter(id=>inZones.has(id));});
+      showSummary(a);
+    });
     const otherToggle=AU._panelEl?.querySelector(`#act-light-other-toggle-${a.id}`);
     const otherWrap=AU._panelEl?.querySelector(`#act-light-other-wrap-${a.id}`);
     if(otherToggle&&otherWrap) otherToggle.onclick=()=>{
@@ -157,7 +160,7 @@ function wireActionFields(a) {
     AU.wireSelect(`act-light-svc-${a.id}`,v=>a.service=v);
   }
   if (a.type==='camera') {
-    wireDeviceActionTree(a.entity_ids||[], (ids,scope)=>{ a.entity_ids=ids; a.floor_ids=scope.floor_ids; a.group_ids=scope.group_ids; a.zone_ids=scope.zone_ids; }, `act-cam-${a.id}`);
+    wireDeviceActionTree(a, `act-cam-${a.id}`);
     AU.wireAutocomplete(`act-cam-ac-${a.id}`,v=>a.entity_ids=v?[v]:[]);
     AU.wireSelect(`act-cam-svc-${a.id}`,v=>a.service=v);
   }
@@ -197,86 +200,11 @@ function wireActionFields(a) {
     });
 
     const armBox=AU._panelEl?.querySelector(`#act-arm-zones-${a.id}`);
-    if(armBox) {
-      function collectArmIds() {
-        // Collect all checked boxes — both group switches and zone switches
-        // A group's switch acts on all its floors, so it needs the group ticked on each of them; its zones are listed anyway.
-        const groupBoxes=[...armBox.querySelectorAll('[data-arm-grp-cb]')];
-        const grpIds=groupBoxes.map(c=>c.dataset.armGrpEid).filter(eid=>eid&&groupBoxes.every(c=>c.dataset.armGrpEid!==eid||c.checked));
-        const zoneIds=[...armBox.querySelectorAll('[data-arm-zone-cb]:checked')].map(c=>c.dataset.armZoneCb).filter(Boolean);
-        const masterIds=[...armBox.querySelectorAll('[data-arm-cb]:checked')].map(c=>c.value).filter(Boolean);
-        return [...new Set([...grpIds,...zoneIds,...masterIds])];
-      }
-      function updateArmIndeterminate() {
-        // Group level: check if some but not all zone checkboxes are checked
-        armBox.querySelectorAll('[data-arm-group]').forEach(grpDiv=>{
-          const gid=grpDiv.dataset.armGroup;
-          const grpCb=grpDiv.querySelector(`[data-arm-grp-cb="${CSS.escape(gid)}"]`);
-          if(!grpCb)return;
-          const zoneCbs=[...grpDiv.querySelectorAll('[data-arm-zone-cb]')];
-          if(!zoneCbs.length)return;
-          const checked=zoneCbs.filter(c=>c.checked).length;
-          grpCb.indeterminate = checked>0 && checked<zoneCbs.length;
-          if(grpCb.indeterminate) grpCb.checked = false;
-          else grpCb.checked = checked===zoneCbs.length;
-        });
-        // Floor level: check if some but not all group+zone checkboxes are checked
-        armBox.querySelectorAll('[data-armf-cb]').forEach(flCb=>{
-          const fid=flCb.value;
-          const flDiv=armBox.querySelector(`[data-ow-children="${CSS.escape('armf-'+fid)}"]`);
-          if(!flDiv)return;
-          const allGrpCbs=[...flDiv.querySelectorAll('[data-arm-grp-cb]')];
-          const allZoneCbs=[...flDiv.querySelectorAll('[data-arm-zone-cb]')];
-          const allCbs=[...allGrpCbs,...allZoneCbs];
-          if(!allCbs.length)return;
-          const checkedCount=allCbs.filter(c=>c.checked).length;
-          const hasIndeterminate=allGrpCbs.some(c=>c.indeterminate);
-          flCb.indeterminate = hasIndeterminate || (checkedCount>0 && checkedCount<allCbs.length);
-          if(!flCb.indeterminate) flCb.checked = checkedCount===allCbs.length;
-        });
-      }
-
-      // Wire floor checkboxes — cascade to all groups and zones on floor
-      armBox.querySelectorAll('[data-armf-cb]').forEach(flCb=>{
-        flCb.onchange=()=>{
-          const fid=flCb.value;
-          const flDiv=armBox.querySelector(`[data-ow-children="${CSS.escape('armf-'+fid)}"]`);
-          if(flDiv){
-            flDiv.querySelectorAll('[data-arm-grp-cb]').forEach(cb=>cb.checked=flCb.checked);
-            flDiv.querySelectorAll('[data-arm-zone-cb]').forEach(cb=>cb.checked=flCb.checked);
-          }
-          updateArmIndeterminate();
-          a.entity_ids=collectArmIds(); showArmSummary();
-        };
-      });
-
-      // Wire group checkboxes — cascade to zone rows inside that group
-      armBox.querySelectorAll('[data-arm-grp-cb]').forEach(grpCb=>{
-        grpCb.onchange=()=>{
-          const gid=grpCb.dataset.armGrpCb;
-          const grpDiv=armBox.querySelector(`[data-arm-group="${CSS.escape(gid)}"]`);
-          if(grpDiv) grpDiv.querySelectorAll('[data-arm-zone-cb]').forEach(cb=>cb.checked=grpCb.checked);
-          updateArmIndeterminate();
-          a.entity_ids=collectArmIds(); showArmSummary();
-        };
-      });
-
-      // Wire zone checkboxes — update parent group indeterminate state
-      armBox.querySelectorAll('[data-arm-zone-cb]').forEach(zoneCb=>{
-        zoneCb.onchange=()=>{
-          updateArmIndeterminate();
-          a.entity_ids=collectArmIds(); showArmSummary();
-        };
-      });
-
-      // Master switch
-      armBox.querySelectorAll('[data-arm-cb]').forEach(cb=>{
-        cb.onchange=()=>{ updateArmIndeterminate(); a.entity_ids=collectArmIds(); showArmSummary(); };
-      });
-
-      // Set initial indeterminate state
-      updateArmIndeterminate();
-    }
+    AU.wireStepScope(armBox, a, { floor: 'data-armf-cb', group: 'data-arm-grp-cb', zone: 'data-arm-zone-cb' }, showArmSummary);
+    armBox?.querySelectorAll('[data-arm-cb]').forEach(cb=>cb.onchange=()=>{
+      a.entity_ids=[...(a.entity_ids||[]).filter(id=>id!==cb.value),...(cb.checked?[cb.value]:[])];
+      showArmSummary();
+    });
     AU.wireSelect(`act-arm-svc-${a.id}`,v=>{a.service=v;showArmSummary();});
   }
   if (a.type==='camera_view') {

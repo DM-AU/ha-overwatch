@@ -2,7 +2,7 @@
  * Part of server.js, split out in Phase 2. Runs once, in order, when server.js loads.
  * Names shared with other parts are on S (see README.md in this folder). */
 const S = require("./shared");
-const groupFloors = require("../../features/pickers/ow-group-floors");
+const scopes = require("./automation-scopes");
 const { cleanOptions, phoneData } = require("./notify-message");
 
 S.buildHAAutomation = buildHAAutomation;
@@ -30,20 +30,11 @@ function notifyAction(a) {
 }
 
 /* ── Build HA automation config from OW draft ─────────────── */
-function buildHAAutomation(auto, allZones, allGroups) {
+function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()) {
   const zoneList  = allZones  || [];
   const groupList = allGroups || [];
-  const floorList = S.loadFloors();
-
-  function zoneById(id)  { return zoneList.find(z => z.id === id); }
-  function zoneSlugById(id) {
-    const z = zoneById(id);
-    return z ? (S.nameSlug(z.name) || z.id) : S.nameSlug(id);
-  }
-  function groupSlugById(id) {
-    const g = groupList.find(g => g.id === id);
-    return g ? (S.nameSlug(g.name) || g.id) : S.nameSlug(id);
-  }
+  const floorList = allFloors || [];
+  const home = { zones: zoneList, groups: groupList, floors: floorList };
 
   const triggers   = [];
   const conditions = [];
@@ -55,11 +46,6 @@ function buildHAAutomation(auto, allZones, allGroups) {
       sourceClearSources.push({ entity_id: entityId, active_state: activeState || 'on' });
     });
   }
-  function _zoneIdsForFloor(fid) {
-    const isFirstFloor = floorList.length === 0 || floorList[0]?.id === fid;
-    return zoneList.filter(z => z.floor_id === fid || (!z.floor_id && isFirstFloor)).map(z => z.id);
-  }
-
   // OW metadata stored in 'variables' — a valid HA field, not shown in UI, survives round-trips
   const owMeta = { ow_id: auto.id, ow_name: auto.name, ow_draft: auto };
 
@@ -69,19 +55,21 @@ function buildHAAutomation(auto, allZones, allGroups) {
     if (t.type === 'zone' || t.type === 'zone_arm') {
       const isArm   = t.type === 'zone_arm';
       const toState = isArm ? (t.state === 'armed' ? 'on' : 'off') : (t.event === 'triggered' ? 'on' : 'off');
-      let entityIds = [];
-      if (!isArm && S._autoNoFiltersEnabled(t)) { triggers.push({ trigger:"template", value_template:"{{ false }}", id:`disabled_${t.id || uid_simple()}` }); continue; }
-      const useAggregateZoneEntities = isArm || S._autoAllFiltersEnabled(t);
-      if (useAggregateZoneEntities) {
-        (t.floor_ids || []).forEach(fid => { if (isArm) entityIds.push(`switch.overwatch_zone_floor_${fid}`); else _zoneIdsForFloor(fid).forEach(zid => entityIds.push(`binary_sensor.overwatch_zone_${zoneSlugById(zid)}_triggered`)); });
-        // A group's own switch and sensor cover all its floors; its part on one floor goes by its zones.
-        const home = { zones: zoneList, groups: groupList, floors: floorList }, zoneIds = [...(t.zone_ids || [])];
-        (t.group_ids || []).forEach(gid => { if (groupFloors.isPart(home, gid)) { zoneIds.push(...groupFloors.zones(home, gid)); return; } const slug = groupSlugById(gid); entityIds.push(isArm ? `switch.overwatch_zone_group_${slug}` : `binary_sensor.overwatch_zone_group_${slug}_triggered`); });
-        zoneIds.forEach(zid => { const slug = zoneSlugById(zid); entityIds.push(isArm ? `switch.overwatch_zone_${slug}` : `binary_sensor.overwatch_zone_${slug}_triggered`); });
-      } else entityIds = S._filteredZoneSensorEntityIdsForTrigger(t, zoneList, groupList, floorList);
+      const never = why => triggers.push({ trigger:"template", value_template:"{{ false }}", id:`${why}_${t.id || uid_simple()}` });
+      if (!isArm && S._autoNoFiltersEnabled(t)) { never('disabled'); continue; }
+      // Each zone by itself, also for a whole group or floor: a group's own switch is only its last command, and its
+      // sensor stays on while another of its zones is triggered, or starts the automation twice.
+      let entityIds;
+      if (isArm) entityIds = scopes.zoneSwitches(t, home);
+      else if (S._autoAllFiltersEnabled(t)) entityIds = [...scopes.zoneSensors(t, home), ...(t.device_ids || [])];
+      else entityIds = S._filteredZoneSensorEntityIdsForTrigger(t, zoneList, groupList, floorList);
+      if (!entityIds.length && !scopes.hasSelection(t) && (isArm || S._autoAllFiltersEnabled(t))) entityIds = [isArm ? "switch.overwatch_zone_master" : "binary_sensor.overwatch_zone_master_triggered"];
       entityIds = _uniqList(entityIds);
-      if (entityIds.length > 0) { _addSourceClearSources(entityIds, toState); const trig = { trigger:"state", entity_id:entityIds, to:toState }; if (forDur) trig.for = forDur; triggers.push(trig); }
-      else { const fallback = isArm ? "switch.overwatch_zone_master" : "binary_sensor.overwatch_zone_master_triggered"; if (isArm || S._autoAllFiltersEnabled(t)) { _addSourceClearSources(fallback, toState); triggers.push({ trigger:"state", entity_id:[fallback], to:toState }); } else triggers.push({ trigger:"template", value_template:"{{ false }}", id:`no_matching_filtered_sources_${t.id || uid_simple()}` }); }
+      if (!entityIds.length) { never('no_matching_filtered_sources'); continue; }
+      _addSourceClearSources(entityIds, toState);
+      const trig = { trigger:"state", entity_id:entityIds, to:toState };
+      if (forDur) trig.for = forDur;
+      triggers.push(trig);
 
     } else if (t.type === 'alarm') {
       let entityIds = [];
@@ -124,8 +112,8 @@ function buildHAAutomation(auto, allZones, allGroups) {
         triggers.push(trig);
       }
     } else if (t.type === 'door' || t.type === 'window' || t.type === 'sensor') {
-      if ((t.entity_ids||[]).length) {
-        const entityIds = _uniqList(t.entity_ids);
+      const entityIds = scopes.sensorIds(t, home);
+      if (entityIds.length) {
         const toState = t.state || 'on';
         _addSourceClearSources(entityIds, toState);
         const trig = { trigger:"state", entity_id:entityIds, to:toState };
@@ -148,7 +136,9 @@ function buildHAAutomation(auto, allZones, allGroups) {
       }
     } else if (c.type === 'zone_arm') {
       const state = c.state === 'disarmed' ? 'off' : 'on';
-      S._automationZoneArmEntities(c, zoneList, groupList, floorList).forEach(entityId => conditions.push({ condition:'state', entity_id:entityId, state }));
+      const switches = scopes.zoneSwitches(c, home);
+      switches.forEach(entityId => conditions.push({ condition:'state', entity_id:entityId, state }));
+      if (!switches.length && scopes.hasSelection(c)) conditions.push({ condition:'template', value_template:'{{ false }}' });
     } else if (c.type === 'alarm') {
       conditions.push({ condition:'template', value_template:S._alarmConditionTemplate(c.alarm_ids || [], c.state || 'triggered') });
     } else if (c.type === 'entity' && c.entity_id) {
@@ -167,51 +157,15 @@ function buildHAAutomation(auto, allZones, allGroups) {
   }
 
   const actionBranches = [];
-  function uniq(ids) { return [...new Set((ids || []).filter(Boolean))]; }
-  function targetFor(ids) {
-    const u = uniq(ids);
-    return { entity_id: u.length === 1 ? u[0] : u };
-  }
-  function addActionBranch(a, actionObj) {
-    actionBranches.push(S.buildAutomationActionBranch(a, actionObj, sourceClearSources, auto));
-  }
-
   for (const a of (auto.actions || [])) {
-    if (a.type === 'siren') {
-      const ids = uniq([...S._resolveAutomationScopedEntityIds(a, 'sirens', zoneList, groupList, floorList), ...S._pruneZoneStoredEntityIds(a, 'sirens', zoneList, groupList, floorList), ...(a.entity_ids || []), ...(a.entity_ids_extra || [])]);
-      if (ids.length) addActionBranch(a, { action:`siren.${a.service || 'turn_on'}`, target: targetFor(ids) });
-    } else if (a.type === 'light') {
-      const ids = uniq([...S._resolveAutomationScopedEntityIds(a, 'lights', zoneList, groupList, floorList), ...S._pruneZoneStoredEntityIds(a, 'lights', zoneList, groupList, floorList), ...(a.entity_ids_other || []), ...(a.entity_ids || [])]);
-      if (ids.length) addActionBranch(a, { action:`light.${a.service || 'turn_on'}`, target: targetFor(ids) });
-    } else if (a.type === 'notify') {
-      const action = notifyAction(a);
-      if (action) addActionBranch(a, action);
-    } else if (a.type === 'arm') {
-      const { action, ids } = S._armActionFor(a);
-      if (ids.length) addActionBranch(a, { action, target: targetFor(ids) });
-      else if (a.entity_id) addActionBranch(a, { action:`alarm_control_panel.${a.service || 'alarm_arm_away'}`, target:{ entity_id:a.entity_id } });
-    } else if (a.type === 'camera') {
-      const ids = uniq([...S._resolveAutomationScopedEntityIds(a, 'cameras', zoneList, groupList, floorList), ...S._pruneKnownVisibleEntityIds(a.entity_ids)]);
-      if (ids.length && a.service) {
-        const act = { action:`camera.${a.service}`, target: targetFor(ids) };
-        if (a.service_data && Object.keys(a.service_data).length) act.data = a.service_data;
-        addActionBranch(a, act);
-      }
-    } else if (a.type === 'camera_view') {
-      const ids = uniq([...S._resolveAutomationScopedEntityIds(a, 'cameras', zoneList, groupList, floorList), ...S._pruneKnownVisibleEntityIds(a.entity_ids)]);
-      if (ids.length) addActionBranch(a, { action:`switch.${a.service || 'turn_on'}`, target: targetFor(ids) });
-    } else if (a.type === 'entity') {
-      if (a.entity_id) {
-        const domain = a.entity_id.split('.')[0];
-        addActionBranch(a, { action:`${domain}.${a.service || 'turn_on'}`, target:{ entity_id:a.entity_id } });
-      }
-    }
+    const call = a.type === 'notify' ? notifyAction(a) : S._automationActionCall(a, home);
+    if (call) actionBranches.push(S.buildAutomationActionBranch(a, call, sourceClearSources, auto));
   }
 
   if (actionBranches.length === 1) actions.push(actionBranches[0]);
   else if (actionBranches.length > 1) actions.push({ parallel: actionBranches });
 
-  return {
+  return scopes.stamp({
     id:          auto.id,
     alias:       `HA-Overwatch — ${auto.name}`,
     description: 'Created by HA-Overwatch',
@@ -222,7 +176,7 @@ function buildHAAutomation(auto, allZones, allGroups) {
     triggers:    triggers,
     conditions:  conditions,
     actions:     actions,
-  };
+  });
 }
 
 function parseHAAutomation(ha, allZones, allGroups) {
