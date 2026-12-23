@@ -23,7 +23,8 @@ const alarmName = alarm => (/\balarm$/i.test(alarm.name || "") ? alarm.name : `$
 
 // "Front Yard alarm" / "Person in Front Yard at 9:14 PM. Porch camera person detected"
 function alarmText({ alarms, zones }, time) {
-  const matches = zones.flatMap(z => z.matches.map(m => ({ ...m, zone: z.zone_name })));
+  const all = zones.flatMap(z => z.matches.map(m => ({ ...m, zone: z.zone_name })));
+  const matches = [...all.filter(m => m.type === "person"), ...all.filter(m => m.type !== "person")];   // a person matters most
   const why = [...new Set(matches.map(m => `${REASONS[m.type] || "Trigger"} in ${m.zone}`))];
   const devices = [...new Set(matches.map(m => m.name || m.entity_id))];
   return { title: list(alarms.map(alarmName), 3), message: `${list(why, 3)} at ${time}. ${list(devices, 2)}` };
