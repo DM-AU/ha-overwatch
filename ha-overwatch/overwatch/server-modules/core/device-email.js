@@ -1,0 +1,103 @@
+/* HA Overwatch server: writes the daily device report as an HTML email (D-035, issue #68).
+ * Pure, tested by scripts/test-device-changes.js; device-changes.js collects the data and sends it. The look is that of the
+ * incident report (incident-email.js): tables with inline styles, because mail programs ignore style sheets and most
+ * layout. Names come from Home Assistant, so everything goes through esc(). */
+
+const FONT = "font-family:Arial,Helvetica,sans-serif;";
+const BLUE = "#0b3d78";
+const MAX_ROWS = 120;   // Gmail cuts off an email over about 100 KB
+const TONES = {
+  bad: { back: "#fbe3e4", bar: "#d9666c" },
+  warn: { back: "#fff3d1", bar: "#d9a21b" },
+  good: { back: "#dff2e4", bar: "#2e7d46" },
+  plain: { back: "#f1f3f5", bar: "#9aa1a9" },
+};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const cmp = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: "base", numeric: true });
+const TYPES = { binary_sensor: "sensor", co: "carbon monoxide", garage_door: "garage door" };
+const typeName = t => TYPES[t] || String(t).replace(/_/g, " ");
+const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+// One line for each device in each zone: a camera that is offline has many entities, and all of them are unavailable.
+function devicesByZone(unavailable) {
+  const zones = new Map();
+  for (const u of unavailable) for (const zone of u.zones) {
+    if (!zones.has(zone)) zones.set(zone, new Map());
+    const devices = zones.get(zone), key = u.device_id || u.entity_id;
+    if (!devices.has(key)) devices.set(key, { key, name: u.device || u.name, path: u.path, entities: [] });
+    devices.get(key).entities.push(u);
+  }
+  return [...zones].sort((a, b) => cmp(a[0], b[0])).map(([zone, devices]) => ({ zone, devices: [...devices.values()].sort((a, b) => cmp(a.name, b.name)) }));
+}
+
+/* changes: as recorded, each with an optional `path`, its page in Home Assistant
+ * unavailable: [{ entity_id, name, type, state, zones, device_id, device, path, since }]; since: ISO date it was first in a
+ *              report, "" for the first time, undefined when not known
+ * base: address of Home Assistant for the links, "" for none. overwatch: path of the dashboard in Home Assistant.
+ * linkNote: why there are no links, or where they do not work */
+function buildDeviceEmail({ changes = [], unavailable = [], base = "", overwatch = "", linkNote = "", test = false, now = new Date(), timeZone = "UTC", locale = "en" }) {
+  const day = new Intl.DateTimeFormat(locale, { timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+  const short = iso => new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00Z`));
+  const of = kind => changes.filter(c => c.kind === kind);
+  const zones = devicesByZone(unavailable);
+  const devices = new Map(zones.flatMap(z => z.devices.map(d => [d.key, d])));
+  const isNew = d => d.entities.every(e => e.since === "");
+  const fresh = [...devices.values()].filter(isNew).length;
+  const decide = of("needs_decision"), joined = of("joined"), left = of("left"), newZones = of("new_zone");
+
+  const link = (name, path) => base && path
+    ? `<a href="${esc(base + path)}" style="color:${BLUE};font-weight:bold;text-decoration:underline">${esc(name)}</a>` : `<b>${esc(name)}</b>`;
+  const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
+  let room = MAX_ROWS, hidden = 0;
+  // Colours are attributes too: some mail programs drop a background that is only a style.
+  const row = (tone, name, path, detail, badge = "") => {
+    if (room-- <= 0) { hidden++; return ""; }
+    const { back, bar } = TONES[tone];
+    return `<tr><td bgcolor="${back}" style="${FONT}border-left:4px solid ${bar};background:${back};padding:10px 12px;font-size:16px;line-height:22px;color:#17191c">${link(name, path)}${badge ? ` <span style="font-size:13px;font-weight:bold;color:#8f1018">${esc(badge)}</span>` : ""}<div style="font-size:14px;line-height:20px;color:#454a50">${esc(detail)}</div></td></tr><tr><td style="height:3px;font-size:0;line-height:0"></td></tr>`;
+  };
+  const zoneRow = name => `<tr><td style="${FONT}padding:10px 0 6px;font-size:15px;line-height:20px;font-weight:bold;color:${BLUE}">${esc(name)}</td></tr>`;
+  const section = (title, note, rows) => rows ? `<tr><td style="padding:18px 24px 6px"><h2 style="${FONT}margin:0 0 ${note ? 4 : 10}px;font-size:20px;line-height:26px;color:#17191c">${esc(title)}</h2>${note ? `<p style="${FONT}margin:0 0 10px;font-size:14px;line-height:20px;color:#454a50">${esc(note)}</p>` : ""}${table(rows)}</td></tr>` : "";
+  const simple = (list, tone, detail) => list.map(c => row(tone, c.name, c.path, detail(c))).join("");
+
+  const describe = d => {
+    const types = [...new Set(d.entities.map(e => typeName(e.type)))].sort(cmp);
+    const what = types.length > 4 ? `${types.slice(0, 4).join(", ")} and ${types.length - 4} more` : types.join(", ");
+    const since = d.entities.map(e => e.since).filter(Boolean).sort()[0];
+    return [capital(what), d.entities.every(e => e.state === "missing") ? "not found in Home Assistant" : "", since ? `in this report since ${short(since)}` : ""].filter(Boolean).join(", ");
+  };
+  // What needs doing comes first. The rows are made in that order, so that the limit cuts the least important ones.
+  const body = [
+    section("Needs a decision", "A zone still uses these. Open the Zone Editor and press Sync, or put the device back.", simple(decide, "warn", c => `${c.zone}: ${c.reason}`)),
+    section("Unavailable now", "", zones.map(z => {
+      const rows = z.devices.map(d => row("bad", d.name, d.path, describe(d), isNew(d) ? "New" : "")).join("");
+      return rows && zoneRow(z.zone) + rows;
+    }).join("")),
+    section("Joined", "", simple(joined, "good", c => `Added to ${c.zone}`)),
+    section("New zones", "", simple(newZones, "good", c => `Made for the Home Assistant area ${c.area}`)),
+    section("Left", "", simple(left, "plain", c => `No longer in ${c.zone}`)),
+  ].join("\n");
+
+  const moves = [joined.length && `${joined.length} joined`, left.length && `${left.length} left`, newZones.length && count(newZones.length, "new zone")].filter(Boolean).join(", ");
+  const facts = [
+    ["Decisions", decide.length ? `${count(decide.length, "device")} to sort out` : ""],
+    ["Unavailable", devices.size ? `${count(devices.size, "device")} in ${count(zones.length, "zone")}${fresh ? `, ${fresh} new` : ""}` : "None"],
+    ["Changes", moves || "None"],
+  ].filter(([, v]) => v);
+  const summary = devices.size || decide.length ? `${count(new Set([...devices.keys(), ...decide.map(c => c.entity_id)]).size, "device needs", "devices need")} attention.` : "Every device in your zones is available.";
+  const notes = [hidden ? `${count(hidden, "line")} more not shown, to keep this email small.` : "", linkNote].filter(Boolean).join(" ");
+  const title = `${test ? "Test: " : ""}Daily Device Report`;
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
+<tr><td bgcolor="${BLUE}" style="${FONT}background:${BLUE};color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:28px;line-height:34px;color:#ffffff">${esc(title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(day)}. ${esc(summary)}</p></td></tr>
+<tr><td style="padding:18px 24px 6px">${table(facts.map(([k, v]) => `<tr><td valign="top" style="${FONT}width:104px;padding:5px 0;font-size:14px;line-height:22px;color:#555b61">${esc(k)}</td><td style="${FONT}padding:5px 0;font-size:16px;line-height:22px;color:#17191c">${esc(v)}</td></tr>`).join(""))}</td></tr>
+${base && overwatch ? `<tr><td style="${FONT}padding:8px 24px 6px"><a href="${esc(base + overwatch)}" style="display:inline-block;padding:13px 22px;border-radius:6px;background:${BLUE};color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open Overwatch</a></td></tr>` : ""}
+${body}
+${notes ? `<tr><td style="${FONT}padding:10px 24px 6px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
+<tr><td style="padding:14px 0 0"></td></tr>
+<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. The time and who gets it are in Settings, Zones, Device changes.</td></tr>
+</table></body></html>`;
+}
+
+module.exports = { buildDeviceEmail };
