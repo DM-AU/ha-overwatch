@@ -30,6 +30,7 @@ function renderList() {
       <div style="display:flex;gap:8px;">
         <button id="owAutoRefreshBtn" title="Import / reload all from HA" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">↻ Import</button>
         <button id="owAutoExportAllBtn" title="Export / re-save all HA-Overwatch automations to HA" ${AU._refreshing?'disabled':''} style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">⇧ Export all</button>
+        ${AU.openTemplates ? `<button id="owAutoTplBtn" title="Start from a template" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">✦ Templates</button>` : ''}
         <button id="owAutoNewBtn" style="${AU.btnStyle('#0064d2','rgba(0,100,210,0.18)')}">+ New</button>
         <button id="owAutoCloseBtn" style="${AU.btnStyle('rgba(255,255,255,0.08)','rgba(255,255,255,0.05)',true)}">✕ Close</button>
       </div>
@@ -47,6 +48,7 @@ function renderList() {
 
   AU._panelEl.querySelector('#owAutoNewBtn').onclick=()=>{AU._editing='new';AU._draft=AU.newDraft();AU._collapsedSteps={};renderEditor();};
   AU._panelEl.querySelector('#owAutoCloseBtn').onclick=AU.close;
+  const tplBtn=AU._panelEl.querySelector('#owAutoTplBtn'); if(tplBtn) tplBtn.onclick=()=>AU.openTemplates();
   AU._panelEl.querySelector('#owAutoRefreshBtn').onclick=async()=>{
     const btn=AU._panelEl.querySelector('#owAutoRefreshBtn'); if(btn)btn.textContent='Importing…';
     await AU.loadFromHA(); await AU.loadHAEntities(); await AU.loadAutomationErrors(); renderList();
