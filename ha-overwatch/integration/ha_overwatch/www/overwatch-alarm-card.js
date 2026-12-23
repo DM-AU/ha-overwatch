@@ -1,5 +1,6 @@
 /* Overwatch alarm card for Home Assistant dashboards (D-043).
- * Shows chosen Overwatch alarms with Arm / Disarm, "plus" timer buttons, the countdown and Stop. It talks only to
+ * Shows chosen Overwatch alarms with Arm / Disarm, "plus" timer buttons, the countdown and Stop, and a tick that
+ * clears "Last triggered" everywhere. It talks only to
  * the alarm panel entities and actions in Home Assistant, so a person needs no Overwatch dashboard to use it, and
  * Home Assistant records who pressed what. The integration loads this file on every dashboard (card.py).
  *
@@ -33,6 +34,7 @@
   };
   const TRIGGER_ORDER = Object.keys(TRIGGERS);
   const MAX_TRIGGERS = 5;
+  const FADE_MS = 500;
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
   const parseSteps = value => {
@@ -40,7 +42,7 @@
       .map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 1440);
     return list.length ? list.slice(0, 6) : DEFAULT_STEPS;
   };
-  const stepLabel = min => (min >= 60 && min % 60 === 0 ? `+${min / 60} h` : `+${min} min`);
+  const stepLabel = min => (min >= 60 && min % 60 === 0 ? `+${min / 60} h` : `+${min} m<span class="unit">in</span>`);
   /* Countdowns end at a time on Home Assistant's clock, and the clock of this device can be wrong, by months after a flat
    * battery. So the difference is measured, from the Date header of this file (whole seconds, so a small one is ignored). It is
    * measured again when the device's clock was changed or the device slept. */
@@ -75,48 +77,58 @@
   const STYLE = `
     /* Fixed colours, dark enough for the white text in every theme. */
     .on { --tone: #c62828; } .alert { --tone: #d50000; } .part, .pend { --tone: #b45309; } .off { --tone: #2e7d32; } .fault { --tone: #5f6368; }
-    ha-card { padding-bottom: 12px; }
-    ha-card:not([header]) { padding-top: 12px; }
-    .alarm { margin: 0 12px; border: 2px solid var(--tone); border-radius: 14px; overflow: hidden; }
-    .alarm + .alarm { margin-top: 12px; }
-    .band { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 14px; background: var(--tone); color: #fff; }
-    .band ha-icon { --mdc-icon-size: 34px; }
-    .name { flex: 1 1 130px; min-width: 0; font-size: 22px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
-    .state { font-size: 22px; line-height: 1.2; font-weight: 800; }
-    .detail { flex: 1 0 100%; font-size: 15px; }
+    ha-card { padding: 8px 0; }
+    .title { padding: 2px 14px 8px; font-size: 18px; line-height: 1.2; color: var(--ha-card-header-color, var(--primary-text-color)); }
+    .alarm { margin: 0 8px; border: 2px solid var(--tone); border-radius: 12px; overflow: hidden; container-type: inline-size; }
+    .alarm + .alarm { margin-top: 8px; }
+    .band { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 6px 10px; background: var(--tone); color: #fff; }
+    .band ha-icon { --mdc-icon-size: 24px; }
+    .name { flex: 1 1 110px; min-width: 0; font-size: 18px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+    .state { font-size: 18px; line-height: 1.2; font-weight: 800; }
+    .detail { flex: 1 0 100%; font-size: 14px; }
     .alert .band { animation: flash 1.2s steps(2, jump-none) infinite; --dark: #7f0000; }
     .pend .band { animation: flash 1.2s steps(2, jump-none) infinite; --dark: #7c2d12; }
     @keyframes flash { to { background: var(--dark); } }
-    @media (prefers-reduced-motion: reduce) { .alert .band, .pend .band { animation: none; } }
-    .body { padding: 12px 14px; }
-    .reasons { list-style: none; margin: 0 0 12px; padding: 0; }
-    .reasons li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
-    .reasons ha-icon { --mdc-icon-size: 30px; color: var(--error-color); }
-    .reasons b { display: block; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
-    .reasons span { font-size: 14px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
-    .main { display: flex; gap: 8px; }
+    @media (prefers-reduced-motion: reduce) { .alert .band, .pend .band { animation: none; } .last { transition: none; } }
+    .body { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+    .reasons { list-style: none; margin: 0; padding: 0; }
+    .reasons li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+    .reasons ha-icon { --mdc-icon-size: 26px; color: var(--error-color); }
+    .reasons b { display: block; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+    .reasons span { font-size: 13px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+    .main { display: flex; flex-wrap: wrap; gap: 6px 10px; }
     /* Greys that stand out from the card in any theme; a theme's own background colours may not. */
-    button { min-height: 48px; padding: 0 14px; border: 1px solid rgba(127,127,127,0.7); border-radius: 10px;
-      background: rgba(127,127,127,0.22); color: var(--primary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
+    button { min-height: 44px; padding: 0 6px; border: 1px solid rgba(127,127,127,0.7); border-radius: 8px;
+      background: rgba(127,127,127,0.22); color: var(--primary-text-color); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: default; }
     button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
     /* The colour of the state the press leads to. */
-    .main button { flex: 1; min-height: 60px; border: 2px solid; font-size: 20px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; }
-    .main button ha-icon { --mdc-icon-size: 28px; }
+    .main button { flex: 1 1 100px; border: 2px solid; font-size: 17px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .main button ha-icon { --mdc-icon-size: 22px; }
     .main .arm { background: #c62828; border-color: #ff6b61; }
     .main .disarm { background: #2e7d32; border-color: #66bb6a; }
-    .steps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-    .steps button { flex: 1 1 72px; white-space: nowrap; }
-    .stop { border-color: var(--primary-color); }
-    .prompt { margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }
-    .running { margin-top: 12px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
-    .open { margin: 0 0 12px; font-size: 14px; }
-    .entry { margin: 0 0 12px; }
-    .last { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider-color); font-size: 14px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
-    .last ha-icon { --mdc-icon-size: 22px; flex-shrink: 0; }
+    .steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .steps button { flex: 1 1 auto; white-space: nowrap; }
+    .steps .stay { flex: 0 1 44px; --mdc-icon-size: 22px; }
+    .stop, .stay { border-color: var(--primary-color); }
+    .prompt { font-size: 13px; color: var(--secondary-text-color); }
+    /* "+15 m" where "+15 min" would push a button to a second line. */
+    @container (max-width: 340px) { .unit { display: none; } }
+    .main .running { flex: 3 1 200px; }
+    .running { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--secondary-text-color); font-size: 13px; line-height: 1.3; }
+    .running > div { min-width: 0; }
+    .by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .running b { font-size: 28px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+    .open { font-size: 13px; }
+    .last { display: flex; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--divider-color); font-size: 13px; line-height: 1.35;
+      color: var(--secondary-text-color); overflow-wrap: anywhere; transition: opacity ${FADE_MS}ms; }
+    .last div { flex: 1; min-width: 0; }
     .last b { color: var(--primary-text-color); }
-    .running b { display: block; font-size: 40px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
-    .stay { display: block; margin: 4px auto 0; border: 0; background: none; font-weight: 400; text-decoration: underline; }
+    .last.gone { opacity: 0; }
+    /* A tick box to look at, with room around it for a finger. */
+    .last button { flex: none; width: 44px; min-height: 40px; padding: 0; border: 0; background: none; }
+    .last button ha-icon { --mdc-icon-size: 20px; display: inline-flex; padding: 2px; border: 2px solid var(--secondary-text-color); border-radius: 6px; color: var(--secondary-text-color); }
+    .last.gone button ha-icon { background: #2e7d32; border-color: #66bb6a; color: #fff; }
     .empty { padding: 16px; color: var(--secondary-text-color); }`;
 
   class OverwatchAlarmCard extends HTMLElement {
@@ -149,6 +161,7 @@
       this._steps = parseSteps(config.steps);
       this._busy = new Map();    // entity id -> its state object when Arm, Disarm, Stop or Stay was pressed
       this._adding = new Map();  // entity id -> { min, ends }: time pressed but not yet in the countdown
+      this._acked = new Map();   // entity id -> the time of the "Last triggered" notice that was ticked
       this._key = null;
       this._render();
     }
@@ -178,7 +191,7 @@
       for (const [id, before] of this._busy) if (this._hass.states[id] !== before) this._busy.delete(id);
       for (const [id, add] of this._adding) if ((this._hass.states[id]?.attributes.timer_ends_at ?? null) !== add.ends) this._adding.delete(id);
       // Home Assistant sets hass on every change of any entity: draw only when one of ours changed.
-      const key = JSON.stringify([ids.map(id => [this._hass.states[id]?.state, this._hass.states[id]?.attributes]), [...this._busy.keys()], [...this._adding]]);
+      const key = JSON.stringify([ids.map(id => [this._hass.states[id]?.state, this._hass.states[id]?.attributes]), [...this._busy.keys()], [...this._adding], [...this._acked]]);
       if (key === this._key) return;
       this._key = key;
       if (!this.shadowRoot) {
@@ -187,7 +200,8 @@
       }
       const focus = this.shadowRoot.activeElement?.dataset;
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-        <ha-card ${this._config.title ? `header="${esc(this._config.title)}"` : ""}>
+        <ha-card>
+          ${this._config.title ? `<div class="title" role="heading" aria-level="2">${esc(this._config.title)}</div>` : ""}
           ${ids.map(id => this._alarm(id)).join("") || `<div class="empty">Choose one or more Overwatch alarms in this card's settings.</div>`}
         </ha-card>`;
       if (focus?.act) this.shadowRoot.querySelector(`button[data-id="${focus.id}"][data-act="${focus.act}"][data-min="${focus.min || ""}"]`)?.focus();
@@ -201,8 +215,8 @@
       }
       const a = st.attributes, off = st.state === "disarmed";
       const lock = this._busy.has(id) ? "disabled" : "";
-      const button = (act, label, cls = "", min = "") =>
-        `<button type="button" class="${cls}" data-id="${esc(id)}" data-act="${act}" data-min="${min}" ${lock}>${label}</button>`;
+      const button = (act, label, cls = "", min = "", says = "") =>
+        `<button type="button" class="${cls}" data-id="${esc(id)}" data-act="${act}" data-min="${min}" ${says ? `title="${says}" aria-label="${says}"` : ""} ${lock}>${label}</button>`;
       const detail = a.partial ? `Not armed: ${(a.disarmed_zones || []).join(", ")}` : "";
       const timer = a.timer && a.timer_ends_at;
       const adding = this._adding.get(id);
@@ -211,33 +225,50 @@
         + (off || timedOnly ? "" : button("disarm", `<ha-icon icon="mdi:shield-off"></ha-icon>Disarm`, "disarm"));
       // Stopping a countdown to arm would leave the alarm Disarmed with no end.
       const canStop = timer && !(timedOnly && a.timer === "arm");
-      const by = a.timer_started_by ? `<div>Started by ${esc(a.timer_started_by)}</div>` : "";
+      const countdown = (label, endsAt, by = "") =>
+        `<div class="running"><div>${label}${by ? `<div class="by">${by}</div>` : ""}</div><b data-ends="${esc(endsAt)}">${timeLeft(endsAt)}</b></div>`;
+      const running = timer
+        ? countdown(a.timer === "disarm" ? "Arms again in" : "Arms in", a.timer_ends_at,
+          adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${esc(a.timer_started_by)}` : "")
+        : adding ? `<div class="running">Setting ${adding.min} min…</div>` : "";
       return this._shell(id, known, detail, `
-          ${a.arming_ends_at ? `<div class="running entry">Time to leave<b data-ends="${esc(a.arming_ends_at)}">${timeLeft(a.arming_ends_at)}</b></div>` : ""}
+          ${a.arming_ends_at ? countdown("Time to leave", a.arming_ends_at) : ""}
           ${a.not_watched?.length ? `<div class="open">Not watched until closed: ${esc(a.not_watched.join(", "))}</div>` : ""}
-          ${a.pending_ends_at ? `<div class="running entry">The alarm goes off in<b data-ends="${esc(a.pending_ends_at)}">${timeLeft(a.pending_ends_at)}</b></div>` : ""}
+          ${a.pending_ends_at ? countdown("The alarm goes off in", a.pending_ends_at) : ""}
           ${st.state === "triggered" || st.state === "pending" ? this._reasons(a.triggered_by) : ""}
-          ${main ? `<div class="main">${main}</div>` : ""}
-          ${timer
-            ? `<div class="running">${a.timer === "disarm" ? "Disarmed, arms again in" : "Arms in"}<b data-ends="${esc(a.timer_ends_at)}">${timeLeft(a.timer_ends_at)}</b>${adding ? `<div>Adding ${adding.min} min…</div>` : by}</div>`
-            : adding ? `<div class="prompt">Setting ${adding.min} min…</div>`
-            : `<div class="prompt">${off ? "Arm in" : "Disarm for"}</div>`}
+          ${main || running ? `<div class="main">${main}${running}</div>` : ""}
           <div class="steps">
+            ${timer ? "" : `<span class="prompt">${off ? "Arm in" : "Disarm for"}</span>`}
             ${this._steps.map(min => button("add", stepLabel(min), "", min)).join("")}
+            ${timer && a.timer === "disarm" && !timedOnly ? button("stay", `<ha-icon icon="mdi:infinity"></ha-icon>`, "stay", "", "Stay Disarmed with no timer") : ""}
             ${canStop ? button("stop", "Stop", "stop") : ""}
           </div>
-          ${timer && a.timer === "disarm" && !timedOnly ? button("stay", "Stay Disarmed with no timer", "stay") : ""}
-          ${st.state === "triggered" || st.state === "pending" ? "" : this._last(a.last_triggered)}`);
+          ${st.state === "triggered" || st.state === "pending" ? "" : this._last(id, a.last_triggered, button)}`);
     }
 
-    // What set the alarm off last. It goes away when someone dismisses it on an Overwatch dashboard.
-    _last(last) {
-      if (!last?.at) return "";
+    // What set the alarm off last, until someone ticks it here or dismisses it on an Overwatch dashboard.
+    _last(id, last, button) {
+      if (!last?.at || this._acked.get(id) === last.at) return "";
       const at = new Date(last.at);
       const day = at.toDateString() === new Date(now()).toDateString() ? ""
         : `${at.toLocaleDateString(this._hass.locale?.language, { weekday: "short", day: "numeric", month: "short" })}, `;
       const why = [...new Set((last.reasons || []).map(r => `${(TRIGGERS[r.type] || ["Trigger"])[0]} in ${r.zone}`))].join(", ");
-      return `<div class="last"><ha-icon icon="mdi:history"></ha-icon><div><b>Last triggered ${esc(day + this._clock(at))}</b>${last.count > 1 ? ` (${Number(last.count)} times)` : ""}<br>${esc(why)}</div></div>`;
+      return `<div class="last"><div><b>Last triggered ${esc(day + this._clock(at))}</b>${last.count > 1 ? ` (${Number(last.count)} times)` : ""}<br>${esc(why)}</div>
+        ${button("ack", `<ha-icon icon="mdi:check"></ha-icon>`, "", "", "Acknowledge: hide this on every dashboard until the next trigger")}</div>`;
+    }
+
+    // Fades the notice out here at once; Home Assistant's answer then clears it on every dashboard.
+    async _acknowledge(btn, id) {
+      const at = this._hass.states[id]?.attributes.last_triggered?.at;
+      if (!at || this._acked.get(id) === at) return;
+      const showAgain = () => { if (this._acked.get(id) === at) { this._acked.delete(id); this._render(); } };
+      this._acked.set(id, at);
+      btn.closest(".last").classList.add("gone");
+      setTimeout(() => this._render(), FADE_MS);
+      setTimeout(showAgain, 10000);   // only shows if it was not cleared after all
+      try {
+        await this._hass.callService("ha_overwatch", "acknowledge_trigger", {}, { entity_id: id }); // shows its own error message
+      } catch (e) { showAgain(); }
     }
 
     _clock(time) {
@@ -277,6 +308,7 @@
     async _press(btn) {
       if (!btn || btn.disabled) return;
       const { id, act, min } = btn.dataset;
+      if (act === "ack") return this._acknowledge(btn, id);
       const [domain, service, data] = {
         arm:    ["alarm_control_panel", "alarm_arm_away"],
         disarm: ["alarm_control_panel", "alarm_disarm"],

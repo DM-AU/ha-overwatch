@@ -66,7 +66,8 @@ test("a restart keeps the triggered-for time", () => {
 test("the notice counts triggers and stays until dismissed", () => {
   const w = world(); w.is("triggered", 0, A); w.is(null, 1, []); w.is("triggered", 1, B); w.is(null, 1, []); w.start();
   const n = w.m.notice("x"); assert.strictEqual(n.count, 2); assert.strictEqual(n.reasons[0].zone, "b");
-  w.m.dismiss("x"); w.start(); assert.strictEqual(w.m.notice("x"), null);
+  w.m.dismiss("x", n.at - 1); assert.strictEqual(w.m.notice("x"), n, "a newer trigger than the one seen stays");
+  w.m.dismiss("x", n.at); w.start(); assert.strictEqual(w.m.notice("x"), null);
 });
 test("a deleted alarm is forgotten, and only Pending has a deadline", () => {
   const w = world({ entry: 30 }); const t = w.t; w.is("pending", 0, A); assert.strictEqual(w.m.nextDeadline(), t + 30000);

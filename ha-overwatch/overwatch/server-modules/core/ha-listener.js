@@ -258,13 +258,14 @@ function startHAListener() {
   });
 
   // A timer button pressed in Home Assistant (the integration's services).
-  function onTimerCommand({ alarm_id, action, minutes, by }) {
+  function onTimerCommand({ alarm_id, action, minutes, by, at }) {
     const alarm = S.loadAlarms().find(a => (S.nameSlug(a.name) || a.id) === alarm_id);
     try {
       if (!alarm) throw new Error("no such alarm");
       if (action === "add") alarmTimers.add(alarm.id, minutes, by);
       else if (action === "stop") alarmTimers.stop(alarm.id);
       else if (action === "stay") alarmTimers.stay(alarm.id);
+      else if (action === "acknowledge") S.alarmTriggers.dismiss(alarm.id, at);
     } catch (e) { console.warn(`[HA-Overwatch] Timer command for ${alarm_id} refused: ${e.message}`); }
   }
 

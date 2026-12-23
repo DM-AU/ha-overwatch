@@ -34,3 +34,12 @@ stay_disarmed:
     entity:
       integration: ha_overwatch
       domain: alarm_control_panel
+acknowledge_trigger:
+  name: Acknowledge last trigger
+  description: >-
+    Clear the "Last triggered" notice of an alarm on every dashboard, until the
+    alarm is triggered again.
+  target:
+    entity:
+      integration: ha_overwatch
+      domain: alarm_control_panel

@@ -75,6 +75,7 @@ async def async_setup_entry(
         "async_add_alarm_time")
     platform.async_register_entity_service("stop_alarm_timer", None, "async_stop_alarm_timer")
     platform.async_register_entity_service("stay_disarmed", None, "async_stay_disarmed")
+    platform.async_register_entity_service("acknowledge_trigger", None, "async_acknowledge_trigger")
 
     _sync_entities()
     entry.async_on_unload(effective.async_add_listener(_sync_entities))
@@ -210,7 +211,7 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             "disarmed_zones": disarmed,
             "triggered_zones": triggered,
             "triggered_by": triggered_by,
-            # {at, count, reasons}, until someone dismisses it on an Overwatch dashboard.
+            # {at, count, reasons}, until someone acknowledges it here or dismisses it on an Overwatch dashboard.
             "last_triggered": self._find(self._triggered).get("notice"),
             "arming_ends_at": alarm.get("arming_ends_at") if self.alarm_state == AlarmControlPanelState.ARMING else None,
             # Doors and windows that were open when their zone was armed: watched once they close.
@@ -243,6 +244,19 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
 
     async def async_stay_disarmed(self) -> None:
         await self._timer("stay")
+
+    async def async_acknowledge_trigger(self) -> None:
+        """Clear "last triggered" on every dashboard until the alarm is triggered again."""
+        notice = self._find(self._triggered).get("notice")
+        if not notice:
+            return
+        # Which trigger was seen, so that a newer one is not cleared.
+        await self._timer("acknowledge", at=notice.get("at"))
+
+        async def _refresh(_now) -> None:
+            await self._triggered.async_refresh()
+
+        self.async_on_remove(async_call_later(self.hass, REFRESH_DELAY, _refresh))
 
     async def _timer(self, action: str, **data) -> None:
         user_id = self._context.user_id if self._context else None
