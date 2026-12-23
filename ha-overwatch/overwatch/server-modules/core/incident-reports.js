@@ -31,6 +31,8 @@ S.noteDashboardUse = noteDashboardUse;
 S.incidentSettings = () => ({ ...settings, last: state.last || null, waiting: state.outbox.length });
 S.saveIncidentSettings = saveIncidentSettings;
 S.sendTestReport = sendTestReport;
+S.haWebAddress = webAddress;
+S.mailOptions = mailOptions;
 
 const file = jsonFile("incident_reports.json");
 const settingsFile = jsonFile("incident_settings.json");
@@ -201,11 +203,16 @@ async function reportLink(incident, name) {
     const ready = await S._haApiRequest("GET", "/api/ha_overwatch/reports");
     if (ready.status === 404) return { link: "", note: "There is no link to the report, because Home Assistant has not been restarted since Overwatch was updated. Restart Home Assistant once." };
     if (ready.status !== 200) throw new Error(`Home Assistant answered ${ready.status}`);
-    const config = JSON.parse((await S._haApiRequest("GET", "/api/config")).body);
-    const outside = settings.link_url || config.external_url || await cloudAddress(), base = outside || config.internal_url;
+    const { base, outside } = await webAddress();
     if (!base) return { link: "", note: `There is no link to the report, because Home Assistant has no address for use away from home. ${WHERE}` };
-    return { link: `${String(base).replace(/\/+$/, "")}/overwatch-report/${incident.id}/${name}`, note: outside ? "" : `The link only works at home, because Home Assistant has no address for use away from home. ${WHERE}` };
+    return { link: `${base}/overwatch-report/${incident.id}/${name}`, note: outside ? "" : `The link only works at home, because Home Assistant has no address for use away from home. ${WHERE}` };
   } catch (e) { log(`No link for the report: ${e.message}`); return { link: "", note: `There is no link to the report: ${e.message}.` }; }
+}
+// The address of Home Assistant for links in an email: { base, outside: whether it works away from home }.
+async function webAddress() {
+  const config = JSON.parse((await S._haApiRequest("GET", "/api/config")).body);
+  const outside = settings.link_url || config.external_url || await cloudAddress();
+  return { base: String(outside || config.internal_url || "").replace(/\/+$/, ""), outside: !!outside };
 }
 async function cloudAddress() {
   try {

@@ -298,61 +298,8 @@ function haEntitiesForArea(areaId) {
   ).filter(e => !e.disabled_by && !e.hidden_by); // skip disabled/hidden entities
 }
 
-// Device class filters per OW tab
-const HA_DOOR_CLASSES = new Set(['door','window','garage_door','opening','gate']);
-const HA_ZONE_SENSOR_CLASSES = new Set([
-  'motion','occupancy','presence','vibration','sound','moisture','smoke','carbon_monoxide','heat','cold','gas','tamper','connectivity','power','problem','safety','update','moving'
-]);
-// Camera/object-detection binary sensors often have no useful device_class.
-// Include common AI/object detection entity names from cameras/NVRs when syncing HA areas.
-const HA_OBJECT_DETECTION_RE = /(^|[._\s-])(person|people|human|animal|pet|dog|cat|vehicle|car|truck|bike|bicycle|motorbike|motorcycle|package|parcel|object)[._\s-]*(detect|detected|detection|occupancy|presence|alarm|motion)?([._\s-]|$)|(^|[._\s-])(detect|detected|detection)[._\s-]*(person|people|human|animal|pet|dog|cat|vehicle|car|truck|bike|bicycle|motorbike|motorcycle|package|parcel|object)([._\s-]|$)/;
-
-// HA Area sync filter only. Runtime triggering must respect whatever the user has
-// intentionally left in Sensors or Doors & Windows unless that entity is ghosted.
-const HA_DOOR_INCLUDE_RE = /(^|[._\s-])((garage[._\s-]*door)|(screen[._\s-]*door)|(roller[._\s-]*door)|(door[._\s-]*(sensor|contact))|(window[._\s-]*(sensor|contact))|gate|garage_door|door|window|opening|reed|contact)([._\s-]|$)/;
-const HA_DOOR_EXCLUDE_RE = /(^|[._\s-])(battery|batt|charger|chargers|charging|charge|status|controller|physical[._\s-]*switch|switch|light|lights|motion|occupancy|presence|illuminance|lux|temperature|humidity|voltage|current|power|energy|rssi|lqi|linkquality|signal|tamper|problem|update)([._\s-]|$)/;
-
-function haEntityDeviceClass(e) {
-  return String(e?.device_class || e?.original_device_class || haStates[e?.entity_id]?.attributes?.device_class || '').toLowerCase();
-}
-
-function haEntityText(e) {
-  const st = haStates[e?.entity_id];
-  return [e?.entity_id, e?.name, e?.original_name, st?.attributes?.friendly_name, haEntityDeviceClass(e)]
-    .filter(Boolean).join(' ').toLowerCase();
-}
-
-// Detections and alarms from cameras and hubs. A device named "Front Gate" or
-// "Garage Door Cam" gives its detection sensors names like "Front Gate Person
-// detected", which the door words above would otherwise claim.
-const HA_DETECTION_RE = /(^|[._\s-])(detect|detected|detection|alarm|cry|bark|barking|glass|break|dark|siren|horn|speaking|smoke|occupancy|presence|motion|person|animal|vehicle|package|doorbell|ring)([._\s-]|$)/;
-const HA_DETECTED_RE = /(^|[._\s-])(detected|detection)([._\s-]|$)/;
-
-function isHADoorEntity(e) {
-  const eid = String(e?.entity_id || '').toLowerCase();
-  const dc = haEntityDeviceClass(e);
-  const text = haEntityText(e);
-  if (!eid.startsWith('binary_sensor.')) return false;
-  if (HA_DOOR_CLASSES.has(dc)) return true;
-  if (dc) return false;   // HA says it is something else (motion, sound, smoke ...)
-  return HA_DOOR_INCLUDE_RE.test(text) && !HA_DOOR_EXCLUDE_RE.test(text) && !HA_DETECTION_RE.test(text);
-}
-
-const HA_AREA_FILTERS = {
-  sensors: e => {
-    const eid = String(e?.entity_id || '').toLowerCase();
-    const dc = haEntityDeviceClass(e);
-    const text = haEntityText(e);
-    return eid.startsWith('binary_sensor.')
-      && !eid.startsWith('binary_sensor.overwatch_')
-      && !isHADoorEntity(e)
-      && (HA_ZONE_SENSOR_CLASSES.has(dc) || HA_OBJECT_DETECTION_RE.test(text) || HA_DETECTED_RE.test(text));
-  },
-  cameras: e => String(e?.entity_id || '').startsWith('camera.'),
-  lights: e => String(e?.entity_id || '').startsWith('light.'),
-  sirens: e => String(e?.entity_id || '').startsWith('siren.'),
-  doors: e => isHADoorEntity(e),
-};
+// Which kind of thing an HA entity is for a zone: shared with the server, which says in the daily report what still needs a Sync.
+const { isHADoorEntity, HA_AREA_FILTERS } = OW_HAFilters(entityId => haStates[entityId]);
 
 function haAreaEntitiesByKind(areaId, kind) {
   const filter = HA_AREA_FILTERS[kind];

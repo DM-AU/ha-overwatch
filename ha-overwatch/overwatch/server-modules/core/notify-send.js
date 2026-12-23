@@ -19,6 +19,7 @@ S.NOTIFY_REQUEST_EVENT = "ha_overwatch_notify";   // fired by generated automati
 S.onNotifyRequest = data => { answerRequest(data).catch(e => console.error("[HA-Overwatch] Notification failed:", e)); };
 S.testNotification = testNotification;
 S.notifyTargets = notifyTargets;
+S.overwatchPage = overwatchPage;
 S.replyToNotification = replyToNotification;
 
 const log = text => console.log(`[HA-Overwatch] ${text}`);
