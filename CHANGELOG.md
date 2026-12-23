@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.81] - 2026-12-23
+### Changed
+- Status overlay: turning a camera off under a zone now hides it in that zone only (#20). A camera in two zones still shows when its other zone triggers, and its row says "Off here". Every dashboard follows, because it is kept with the zone. Turning it on again under the zone also turns on its own switch if that was off. A zone's or area's camera button that turns cameras on clears these. The camera's own Home Assistant switch still turns it off everywhere, and no switch is renamed or added.
+
 ## [0.05.36.80] - 2026-12-23
 ### Fixed
 - Automation Editor: the ON/OFF button on each automation did nothing (#23). It looked for the automation through a Home Assistant address that does not exist, so it never found it. It now turns the automation on or off in Home Assistant, and says so when Home Assistant does not.

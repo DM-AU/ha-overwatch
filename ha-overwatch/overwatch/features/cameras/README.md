@@ -6,7 +6,7 @@ The four files are one feature split for size. They are classic scripts, each wr
 
 | File | Contents |
 | --- | --- |
-| `ow-cam-core.js` | Constants and state, server-stored camera on/off state, snapshot URLs, which cameras are active and their order (`orderCameras`, D-052: pinned first, then by the device's Camera order setting using the zone, group and camera order numbers), mosaic layout: `computeGrid` (equal grid) and `computeFitLayout` (tiles shaped to each camera, D-036), learned camera shapes |
+| `ow-cam-core.js` | Constants and state, server-stored camera on/off state, snapshot URLs, which cameras are active (a zone's `cameras_off` leaves a camera out of that zone only, #20) and their order (`orderCameras`, D-052: pinned first, then by the device's Camera order setting using the zone, group and camera order numbers), mosaic layout: `computeGrid` (equal grid) and `computeFitLayout` (tiles shaped to each camera, D-036), learned camera shapes |
 | `ow-cam-grid.js` | The grid (each tile's place is its `data-order` and CSS `order`, never a DOM move, which would pause its video), live video on tiles (`syncTileLive`: one start at a time, because a browser allows only six connections to the add-on port), `layoutCameraGrid` (places tiles, relays out on resize and when a shape is learned), snapshot refresh, failure handling, the pop-up |
 | `ow-cam-status-bar.js` | The camera count in the status bar, the camera rows and buttons in the status overlay, the Retry button |
 | `ow-cam-wall.js` | The update loop, pop-up buttons, full screen, the camera-page sidebar, start-up. Load last |

@@ -234,6 +234,12 @@ function friendlyName(entityId) {
 function camIsHidden(entityId) { return !!window.OW?.isEntityGhosted?.(entityId); }
 function visibleZoneCameras(zone) { return (zone?.cameras || []).filter(id => !camIsHidden(id)); }
 
+// A camera turned off in one zone only (#20): that zone does not show it, its other zones still
+// do. Kept with the zone (`cameras_off`), so every dashboard agrees. The camera's own switch
+// still turns it off everywhere (D-042).
+function camZoneOff(zone, camId) { return !!zone && (zone.cameras_off || []).includes(camId); }
+CW.camZoneOff = camZoneOff;
+
 /* ── Compute active cameras ─────────────────────────────────── */
 function zoneCameraTriggered(zone) {
   const OW = window.OW;
@@ -287,6 +293,7 @@ function getActiveCameras() {
     cameras.forEach(entityId => {
       if (!camSwitchedOn(entityId)) return;
       if (CW.camHidden.has(entityId)) return;
+      if (camZoneOff(zone, entityId)) return;
 
       if (triggered) {
         // Detection time is when this showing of the camera began (#109): a zone that stays
