@@ -256,7 +256,7 @@ function zedBindPin() {
           rotEl.addEventListener('change', () => savePin());
         }
 
-        // Door type — single / double / sliding
+        // Door type — single / double / sliding / roller
         document.getElementById('doorTypeSingle')?.addEventListener('click', () => {
           pin.doorType = 'single'; savePin(); renderZones(); renderZonesEditor();
         });
@@ -265,6 +265,9 @@ function zedBindPin() {
         });
         document.getElementById('doorTypeSliding')?.addEventListener('click', () => {
           pin.doorType = 'sliding'; savePin(); renderZones(); renderZonesEditor();
+        });
+        document.getElementById('doorTypeRoller')?.addEventListener('click', () => {
+          pin.doorType = 'roller'; savePin(); renderZones(); renderZonesEditor();
         });
         // Hinge side — left / right
         document.getElementById('doorHandLeft')?.addEventListener('click', () => {

@@ -178,10 +178,11 @@ function zedPinPanelHtml() {
             <button id="doorTypeSingle"  class="settings-toggle ${(pin.doorType||'single')==='single' ?'active':''}" style="flex:1;font-size:var(--text-note);min-width:60px;">Single</button>
             <button id="doorTypeDouble"  class="settings-toggle ${pin.doorType==='double' ?'active':''}" style="flex:1;font-size:var(--text-note);min-width:60px;">Double</button>
             <button id="doorTypeSliding" class="settings-toggle ${pin.doorType==='sliding'?'active':''}" style="flex:1;font-size:var(--text-note);min-width:60px;">Sliding</button>
+            <button id="doorTypeRoller"  class="settings-toggle ${pin.doorType==='roller' ?'active':''}" style="flex:1;font-size:var(--text-note);min-width:60px;">Roller</button>
           </div>
         </div>
-        <div style="margin-top:8px;${(pin.doorType==='double'||pin.doorType==='sliding')?'display:none;':''}" id="doorHandRow">
-          <label style="font-size:var(--text-small);color:#aaa;">Hinge side</label>
+        <div style="margin-top:8px;${(pin.doorType==='double'||pin.doorType==='roller')?'display:none;':''}" id="doorHandRow">
+          <label style="font-size:var(--text-small);color:#aaa;">${pin.doorType==='sliding' ? 'Slides to' : 'Hinge side'}</label>
           <div style="display:flex;gap:6px;margin-top:4px;">
             <button id="doorHandLeft"  class="settings-toggle ${(pin.doorHand||'left')==='left' ?'active':''}" style="flex:1;font-size:var(--text-note);">Left</button>
             <button id="doorHandRight" class="settings-toggle ${pin.doorHand==='right'?'active':''}" style="flex:1;font-size:var(--text-note);">Right</button>

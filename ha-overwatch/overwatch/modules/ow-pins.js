@@ -563,6 +563,7 @@ function makeDoorPin(pin, isEdit, scale) {
   const doorHand  = pin.doorHand || 'left';
   const isSliding = doorType === 'sliding';
   const isDouble  = doorType === 'double';
+  const isRoller  = doorType === 'roller';
 
   const cx = pin.x, cy = pin.y;
   const rot = pin.rotation || 0;
@@ -585,14 +586,38 @@ function makeDoorPin(pin, isEdit, scale) {
       stroke:col, 'stroke-width':T*0.4, 'stroke-dasharray':`${T*2},${T}` }));
     const panelW = (W - H*2) * 0.9;
     if (isOpen) {
-      // Panel at left side
-      iconG.appendChild(mk('rect', { x:-W/2+H, y:-H/2, width:panelW, height:H,
+      // Open (#29): the panel has slid past the opening, along the wall on its "Slides to" side and just in
+      // front of it, so the gap is plain to see.
+      const toLeft = doorHand === 'left';
+      const x = toLeft ? -W/2 + H - panelW * 0.85 : W/2 - H - panelW * 0.15;
+      iconG.appendChild(mk('rect', { x, y:H*0.6, width:panelW, height:H,
         fill:col, 'fill-opacity':'0.7', stroke:col, 'stroke-width':T*0.4 }));
     } else {
       // Panel centred in opening
       const gap = (W - H*2 - panelW) / 2;
       iconG.appendChild(mk('rect', { x:-W/2+H+gap, y:-H/2, width:panelW, height:H,
         fill:col, 'fill-opacity':'0.5', stroke:col, 'stroke-width':T*0.4 }));
+    }
+
+  } else if (isRoller) {
+    // Roller door (#29), seen from above: the drum it rolls onto sits just inside the opening, and the
+    // curtain fills the opening when shut. Open: only a dashed line is left across the gap.
+    jamb(-W/2, -W/2+H);
+    jamb( W/2-H,  W/2);
+    const gapW = W - H*2;
+    iconG.appendChild(mk('rect', { x:-W/2+H, y:H*0.9, width:gapW, height:H*0.8, rx:H*0.4,
+      fill:col, 'fill-opacity':'0.35', stroke:col, 'stroke-width':T*0.3 }));
+    if (isOpen) {
+      iconG.appendChild(mk('line', { x1:-W/2+H, y1:0, x2:W/2-H, y2:0,
+        stroke:col, 'stroke-width':T*0.5, 'stroke-dasharray':`${T*2},${T*1.5}` }));
+    } else {
+      iconG.appendChild(mk('rect', { x:-W/2+H, y:-H/2, width:gapW, height:H,
+        fill:col, 'fill-opacity':'0.6', stroke:col, 'stroke-width':T*0.4 }));
+      const slats = Math.max(3, Math.round(gapW / (H * 1.5)));
+      for (let i = 1; i < slats; i++) {
+        const x = -W/2 + H + gapW * i / slats;
+        iconG.appendChild(mk('line', { x1:x, y1:-H/2, x2:x, y2:H/2, stroke:'#000', 'stroke-opacity':'0.35', 'stroke-width':T*0.25 }));
+      }
     }
 
   } else if (isDouble) {

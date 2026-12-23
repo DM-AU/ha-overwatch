@@ -188,6 +188,12 @@ function settingsBindPanel(panel, isAdmin) {
   };
 
   // ── Map icon visibility ───────────────────────────────────────
+  document.querySelectorAll("[data-door-flash]").forEach(btn => btn.addEventListener("click", () => {
+    localStorage.setItem('ow_door_zone_flash', btn.dataset.doorFlash);
+    document.querySelectorAll("[data-door-flash]").forEach(b => b.classList.toggle("active", b === btn));
+    renderZones();
+  }));
+
   document.getElementById("hideDisarmedFlashChk")?.addEventListener("change", function() {
     localStorage.setItem('ow_hide_disarmed_flash', this.checked ? 'true' : 'false');
     renderZones();

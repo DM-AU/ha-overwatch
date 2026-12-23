@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.86] - 2026-12-23
+### Added
+- Roller door type for door pins (#29), for a garage: the drum inside the opening, a slatted curtain when shut, a dashed line when open. Zone Editor > door > Door type > Roller.
+- Settings > Zones > Floorplan Behaviour > "Zone flash for doors and windows" (#29), per device: When Armed (default), Never or Always. When only a door or window is open, the door on the map shows it; with When Armed a Disarmed zone stays clear. The zone still counts as Triggered and its cameras still show.
+- The zone whose pop-up is open has a faint dashed outline on the map (#29).
+### Fixed
+- An open sliding door now looks open: the panel slides past the opening along the wall (#29). It used to move a few pixels and look shut. Its "Slides to" side is set in the Zone Editor.
+
 ## [0.05.36.85] - 2026-12-23
 ### Added
 - Door and lock log (#33). The Log panel has a Doors tab that lists every door, gate, garage door and lock in a zone or door pin as it opens, closes, locks or unlocks, with the date and time and who did it where that can be known: the person or automation Home Assistant names, the dashboard it was pressed on, a lock's own record (such as a keypad user), or "at the lock, or by its own app". A door sensor that goes offline is logged as a Fault, and coming back is not logged as a close. The add-on keeps 30 days, so every dashboard shows the same log and it survives a restart. Nothing runs while the tab is closed.

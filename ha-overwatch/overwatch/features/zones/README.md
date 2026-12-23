@@ -10,4 +10,6 @@ Zone data, rendering and the zone popup on the floor plan, split from `app.js`. 
 
 The pop-up's "Disarm for" buttons start a zone timer on the add-on (D-073); `owZoneTimers` in `features/alarms/ow-alarm-rows.js` holds the running ones and counts them down.
 
+A door or window alone lights its zone according to the per-device setting `ow_door_zone_flash` (`zoneOnlyDoorsActive` and `doorZoneFlashMode` in `features/alarms/ow-alarm-zone-state.js`); it only changes the drawing, never the zone's state. The zone of the open pop-up gets a faint dashed outline.
+
 The Zone Editor panel itself is in `features/zone-editor/`.

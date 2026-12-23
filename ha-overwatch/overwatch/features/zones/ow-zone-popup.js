@@ -9,6 +9,7 @@ let _zpAgoTimer      = null; // ticks the "last on / detected" column
 function openZonePopup(zoneId, clientX, clientY) {
   closeZonePopup();
   _zonePopupZoneId = zoneId;
+  renderZones();   // a faint outline shows which zone the pop-up is about (#29)
 
   const popup = document.createElement('div');
   popup.id = 'zonePopup';
@@ -106,7 +107,9 @@ function closeZonePopup() {
     _zonePopupEl.remove();
     _zonePopupEl = null;
   }
+  const hadZone = _zonePopupZoneId;
   _zonePopupZoneId = null;
+  if (hadZone) renderZones();
 }
 
 // "Last on / detected" line under each name (issue #77): "Now" while the device is on, open or detecting,
