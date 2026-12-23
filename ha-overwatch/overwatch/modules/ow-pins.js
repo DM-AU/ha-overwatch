@@ -139,12 +139,15 @@ function renderPins(panelIdx) {
     });
   }
 
-  // Render door pins (always visible — doors are structural)
+  // Render door pins (always visible — doors are structural). doorPx = screen pixels per map unit, so a
+  // door knows when it is too small to read.
+  const _ctm = svg.getScreenCTM ? svg.getScreenCTM() : null;
+  const doorPx = _ctm ? Math.hypot(_ctm.a, _ctm.b) || scale : scale;
   doorPins.forEach(pin => {
     if (!pinOnFloor(pin)) return;
     if (pin.x == null || pin.y == null) return; // not placed on map yet
     const isEdit = editorMode && activePinType === 'door' && activePinId === pin.id;
-    svg.appendChild(makeDoorPin(pin, isEdit, scale));
+    svg.appendChild(makeDoorPin(pin, isEdit, scale, doorPx));
   });
 
   merged.forEach(m => svg.appendChild(makeMergedPin(m, scale)));
@@ -522,7 +525,7 @@ function placePinAtFloorplanCoord(x, y, floorId) {
   renderZones(); renderZonesEditor();
 }
 
-function makeDoorPin(pin, isEdit, scale) {
+function makeDoorPin(pin, isEdit, scale, px) {
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   g.setAttribute('data-pin', 'door');
   g.setAttribute('data-pin-id', pin.id);
@@ -531,7 +534,8 @@ function makeDoorPin(pin, isEdit, scale) {
 
   const sensorState  = haStates[pin.sensor_entity]?.state;
   const isOpen       = ['on','open','opening','detected','unlocked'].includes(String(sensorState || '').toLowerCase());
-  const noSensor     = !pin.sensor_entity;
+  // No sensor, or a sensor HA can't read, is a Fault (grey): never shown as closed.
+  const noSensor     = !pin.sensor_entity || ['unavailable','unknown'].includes(String(sensorState || 'unavailable').toLowerCase());
   const controlState = pin.control_entity ? haStates[pin.control_entity]?.state : null;
   const isLocked     = controlState === 'locked' || controlState === 'off';
   const isUnlocked   = controlState === 'unlocked' || controlState === 'on';
@@ -556,162 +560,103 @@ function makeDoorPin(pin, isEdit, scale) {
     return el;
   };
 
-  // W = opening width, H = wall/frame height (thickness)
+  // Door drawing (#29, round 2): plan symbols as on an architect's drawing, so each type reads without a
+  // label. Local frame: the opening runs along x from -W/2 to W/2 on the wall line y = 0. A hinged door
+  // swings to -y and a roller door's drum sits on +y, as before, so doors already placed keep their room.
   const W   = Math.max(4, pin.sizeW || 20);
   const H   = Math.max(1, pin.sizeH || 4);
   const T   = Math.max(0.5, W * 0.05);
-  const jT  = T * 1.2;
+  const LT  = Math.min(Math.max(H * 0.8, W * 0.06), W * 0.14);   // leaf thickness
+  const LN  = Math.max(LT * 0.3, W * 0.012);                      // fine line width
 
   const doorType  = pin.doorType || 'single';
   const doorHand  = pin.doorHand || 'left';
-  const isSliding = doorType === 'sliding';
-  const isDouble  = doorType === 'double';
-  const isRoller  = doorType === 'roller';
 
   const cx = pin.x, cy = pin.y;
   const rot = pin.rotation || 0;
   const iconG = mk('g', { transform: `translate(${cx},${cy}) rotate(${rot})` });
+  const L = -W/2, R = W/2;
 
-  // Jamb rect helper — draws wall segment
-  function jamb(x1, x2) {
-    iconG.appendChild(mk('rect', {
-      x:x1, y:-H/2, width:Math.max(0.5, x2-x1), height:H,
-      fill:col, 'fill-opacity':'0.5', stroke:col, 'stroke-width':T*0.3
-    }));
+  // Swing of one leaf hinged at hx, reaching dir (+1 right, -1 left) across len.
+  function leaf(hx, dir, len) {
+    const r = len, ex = hx + dir * r, sweep = dir > 0 ? 1 : 0;
+    const wedge = `M ${hx} 0 L ${hx} ${-r} A ${r} ${r} 0 0 ${sweep} ${ex} 0 Z`;
+    const arc   = `M ${hx} ${-r} A ${r} ${r} 0 0 ${sweep} ${ex} 0`;
+    if (isOpen) {
+      iconG.appendChild(mk('path', { d:wedge, fill:col, 'fill-opacity':'0.24' }));
+      iconG.appendChild(mk('path', { d:arc, fill:'none', stroke:col, 'stroke-width':LN * 1.3 }));
+      iconG.appendChild(mk('rect', { x:hx - LT/2, y:-r, width:LT, height:r, rx:LT*0.25, fill:col }));
+    } else {
+      iconG.appendChild(mk('path', { d:wedge, fill:col, 'fill-opacity':'0.06' }));
+      iconG.appendChild(mk('path', { d:arc, fill:'none', stroke:col, 'stroke-width':LN, 'stroke-opacity':'0.45' }));
+      iconG.appendChild(mk('rect', { x:Math.min(hx, ex), y:-LT/2, width:r, height:LT, rx:LT*0.25, fill:col }));
+    }
+    iconG.appendChild(mk('circle', { cx:hx, cy:0, r:LT*0.32, fill:'#101214' }));
   }
 
-  if (isSliding) {
-    // Two jambs + track + panel
-    jamb(-W/2, -W/2+H);  // left jamb
-    jamb( W/2-H,  W/2);  // right jamb
-    // Track
-    iconG.appendChild(mk('line', { x1:-W/2+H, y1:0, x2:W/2-H, y2:0,
-      stroke:col, 'stroke-width':T*0.4, 'stroke-dasharray':`${T*2},${T}` }));
-    const panelW = (W - H*2) * 0.9;
+  if (doorType === 'sliding') {
+    // Two panels on two tracks, overlapping in the middle when shut. Open: the moving panel has slid over
+    // the fixed one on its "Slides to" side, the clear gap is dashed and an arrow shows the way it went.
+    const toLeft = doorHand === 'left';
+    const pt = LT * 0.9, ty = LT * 0.55, pw = W/2 + pt;
+    const fixedX = toLeft ? L : R - pw;
+    const movX   = isOpen ? fixedX : (toLeft ? R - pw : L);
+    iconG.appendChild(mk('rect', { x:fixedX, y:ty - pt/2, width:pw, height:pt, rx:pt*0.3, fill:col, 'fill-opacity':'0.7' }));
+    iconG.appendChild(mk('rect', { x:movX, y:-ty - pt/2, width:pw, height:pt, rx:pt*0.3, fill:col, stroke:'#101214', 'stroke-width':pt*0.25 }));
     if (isOpen) {
-      // Open (#29): the panel has slid past the opening, along the wall on its "Slides to" side and just in
-      // front of it, so the gap is plain to see.
-      const toLeft = doorHand === 'left';
-      const x = toLeft ? -W/2 + H - panelW * 0.85 : W/2 - H - panelW * 0.15;
-      iconG.appendChild(mk('rect', { x, y:H*0.6, width:panelW, height:H,
-        fill:col, 'fill-opacity':'0.7', stroke:col, 'stroke-width':T*0.4 }));
+      const g0 = toLeft ? L + pw : L, g1 = g0 + (W - pw);
+      iconG.appendChild(mk('line', { x1:g0 + LN, y1:0, x2:g1 - LN, y2:0, stroke:col, 'stroke-width':LN * 1.4, 'stroke-dasharray':`${LT*0.6},${LT*0.5}` }));
+      const mid = (g0 + g1) / 2, a = Math.max(W * 0.08, Math.min(W * 0.16, LT * 1.6)), d = toLeft ? -1 : 1, y = -(ty + pt/2 + a * 0.9);
+      iconG.appendChild(mk('path', { d:`M ${mid - d*a} ${y} h ${d*2*a} m ${-d*a*0.75} ${-a*0.65} l ${d*a*0.75} ${a*0.65} l ${-d*a*0.75} ${a*0.65}`,
+        fill:'none', stroke:col, 'stroke-width':LN * 2, 'stroke-linecap':'round', 'stroke-linejoin':'round' }));
     } else {
-      // Panel centred in opening
-      const gap = (W - H*2 - panelW) / 2;
-      iconG.appendChild(mk('rect', { x:-W/2+H+gap, y:-H/2, width:panelW, height:H,
-        fill:col, 'fill-opacity':'0.5', stroke:col, 'stroke-width':T*0.4 }));
+      iconG.appendChild(mk('path', { d:`M ${L} ${-LT*1.1} v ${LT*2.2} M ${R} ${-LT*1.1} v ${LT*2.2}`, stroke:col, 'stroke-width':LN * 1.4, 'stroke-opacity':'0.7' }));
     }
 
-  } else if (isRoller) {
-    // Roller door (#29), seen from above: the drum it rolls onto sits just inside the opening, and the
-    // curtain fills the opening when shut. Open: only a dashed line is left across the gap.
-    jamb(-W/2, -W/2+H);
-    jamb( W/2-H,  W/2);
-    const gapW = W - H*2;
-    iconG.appendChild(mk('rect', { x:-W/2+H, y:H*0.9, width:gapW, height:H*0.8, rx:H*0.4,
-      fill:col, 'fill-opacity':'0.35', stroke:col, 'stroke-width':T*0.3 }));
-    if (isOpen) {
-      iconG.appendChild(mk('line', { x1:-W/2+H, y1:0, x2:W/2-H, y2:0,
-        stroke:col, 'stroke-width':T*0.5, 'stroke-dasharray':`${T*2},${T*1.5}` }));
-    } else {
-      iconG.appendChild(mk('rect', { x:-W/2+H, y:-H/2, width:gapW, height:H,
-        fill:col, 'fill-opacity':'0.6', stroke:col, 'stroke-width':T*0.4 }));
-      const slats = Math.max(3, Math.round(gapW / (H * 1.5)));
-      for (let i = 1; i < slats; i++) {
-        const x = -W/2 + H + gapW * i / slats;
-        iconG.appendChild(mk('line', { x1:x, y1:-H/2, x2:x, y2:H/2, stroke:'#000', 'stroke-opacity':'0.35', 'stroke-width':T*0.25 }));
+  } else if (doorType === 'roller') {
+    // Roller or garage door: a slatted curtain across the opening when shut. Open: the door is drawn
+    // raised inside, dashed, as plans show an overhead door.
+    const d = Math.min(W * 0.5, W * 0.35 + H);
+    iconG.appendChild(mk('rect', { x:L + LN, y:LT * 0.7, width:W - LN*2, height:d, fill:col, 'fill-opacity':isOpen ? '0.18' : '0.05',
+      stroke:col, 'stroke-width':LN, 'stroke-dasharray':`${LT*0.9},${LT*0.6}`, 'stroke-opacity':isOpen ? '0.95' : '0.35' }));
+    if (!isOpen) {
+      iconG.appendChild(mk('rect', { x:L, y:-LT*0.7, width:W, height:LT*1.4, rx:LT*0.3, fill:col }));
+      const n = Math.max(3, Math.round(W / (LT * 2.2)));
+      for (let i = 1; i < n; i++) {
+        const x = L + W * i / n;
+        iconG.appendChild(mk('line', { x1:x, y1:-LT*0.7, x2:x, y2:LT*0.7, stroke:'#101214', 'stroke-opacity':'0.55', 'stroke-width':LN * 0.8 }));
       }
     }
 
-  } else if (isDouble) {
-    // Two jambs at outer edges, two panels from jamb face to centre
-    jamb(-W/2, -W/2+H);  // left jamb
-    jamb( W/2-H,  W/2);  // right jamb
-    const panelL = W/2 - H;  // each panel length
-
-    [[-W/2+H, 'left'],[W/2-H, 'right']].forEach(([hinge, side]) => {
-      const fx    = 0;
-      const sweep = side === 'left' ? 0 : 1;
-      const panelDX = side === 'left' ? panelL : -panelL;
-      // Hinge dot
-      iconG.appendChild(mk('circle', { cx:hinge, cy:0, r:jT*0.6, fill:col }));
-      if (isOpen) {
-        const angle = side === 'left' ? -90 : 90;
-        const pg = mk('g', { transform:`rotate(${angle},${hinge},0)` });
-        pg.appendChild(mk('line', { x1:hinge, y1:0, x2:hinge+panelDX, y2:0,
-          stroke:col, 'stroke-width':T*1.5 }));
-        iconG.appendChild(pg);
-        iconG.appendChild(mk('path', {
-          d:`M ${hinge} ${-panelL} A ${panelL} ${panelL} 0 0 ${sweep} ${fx} 0`,
-          fill:'none', stroke:col, 'stroke-width':T*0.5, 'stroke-dasharray':`${T*2},${T}`
-        }));
-      } else {
-        iconG.appendChild(mk('line', { x1:hinge, y1:0, x2:fx, y2:0,
-          stroke:col, 'stroke-width':T*1.5 }));
-      }
-    });
-
+  } else if (doorType === 'double') {
+    leaf(L, 1, W/2 - LN);
+    leaf(R, -1, W/2 - LN);
   } else {
-    // Single door — left and right jambs (same as double, no centre)
-    jamb(-W/2, -W/2+H);  // hinge-side jamb
-    jamb( W/2-H,  W/2);  // free-side jamb
-
-    // Hinge face x (inner edge of hinge jamb)
-    const hinge  = doorHand === 'left' ? -W/2+H : W/2-H;
-    const freeX  = doorHand === 'left' ?  W/2-H : -W/2+H;
-    const panelL = W - H*2;  // panel = opening minus both jambs
-    const panelDX = doorHand === 'left' ? panelL : -panelL;
-    const sweep  = doorHand === 'left' ? 0 : 1;
-
-    // Hinge dot
-    iconG.appendChild(mk('circle', { cx:hinge, cy:0, r:jT*0.6, fill:col }));
-
-    if (isOpen) {
-      // Panel perpendicular — rotated 90° at hinge face, NO horizontal line
-      const angle = doorHand === 'left' ? -90 : 90;
-      const pg = mk('g', { transform:`rotate(${angle},${hinge},0)` });
-      pg.appendChild(mk('line', { x1:hinge, y1:0, x2:hinge+panelDX, y2:0,
-        stroke:col, 'stroke-width':T*1.5 }));
-      iconG.appendChild(pg);
-      iconG.appendChild(mk('path', {
-        d:`M ${hinge} ${-panelL} A ${panelL} ${panelL} 0 0 ${sweep} ${freeX} 0`,
-        fill:'none', stroke:col, 'stroke-width':T*0.5, 'stroke-dasharray':`${T*2},${T}`
-      }));
-    } else {
-      // Closed — horizontal panel line only, no arc
-      iconG.appendChild(mk('line', { x1:hinge, y1:0, x2:freeX, y2:0,
-        stroke:col, 'stroke-width':T*1.5 }));
-    }
+    // Single hinged door: ONE leaf, its swing drawn faint when shut and filled when open.
+    if (doorHand === 'left') leaf(L, 1, W); else leaf(R, -1, W);
   }
 
-  // Aura when open — siren-style expanding rings, centred on door opening
+  // Zoomed far out, a door gets too small to read: add a status dot of fixed screen size in the doorway.
+  const ppu = px || scale;
+  if (W * ppu < 26) {
+    const pr = 4.5 / ppu;
+    iconG.appendChild(mk('circle', { cx:0, cy:0, r:pr, fill:col, stroke:'#101214', 'stroke-width':pr * 0.35 }));
+  }
+
+  // Open in an armed zone: a soft, still glow behind the door. No moving rings (#29, round 2): they hid the
+  // door symbol and redrew every pin ten times a second, too much for an old wall tablet.
   if (isOpen && !isEdit) {
     const suppressDisarmed = localStorage.getItem('ow_hide_door_alert_disarmed') === 'true';
-    const showAura = !suppressDisarmed || zoneArmed;
-    if (showAura) {
-    const auraRadius = pin.auraRadius || 3;
-    const maxRingR   = (W/2) * (0.8 + auraRadius * 0.4);
-    const minRingR   = W * 0.1;
-    const ringPhase  = (Date.now() % 1600) / 1600;
-    // Centre: middle of the opening gap (between the two jambs)
-    const auraCX = 0;
-    const auraCY = 0;  // at the threshold line — centre of the door opening
-    const glowId = `dg-${pin.id}`;
-    const defs = mk('defs', {});
-    const grad = mk('radialGradient', { id:glowId, cx:'50%', cy:'50%', r:'50%' });
-    const s1 = mk('stop', { offset:'0%', 'stop-color':colOpen, 'stop-opacity':'0.3' });
-    const s2 = mk('stop', { offset:'100%', 'stop-color':colOpen, 'stop-opacity':'0' });
-    grad.appendChild(s1); grad.appendChild(s2); defs.appendChild(grad);
-    iconG.insertBefore(defs, iconG.firstChild);
-    const glow = mk('ellipse', { cx:auraCX, cy:auraCY, rx:maxRingR, ry:maxRingR, fill:`url(#${glowId})` });
-    iconG.insertBefore(glow, iconG.firstChild);
-    [0, 0.33, 0.66].forEach(offset => {
-      const phase = (ringPhase + offset) % 1;
-      const r     = minRingR + (maxRingR - minRingR) * phase;
-      const op    = Math.max(0, 0.7 * (1 - phase));
-      iconG.appendChild(mk('circle', { cx:auraCX, cy:auraCY, r, fill:'none', stroke:colOpen,
-        'stroke-width':T*0.8, opacity:op }));
-    });
+    if (!suppressDisarmed || zoneArmed) {
+      const glowR  = (W/2) * (0.8 + (pin.auraRadius || 3) * 0.4);
+      const glowId = `dg-${pin.id}`;
+      const defs = mk('defs', {});
+      const grad = mk('radialGradient', { id:glowId, cx:'50%', cy:'50%', r:'50%' });
+      grad.appendChild(mk('stop', { offset:'0%', 'stop-color':colOpen, 'stop-opacity':'0.3' }));
+      grad.appendChild(mk('stop', { offset:'100%', 'stop-color':colOpen, 'stop-opacity':'0' }));
+      defs.appendChild(grad);
+      iconG.insertBefore(mk('circle', { cx:0, cy:0, r:glowR, fill:`url(#${glowId})` }), iconG.firstChild);
+      iconG.insertBefore(defs, iconG.firstChild);
     }
   }
 
@@ -835,24 +780,10 @@ function startPinAnimLoop() {
     if (editorMode || _pinDragging) { _pinAnimRunning = false; return; }
     const hasActiveSirens = sirens.some(p => haStates[p.entity_id]?.state === 'on');
     const hasActiveLights = [...owLightsOnMap().values()].flat().some(e => haStates[e]?.state === 'on');
-    const suppressDoorDisarmed = localStorage.getItem('ow_hide_door_alert_disarmed') === 'true';
-    const hasOpenDoors    = doorPins.some(p => {
-      if (p.sensor_entity && isEntityGhosted(p.sensor_entity)) return false;
-      if (p.control_entity && isEntityGhosted(p.control_entity)) return false;
-      if (!isDoorTriggered(p)) return false;
-      if (suppressDoorDisarmed) {
-        // Check if the zone is disarmed — check arm switch directly (not getZoneState
-        // which would return 'triggered' because the open door makes the zone triggered)
-        const linked = doorPinZoneIds(p).map(zid => zones.find(z => z.id === zid)).filter(Boolean);
-      const zone = linked[0] || null;
-        if (!zone) return true;
-        if (!zoneIsArmed(zone)) return false; // zone disarmed — suppress
-      }
-      return true;
-    });
-    if (hasActiveSirens || hasActiveLights || hasOpenDoors) {
+    // Open doors no longer animate (#29), so they don't keep this loop running.
+    if (hasActiveSirens || hasActiveLights) {
       renderAllPins();
-      // About 10 redraws a second is smooth enough for the rings and glow;
+      // About 10 redraws a second is smooth enough for the siren rings and light glow;
       // every screen frame (60 or more a second) rebuilt all pins and kept a
       // weak PC's CPU and GPU busy.
       setTimeout(loop, 100);
