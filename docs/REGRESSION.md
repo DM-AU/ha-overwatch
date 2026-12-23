@@ -119,6 +119,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Automation Editor on a phone: nothing runs off the right edge, in the list or in an open automation
 - [ ] With a group ticked in a light automation, a zone added to that group is in the automation in Home Assistant within a minute, without opening the editor, and shows ticked in the editor
 - [ ] An automation edited in Home Assistant itself is marked in the Automation Editor's list and keeps its edits when a zone is added and when it is turned OFF and ON
+- [ ] An automation that arms when everyone is away runs when the last person leaves, also while someone is at another place that Home Assistant knows
 
 ## Security and access
 

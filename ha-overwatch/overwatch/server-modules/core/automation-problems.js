@@ -71,12 +71,14 @@ function unmetCondition(run) {
   for (const [path, elements] of Object.entries(run.trace || {})) {
     const m = /^condition\/(.+)\/entity_id\/(\d+)$/.exec(path);
     const r = m && elements?.[0]?.result;
-    if (!r || r.result !== false || r.state === undefined) continue;
+    if (!r || r.state === undefined) continue;
     let node = run.config?.conditions || run.config?.condition;
     if (!Array.isArray(node)) node = [node];
-    for (const part of m[1].split("/")) node = node?.[part];
+    let not = false;
+    for (const part of m[1].split("/")) { if (node?.condition === "not") not = !not; node = node?.[part]; }
+    if (r.result !== not) continue;
     const entity = list(node?.entity_id)[Number(m[2])];
-    if (entity) return { entity, state: String(r.state), wanted: list(r.wanted_state).join(" or ") };
+    if (entity) return { entity, state: String(r.state), wanted: !not ? list(r.wanted_state).join(" or ") : list(node.state).includes("home") ? "not_home" : "" };
   }
   return null;
 }

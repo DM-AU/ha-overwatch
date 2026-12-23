@@ -46,7 +46,7 @@ delete process.env.SUPERVISOR_TOKEN;
 process.env.OW_HA_CONFIG_DIR = dir;
 Object.assign(S, {
   DATA_DIR: dir, server: { on() {}, listen() {} }, haRegistry: { entities: [{ entity_id: "light.gate" }] }, haListenerConnected: true,
-  serverHaStates: { "switch.overwatch_zone_group_yard": { state: "off" }, "switch.overwatch_zone_gate": { state: "off" }, "light.gate": { state: "off" }, "light.den": { state: "off" }, "light.den_lamp": { state: "off" } },
+  serverHaStates: { "switch.overwatch_zone_group_yard": { state: "off" }, "switch.overwatch_zone_gate": { state: "off" }, "light.gate": { state: "off" }, "light.den": { state: "off" }, "light.den_lamp": { state: "off" }, "person.sam": { state: "home" }, "person.kim": { state: "Work" }, "device_tracker.car": { state: "home" } },
   loadConfig: () => ({}), getHAConfig: () => ({ ha_url: `http://127.0.0.1:${server.address().port}`, ha_token: "x" }),
   nameSlug: n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""),
   alarmSwitchEntityIds: a => [`switch.overwatch_alarm_${S.nameSlug(a.name)}`],
@@ -89,6 +89,42 @@ function generated() {
   assert.deepStrictEqual(target({ type: "light", zone_ids: ["gate"], entity_ids_zone: ["light.gate"] }), ["light.gate"]);
   assert.deepStrictEqual(target({ type: "camera_view", floor_ids: ["up"] }), ["switch.overwatch_camera_gate"], "camera views are Overwatch's switches");
   console.log("ok   actions follow the zones of what is ticked");
+}
+
+// Away is anywhere but home (D-079).
+function away() {
+  const who = ["person.sam", "person.kim"], step = { entity_ids: who, state: "not_home" };
+  const light = { id: "a", type: "light", service: "turn_on", zone_ids: ["den"], clear_mode: "source_clears", clear_for: "00:05:00" };
+  const [main, off] = set({ triggers: [{ id: "t", type: "person", ...step, for_duration: "00:02:00" }], conditions: [{ id: "c", type: "person", ...step }], actions: [light] });
+  assert.deepStrictEqual(main.triggers, who.map(w => ({ trigger: "template", value_template: `{{ states('${w}') not in ['home', 'unknown', 'unavailable'] }}`, for: "00:02:00" })));
+  assert.deepStrictEqual(main.conditions, who.map(w => ({ condition: "not", conditions: [{ condition: "state", entity_id: w, state: ["home", "unknown", "unavailable"] }] })));
+  assert(JSON.stringify(off.actions).includes("states('person.sam') in ['home', 'unknown', 'unavailable'] and states('person.kim') in"), "back home turns it off");
+  const [home] = set({ triggers: [{ id: "t", type: "person", entity_ids: who, state: "home" }], conditions: [{ id: "c", type: "device", entity_ids: ["device_tracker.car"], state: "home" }] });
+  assert.deepStrictEqual([home.triggers[0].to, home.conditions[0].state], ["home", "home"]);
+  console.log("ok   away is anywhere but home, and never someone whose place is not known");
+}
+
+// One made before that is sent again by itself; one changed in Home Assistant, and the owner's own, are not.
+async function awayUpdated() {
+  const who = ["person.sam", "person.kim"], step = { entity_ids: who, state: "not_home" };
+  const before = id => {
+    const [a] = JSON.parse(JSON.stringify(set({ id, name: id, triggers: [{ id: "t", type: "person", ...step }], conditions: [{ id: "c", type: "person", ...step }], actions: [{ id: "a", type: "arm", service: "turn_on", zone_ids: ["den"] }] })));
+    delete a.variables.ow_built;
+    a.triggers = [{ trigger: "state", entity_id: who, to: "not_home" }];
+    a.conditions = who.map(w => ({ condition: "state", entity_id: w, state: "not_home" }));
+    return a;
+  };
+  const added = before("auto_added"); added.triggers[0].entity_id = [...who, "person.guest"];
+  const own = { id: "18", alias: "Mine", triggers: [{ trigger: "state", entity_id: who, to: "not_home" }], conditions: [], actions: [] };
+  write([own, before("auto_leave"), added]); home = start(); await S.syncAutomations(); // the home itself was noted before
+  write([own, before("auto_leave"), added]); calls = [];
+  assert.strictEqual(await S.syncAutomations(), true);
+  assert.deepStrictEqual(calls, ["POST auto_leave", "POST /api/services/automation/reload"]);
+  assert.strictEqual(inHA("auto_leave").triggers.length, 2); assert.strictEqual(inHA("auto_leave").conditions[0].condition, "not");
+  assert.deepStrictEqual(inHA("auto_leave").actions, before("auto_leave").actions);
+  assert.deepStrictEqual([inHA("18"), inHA("auto_added")], [own, added]);
+  calls = []; await S.syncAutomations(); assert.deepStrictEqual(calls, [], "only once");
+  console.log("ok   an automation made before that gets the new meaning once, by itself");
 }
 
 async function synced() {
@@ -154,7 +190,7 @@ async function synced() {
 }
 
 server.listen(0, "127.0.0.1", async () => {
-  try { generated(); await synced(); }
+  try { generated(); away(); await synced(); await awayUpdated(); }
   catch (e) { console.error("FAIL", e.message, e.stack); process.exitCode = 1; }
   server.close();
 });

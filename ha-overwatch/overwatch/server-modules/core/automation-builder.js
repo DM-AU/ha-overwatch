@@ -99,6 +99,7 @@ function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()
         const entityIds = _uniqList(t.entity_ids);
         const toState = t.state || 'home';
         _addSourceClearSources(entityIds, toState);
+        if (entityIds.every(id => scopes.isAway(id, toState))) { triggers.push(...scopes.awayTriggers(entityIds, forDur)); continue; }
         const trig = { trigger:"state", entity_id:entityIds, to:toState };
         if (forDur) trig.for = forDur;
         triggers.push(trig);
@@ -107,6 +108,7 @@ function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()
       if (t.entity_id) {
         const toState = t.to || 'on';
         _addSourceClearSources(t.entity_id, toState);
+        if (scopes.isAway(t.entity_id, toState)) { triggers.push(...scopes.awayTriggers([t.entity_id], forDur)); continue; }
         const trig = { trigger:"state", entity_id:[t.entity_id], to:toState };
         if (forDur) trig.for = forDur;
         triggers.push(trig);
@@ -142,16 +144,12 @@ function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()
     } else if (c.type === 'alarm') {
       conditions.push({ condition:'template', value_template:S._alarmConditionTemplate(c.alarm_ids || [], c.state || 'triggered') });
     } else if (c.type === 'entity' && c.entity_id) {
-      const stateCond = { condition:"state", entity_id:c.entity_id, state:c.state||'on' };
+      const stateCond = scopes.isAway(c.entity_id, c.state) ? scopes.awayCondition(c.entity_id) : { condition:"state", entity_id:c.entity_id, state:c.state||'on' };
       if (String(c.operator || c.match || 'is') === 'is_not') conditions.push({ condition:'not', conditions:[stateCond] });
       else conditions.push(stateCond);
-    } else if (c.type === 'person' && (c.entity_ids||[]).length) {
+    } else if ((c.type === 'person' || c.type === 'device') && (c.entity_ids||[]).length) {
       c.entity_ids.forEach(eid => {
-        conditions.push({ condition:"state", entity_id:eid, state:c.state||'home' });
-      });
-    } else if (c.type === 'device' && (c.entity_ids||[]).length) {
-      c.entity_ids.forEach(eid => {
-        conditions.push({ condition:"state", entity_id:eid, state:c.state||'home' });
+        conditions.push(scopes.isAway(eid, c.state) ? scopes.awayCondition(eid) : { condition:"state", entity_id:eid, state:c.state||'home' });
       });
     }
   }

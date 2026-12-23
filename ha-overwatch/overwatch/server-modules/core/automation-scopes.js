@@ -65,6 +65,35 @@ function homeForAutomations() {
   };
 }
 
+/* ── Away (D-079) ──
+ * Away is anywhere but home: Home Assistant names the place when someone is in one of its other zones, such as "Work".
+ * Not knowing where someone is, is not away. */
+const NOT_AWAY = ["home", "unknown", "unavailable"];
+const _notAway = NOT_AWAY.map(s => `'${s}'`).join(", ");
+const _awayWho = /^(person|device_tracker)\./;
+const isAway = (id, state) => state === "not_home" && _awayWho.test(String(id));
+const awayExpr = id => `states('${id}') not in [${_notAway}]`;
+const hereExpr = id => `states('${id}') in [${_notAway}]`;
+// One each: a template is a trigger only when it becomes true, so going from one place to another is not leaving again.
+const awayTriggers = (ids, forDur) => ids.map(id => ({ trigger: "template", value_template: `{{ ${awayExpr(id)} }}`, ...(forDur ? { for: forDur } : {}) }));
+const awayCondition = id => ({ condition: "not", conditions: [{ condition: "state", entity_id: id, state: [...NOT_AWAY] }] });
+const awayTriggerWho = t => ((t.trigger || t.platform) === "template" && /^\{\{ states\('([^']+)'\) not in \['home', /.exec(t.value_template || "")?.[1]) || null;
+
+// Automations sent before D-079 look for not_home. Returns one with Away as it is now, or null when it has none.
+function withAway(auto) {
+  let found = false;
+  const old = (x, state) => { const ids = [].concat(x.entity_id || []); return ids.length && ids.every(id => isAway(id, state)) ? (found = true, ids) : null; };
+  const triggers = [].concat(auto.triggers || []).flatMap(t => {
+    const ids = (t.trigger || t.platform) === "state" && old(t, t.to);
+    return ids ? awayTriggers(ids, t.for) : [t];
+  });
+  const conditions = [].concat(auto.conditions || []).flatMap(c => {
+    const ids = c.condition === "state" && old(c, c.state);
+    return ids ? ids.map(awayCondition) : [c];
+  });
+  return found ? { ...auto, triggers, conditions } : null;
+}
+
 /* ── Was it changed in Home Assistant? ── */
 const _sorted = v => (Array.isArray(v) ? v.map(_sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, _sorted(v[k])])) : v);
 function fingerprint(auto) {
@@ -77,7 +106,11 @@ function stamp(auto) { auto.variables.ow_built = fingerprint(auto); return auto;
 // The steps without the entities they work on, to compare with an automation from before stamps existed.
 function _shape(v, ids) {
   if (Array.isArray(v)) return v.map(x => _shape(x, ids));
-  if (typeof v === "string") return v.includes("{{") ? "{{}}" : v;
+  if (typeof v === "string") {
+    if (!v.includes("{{")) return v;
+    (v.match(/\b(person|device_tracker)\.\w+/g) || []).forEach(id => ids.add(id));
+    return "{{}}";
+  }
   if (!v || typeof v !== "object") return v;
   return Object.fromEntries(Object.keys(v).sort().map(k => {
     if (k !== "entity_id") return [k, _shape(v[k], ids)];
@@ -90,9 +123,11 @@ function _shape(v, ids) {
 function editedInHA(auto, made) {
   if (auto.variables?.ow_built) return auto.variables.ow_built !== fingerprint(auto);
   const steps = a => ({ mode: a.mode, triggers: a.triggers, conditions: a.conditions, actions: a.actions });
+  auto = withAway(auto) || auto;
   const has = new Set(), wants = new Set();
   const same = JSON.stringify(_shape(steps(auto), has)) === JSON.stringify(_shape(JSON.parse(JSON.stringify(steps(made))), wants));
   return !same || [...has].some(id => !wants.has(id) && !/^(camera\.|(binary_sensor|switch)\.overwatch_zone_)/.test(String(id)));
 }
 
-module.exports = { hasScope, hasSelection, zonesOf, zoneSwitches, zoneSensors, armSwitches, sourcesOf, sensorIds, homeForAutomations, stamp, editedInHA };
+module.exports = { hasScope, hasSelection, zonesOf, zoneSwitches, zoneSensors, armSwitches, sourcesOf, sensorIds, homeForAutomations, stamp, editedInHA,
+  isAway, awayExpr, hereExpr, awayTriggers, awayCondition, awayTriggerWho, withAway };
