@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.92] - 2026-12-23
+### Added
+- Automation Editor: suggestions above the list (#85), when what is set up calls for them. "Smoke and gas, armed or not" appears when a zone has a smoke or gas sensor that no automation acts on while Disarmed, and opens the Templates form filled in to sound that zone's sirens (or notify, if it has none) for smoke and gas only, Armed or not. "Arm when everyone has left" appears when there are people in Home Assistant and nothing arms the Away alarm when they leave, and opens a new automation in the editor, unsaved. Nothing is made until you press Create or Save. "Not now" hides a suggestion on that dashboard.
+
 ## [0.05.36.91] - 2026-12-23
 ### Fixed
 - Zone Editor: a tap on the map never takes you out of editing a zone's points (D-075). This undoes 0.05.36.87, where tapping another zone switched to it. A tap on another zone, on empty map or on a map icon no longer leaves the zone; a tap outside the zone adds a point as before, and a drag still pans. Only Done Editing, the zone list, closing the editor or another editor button ends it.

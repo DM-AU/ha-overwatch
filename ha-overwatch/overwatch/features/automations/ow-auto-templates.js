@@ -13,7 +13,8 @@ const KINDS = {
   notify:  { label: 'Send a notification',            key: null,     type: 'notify', name: () => 'Zone triggered: notify' },
 };
 
-function freshState() {
+function freshState(preset) {
+  if (preset) return preset;
   const filters = {};
   AU.TRIGGER_FILTER_KEYS.forEach(k => { filters[k] = true; });
   return { kind: 'lights', excluded: new Set(), filters, when: 'armed', night: false, offMinutes: 5 };
@@ -118,6 +119,80 @@ async function create(st) {
   if (failed.length) alert(`Some automations were not made:\n${failed.slice(0, 10).join('\n')}`);
 }
 
-AU.openTemplates = () => { AU._tpl = freshState(); render(); };
+AU.openTemplates = preset => { AU._tpl = freshState(preset); render(); };
+
+/* ── Suggestions (#85) ──
+ * Offered above the list when what is set up calls for them. "Review" opens the template form, or the editor, filled
+ * in; nothing is made until the owner presses Create or Save. "Not now" hides one on this device. */
+const DISMISSED_KEY = 'ow_auto_suggestions_dismissed';
+const dismissed = () => { try { return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]')); } catch { return new Set(); } };
+const typeOf = id => (typeof window.detectEntityType === 'function' ? window.detectEntityType(id) : '');
+
+function smokeZones() {
+  return zonesSorted().filter(z => (z.sensors || []).some(id => ['smoke', 'gas'].includes(typeOf(id))));
+}
+// A zone is looked after when an automation reacts to its smoke or gas without needing it Armed.
+function smokeCovered(z) {
+  return AU._automations.some(({ draft: d }) => d && d.enabled !== false
+    && (d.triggers || []).some(t => t.type === 'zone' && (t.zone_ids || []).includes(z.id) && (t.trigger_filters?.smoke !== false || t.trigger_filters?.gas !== false))
+    && !(d.conditions || []).some(c => c.type === 'zone_arm' || c.type === 'alarm'));
+}
+const awayAlarm = () => (AU._alarms || []).find(a => a.role === 'away');
+const people = () => Object.keys(AU.haStates()).filter(id => id.startsWith('person.'));
+const armsAwayOnLeaving = away => AU._automations.some(({ draft: d }) => d
+  && (d.triggers || []).some(t => t.type === 'person')
+  && (d.actions || []).some(a => a.type === 'arm' && (a.alarm_ids || []).includes(away.id)));
+
+function suggestions() {
+  const out = [], gone = dismissed();
+  const open = smokeZones().filter(z => !smokeCovered(z));
+  if (open.length && !gone.has('smoke')) {
+    const withSirens = open.filter(z => (z.sirens || []).length);
+    out.push({ id: 'smoke', title: 'Smoke and gas, armed or not',
+      text: `${open.map(z => z.name || z.id).join(', ')} ${open.length === 1 ? 'has' : 'have'} a smoke or gas sensor that no automation acts on while Disarmed. ${withSirens.length ? 'Sound the zone\u2019s sirens' : 'Send a notification'} whenever one goes off.`,
+      review: () => {
+        const filters = {}; AU.TRIGGER_FILTER_KEYS.forEach(k => { filters[k] = k === 'smoke' || k === 'gas'; });
+        const keep = new Set((withSirens.length ? withSirens : open).map(z => z.id));
+        AU.openTemplates({ kind: withSirens.length ? 'sirens' : 'notify', excluded: new Set(zonesSorted().filter(z => !keep.has(z.id)).map(z => z.id)), filters, when: 'any', night: false, offMinutes: 1 });
+      } });
+  }
+  const away = awayAlarm(), who = people();
+  if (away && who.length && !armsAwayOnLeaving(away) && !gone.has('leave')) {
+    out.push({ id: 'leave', title: 'Arm when everyone has left',
+      text: `Arm ${away.name || 'Away'} when ${who.length === 1 ? 'the only person' : `all ${who.length} people`} in Home Assistant ${who.length === 1 ? 'leaves' : 'are away'}.`,
+      review: () => {
+        const id = () => AU.newDraft().id, d = AU.newDraft();
+        d.name = 'Arm when everyone has left';
+        d.triggers = [{ id: id(), type: 'person', entity_ids: who, state: 'not_home', for_duration: '00:02:00' }];
+        d.conditions = [{ id: id(), type: 'person', entity_ids: who, state: 'not_home' }];
+        d.actions = [AU.normaliseActionControls({ id: id(), type: 'arm', alarm_ids: [away.id], entity_ids: [], service: 'turn_on', entity_id: '' })];
+        AU._editing = 'new'; AU._draft = d; AU._collapsedSteps = {}; AU.renderEditor();
+      } });
+  }
+  return out;
+}
+
+AU.suggestionsHtml = () => {
+  const list = suggestions();
+  AU._suggestions = list;
+  if (!list.length) return '';
+  const esc = AU.escH;
+  return `<div style="padding:10px 20px 0;flex-shrink:0;display:flex;flex-direction:column;gap:6px;">${list.map(s => `
+    <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;background:rgba(10,132,255,0.08);border:1px solid rgba(10,132,255,0.28);">
+      <div style="flex:1;min-width:0;"><div style="font-size:var(--text-small);font-weight:600;color:#fff;">Suggested: ${esc(s.title)}</div><div style="font-size:var(--text-note);color:#bcd8f5;margin-top:2px;">${esc(s.text)}</div></div>
+      <button data-suggest-review="${s.id}" style="${AU.btnStyle('#0064d2','rgba(0,100,210,0.18)')}">Review</button>
+      <button data-suggest-dismiss="${s.id}" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">Not now</button>
+    </div>`).join('')}</div>`;
+};
+AU.bindSuggestions = el => {
+  (AU._suggestions || []).forEach(s => {
+    el.querySelector(`[data-suggest-review="${s.id}"]`)?.addEventListener('click', s.review);
+    el.querySelector(`[data-suggest-dismiss="${s.id}"]`)?.addEventListener('click', () => {
+      const gone = dismissed(); gone.add(s.id);
+      localStorage.setItem(DISMISSED_KEY, JSON.stringify([...gone]));
+      AU.renderList();
+    });
+  });
+};
 AU.templateDraftFor = draftFor;   // for tests
 })();

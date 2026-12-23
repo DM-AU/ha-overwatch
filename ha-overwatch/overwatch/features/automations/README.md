@@ -40,3 +40,5 @@ Copying (#22): `copyDraft()` in `ow-auto-editor.js` clones an automation with ne
 Overlap warning (#24): `actionOverlapHtml()` in `ow-auto-editor.js` lists devices that more than one action of the open automation works on, and devices another enabled Overwatch automation acts on with a different service. `actionDevices()` resolves zone, group and floor scopes to their lights, sirens and cameras.
 
 Templates (#21): `ow-auto-templates.js` (loaded last) draws the Templates form in the editor panel and builds ordinary drafts with `draftFor()`: a zone trigger with the chosen trigger types, a `zone_arm` condition, and a light or siren action scoped to the zone (`zone_ids`), turned off `source_clears` after the chosen minutes. They are saved with `pushToHA` like any other.
+
+Suggestions (#85): `suggestions()` in `ow-auto-templates.js` checks the zones (smoke or gas sensors with no automation that acts on them without an arm condition) and the people and Away alarm (nothing arms Away on leaving). `AU.suggestionsHtml()` draws them above the list; Review fills the template form or the editor; Not now is kept per device in `ow_auto_suggestions_dismissed`.
