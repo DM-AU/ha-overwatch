@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.93] - 2026-12-23
+### Changed
+- Door icons on the map are redrawn as floor-plan symbols (#29, round 2), so each type reads without a label. A hinged door is one solid leaf with its swing drawn as a quarter circle: faint when closed, filled when open. A double door has two leaves, each with its own swing. A sliding door has two panels on tracks; open, one has slid over the other, the gap is dashed and an arrow shows the way it went. A roller or garage door is a slatted curtain when shut and is drawn raised inside, dashed, when open. Doors already on the map keep their position, size, angle, hinge side and the room they open into. Zoomed far out, a small status dot is added so the door stays visible.
+- An open door in an Armed zone now has a still glow instead of moving rings, which hid the door and redrew every map icon ten times a second.
+
+### Fixed
+- A door whose sensor Home Assistant reports as unavailable or unknown shows grey (Fault), not green as if closed.
+
 ## [0.05.36.92] - 2026-12-23
 ### Added
 - Automation Editor: suggestions above the list (#85), when what is set up calls for them. "Smoke and gas, armed or not" appears when a zone has a smoke or gas sensor that no automation acts on while Disarmed, and opens the Templates form filled in to sound that zone's sirens (or notify, if it has none) for smoke and gas only, Armed or not. "Arm when everyone has left" appears when there are people in Home Assistant and nothing arms the Away alarm when they leave, and opens a new automation in the editor, unsaved. Nothing is made until you press Create or Save. "Not now" hides a suggestion on that dashboard.
