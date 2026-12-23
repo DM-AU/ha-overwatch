@@ -280,7 +280,7 @@ function connectHA() {
         if (haSubscribedEntities.has(data.entity_id)) {
           checkZoneStateChanges();
           renderZones();
-          if (editorMode) renderZonesEditorStable();
+          refreshZonesEditorLive();
           if (window.camUpdate) window.camUpdate();
         }
 

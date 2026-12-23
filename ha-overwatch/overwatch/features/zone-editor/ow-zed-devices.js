@@ -95,7 +95,8 @@ function refreshZoneDeviceStates(container) {
   boxes.forEach(box => {
     const [key, part] = box.dataset.zdevState.split('#');
     const row = rows.get(key);
-    if (row) box.innerHTML = _zdevStateHtml(zone, part ? row.parts.filter((_, i) => String(i) === part) : row.parts);
+    const html = row && _zdevStateHtml(zone, part ? row.parts.filter((_, i) => String(i) === part) : row.parts);
+    if (html && box.innerHTML !== html) box.innerHTML = html;
   });
 }
 function _zdevStateHtml(zone, parts) {
