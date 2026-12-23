@@ -93,6 +93,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
 - [ ] Sync on an HA-linked zone puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors
+- [ ] A sensor or door added by hand to a zone, from another area or with none, is still there after Sync, and a hidden one is still hidden
+- [ ] Choosing another HA area for a zone asks whether to remove the old area's devices, and Cancel keeps them
 - [ ] The Automation Editor opens at once and lists every Overwatch automation with the right ON or OFF; after saving one, the list shows the change; your own HA automations are not listed or changed
 
 ## Security and access

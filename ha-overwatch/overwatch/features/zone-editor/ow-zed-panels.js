@@ -346,7 +346,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
               <option value="">— None —</option>
               ${(_haRegistry.areas||[]).map(a => `<option value="${escapeHtml(a.area_id)}" ${selectedZone.ha_area_id === a.area_id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}
             </select>
-            ${selectedZone.ha_area_id ? `<button id="zoneHAAreaSync" title="Sync entities from HA area" style="background:rgba(0,150,255,0.1);border:1px solid rgba(0,150,255,0.3);color:#4db8ff;border-radius:7px;padding:5px 8px;cursor:pointer;font-size:var(--text-note);margin-left:6px;flex-shrink:0;">↻ Sync</button>` : ''}
+            ${selectedZone.ha_area_id ? `<button id="zoneHAAreaSync" title="Add what is missing from the HA area. Nothing is removed." style="background:rgba(0,150,255,0.1);border:1px solid rgba(0,150,255,0.3);color:#4db8ff;border-radius:7px;padding:5px 8px;cursor:pointer;font-size:var(--text-note);margin-left:6px;flex-shrink:0;">↻ Sync</button>` : ''}
           </div>
           <div class="ha-section" style="margin-top:2px;flex:1;display:flex;flex-direction:column;">
             <div class="ha-device-tabs" id="haDeviceTabs">

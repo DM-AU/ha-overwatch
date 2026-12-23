@@ -193,32 +193,31 @@ function openFloorConfigPanel(floorId) {
   }, 100);
 }
 
-// Sync a zone's entity tabs from its linked HA area.
-// This is authoritative for HA-linked zones: adds current HA area entities and removes stale ones.
+// Everything a zone uses: its device lists and the sensors of its door and window pins.
+function zoneEntityIds(zone) {
+  return new Set(['sensors', 'cameras', 'lights', 'sirens'].flatMap(kind => zone[kind] || [])
+    .concat(doorPins.filter(p => doorPinZoneIds(p).includes(zone.id)).map(p => p.sensor_entity)).filter(Boolean));
+}
+
+// Adds what a zone is missing from its linked HA area. It never removes anything (D-068): a device that is not in the area
+// may have been added by hand. What the zone already uses stays where it is, also when that is another tab.
 async function syncZoneFromHAArea(zone, opts = {}) {
   if (!zone?.ha_area_id) { showToast('No HA area mapped to this zone', 'warn'); return; }
+  const before = zoneEntityIds(zone);   // a forced refresh already adds everything but the doors
   if (opts.forceRefresh || !_haRegistry.loaded) await loadHARegistry(!!opts.forceRefresh);
   if (!_haRegistry.loaded) { showToast('HA registry not loaded', 'warn'); return; }
-  const areaEntities = haEntitiesForArea(zone.ha_area_id);
-  const byType = {
-    sensors: new Set(areaEntities.filter(e => HA_AREA_FILTERS.sensors(e)).map(e => e.entity_id)),
-    cameras: new Set(areaEntities.filter(e => HA_AREA_FILTERS.cameras(e)).map(e => e.entity_id)),
-    lights:  new Set(areaEntities.filter(e => HA_AREA_FILTERS.lights(e)).map(e => e.entity_id)),
-    sirens:  new Set(areaEntities.filter(e => HA_AREA_FILTERS.sirens(e)).map(e => e.entity_id)),
-    doors:   new Set(areaEntities.filter(e => HA_AREA_FILTERS.doors(e)).map(e => e.entity_id)),
-  };
-  const allAreaEntityIds = new Set(areaEntities.map(e => e.entity_id));
-  let added = 0, removed = 0;
-  function reconcileArray(type) { const before = zone[type] || []; const wanted = byType[type] || new Set(); const next = before.filter(eid => wanted.has(eid)); removed += before.length - next.length; wanted.forEach(eid => { if (!next.includes(eid)) { next.push(eid); added++; } }); zone[type] = next; }
-  ['sensors', 'cameras', 'lights', 'sirens'].forEach(reconcileArray);
-  const beforeGhosts = zone.ha_excluded_entities || [];
-  zone.ha_excluded_entities = beforeGhosts.filter(eid => allAreaEntityIds.has(eid));
-  removed += beforeGhosts.length - zone.ha_excluded_entities.length;
-  const staleDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id) && p.sensor_entity && !byType.doors.has(p.sensor_entity));
-  for (const p of staleDoorPins) { doorPins = doorPins.filter(dp => dp.id !== p.id); await fetch(apiPath('ow/delete-door-pin'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) }).catch(() => null); removed++; }
-  for (const e of areaEntities.filter(e => byType.doors.has(e.entity_id))) if (!doorPins.some(p => p.sensor_entity === e.entity_id && doorPinZoneIds(p).includes(zone.id))) { const newPin = { id: 'door_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name: haStates[e.entity_id]?.attributes?.friendly_name || e.name || e.entity_id.split('.').pop().replace(/_/g,' '), sensor_entity: e.entity_id, control_entity: null, zone_id: zone.id, floor_id: zone.floor_id || null, x: null, y: null, rotation: 0 }; doorPins.push(newPin); await saveDoorPin(newPin); added++; }
+  const hidden = new Set(zone.ha_excluded_entities || []);
+  const missing = kind => { const used = zoneEntityIds(zone); return haAreaEntitiesByKind(zone.ha_area_id, kind).filter(id => !used.has(id) && !hidden.has(id)); };
+  for (const kind of ['sensors', 'cameras', 'lights', 'sirens']) zone[kind] = (zone[kind] || []).concat(missing(kind));
+  for (const id of missing('doors')) {
+    const entry = _haRegistry.entities.find(e => e.entity_id === id);
+    const pin = { id: 'door_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name: haStates[id]?.attributes?.friendly_name || entry?.name || id.split('.').pop().replace(/_/g,' '), sensor_entity: id, control_entity: null, zone_id: zone.id, floor_id: zone.floor_id || null, x: null, y: null, rotation: 0 };
+    doorPins.push(pin);
+    await saveDoorPin(pin);
+  }
+  const added = [...zoneEntityIds(zone)].filter(id => !before.has(id)).length;
   await saveZone(zone); subscribeHAEntities(); renderZones(); if (window.renderCameraStatusBar) window.renderCameraStatusBar(); if (window.camUpdate) window.camUpdate();
-  showToast(`Synced HA area: ${added} added, ${removed} removed ✓`, (added || removed) ? 'ok' : 'info');
+  showToast(added ? `Synced HA area: ${added} added ✓` : 'Synced HA area: nothing new to add', added ? 'ok' : 'info');
 }
 
 // Create an OW zone linked to a HA area with no map points
