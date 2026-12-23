@@ -41,7 +41,8 @@ function checkZoneStateChanges() {
       const type       = detectEntityType(sensors[0] || "");
       const zoneColour = resolveColour(entityTypeColour(type));
       // Fade in the colour the zone was drawn in (a door-only zone has no sensors[0]).
-      startZoneFade(zone.id, zoneLitState[zone.id]?.hex || zoneColour); // always fresh — prev trigger cleared
+      // A zone left clear for a door (Settings "Zone flash for doors and windows") has nothing to fade.
+      if (!(doorZoneFlashMode() === 'never' && !zoneLitState[zone.id])) startZoneFade(zone.id, zoneLitState[zone.id]?.hex || zoneColour); // always fresh — prev trigger cleared
       logEvent(
         "ok",
         `Cleared`,
@@ -427,7 +428,8 @@ function _renderZonesInternal(targetSvg) {
       }
       poly.style.strokeDasharray = String(6 / zoom.scale) + " " + String(4 / zoom.scale);
 
-    } else if (!editorMode && (isTriggered || (flashMode === 'group' && groupFlashZoneIds.has(zone.id) && haConnected))) {
+    } else if (!editorMode && (isTriggered || (flashMode === 'group' && groupFlashZoneIds.has(zone.id) && haConnected))
+               && !(doorZoneFlashMode() === 'never' && isTriggered && zoneOnlyDoorsActive(zone))) {
       const triggeredEntity = zoneActiveTriggerEntity(zone)
         || zoneActiveTriggerEntity(zones.find(z => groupFlashZoneIds.has(z.id) && getZoneState(z) === 'triggered'));
       const type = detectEntityType(triggeredEntity || "door");
@@ -470,7 +472,8 @@ function _renderZonesInternal(targetSvg) {
       const activeEntity = zoneActiveTriggerEntity(zone);
       const anyActive = !!activeEntity;
       const hideDisarmedFlash = localStorage.getItem('ow_hide_disarmed_flash') === 'true';
-      if (anyActive && isDisabled && !hideDisarmedFlash) {
+      const doorsOnly = anyActive && doorZoneFlashMode() !== 'always' && zoneOnlyDoorsActive(zone);
+      if (anyActive && isDisabled && !hideDisarmedFlash && !doorsOnly) {
         // Disarmed zone with active sensor/door/window — flash in off-colour
         const type = detectEntityType(activeEntity || "door");
         const hex  = resolveColour(entityTypeColourOff(type));
@@ -480,9 +483,11 @@ function _renderZonesInternal(targetSvg) {
         poly.style.stroke      = hexToRgba(hex, fillAlpha * 0.8);
         poly.style.strokeWidth = String(1 / zoom.scale);
       } else {
-        // Clear zone — invisible but must still receive clicks
+        // Clear zone — invisible but must still receive clicks. The zone whose pop-up is open gets a faint outline.
         poly.style.fill   = 'rgba(0,0,0,0)';
-        poly.style.stroke = 'none';
+        const popupHex = typeof _zonePopupZoneId !== 'undefined' && _zonePopupZoneId === zone.id ? (zone.colorHex || '#0096ff') : '';
+        poly.style.stroke = popupHex ? hexToRgba(popupHex, 0.55) : 'none';
+        if (popupHex) { poly.style.strokeWidth = String(1.5 / zoom.scale); poly.style.strokeDasharray = String(5 / zoom.scale) + ' ' + String(4 / zoom.scale); }
       }
       // ALL live-mode polygons must be clickable to open the zone popup
       poly.style.pointerEvents = 'all';

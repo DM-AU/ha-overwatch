@@ -436,6 +436,17 @@ function zoneActiveTriggerEntity(zone) {
   return dp ? (doorPinTriggerSourceEntity(dp) || dp.sensor_entity || dp.control_entity || '') : '';
 }
 
+// True when everything active in the zone is a door or window (#29): the door pin shows it already, so
+// Settings > Display "Zone flash for doors and windows" may leave the zone itself clear. Its state is unchanged.
+function zoneOnlyDoorsActive(zone) {
+  if (!zone) return false;
+  const sensors = (zone.sensors || []).filter(e => !isEntityGhosted(e)).filter(isEntityTriggered);
+  const pins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id)).filter(p => isDoorTriggeredForZone(p));
+  if (!sensors.length && !pins.length) return false;
+  return sensors.every(e => { const t = detectEntityType(e); return t === 'door' || t === 'window'; });
+}
+// 'armed' (default): only an Armed zone flashes for a door or window; 'never'; 'always' (as before).
+const doorZoneFlashMode = () => localStorage.getItem('ow_door_zone_flash') || 'armed';
 
 /* Track previous zone states to detect trigger→normal transitions */
 const zonePrevState = {};

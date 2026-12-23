@@ -258,6 +258,13 @@ function settingsZonesTabHtml(c) {
             </div>
             <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;"><b>Zone only:</b> just the triggered zone flashes.<br><b>Whole group:</b> all zones in the group flash.</div>
           </div>
+          <div class="settings-field">
+            <label>Zone flash for doors and windows</label>
+            <div class="settings-toggle-row">
+              ${[['armed', 'When Armed'], ['never', 'Never'], ['always', 'Always']].map(([v, t]) => `<button class="settings-toggle ${(localStorage.getItem('ow_door_zone_flash') || 'armed') === v ? 'active' : ''}" data-door-flash="${v}">${t}</button>`).join('')}
+            </div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">When only a door or window is open, the door on the map shows it. <b>When Armed:</b> the zone flashes only if it is Armed. The zone still counts as Triggered and its cameras still show.</div>
+          </div>
           <div class="settings-field" style="margin-top:10px;">
             <label>Disarmed zone behaviour</label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;">

@@ -17,6 +17,8 @@ Run on the live system after each update. Always run the first three groups; run
 
 ## Triggers and cameras
 
+- [ ] With "Zone flash for doors and windows" on When Armed: a door opening in an Armed zone flashes the zone and shows its cameras; in a Disarmed zone only the door shows open. Sliding and roller doors look open when open
+
 - [ ] Log panel > Doors: opening and closing a zone's door, and locking a lock from a dashboard, from HA and at the lock, each show once with the right time and who; a door that goes offline shows as a Fault, not closed
 
 - [ ] A triggered zone shows in the armed colour when it is armed and in the disarmed colour when it is not, whatever the other zones and alarms are
