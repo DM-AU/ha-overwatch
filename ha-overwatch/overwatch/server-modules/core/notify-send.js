@@ -29,9 +29,15 @@ const tagOf = at => `overwatch-${at}`;
 
 // Who got which notification, to tell the same phones what a button did.
 const recent = new Map();
-function remember(at, title, targets, buttons) {
+// What a phone shows under a tag: at: the newest alert, waiting: not on the phone yet, answered: a button was used.
+const shown = new Map();
+const shownOn = (tag, phone) => shown.get(`${tag} ${phone}`);
+function remember(at, title, targets, buttons, tag = tagOf(at)) {
   for (const old of recent.keys()) if (Date.now() - old > BUTTON_MS) recent.delete(old);
-  recent.set(at, { title, phones: targets.filter(isPhone), buttons });
+  for (const [key, s] of shown) if (Date.now() - s.at > BUTTON_MS) shown.delete(key);
+  const phones = targets.filter(isPhone);
+  recent.set(at, { title, phones, buttons, tag });
+  for (const phone of phones) shown.set(`${tag} ${phone}`, { at, waiting: shownOn(tag, phone)?.waiting });
 }
 
 const alerts = createAlarmAlerts(jsonFile("alarm_alerts.json"));
@@ -55,7 +61,7 @@ async function post(target, payload) {
 
 // A notify service that refuses the phone options still gets the words. One that never answered may have sent it, so it is not
 // asked again.
-async function deliver(target, payload, retries) {
+async function deliver(target, payload, retries, wanted = () => true) {
   let body = payload;
   for (let i = 0; ;) {
     try {
@@ -67,40 +73,48 @@ async function deliver(target, payload, retries) {
       if (e.status && body.data && !isPhone(target)) { body = { title: body.title, message: body.message }; continue; }
       if (e.late || e.status === 400 || i >= retries.length) throw e;
       await wait(retries[i++]);
+      if (!wanted()) throw e;   // a newer alert has taken its place
     }
   }
 }
 
 async function sendAlert(alert, { test = false, camera } = {}) {
-  const { alarms, zones, options } = alert;
-  const at = newStamp();
+  const { alarms, zones, options, quiet } = alert;
+  const at = newStamp(), tag = tagOf(alert.tag || at);
   const [time, url, blocked] = await Promise.all([clockTime(), overwatchPage(), test ? new Set() : S.buttonsNeedingPin(zones.map(z => z.zone_raw_id), alarms.map(a => a.id))]);
   const text = alert.text || alarmText(alert, time);
   if (test) text.title = `Test: ${text.title}`;
   const buttons = makeButtons({ options, zones: zones.map(z => ({ id: z.zone_raw_id, name: z.zone_name })), alarms, at, blocked, test });
-  const look = { tag: tagOf(at), url, critical: options.critical, buttons };
-  remember(at, text.title, options.targets, buttons);
+  const look = { at, tag, url, critical: options.critical, buttons };
+  remember(at, text.title, options.targets, buttons, tag);
   // Taken meanwhile, and added phone by phone: one that cannot be reached holds up nobody else.
   let live = null;      // for the test: a camera that is not shown at once on an iPhone, and why
   let picture = null;   // for the test: what became of the picture, or null when not wanted or nobody can get one
   const shot = options.picture && options.targets.some(isPhone)
-    ? takePicture(chosenCamera(camera) || zoneCameras(zones)).then(s => { picture = s ? "sent" : "no camera"; if (s?.slow) live = { camera: S.serverHaStates[s.from]?.attributes?.friendly_name || s.from, slow: s.slow }; return s; }, e => { console.warn(`[HA-Overwatch] Alert picture not sent: ${e.message}`); picture = e.message; return null; })
+    ? takePicture(chosenCamera(camera) || zoneCameras(alert.fresh || [], zones)).then(s => { picture = s ? "sent" : "no camera"; if (s?.slow) live = { camera: S.serverHaStates[s.from]?.attributes?.friendly_name || s.from, slow: s.slow }; return s; }, e => { console.warn(`[HA-Overwatch] Alert picture not sent: ${e.message}`); picture = e.message; return null; })
     : Promise.resolve(null);
-  const results = await Promise.all(options.targets.map(async target => {
-    try { await deliver(target, { ...text, data: phoneData(look) }, test ? [] : RETRY_MS); }
+  // A quiet update is for phones that show this event already: an email cannot be updated.
+  const results = await Promise.all(options.targets.filter(target => !quiet || isPhone(target)).map(async target => {
+    const mine = shownOn(tag, target);
+    if (quiet && !mine.waiting) { await addPicture([target], text, look, shot); return { target, ok: true }; }
+    if (mine) mine.waiting = true;
+    try {
+      await deliver(target, { ...text, data: phoneData(look) }, test ? [] : RETRY_MS, () => !mine || shownOn(tag, target) === mine);
+      if (mine && shownOn(tag, target)) shownOn(tag, target).waiting = false;
+    }
     catch (e) { console.error(`[HA-Overwatch] Alert to ${target} failed: ${e.message}`); return { target, ok: false, error: e.message }; }
     const s = isPhone(target) && await shot;
     if (s) await update([target], text, { ...look, ...s });
     return { target, ok: true };
   }));
-  log(`Alert sent to ${results.filter(r => r.ok).length} of ${results.length}: ${text.title}`);
+  if (results.length) log(`${quiet ? "Alert updated for" : "Alert sent to"} ${results.filter(r => r.ok).length} of ${results.length}: ${text.title}`);
   return { results, live, picture: results.some(r => r.ok && isPhone(r.target)) ? picture : null };
 }
 
-// The same notification again, silently, unless a button on it has been used meanwhile.
+// The same notification again, silently, unless a button on it has been used or a newer alert has replaced it meanwhile.
 async function update(phones, text, look) {
-  if (recent.get(Number(look.tag.slice(tagOf("").length)))?.answered) return;
-  await Promise.all(phones.map(target => post(target, { ...text, data: phoneData({ ...look, quiet: true }) }).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
+  const current = phones.filter(p => { const s = shownOn(look.tag, p); return !s || (s.at === look.at && !s.answered); });
+  await Promise.all(current.map(target => post(target, { ...text, data: phoneData({ ...look, quiet: true }) }).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
 }
 
 /* A generated automation has sent the words itself and asks for the rest: { at, title, message, options, source, camera }.
@@ -113,11 +127,16 @@ async function answerRequest({ at, title, message, options: raw, source, camera 
   const blocked = await S.buttonsNeedingPin(zones.map(z => z.id), alarms.map(a => a.id));
   const buttons = makeButtons({ options, zones, alarms, at, blocked });
   const text = { title: String(title || ""), message: String(message || "") };
-  const look = { tag: tagOf(at), url: await overwatchPage(), critical: options.critical, buttons };
+  const look = { at, tag: tagOf(at), url: await overwatchPage(), critical: options.critical, buttons };
   remember(at, text.title, phones, buttons);
 
   const cameras = chosenCamera(camera) || zoneCameras(zones.map(z => ({ zone_raw_id: z.id, matches: [{ entity_id: source }] })));
   const shot = options.picture ? takePicture(cameras).catch(e => { console.warn(`[HA-Overwatch] Notification picture not sent: ${e.message}`); return null; }) : Promise.resolve(null);
+  await addPicture(phones, text, look, shot);
+}
+
+// Quietly updates a notification: once, with its picture, unless that takes long.
+async function addPicture(phones, text, look, shot) {
   const soon = await Promise.race([shot, wait(PICTURE_SOON_MS).then(() => "later")]);
   if (soon === "later" || !soon) await update(phones, text, look);
   const late = soon === "later" ? await shot : soon;
@@ -129,20 +148,23 @@ async function replyToNotification(at, message, { failed = false, keep = () => f
   const sent = recent.get(at);
   log(`Notification button: ${message}`);
   if (!sent) return;   // the add-on restarted since
-  if (!failed) sent.answered = true;
-  const data = phoneData({ tag: tagOf(at), url: await overwatchPage(), quiet: !failed, buttons: sent.buttons.filter(b => keep(b.action)) });
+  for (const phone of sent.phones) if (!failed && shownOn(sent.tag, phone)) shownOn(sent.tag, phone).answered = true;
+  const data = phoneData({ tag: sent.tag, url: await overwatchPage(), quiet: !failed, buttons: sent.buttons.filter(b => keep(b.action)) });
   await Promise.all(sent.phones.map(target => post(target, { title: sent.title, message, data }).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
 }
 
 const chosenCamera = id => (/^camera\.[a-z0-9_]+$/.test(id || "") ? [id] : null);
 
-// Cameras of these zones: first one that is part of the device that detected something, then the others.
-function zoneCameras(zones) {
+// Cameras of these zones, the newest zones' first: one that is part of the device that detected something, then the others.
+function zoneCameras(...sets) {
+  return [...new Set(sets.flatMap(camerasOf))].slice(0, 3);
+}
+function camerasOf(zones) {
   const entities = S.haRegistry.entities || [];
   const deviceOf = id => entities.find(e => e.entity_id === id)?.device_id;
   const seenBy = new Set(zones.flatMap(z => z.matches.map(m => deviceOf(m.entity_id))).filter(Boolean));
   const usable = S.zoneCameraIds(zones.map(z => z.zone_raw_id)).filter(id => S.serverHaStates[id]?.state !== "unavailable");
-  return [...usable.filter(id => seenBy.has(deviceOf(id))), ...usable.filter(id => !seenBy.has(deviceOf(id)))].slice(0, 3);
+  return [...usable.filter(id => seenBy.has(deviceOf(id))), ...usable.filter(id => !seenBy.has(deviceOf(id)))];
 }
 
 // The first of these cameras that gives a picture, or null when there is none. Rejects when all of them fail.

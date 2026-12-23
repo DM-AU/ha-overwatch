@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.83] - 2026-12-24
+
+### Changed
+- An alarm's phone alert sounds once for each event. When something moves on to another zone within 5 minutes, the same notification is updated without a sound and lists every zone, the newest first. A person always sounds, also in a zone where something else was seen before. Emails are sent only when an alert sounds.
+
 ## [0.05.36.82] - 2026-12-24
 
 ### Fixed

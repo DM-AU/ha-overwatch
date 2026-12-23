@@ -26,7 +26,7 @@ assert.strictEqual(alerts.update([row(front, "triggered", 1, [zone("a")])]).leng
 assert.strictEqual(alerts.update([row(front, "triggered", 1, [zone("a")])]).length, 0, "once");
 alerts = make();
 assert.strictEqual(alerts.update([row(front, "triggered", 1, [zone("a")])]).length, 0, "not again after a restart");
-assert.deepStrictEqual(alerts.update([row(front, "triggered", 1, [zone("a"), zone("b")])])[0].zones.map(z => z.zone_raw_id), ["b"], "again for a new zone");
+assert.deepStrictEqual(alerts.update([row(front, "triggered", 1, [zone("a"), zone("b")])]).map(a => [a.fresh.map(z => z.zone_raw_id), a.quiet]), [[["b"], false]], "a person in a new zone sounds");
 clock += MIN; alerts.update([row(front, null, null, [])]);
 assert.strictEqual(alerts.update([row(front, "triggered", 2, [zone("a")])]).length, 0, "a sensor that comes and goes is one alert");
 clock += QUIET_MS; assert.strictEqual(alerts.update([row(front, "triggered", 3, [zone("a")])]).length, 1);
@@ -34,6 +34,17 @@ alerts.update([row(front, null, null, [], null)]);
 assert.strictEqual(alerts.update([row(front, "triggered", 4, [zone("a")])]).length, 0, "Home Assistant away is not a disarm");
 alerts.update([row(front, null, null, [], false)]);
 assert.strictEqual(alerts.update([row(front, "triggered", 5, [zone("a")])]).length, 1, "disarmed in between");
+// One sound per event (D-072): an animal walks through three zones, then a person comes.
+alerts = createAlarmAlerts({ load: () => ({}), save() {}, now: () => clock });
+const show = list => list.map(a => [a.zones.map(z => z.zone_raw_id).join(), a.quiet, a.tag]);
+const first = clock;
+assert.deepStrictEqual(show(alerts.update([row(front, "triggered", 1, [zone("a", "animal")])])), [["a", false, first]]);
+clock += MIN; assert.deepStrictEqual(show(alerts.update([row(front, "triggered", 2, [zone("b", "animal")])])), [["b,a", true, first]], "same notification, quietly");
+assert.deepStrictEqual(alerts.update([row(front, "triggered", 3, [zone("a", "animal")])]), [], "nothing new");
+clock += MIN; assert.deepStrictEqual(show(alerts.update([row(front, "triggered", 4, [zone("b")])])), [["b,a", false, first]], "a person where an animal was");
+clock += QUIET_MS - 1; assert.deepStrictEqual(show(alerts.update([row(front, "triggered", 5, [zone("c", "animal")])])), [["c,b,a", true, first]]);
+clock += 1; assert.deepStrictEqual(show(alerts.update([row(front, "triggered", 5, [zone("c", "animal"), zone("d", "animal")])])), [["d", false, clock]], "after 5 minutes it is a new event");
+assert.deepStrictEqual(show(alerts.update([row(front, "triggered", 5, [zone("d", "animal")]), row(whole, "triggered", 5, [zone("d", "animal")])])), [["d", false, clock]], "another alarm goes off");
 // Two alarms for one thing: one message per phone.
 alerts = createAlarmAlerts({ load: () => ({}), save() {}, now: () => clock });
 let out = alerts.update([row(front, "triggered", 1, [zone("a")]), row(whole, "triggered", 1, [zone("a"), zone("b")])]);
