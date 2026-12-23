@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.89] - 2026-12-23
+### Added
+- Automation Editor: a warning above the actions when two actions work on the same device, or when another switched-on Overwatch automation does something else to it, such as one unlocking a door that the other locks (#24). It counts the lights, sirens and cameras that a picked zone, group or floor brings in. It only warns; nothing is changed.
+
 ## [0.05.36.88] - 2026-12-23
 ### Added
 - Automation Editor: a copy button (⧉) on each automation (#22). It opens a new automation with the same triggers, conditions and actions, named "(copy)", with its own ids, so saving it never changes the original. Nothing is saved until Save.

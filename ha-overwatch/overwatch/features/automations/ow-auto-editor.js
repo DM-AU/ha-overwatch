@@ -107,6 +107,56 @@ ${err.message}`);
   });
 }
 
+/* ── Two actions on one device (#24) ──
+ * The devices an action works on: those picked by name, and the lights, sirens or cameras of the zones, groups and
+ * floors it picks (the same scopes the server builds from). Alarms count as "alarm:<id>". */
+function actionDevices(a) {
+  const out = new Set();
+  const add = id => { if (typeof id === 'string' && id) out.add(id); };
+  [a.entity_ids, a.entity_ids_zone, a.entity_ids_other].forEach(l => (l || []).forEach(add));
+  add(a.entity_id);
+  (a.alarm_ids || []).forEach(id => add('alarm:' + id));
+  const key = { light: 'lights', siren: 'sirens', camera: 'cameras', camera_view: 'cameras' }[a.type];
+  if (key) {
+    const zs = AU.zones(), floors = (AU.ow().floors || []), first = floors[0]?.id;
+    const zoneIds = new Set(a.zone_ids || []);
+    (a.group_ids || []).forEach(gid => (AU.groups().find(g => g.id === gid)?.zone_ids || []).forEach(z => zoneIds.add(z)));
+    (a.floor_ids || []).forEach(fid => zs.forEach(z => { if (z.floor_id === fid || (!z.floor_id && fid === first)) zoneIds.add(z.id); }));
+    zoneIds.forEach(zid => (zs.find(z => z.id === zid)?.[key] || []).forEach(add));
+  }
+  return out;
+}
+const actionVerb = a => a.type === 'notify' ? 'notify' : String(a.service || 'turn_on').replace(/_/g, ' ');
+function deviceLabel(id) {
+  if (id.startsWith('alarm:')) { const al = (AU._alarms || []).find(x => x.id === id.slice(6)); return `alarm ${al?.name || id.slice(6)}`; }
+  return AU.haStates()[id]?.attributes?.friendly_name || id;
+}
+// A warning above the actions when two of them work on the same device, or when another Overwatch automation
+// does something else to it (one unlocks a door, the other locks it). Nothing is changed for the owner.
+function actionOverlapHtml(draft) {
+  const mine = new Map();   // device -> [action number and verb]
+  (draft.actions || []).forEach((a, i) => actionDevices(a).forEach(id => {
+    if (!mine.has(id)) mine.set(id, []);
+    mine.get(id).push({ n: i + 1, verb: actionVerb(a) });
+  }));
+  const lines = [];
+  for (const [id, uses] of mine) {
+    if (uses.length > 1) lines.push(`${AU.escH(deviceLabel(id))}: actions ${uses.map(u => `${u.n} (${AU.escH(u.verb)})`).join(' and ')}`);
+  }
+  for (const other of AU._automations.map(x => x.draft)) {
+    if (!other || other.id === draft.id || other.enabled === false) continue;
+    for (const a of other.actions || []) {
+      for (const id of actionDevices(a)) {
+        const here = mine.get(id);
+        if (here && here.some(u => u.verb !== actionVerb(a))) lines.push(`${AU.escH(deviceLabel(id))}: ${AU.escH(other.name || 'another automation')} does "${AU.escH(actionVerb(a))}", this one does "${AU.escH(here.map(u => u.verb).join('", "'))}"`);
+      }
+    }
+  }
+  if (!lines.length) return '';
+  const shown = [...new Set(lines)];
+  return `<div style="margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(255,159,10,0.10);border:1px solid rgba(255,159,10,0.3);color:#ffcc80;font-size:var(--text-note);line-height:1.45;"><b>⚠ More than one action works on the same device.</b> Check that is what you want, for example that one action does not undo another.<br>${shown.slice(0, 8).join('<br>')}${shown.length > 8 ? `<br>and ${shown.length - 8} more` : ''}</div>`;
+}
+
 // A copy gets its own ids, so saving it makes a new automation and never touches the original.
 function copyDraft(a) {
   const copy = JSON.parse(JSON.stringify(a));
@@ -277,7 +327,7 @@ function renderEditor() {
         <button class="ow-add-btn" data-add-cond="alarm">+ Alarm</button>`
       )}
       ${AU.editorSection('🎯','Actions','Then do this…','actions',col.actions,
-        AU._draft.actions.map((a,i)=>AU.actionCard(a,i,AU._draft.actions.length)).join('')||AU.emptyStepMsg('No actions yet.'),
+        actionOverlapHtml(AU._draft)+(AU._draft.actions.map((a,i)=>AU.actionCard(a,i,AU._draft.actions.length)).join('')||AU.emptyStepMsg('No actions yet.')),
         `<button class="ow-add-btn" data-add-action="siren">+ Siren</button>
          <button class="ow-add-btn" data-add-action="light">+ Light</button>
          <button class="ow-add-btn" data-add-action="camera">+ Camera</button>
