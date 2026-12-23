@@ -323,61 +323,6 @@
 .zones-editor button.danger:hover:not(:disabled) { background: rgba(255,59,48,0.15); }
 .zones-editor button.accent { border-color: rgba(255,204,0,0.4); color: #ffcc00; }
 
-/* HA entities section */
-.ha-section {
-  margin-top: 4px;
-}
-
-.ha-section-label {
-  font-size: var(--text-note);
-  color: #888;
-  margin-bottom: 4px;
-}
-
-.ha-entity-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-
-.ha-entity-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: #0f0f0f;
-  border: 1px solid #222;
-  border-radius: 8px;
-  padding: 5px 8px;
-  font-size: var(--text-note);
-}
-
-.ha-entity-state {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: #444;
-}
-
-.ha-entity-state.on { background: var(--color-triggered-default); }
-.ha-entity-state.off { background: #32d74b; }
-.ha-entity-state.unavailable { background: #555; }
-
-.ha-entity-id {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #ccc;
-}
-
-.ha-entity-type {
-  color: #a9adb2;
-  font-size: var(--text-note);
-}
-
-/* One light icon for a zone (D-062) */
 .ow-map-light { color-scheme: dark; margin: 8px 0 12px; padding: 0; border: 0; min-width: 0; }
 .ow-map-light legend { padding: 0; margin-bottom: 6px; font-size: var(--text-main); font-weight: 600; color: #fff; }
 .ow-map-light button { display: block; width: 100%; min-height: 52px; margin-bottom: 6px; padding: 8px 12px; border: 1px solid #3a3d41; border-radius: 8px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-main); font-weight: 600; text-align: left; cursor: pointer; }

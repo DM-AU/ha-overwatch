@@ -1,0 +1,39 @@
+/* The device list of a zone in the Zone Editor (features/zone-editor/ow-zed-devices.js). */
+#zoneDevices { flex-shrink: 0; color: #fff; }
+#zoneDevices h4 { margin: 12px 0 2px; font-size: var(--text-small); }
+#zoneDevices p { margin: 0 0 8px; font-size: var(--text-note); line-height: 1.4; color: #c4c8cc; }
+.zdev-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; padding: 6px 10px; box-sizing: border-box; border-radius: 10px; background: #1d1f22; }
+.zdev-name { flex: 1 1 130px; min-width: 0; min-height: 36px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; }
+#zoneDevices button.zdev-name { padding: 2px 0; border: 0; background: none; cursor: pointer; }
+.zdev-more { margin-left: 6px; font-style: normal; color: #a9adb2; }
+.zdev-name b, .zdev-name span { display: block; overflow-wrap: anywhere; }
+.zdev-name b { font-size: var(--text-small); font-weight: 600; }
+.zdev-name span { font-size: var(--text-note); color: #c4c8cc; }
+.zdev-name span span { display: inline; }
+.zdev-row.ignored .zdev-name b, .zdev-part.ignored .zdev-name b { color: #a9adb2; }
+.zdev-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #55595e; }
+.zdev-dot.on { background: var(--color-triggered-default); }
+.zdev-dot.lit { background: #8fc1ea; }
+.zdev-dot.off { background: #32d74b; }
+.zdev-dot.unavailable { background: #ffcc00; }
+.zdev-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#zoneDevices .zdev-btn { min-height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid #4a4e53; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); cursor: pointer; }
+#zoneDevices .zdev-btn.placed { border-color: #8fc1ea; background: #17344b; }
+.zdev-parts { flex: 1 1 100%; }
+.zdev-part { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid #34383c; }
+.zdev-name .zdev-id { color: #a9adb2; }
+.zdev-fields { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.zdev-fields label { position: relative; flex: 1 1 150px; font-size: var(--text-note); color: #c4c8cc; }
+.zdev-fields label.short { flex: 0 0 64px; }
+.zdev-fields input, .zdev-add input, .zdev-add select { display: block; width: 100%; min-height: 36px; padding: 0 9px; box-sizing: border-box; border-radius: 8px; border: 1px solid #4a4e53; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); }
+.zdev-add { margin: 10px 0 12px; }
+.zdev-add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.zdev-add-row input { flex: 1 1 130px; width: auto; min-width: 0; }
+.zdev-add-row select { flex: 0 1 auto; width: auto; }
+.zdev-add .entity-search-results { position: static; max-height: 260px; margin-bottom: 8px; box-shadow: none; }
+.zdev-add .entity-search-result { min-height: 36px; font-size: var(--text-small); color: #fff; overflow-wrap: anywhere; }
+/* Used is blue and ignored is grey here: red and green on the other switches say armed and disarmed. */
+#zoneDevices .zone-toggle-track { background: #43474c; }
+#zoneDevices .zone-toggle-track::after { background: #c4c8cc; }
+#zoneDevices input:checked + .zone-toggle-track { background: #2f7fc4; }
+#zoneDevices input:checked + .zone-toggle-track::after { background: #fff; }

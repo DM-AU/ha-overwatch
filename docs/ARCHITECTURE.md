@@ -151,8 +151,8 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-log.js` | Connection and event log, server health checks |
 | `modules/ow-pins.js` | Map pins (lights, sirens, cameras), tap actions, animation |
 | `features/map-icons/ow-pin-merge.js` | Merging map icons that touch at the current zoom, and what a tap on a merged icon does (D-061) |
-| `features/map-icons/ow-one-light.js` | One light icon for a whole zone, chosen on its Lights tab in the Zone Editor (D-062) |
-| `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, device rows and search (see its README) |
+| `features/map-icons/ow-one-light.js` | One light icon for a whole zone, chosen under its devices in the Zone Editor (D-062) |
+| `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, and the device list of a zone (`ow-zed-devices.js`, D-070; tests: `scripts/test-zone-devices.js`) (see its README) |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green dot live, camera icon snapshot, `OWLive.setBadge`); fallback reasons logged once, no pop-up; per-device Live/Snapshot preference |
 | `core/ow-ha-filters.js` | Which entities of an HA area a zone can use, and as what. Only the server uses it, for the devices to sort out and the Daily Report |
@@ -169,7 +169,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/pickers/ow-group-floors.js` | The rule for a group with zones on several floors: its rows, what is stored and which zones it means (D-059). Also used by the server |
 | `features/pickers/ow-on-off-picker.js` | Picking a toggle, switch or sensor and on or off, shared by the alarm editor and the Automation Editor |
 | `features/automations/*.js` (six files, loaded last) | Automation Editor (admin only). The files share state through a private object; see `features/automations/README.md` |
-| `styles/01-base.css` ... `styles/13-device-inbox.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications, zone pop-up, devices to sort out). Fonts and text sizes are variables in `01-base.css` (D-063). Order matters: later files win on equal specificity |
+| `styles/01-base.css` ... `styles/14-zone-devices.css` | All styles, split from `style.css` by section and loaded in number order (base, zone editor, map and search, settings, entity search, log, zone controls, cameras, layout, Alarm Manager, notifications, zone pop-up, devices to sort out, device list of a zone). Fonts and text sizes are variables in `01-base.css` (D-063). Order matters: later files win on equal specificity |
 | `modules/*.html` | HTML fragments for panels |
 
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.

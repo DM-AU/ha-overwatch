@@ -48,35 +48,6 @@
 }
 
 /* ============================================================
- * DEVICE TABS IN ZONE EDITOR (issue 16)
- * ============================================================ */
-.ha-device-tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 8px;
-  flex-wrap: wrap;
-}
-.ha-device-tab {
-  background: rgba(30,30,30,0.8);
-  border: 1px solid rgba(255,255,255,0.08);
-  color: #a9adb2;
-  border-radius: 6px;
-  padding: 3px 9px;
-  font-size: var(--text-note);
-  cursor: pointer;
-  transition: all 0.15s;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.ha-device-tab.active {
-  background: rgba(0,150,255,0.12);
-  border-color: rgba(0,150,255,0.35);
-  color: #5ac8fa;
-}
-.ha-device-tab:hover:not(.active) { color: #aaa; border-color: rgba(255,255,255,0.15); }
-.ha-tab-panel { display: block; }
-
-/* ============================================================
  * STATUS OVERLAY: opens from the status bar and covers the page
  * ============================================================ */
 .status-dropdown {

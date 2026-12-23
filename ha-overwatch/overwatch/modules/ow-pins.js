@@ -454,7 +454,6 @@ let placingPinType  = null; // 'light' | 'siren' | 'camera' — click-to-place m
 let placingEntityId = null;
 let placingZoneId   = null;
 let _placingExistingPinId = null; // if set, update existing pin position rather than create new
-let _activeZoneTab  = 'sensors'; // persists across renderZonesEditor re-renders
 
 function selectPin(type, id) {
   // Toggle — clicking same pin deselects it

@@ -44,6 +44,7 @@ node scripts/test-automation-alarms.js
 echo "== Device changes tests"
 node scripts/test-device-changes.js
 node scripts/test-device-inbox.js
+node scripts/test-zone-devices.js
 
 echo "== Camera layout tests"
 node scripts/test-cam-layout.js

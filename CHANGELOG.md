@@ -4,6 +4,18 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.75] - 2026-12-23
+
+### Changed
+- Zone Editor: one list of the zone's devices in place of the five tabs (Sensors, Cameras, Lights, Sirens, Doors & Windows). Each Home Assistant device has one row, with its state in words. Tap a row to see its parts, such as a camera's detections, and the settings of a camera or a door.
+- Devices from the zone's Home Assistant area have a switch: on is used, off is ignored (ghosted). Switching off a device covers all its parts, or do it for one part. Devices you added by hand are listed apart, with Remove.
+- One search box adds a device of any kind and finds it by name as well as by id. "As" sets what to add it as, for example a switch that sounds a siren.
+- Removing a door or window from a zone keeps it in the other zones that use it.
+
+### Fixed
+- Adding a door that another zone uses already made a second copy of it. Both zones now share it.
+- A device you added by hand that had been ghosted could not be brought back.
+
 ## [0.05.36.74] - 2026-12-23
 
 After this update, reload every dashboard. One that still runs the old version keeps adding devices by itself.

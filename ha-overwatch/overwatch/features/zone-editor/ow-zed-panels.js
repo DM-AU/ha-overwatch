@@ -349,43 +349,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
             </select>
           </div>
           ${deviceInboxZoneHtml(selectedZone)}
-          <div class="ha-section" style="margin-top:2px;flex:1;display:flex;flex-direction:column;">
-            <div class="ha-device-tabs" id="haDeviceTabs">
-              <button class="ha-device-tab ${_activeZoneTab==='sensors'?'active':''}" data-tab="sensors">Sensors</button>
-              <button class="ha-device-tab ${_activeZoneTab==='cameras'?'active':''}" data-tab="cameras">Cameras</button>
-              <button class="ha-device-tab ${_activeZoneTab==='lights'?'active':''}" data-tab="lights">Lights</button>
-              <button class="ha-device-tab ${_activeZoneTab==='sirens'?'active':''}" data-tab="sirens">Sirens</button>
-              <button class="ha-device-tab ${_activeZoneTab==='doors'?'active':''}" data-tab="doors">Doors &amp; Windows</button>
-            </div>
-            <div class="ha-tab-panel" id="tabPanel_sensors" style="${_activeZoneTab==='sensors'?'flex:1;overflow-y:auto;':'display:none;'}">
-              <div class="entity-search-wrap"><input type="text" id="entitySearchInput" class="entity-search-input" placeholder="Search HA entities…" autocomplete="off">
-              <div class="entity-search-results" id="entitySearchResults" style="display:none;"></div></div>
-              <div class="ha-entity-list" id="zoneEntityList">${(selectedZone.sensors||[]).map(e=>deviceRow(e,"sensors",selectedZone)).join("")}</div>
-            </div>
-            <div class="ha-tab-panel" id="tabPanel_cameras" style="${_activeZoneTab==='cameras'?'flex:1;overflow-y:auto;':'display:none;'}">
-              <div class="entity-search-wrap"><input type="text" id="cameraSearchInput" class="entity-search-input" placeholder="Search camera entities…" autocomplete="off">
-              <div class="entity-search-results" id="cameraSearchResults" style="display:none;"></div></div>
-              <div class="ha-entity-list" id="zoneCameraList">${(selectedZone.cameras||[]).map(e=>deviceRow(e,"cameras",selectedZone)).join("")}</div>
-            </div>
-            <div class="ha-tab-panel" id="tabPanel_lights" style="${_activeZoneTab==='lights'?'flex:1;overflow-y:auto;':'display:none;'}">
-              <div class="entity-search-wrap"><input type="text" id="lightSearchInput" class="entity-search-input" placeholder="Search light entities…" autocomplete="off">
-              <div class="entity-search-results" id="lightSearchResults" style="display:none;"></div></div>
-              ${zoneMapLightHtml(selectedZone)}
-              <div class="ha-entity-list" id="zoneLightList">${(selectedZone.lights||[]).map(e=>deviceRow(e,"lights",selectedZone)).join("")}</div>
-            </div>
-            <div class="ha-tab-panel" id="tabPanel_sirens" style="${_activeZoneTab==='sirens'?'flex:1;overflow-y:auto;':'display:none;'}">
-              <div class="entity-search-wrap"><input type="text" id="sirenSearchInput" class="entity-search-input" placeholder="Search siren entities…" autocomplete="off">
-              <div class="entity-search-results" id="sirenSearchResults" style="display:none;"></div></div>
-              <div class="ha-entity-list" id="zoneSirenList">${(selectedZone.sirens||[]).map(e=>deviceRow(e,"sirens",selectedZone)).join("")}</div>
-            </div>
-            <div class="ha-tab-panel" id="tabPanel_doors" style="${_activeZoneTab==='doors'?'flex:1;overflow-y:auto;':'display:none;'}">
-              <div style="font-size:var(--text-note);color:#a9adb2;padding:6px 0 8px;">Place door &amp; window sensors on the map. Each has a sensor (open/closed) and an optional control entity (lock/switch). Use the search below to add a sensor without placing it on the map.</div>
-              <div class="entity-search-wrap"><input type="text" id="doorSearchInput" class="entity-search-input" placeholder="Search doors &amp; windows…" autocomplete="off">
-              <div class="entity-search-results" id="doorSearchResults" style="display:none;"></div></div>
-              <div class="ha-entity-list" id="zoneDoorList">${doorPins.filter(p=>doorPinZoneIds(p).includes(selectedZone.id)).map(p=>doorPinRow(p, selectedZone)).join("")}</div>
-              <button id="addDoorPinBtn" style="margin-top:8px;width:100%;background:rgba(0,150,255,0.1);border:1px solid rgba(0,150,255,0.3);color:#0096ff;border-radius:6px;padding:6px;cursor:pointer;font-size:var(--text-small);">+ Place Door or Window on Map</button>
-            </div>
-          </div>
+          ${zoneDevicesHtml(selectedZone)}
         </div>`;
   }
 

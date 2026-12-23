@@ -152,6 +152,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-069 No device joins a zone by itself** (2026-12-23, the owner; replaces D-068's Sync and what D-030, D-035 and D-067 say about adding automatically). Every device that turns up in a zone's Home Assistant area waits until an admin adds it or ghosts it, whatever kind it is. Nothing that waits can trigger an alarm, so the number waiting is shown on every admin's dashboard and in the Daily Report. The list is worked out from the zones, not stored, so nothing can be missed; a device used or ghosted in any zone is settled and does not wait elsewhere. A device that moved or is gone in Home Assistant is offered to move, remove or keep. Devices in no zone are listed but not counted. The server changes the zone files for these buttons, so that two dashboards cannot overwrite each other.
 
+**D-070 A zone has one device list** (2026-12-23, the owner approved a mock-up). The Zone Editor shows one row for each Home Assistant device in place of a tab for each kind, because a camera with its detections is one thing to a person. A device from the zone's area is used or ignored with a switch and cannot be removed, since it would only come back as waiting; one added by hand is removed. A part can be switched by itself. What "You decide" asks about is not listed twice. What a zone stores is unchanged: the same five lists and the ghosted entities.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.
