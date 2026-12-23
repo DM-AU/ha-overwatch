@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.79] - 2026-12-24
+
+### Fixed
+- Alarm editor: saving or deleting one alarm could undo changes made to other alarms on another dashboard since the page was opened. Only that alarm changes now, and if the same alarm was changed elsewhere you are asked first.
+- Alarm editor: saving an alarm dropped a chosen siren, light, script or automation that was hidden or missing in Home Assistant at that moment. It now stays chosen, and is listed so it can be unticked.
+
+### Added
+- The add-on log says when a save changes which actions an alarm has.
+
 ## [0.05.36.78] - 2026-12-23
 
 ### Fixed

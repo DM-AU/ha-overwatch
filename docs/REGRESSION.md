@@ -89,6 +89,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] The zone pop-up shows "now" beside a sensor, open door or light that is on, and a time such as 5m beside the rest; a Fault row shows no time
 - [ ] The overlay shows when and why an alarm was last triggered, until dismissed
 - [ ] Saving an alarm shows "Saving…", then "Alarm saved"; an alarm with response actions updates them in Home Assistant, and removing the actions removes their automations
+- [ ] With the alarm editor open on two dashboards, saving one alarm keeps changes made to another alarm on the other dashboard; changing the same alarm on both asks before replacing
 - [ ] "Overwatch alarms" is offered under Add card in Home Assistant; for a user who is not an administrator it arms, disarms, adds time, counts down and stops, and it shows Fault while the add-on is stopped
 - [ ] With "Only disarm for a set time" on, that card has no Disarm or Stay Disarmed, the plus buttons still disarm (also while Triggered), and Stop arms the alarm again
 - [ ] When an armed zone is triggered, that card flashes Triggered and names what was detected, the zone, the device and the time; afterwards it keeps a "Last triggered" line until it is ticked there or dismissed on a dashboard
