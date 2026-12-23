@@ -9,6 +9,7 @@ const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
 const { createZoneTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
+const { createDoorLog, doorEntities } = require("./door-log");
 const { jsonFile } = require("./json-file");
 const S = require("./shared");
 
@@ -166,6 +167,7 @@ function startHAListener() {
       if (!entity_id || !new_state) return;
       const source = entity_id.startsWith("switch.overwatch_") ? who.sourceOf(new_state.context) : null;
       noteZoneSwitch(entity_id, new_state.state, source);
+      logDoor(entity_id, old_state ? old_state.state : null, new_state);
       // Before the new state is stored, so a door that pauses an alarm does not set it off first.
       alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       // Keep full state cache up to date
@@ -289,6 +291,29 @@ function startHAListener() {
 
   // HA names the user behind a change; an automation has none. The dashboards arm as the add-on's own user.
   const byPerson = context => !!context?.user_id;
+
+  // The door and lock log (door-log.js, D-074). Which entities count changes only when zones or door pins are saved,
+  // so the list is worked out again every 30 s, or after 5 s for an entity not on it (a door just added to a zone),
+  // rather than on every state change.
+  const doorLog = S.doorLog = createDoorLog(jsonFile("door_log.json"));
+  let doorList = null, doorListAt = 0;
+  function logDoor(entityId, oldState, newState) {
+    const domain = entityId.slice(0, entityId.indexOf("."));
+    if (domain !== "binary_sensor" && domain !== "lock" && domain !== "cover") return;
+    const age = Date.now() - doorListAt;
+    if (!doorList || age > 30000 || (!doorList.has(entityId) && age > 5000)) {
+      try { doorList = doorEntities(S.loadZones(), S.loadPins("door_pins"), S.serverHaStates); } catch { doorList = new Map(); }
+      doorListAt = Date.now();
+    }
+    const zones = doorList.get(entityId);
+    if (!zones) return;
+    const entry = doorLog.record({
+      entity_id: entityId, name: newState.attributes?.friendly_name, zones: [...zones],
+      old_state: oldState, new_state: newState.state, attributes: newState.attributes,
+      source: domain === "binary_sensor" ? null : who.sourceOf(newState.context),
+    });
+    if (entry) console.log(`[HA-Overwatch] Door log: ${entry.name} ${entry.text}${entry.by ? " " + entry.by : ""}`);
+  }
 
   // Who or what is behind a change, for the incident report (who-changed.js, D-065).
   const who = S.whoChanged = createWhoChanged({

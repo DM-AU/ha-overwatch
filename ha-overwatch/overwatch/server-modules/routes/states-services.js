@@ -27,6 +27,14 @@ async function handle(req, res, pathname, requestSearch, who) {
     return true;
   }
 
+  /* ── /ow/door-log — the door and lock log (D-074), newest first; ?since=N for what is new ── */
+  if (pathname === "/ow/door-log" && req.method === "GET") {
+    const url = new URL(req.url, `http://localhost:${PORT}`);
+    const since = parseInt(url.searchParams.get("since") || "0", 10) || 0;
+    json(res, { seq: S.doorLog?.seq() || 0, entries: S.doorLog?.list({ since, limit: 500 }) || [] });
+    return true;
+  }
+
   /* ── /ow/states — direct mode frontend polls for full HA entity states ── */
   if (pathname === "/ow/states" && req.method === "GET") {
     const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -63,6 +71,13 @@ async function handle(req, res, pathname, requestSearch, who) {
         if (domain === "switch" && service !== "turn_on") {
           try { person = await S.pinForDisarm(who, ids, pin); }
           catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); return; }
+        }
+        // A door or lock turned from a dashboard: HA only sees the add-on's user, so the door log notes the device.
+        // Before the call, because HA reports the new state before it answers it.
+        if (pressed && (domain === "lock" || domain === "cover" || domain === "button")) {
+          // A door pin's control, such as a garage door button, also explains its door sensor.
+          const sensors = S.loadPins("door_pins").filter(p => ids.includes(p.control_entity) && p.sensor_entity).map(p => p.sensor_entity);
+          S.doorLog?.notePress([...ids, ...sensors], [who.user && `by ${who.user}`, who.device?.name ? `on ${who.device.name}` : "on the Overwatch dashboard in Home Assistant"].filter(Boolean).join(" "));
         }
         const payload = JSON.stringify({ entity_id });
         const haReq = http.request({

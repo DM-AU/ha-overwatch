@@ -7,6 +7,7 @@
 | `zones-pins-floors.js` | Zones, map pins, floors and alarm storage, door pin links, triggered-zone snapshots |
 | `alarm-rules.js` | How alarms and zones change each other (D-038). No I/O; `ha-listener.js` feeds it HA events and does its writes |
 | `alarm-timers.js` | Alarm timers with saved end times (D-041). No I/O; `ha-listener.js` loads, saves and ticks it |
+| `door-log.js` | The door and lock log (D-074). No I/O; `ha-listener.js` feeds it state changes and saves it, `routes/states-services.js` serves it and notes dashboard presses |
 | `zone-timers.js` | Disarm one zone for a while (D-073). No I/O; `ha-listener.js` loads, saves and ticks it, as `S.zoneTimers` |
 | `alarm-triggers.js` | When an alarm is Pending or Triggered, and trigger notices (D-044). No I/O; `alarm-state.js` feeds it |
 | `alarm-sirens.js` | Stops an alarm's sirens when it is disarmed (D-050). No I/O; `alarm-state.js` feeds it |

@@ -56,7 +56,7 @@ function _callService(entityId, service) {
 function _callDomainService(domain, service, entityId) {
   if (!domain || !service || !entityId) return;
   if (IS_DIRECT_MODE) {
-    fetch("ow/call-service", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain, service, entity_id: entityId }) }).catch(e => console.warn("[OW] call-service failed:", e.message));
+    fetch("ow/call-service", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain, service, entity_id: entityId, pressed: domain === "lock" || domain === "cover" || domain === "button" }) }).catch(e => console.warn("[OW] call-service failed:", e.message));
   } else if (haConnected && haSocket) {
     sendHA({ type: "call_service", domain, service, service_data: { entity_id: entityId } });
   }

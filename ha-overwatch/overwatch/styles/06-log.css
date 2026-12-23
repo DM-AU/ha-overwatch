@@ -253,3 +253,6 @@
   overflow: hidden;
   border-radius: 14px;
 }
+
+/* Door and lock log: who did it (features/door-log/) */
+.log-door-by { color: #a9adb2; }
