@@ -7,6 +7,7 @@ const S = require("./shared");
 const { alarmStateOf } = require("./alarm-rules");
 const { createAlarmTriggers } = require("./alarm-triggers");
 const { createAlarmArming } = require("./alarm-arming");
+const { createSensorGroups } = require("./sensor-groups");
 const { createAlarmSirens } = require("./alarm-sirens");
 const { jsonFile } = require("./json-file");
 
@@ -19,6 +20,7 @@ S.scheduleAlarmTriggerCheck = scheduleAlarmTriggerCheck;
 S.noteAlarmCommand = noteAlarmCommand;
 S.noteZoneFlip = noteZoneFlip;
 S.alarmArmCheck = alarmArmCheck;
+S.withMembers = zone => sensorGroups.withMembers(zone);
 S.loadGroups = loadGroups;
 
 function zoneIsArmed(zone) {
@@ -157,6 +159,9 @@ function tellAlarmWatchers(rows, zoneOn) {
 const isoOrNull = ms => (ms ? new Date(ms).toISOString() : null);
 const entityName = id => S.serverHaStates[id]?.attributes?.friendly_name || id;
 
+// A sensor group in a zone counts as the sensors in it that are on (sensor-groups.js).
+const sensorGroups = createSensorGroups({ states: () => S.serverHaStates, isOn: state => S.isTriggeredStateValue(state), typeOf: classifyAlarmTriggerType });
+
 // Open doors and windows only: someone moving in a zone while it is armed still sets it off.
 function isOpenDoor(entityId) {
   const st = S.serverHaStates[entityId];
@@ -178,7 +183,7 @@ function noteAlarmCommand(alarmId, on, person) {
 
 function noteZoneFlip(switchId, on) {
   const zone = S.loadZones().find(z => S.zoneSwitchEntityIds(z).includes(switchId));
-  if (zone) alarmArming.onZoneFlip(zone.id, on, on ? (zone.sensors || []).filter(isOpenDoor) : []);
+  if (zone) alarmArming.onZoneFlip(zone.id, on, on ? (zone.sensors || []).flatMap(sensorGroups.activeIn).filter(isOpenDoor) : []);
 }
 
 // What is not as expected in an alarm's zones: doors and windows that are open, and devices that are offline.
@@ -190,8 +195,9 @@ function alarmArmCheck(alarmId) {
   const started = Object.keys(S.serverHaStates).length > 0;
   return S.alarmSelectedZones(alarm, zones, groups, S.loadFloors()).flatMap(zone => (zone.sensors || []).filter(id => !hidden.has(id)).flatMap(id => {
     const offline = started && (!S.serverHaStates[id] || S.serverHaStates[id].state === "unavailable");
-    if (!offline && !isOpenDoor(id)) return [];
-    return [{ entity_id: id, name: entityName(id), zone: zone.name || zone.id, area: groups.find(g => (g.zone_ids || []).includes(zone.id))?.name || null, problem: offline ? "offline" : "open" }];
+    const area = groups.find(g => (g.zone_ids || []).includes(zone.id))?.name || null;
+    return (offline ? [id] : sensorGroups.activeIn(id).filter(isOpenDoor))
+      .map(e => ({ entity_id: e, name: entityName(e), zone: zone.name || zone.id, area, problem: offline ? "offline" : "open" }));
   }));
 }
 
@@ -239,7 +245,7 @@ function buildAlarmTriggeredState() {
           if (armed) {
             if (alarmArming.isLeaving(zone.id)) continue;
             const open = alarmArming.openIn(zone.id);
-            matches = matches.filter(m => !open.includes(m.entity_id));
+            matches = matches.filter(m => !sensorGroups.activeIn(m.entity_id).every(id => open.includes(id)));
           }
           if (!matches.length) continue;
           triggered_zones.push({
@@ -256,7 +262,8 @@ function buildAlarmTriggeredState() {
 
       // A zone whose switch HA has not reported counts as it always did: while something is detected.
       const known = knownOn(S.alarmSwitchEntityIds(alarm));
-      const hits = triggered_zones.filter(z => z.armed && zoneOn(z.zone_raw_id) === true);
+      const inHits = triggered_zones.filter(z => z.armed && zoneOn(z.zone_raw_id) === true);
+      const hits = inHits.map(z => sensorGroups.withMembers(z, alarmArming.openIn(z.zone_raw_id)));
       const held = alarmTriggers.update({
         id: alarm.id,
         on: known,
@@ -265,7 +272,7 @@ function buildAlarmTriggeredState() {
         instant: new Set(alarm.instant_zone_ids || []),
         hits,
       }, zoneOn);
-      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [], others: triggered_zones.filter(z => !hits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
+      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [], others: triggered_zones.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
       if (held) {
         const heldIds = new Set(held.zones.map(z => z.zone_raw_id));
         const others = triggered_zones.filter(z => !heldIds.has(z.zone_raw_id));

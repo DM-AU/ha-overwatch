@@ -132,18 +132,6 @@ function stillOpen(alarmIds) {
   return [...new Set(alarmIds.flatMap(id => S.alarmArmCheck(id) || []).filter(p => p.problem === "open").map(p => p.name))];
 }
 
-// A group of sensors says little: report the ones in it that detect something, such as the door in a group of doors and motion.
-function membersOf(zone) {
-  const found = new Map();
-  for (const m of zone.matches) {
-    const ids = S.serverHaStates[m.entity_id]?.attributes?.entity_id;
-    const inside = (Array.isArray(ids) ? ids : []).map(id => ({ id, st: S.serverHaStates[id] })).filter(x => x.st)
-      .map(({ id, st }) => ({ entity_id: id, type: S.classifyAlarmTriggerType(id, st), name: st.attributes?.friendly_name || null, last_changed: st.last_changed, state: st.state })).filter(x => x.type);
-    for (const x of inside.length ? inside.filter(x => S.isTriggeredStateValue(x.state)) : [m]) found.set(x.entity_id, x);
-  }
-  return { ...zone, matches: [...found.values()] };
-}
-
 let _timeZone = null;
 function learnTimeZone() { mailOptions().then(o => { _timeZone = o.timeZone; }).catch(() => {}); }   // tried again at the next check
 
@@ -175,7 +163,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
       id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
-      armedAt: armed?.on ? armed.at : null, hits: r.hits.map(membersOf), zones: r.zones.map(membersOf), others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(membersOf),
+      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(S.withMembers),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
       camerasOf: S.detectingCameraIds, areaOf, zoneOn, around: r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
       get sirens() { return sirensOf(r.alarm); },

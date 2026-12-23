@@ -36,6 +36,7 @@ node scripts/test-group-floors.js
 node scripts/test-alarm-pause.js
 node scripts/test-alarm-pins.js
 node scripts/test-notifications.js
+node scripts/test-sensor-groups.js
 node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
 node scripts/test-who-changed.js

@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.82] - 2026-12-24
+
+### Fixed
+- Phone alerts and "Last triggered" said "Motion" for a sensor group with an open door in it. They now name what in the group is on, such as "Door open in Garage. Screen Door", as the incident report already did.
+- Arming a zone whose door or window was already open set the alarm off at once when that door was part of a sensor group. It now waits until the door closes, as for any other door, and still goes off for anything else in the group. The check before arming lists that door too.
+
 ## [0.05.36.81] - 2026-12-23
 ### Changed
 - Status overlay: turning a camera off under a zone now hides it in that zone only (#20). A camera in two zones still shows when its other zone triggers, and its row says "Off here". Every dashboard follows, because it is kept with the zone. Turning it on again under the zone also turns on its own switch if that was off. A zone's or area's camera button that turns cameras on clears these. The camera's own Home Assistant switch still turns it off everywhere, and no switch is renamed or added.
