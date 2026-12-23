@@ -13,6 +13,7 @@ Loaded by `index.html` as classic scripts, in this order (the camera wall does n
 | `ow-auto-triggers.js` | Trigger cards and the zone and group selector |
 | `ow-auto-conditions-actions.js` | Condition cards and action cards |
 | `ow-auto-device-tree.js` | Floor, group, zone and device tree for light and camera actions, and field wiring for triggers, conditions and actions |
+| `ow-auto-templates.js` | The Templates form (#21) |
 | `ow-auto-widgets.js` | Shared widgets, partial checkbox states, styles, search, start-up and the public `window.OW_Automations` object. Must load last |
 
 ## Opening
@@ -37,3 +38,5 @@ The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close
 Copying (#22): `copyDraft()` in `ow-auto-editor.js` clones an automation with new ids for it and every step, and opens it as a new one.
 
 Overlap warning (#24): `actionOverlapHtml()` in `ow-auto-editor.js` lists devices that more than one action of the open automation works on, and devices another enabled Overwatch automation acts on with a different service. `actionDevices()` resolves zone, group and floor scopes to their lights, sirens and cameras.
+
+Templates (#21): `ow-auto-templates.js` (loaded last) draws the Templates form in the editor panel and builds ordinary drafts with `draftFor()`: a zone trigger with the chosen trigger types, a `zone_arm` condition, and a light or siren action scoped to the zone (`zone_ids`), turned off `source_clears` after the chosen minutes. They are saved with `pushToHA` like any other.

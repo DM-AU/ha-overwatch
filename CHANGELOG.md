@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.90] - 2026-12-23
+### Added
+- Automation Editor: a Templates button (#21). Pick "turn on the zone's lights", "sound the zone's sirens" or "send a notification", untick zones to leave out, choose what may trigger it (person, vehicle, animal, smoke and so on), whether the zone must be Armed, Disarmed or either, optionally only at night, and how many minutes after the zone clears the lights or sirens turn off. Lights and sirens make one normal automation per zone that has them, named "Lights on: Front Yard" and so on, and skip zones that already have one. A notification opens in the editor for you to pick who gets it. Nothing you already have is changed.
+
 ## [0.05.36.89] - 2026-12-23
 ### Added
 - Automation Editor: a warning above the actions when two actions work on the same device, or when another switched-on Overwatch automation does something else to it, such as one unlocking a door that the other locks (#24). It counts the lights, sirens and cameras that a picked zone, group or floor brings in. It only warns; nothing is changed.
