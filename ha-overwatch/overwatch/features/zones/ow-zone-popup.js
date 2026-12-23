@@ -587,7 +587,9 @@ function bindZonesSvgEvents() {
 
     // 3) Inserting a point (Edit Points mode)
     // Click outside the selected zone → insert new point at exact click position on closest edge.
-    // If another zone is under the cursor, it is ignored; edit mode belongs to selectedZoneId only.
+    // A tap well inside another zone switches to editing that zone instead (zedOtherZoneTapped, #30).
+    const switchTo = zedOtherZoneTapped(target, fp);
+    if (switchTo) { zedSwitchEditedZone(switchTo); e.stopPropagation(); return; }
     if (isEditingPoints && selectedZoneId) {
       const zone = zones.find(z => z.id === selectedZoneId);
       if (zone && (zone.points || []).length >= 2) {

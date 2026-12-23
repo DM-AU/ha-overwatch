@@ -318,6 +318,8 @@ function bindPanelInteraction(idx) {
         return;
       }
 
+      const switchTo = zedOtherZoneTapped(target, fp);
+      if (switchTo) { zedSwitchEditedZone(switchTo); e.stopPropagation(); return; }
       if (isEditingPoints && selectedZoneId && !isCreatingZone) {
         const zone = zones.find(z => z.id === selectedZoneId);
         if (zone && (zone.points || []).length >= 2) {

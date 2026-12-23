@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.87] - 2026-12-23
+### Changed
+- Zone Editor: while editing a zone's points, tapping another zone switches to editing that zone (#30). It used to do nothing. A tap right beside the edited zone's own edge (within about 24 px) still adds a point, so neighbouring zones can still meet. Points are saved as they change, so nothing is lost by switching.
+- New map icons are named with Home Assistant's friendly name instead of the entity id, and the door Open/Lock question names the door the same way (#30).
+
 ## [0.05.36.86] - 2026-12-23
 ### Added
 - Roller door type for door pins (#29), for a garage: the drum inside the opening, a slatted curtain when shut, a dashed line when open. Zone Editor > door > Door type > Roller.

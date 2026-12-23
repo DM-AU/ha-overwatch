@@ -17,6 +17,7 @@ Run on the live system after each update. Always run the first three groups; run
 
 ## Triggers and cameras
 
+
 - [ ] With "Zone flash for doors and windows" on When Armed: a door opening in an Armed zone flashes the zone and shows its cameras; in a Disarmed zone only the door shows open. Sliding and roller doors look open when open
 
 - [ ] Log panel > Doors: opening and closing a zone's door, and locking a lock from a dashboard, from HA and at the lock, each show once with the right time and who; a door that goes offline shows as a Fault, not closed
@@ -46,6 +47,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Camera tiles show the camera name without "High/Low resolution channel"; each tile says "high res" or "low res" for the stream it plays
 - [ ] Camera order: with Zone Editor Camera order numbers set, "By zone, Camera order numbers first" keeps a left zone's cameras left of a right zone's even when the right one detects first; pinned cameras stay first; a playing tile keeps playing when the order changes; a camera in two zones keeps its place while those zones trigger and clear
 - [ ] Camera grid tiles match each camera's shape (portrait narrow, 180-degree wide) with no tile spilling off screen, beside the map and on the camera page; "Equal size camera tiles" brings back the equal grid
+- [ ] Zone Editor, editing a zone's points: tapping inside another zone switches to it; tapping just outside the edited zone, even over a neighbour, adds a point
 
 ## Home Assistant sync
 
