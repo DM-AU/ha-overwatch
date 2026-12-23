@@ -500,7 +500,8 @@ function placePinAtFloorplanCoord(x, y, floorId) {
 
   const pin = {
     id:        (type === 'light' ? 'light_' : type === 'siren' ? 'siren_' : type === 'door' ? 'door_' : 'campin_') + Date.now(),
-    name:      entityId.split('.').pop() || (type === 'light' ? 'New Light' : type === 'siren' ? 'New Siren' : type === 'door' ? 'New Door' : 'New Camera'),
+    // Home Assistant's friendly name, not the entity id (#30)
+    name:      haStates[entityId]?.attributes?.friendly_name || (entityId || '').split('.').pop().replace(/_/g, ' ') || (type === 'light' ? 'New Light' : type === 'siren' ? 'New Siren' : type === 'door' ? 'New Door' : 'New Camera'),
     entity_id: type === 'door' ? undefined : entityId,
     sensor_entity: type === 'door' ? '' : undefined,
     control_entity: type === 'door' ? null : undefined,
@@ -745,7 +746,8 @@ function makeDoorPin(pin, isEdit, scale) {
       e.stopPropagation();
       if (_moved) return;
       if (!hasControl || !pin.control_entity) return;
-      const label  = pin.name || pin.sensor_entity?.split('.').pop() || 'door';
+      const sensorName = haStates[pin.sensor_entity]?.attributes?.friendly_name || haStates[pin.control_entity]?.attributes?.friendly_name;
+      const label  = (pin.name && pin.name !== pin.sensor_entity?.split('.').pop() ? pin.name : '') || sensorName || 'the door';
       const action = isLocked ? 'Unlock' : isUnlocked ? 'Lock' : isOpen ? 'Close' : 'Open';
       if (confirm(`${action} ${label}?`)) {
         const domain = pin.control_entity.startsWith('lock.') ? 'lock' : 'switch';
