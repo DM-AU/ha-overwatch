@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.91] - 2026-12-23
+### Fixed
+- Zone Editor: a tap on the map never takes you out of editing a zone's points (D-075). This undoes 0.05.36.87, where tapping another zone switched to it. A tap on another zone, on empty map or on a map icon no longer leaves the zone; a tap outside the zone adds a point as before, and a drag still pans. Only Done Editing, the zone list, closing the editor or another editor button ends it.
+
 ## [0.05.36.90] - 2026-12-23
 ### Added
 - Automation Editor: a Templates button (#21). Pick "turn on the zone's lights", "sound the zone's sirens" or "send a notification", untick zones to leave out, choose what may trigger it (person, vehicle, animal, smoke and so on), whether the zone must be Armed, Disarmed or either, optionally only at night, and how many minutes after the zone clears the lights or sirens turn off. Lights and sirens make one normal automation per zone that has them, named "Lights on: Front Yard" and so on, and skip zones that already have one. A notification opens in the editor for you to pick who gets it. Nothing you already have is changed.

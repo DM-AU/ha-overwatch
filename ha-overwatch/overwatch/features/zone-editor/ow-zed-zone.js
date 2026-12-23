@@ -196,27 +196,9 @@ function closestEdgeInfo(zone, fpX, fpY) {
   return { insertAfter: bestIdx, dist: bestDist, snap: bestSnap };
 }
 
-// While editing a zone's points, a tap on another zone switches to editing that one (#30). A tap close to the
-// edited zone's own edge (within 24 screen px) still adds a point there, so neighbouring zones can still meet.
-// Points are saved as they are moved or added, so nothing is lost by switching.
-function zedOtherZoneTapped(target, fp) {
-  if (!editorMode || !isEditingPoints || !selectedZoneId || !target?.classList?.contains('zone-polygon')) return null;
-  const id = target.dataset.zoneId;
-  const other = zones.find(z => z.id === id);
-  const sel = zones.find(z => z.id === selectedZoneId);
-  if (!other || other.hidden || id === selectedZoneId || !sel) return null;
-  if ((sel.points || []).length >= 3 && isPointInPolygon(fp.x, fp.y, sel.points)) return null;
-  const info = closestEdgeInfo(sel, fp.x, fp.y);
-  const pxPerUnit = target.ownerSVGElement?.getScreenCTM?.()?.a || 1;
-  if (info && info.dist * pxPerUnit < 24) return null;
-  return id;
-}
-function zedSwitchEditedZone(zoneId) {
-  const zone = zones.find(z => z.id === zoneId);
-  selectedZoneId  = zoneId;
-  selectedGroupId = null;
-  activePinId = null; activePinType = null;
-  isEditingPoints = (zone?.points || []).length >= 3;
-  renderZones();
-  renderZonesEditor();
+// While a zone's points are being edited, nothing on the map may leave that zone (D-075): not a tap on another zone,
+// on empty map or on a map icon. Only the editor's own Done Editing button, the zone list, closing the editor or
+// another of the editor's buttons ends it. A drag still pans the map.
+function zedPointsLocked() {
+  return editorMode && isEditingPoints && !!selectedZoneId && zones.some(z => z.id === selectedZoneId);
 }

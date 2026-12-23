@@ -587,9 +587,7 @@ function bindZonesSvgEvents() {
 
     // 3) Inserting a point (Edit Points mode)
     // Click outside the selected zone → insert new point at exact click position on closest edge.
-    // A tap well inside another zone switches to editing that zone instead (zedOtherZoneTapped, #30).
-    const switchTo = zedOtherZoneTapped(target, fp);
-    if (switchTo) { zedSwitchEditedZone(switchTo); e.stopPropagation(); return; }
+    // If another zone is under the cursor, it is ignored; edit mode belongs to selectedZoneId only (D-075).
     if (isEditingPoints && selectedZoneId) {
       const zone = zones.find(z => z.id === selectedZoneId);
       if (zone && (zone.points || []).length >= 2) {
@@ -653,7 +651,9 @@ function bindZonesSvgEvents() {
       return;
     }
 
-    // 5) Empty canvas click — deselect BUT let the event propagate so bindPan can pan
+    // 5) Empty canvas click — deselect BUT let the event propagate so bindPan can pan.
+    // While points are being edited, a stray tap must not leave the zone (D-075): only pan.
+    if (zedPointsLocked()) return;
     selectedZoneId    = null;
     selectedGroupId   = null;
     highlightedZoneId = null; highlightedUntil      = 0;

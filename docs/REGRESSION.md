@@ -47,7 +47,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Camera tiles show the camera name without "High/Low resolution channel"; each tile says "high res" or "low res" for the stream it plays
 - [ ] Camera order: with Zone Editor Camera order numbers set, "By zone, Camera order numbers first" keeps a left zone's cameras left of a right zone's even when the right one detects first; pinned cameras stay first; a playing tile keeps playing when the order changes; a camera in two zones keeps its place while those zones trigger and clear
 - [ ] Camera grid tiles match each camera's shape (portrait narrow, 180-degree wide) with no tile spilling off screen, beside the map and on the camera page; "Equal size camera tiles" brings back the equal grid
-- [ ] Zone Editor, editing a zone's points: tapping inside another zone switches to it; tapping just outside the edited zone, even over a neighbour, adds a point
+- [ ] Zone Editor, editing a zone's points: tapping another zone, empty map or a map icon never leaves the zone; Done Editing does
 
 ## Home Assistant sync
 
