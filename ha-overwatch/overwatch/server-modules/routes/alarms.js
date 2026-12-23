@@ -29,6 +29,16 @@ function alarmLiveState() {
   return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], triggers, notices, not_watched, pins: S.pinsInUse() };
 }
 
+// An alarm that lost a siren or an alert is found in the log: "Alarm Front Yard saved: actions siren, notify -> none".
+function logActionChanges(before, after) {
+  const actions = a => Object.values(a?.responses || {}).flatMap(set => (set?.actions || []).map(x => x.type)).join(", ") || "none";
+  for (const old of before) {
+    const now = after.find(a => a.id === old.id);
+    if (!now) console.log(`[HA-Overwatch] Alarm ${old.name} deleted on a dashboard`);
+    else if (actions(old) !== actions(now)) console.log(`[HA-Overwatch] Alarm ${now.name} saved: actions ${actions(old)} -> ${actions(now)}`);
+  }
+}
+
 // "Disarm for" and keeping an alarm Disarmed need a PIN like disarming does. More time straight after a PIN does not ask again.
 async function pinForTimer(who, id, action, pin) {
   const alarm = loadAlarms().find(a => a.id === id);
@@ -57,6 +67,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       const alarms = Array.isArray(body) ? body : (body?.alarms || []);
       const before = loadAlarms();
       saveAlarms(alarms);
+      logActionChanges(before, alarms);
       S.alarmRules?.scheduleEvaluate();
       let response_sync = null;
       try { response_sync = await syncAlarmResponseAutomations(alarms); }

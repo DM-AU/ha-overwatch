@@ -20,6 +20,8 @@
   let refreshTimer = null;
   let alarms = [];
   let loadFailed = true;
+  let stored = new Map();   // alarm id -> how Overwatch had it when last loaded, to see changes made on another dashboard
+  let storedBefore;         // the same for the alarm being edited, when its editor opened
   let notifyTargets = ['notify.notify'];
   const expanded = { floors: new Set(), groups: new Set() };
 
@@ -139,9 +141,14 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
     const localHidden = new Set((zone?.ha_excluded_entities || zone?.hidden_entities || zone?.excluded_entities || []).map(String));
     return (zone?.[key] || []).filter(Boolean).filter(entityId => !localHidden.has(String(entityId))).filter(entityId => !isGhostHiddenEntity(entityId));
   }
-  function responseOtherEntities(key, domains) {
+  function responseOtherEntities(key, domains, selected) {
     const used = new Set(zones().flatMap(z => responseEntityListForZone(z, key)));
-    return haEntityOptions(domains).filter(e => !used.has(e));
+    return withChosen(haEntityOptions(domains).filter(e => !used.has(e)), selected, used);
+  }
+  // Saving reads the tick boxes, so a chosen device needs one even while it is hidden or missing in Home Assistant.
+  function withChosen(ids, selected, used = new Set()) {
+    const listed = new Set(ids);
+    return [...[...selected].filter(id => !listed.has(id) && !used.has(id)), ...ids];
   }
 
     function haSwitchOn(entityId) { const st = haStates()[entityId]; if (!st) return null; return String(st.state || '').toLowerCase() !== 'off'; }
@@ -177,6 +184,7 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
       loadFailed = false;
     } catch { loadFailed = true; }
     ensureDefaults();
+    stored = new Map(alarms.map(a => [a.id, JSON.stringify(a)]));   // filled in the same way each time, so only real changes differ
   }
 
   async function loadNotifyTargets() {
@@ -194,9 +202,10 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
   }
 
 
-  // Saving sends the whole list, so a list that never loaded must not replace the real one.
+  // Saving sends the whole list, so it starts from the newest one: this page may have been open for hours, and another
+  // dashboard may have changed other alarms since. A list that did not load must not replace the real one.
   async function canSave() {
-    if (loadFailed) await loadAlarms();
+    await loadAlarms();
     if (loadFailed) window.showToast?.('Could not save: Overwatch cannot be reached.', 'error');
     return !loadFailed;
   }
@@ -209,6 +218,14 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
     if (sync && !sync.ok) window.showToast?.('Alarm saved, but Home Assistant did not accept some of its response actions. Save it again to retry.', 'error');
     if (typeof window.scheduleHAReload === 'function') window.scheduleHAReload(250);
     else fetch(apiPath('ow/reload'), { method:'POST' }).catch(() => {});
+  }
+
+  // The alarm being edited may have been changed or deleted on another dashboard since its editor opened.
+  function mayReplace() {
+    if (editingId === 'new' || stored.get(editingId) === storedBefore) return true;
+    return confirm(stored.has(editingId)
+      ? `${draft.name} was changed on another dashboard after you opened it. Replace those changes with yours?`
+      : `${draft.name} was deleted on another dashboard after you opened it. Save it again?`);
   }
 
   function resolveAlarmZones(a) {
@@ -424,6 +441,7 @@ document.head.appendChild(s);
     ensureTriggerFilters(draft);
     draft.description ||= '';
     draftBefore = JSON.stringify(draft);
+    storedBefore = stored.get(editingId);
     renderEditor();
   }
 
@@ -559,9 +577,9 @@ document.head.appendChild(s);
       draft.description = String(draft.description || '').trim();
       ensureTriggerFilters(draft);
       if (draft.role === 'away') draft.members = { floor_ids:[], group_ids:[], zone_ids:['*'] };
-      if (!await canSave()) return;
+      if (!await canSave() || !mayReplace()) return;
       const before = alarms;
-      alarms = editingId === 'new' ? [...alarms, draft] : alarms.map(a => a.id === editingId ? draft : a);
+      alarms = !alarms.some(a => a.id === editingId) ? [...alarms, draft] : alarms.map(a => a.id === editingId ? draft : a);
       // Nothing may change under the save, and a second press must not add the alarm twice.
       panel.inert = true;
       btn.disabled = true;
@@ -651,9 +669,9 @@ document.head.appendChild(s);
   
 function isDevCollapsed(key) { try { return sessionStorage.getItem('owa_dev_' + key) === '1'; } catch { return false; } }
   function responseParentRow(nodeKey, base, label, ids, selected, pad) { const all = ids.length && ids.every(id => selected.has(id)); const some = ids.some(id => selected.has(id)); return `<div class="owa-devrow" data-response-filter-label="${esc(String(label).toLowerCase())}" style="padding-left:${pad}px"><button class="owa-devexp" data-dev-collapse="${esc(nodeKey)}">${isDevCollapsed(nodeKey) ? '▶' : '▼'}</button><label><input type="checkbox" data-response-parent="${base}" data-response-ids="${esc(ids.join('|'))}" ${all ? 'checked' : ''} data-mixed="${some && !all ? 'true' : 'false'}"><span class="name"><b>${esc(label)}</b></span></label></div>`; }
-  function responseTreeHtml(scope, action, label, deviceKey, domains) { const selected = new Set(action.entities || []); const base = `${scope}.${action.id}`; let html = `<input class="owa-response-filter" data-response-filter="${base}" placeholder="Filter ${esc(label.toLowerCase())}…"><div class="owa-devtree" data-response-tree="${base}">`; let any = false; (floors().length ? floors() : [{ id:'floor_default', name:'Ground Floor' }]).forEach(f => { const fZones = zonesForFloor(f.id).filter(z => responseEntityListForZone(z, deviceKey).length); if (!fZones.length) return; any = true; const fKey = `${base}.floor.${f.id}`; html += responseParentRow(fKey, base, f.name || f.id, fZones.flatMap(z => responseEntityListForZone(z, deviceKey)), selected, 0); html += `<div data-dev-children="${esc(fKey)}" ${isDevCollapsed(fKey) ? 'style="display:none"' : ''}>`; groupRowsForFloor(f.id).forEach(({ g, zs }) => { const gZones = zs.filter(z => responseEntityListForZone(z, deviceKey).length); if (!gZones.length) return; const gKey = `${base}.group.${g.id}`; html += responseParentRow(gKey, base, g.name || g.id, gZones.flatMap(z => responseEntityListForZone(z, deviceKey)), selected, 16); html += `<div data-dev-children="${esc(gKey)}" ${isDevCollapsed(gKey) ? 'style="display:none"' : ''}>`; gZones.forEach(z => html += responseZoneDeviceRows(z, deviceKey, selected, 32, base)); html += `</div>`; }); ungroupedZonesForFloor(f.id).filter(z => responseEntityListForZone(z, deviceKey).length).forEach(z => html += responseZoneDeviceRows(z, deviceKey, selected, 16, base)); html += `</div>`; }); if (!any) html += `<div class="owa-response-empty">No ${esc(label.toLowerCase())} configured on zones.</div>`; html += `</div>`; const other = responseOtherEntities(deviceKey, domains); html += `<details class="owa-other-box"><summary class="owa-btn">Other ${esc(label.toLowerCase())} from HA (${other.length})</summary><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter other ${esc(label.toLowerCase())}…"><div style="max-height:210px;overflow:auto">${other.map(eid => `<label class="owa-devrow" data-response-filter-label="${esc(entityLabel(eid).toLowerCase())}" style="padding-left:4px"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(eid)}" ${selected.has(eid) ? 'checked' : ''}><span class="name">${esc(entityLabel(eid))}</span></label>`).join('') || `<div class="owa-response-empty">No matching HA entities.</div>`}</div></details>`; return html; }
+  function responseTreeHtml(scope, action, label, deviceKey, domains) { const selected = new Set(action.entities || []); const base = `${scope}.${action.id}`; let html = `<input class="owa-response-filter" data-response-filter="${base}" placeholder="Filter ${esc(label.toLowerCase())}…"><div class="owa-devtree" data-response-tree="${base}">`; let any = false; (floors().length ? floors() : [{ id:'floor_default', name:'Ground Floor' }]).forEach(f => { const fZones = zonesForFloor(f.id).filter(z => responseEntityListForZone(z, deviceKey).length); if (!fZones.length) return; any = true; const fKey = `${base}.floor.${f.id}`; html += responseParentRow(fKey, base, f.name || f.id, fZones.flatMap(z => responseEntityListForZone(z, deviceKey)), selected, 0); html += `<div data-dev-children="${esc(fKey)}" ${isDevCollapsed(fKey) ? 'style="display:none"' : ''}>`; groupRowsForFloor(f.id).forEach(({ g, zs }) => { const gZones = zs.filter(z => responseEntityListForZone(z, deviceKey).length); if (!gZones.length) return; const gKey = `${base}.group.${g.id}`; html += responseParentRow(gKey, base, g.name || g.id, gZones.flatMap(z => responseEntityListForZone(z, deviceKey)), selected, 16); html += `<div data-dev-children="${esc(gKey)}" ${isDevCollapsed(gKey) ? 'style="display:none"' : ''}>`; gZones.forEach(z => html += responseZoneDeviceRows(z, deviceKey, selected, 32, base)); html += `</div>`; }); ungroupedZonesForFloor(f.id).filter(z => responseEntityListForZone(z, deviceKey).length).forEach(z => html += responseZoneDeviceRows(z, deviceKey, selected, 16, base)); html += `</div>`; }); if (!any) html += `<div class="owa-response-empty">No ${esc(label.toLowerCase())} configured on zones.</div>`; html += `</div>`; const other = responseOtherEntities(deviceKey, domains, selected); html += `<details class="owa-other-box"><summary class="owa-btn">Other ${esc(label.toLowerCase())} from HA (${other.length})</summary><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter other ${esc(label.toLowerCase())}…"><div style="max-height:210px;overflow:auto">${other.map(eid => `<label class="owa-devrow" data-response-filter-label="${esc(entityLabel(eid).toLowerCase())}" style="padding-left:4px"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(eid)}" ${selected.has(eid) ? 'checked' : ''}><span class="name">${esc(entityLabel(eid))}</span></label>`).join('') || `<div class="owa-response-empty">No matching HA entities.</div>`}</div></details>`; return html; }
   function responseZoneDeviceRows(z, deviceKey, selected, pad, base) { const ids = responseEntityListForZone(z, deviceKey); const zKey = `${base}.zone.${z.id}`; let html = responseParentRow(zKey, base, z.name || z.id, ids, selected, pad); html += `<div data-dev-children="${esc(zKey)}" ${isDevCollapsed(zKey) ? 'style="display:none"' : ''}>`; ids.forEach(eid => html += `<label class="owa-devrow" data-response-filter-label="${esc((entityLabel(eid)+' '+(z.name||z.id)).toLowerCase())}" style="padding-left:${pad + 18}px"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(eid)}" ${selected.has(eid) ? 'checked' : ''}><span class="name">${esc(entityLabel(eid))}</span></label>`); return html + `</div>`; }
-  function searchResponseHtml(scope, action, label, hint, domains) { const base = `${scope}.${action.id}`; const selected = new Set(action.entities || []); const entities = haEntityOptions(domains).map(eid => ({ entity_id:eid, label:entityLabel(eid) })); return `<div class="owa-muted" style="margin-bottom:7px">${esc(hint || '')}</div><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter ${esc(label.toLowerCase())}…"><div class="owa-devtree" data-response-selected="${base}" style="max-height:240px">${entities.map(e => `<label class="owa-devrow" data-response-filter-label="${esc(e.label.toLowerCase())}"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(e.entity_id)}" ${selected.has(e.entity_id) ? 'checked' : ''}><span class="name">${esc(e.label)}</span></label>`).join('') || `<div class="owa-response-empty">No ${esc(label.toLowerCase())} found.</div>`}</div>`; }
+  function searchResponseHtml(scope, action, label, hint, domains) { const base = `${scope}.${action.id}`; const selected = new Set(action.entities || []); const entities = withChosen(haEntityOptions(domains), selected).map(eid => ({ entity_id:eid, label:entityLabel(eid) })); return `<div class="owa-muted" style="margin-bottom:7px">${esc(hint || '')}</div><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter ${esc(label.toLowerCase())}…"><div class="owa-devtree" data-response-selected="${base}" style="max-height:240px">${entities.map(e => `<label class="owa-devrow" data-response-filter-label="${esc(e.label.toLowerCase())}"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(e.entity_id)}" ${selected.has(e.entity_id) ? 'checked' : ''}><span class="name">${esc(e.label)}</span></label>`).join('') || `<div class="owa-response-empty">No ${esc(label.toLowerCase())} found.</div>`}</div>`; }
   function notifyResponseHtml(scope, action) { const base = `${scope}.${action.id}`; const targets = new Set(action.targets || []); return `<div class="owa-muted" style="margin-bottom:7px">Search/tick multiple notify recipients, or add manual targets one per line.</div><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter notify targets…"><div class="owa-devtree" style="max-height:180px">${notifyTargets.map(t => `<label class="owa-devrow" data-response-filter-label="${esc(t.toLowerCase())}"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-notify-target="${base}" value="${esc(t)}" ${targets.has(t) ? 'checked' : ''}><span class="name">${esc(t)}</span></label>`).join('') || `<div class="owa-response-empty">No notify services found. Manual targets still work.</div>`}</div><label class="owa-muted">Title</label><input class="owa-input" data-response-field="${base}.title" value="${esc(action.title || '')}" placeholder="HA-Overwatch - Alarm - {{ alarm_name }}" style="margin:5px 0 8px"><label class="owa-muted">Message</label><textarea class="owa-input" data-response-field="${base}.message" rows="3" placeholder="Alarm {{ alarm_name }} triggered ({{ trigger_scope }})" style="resize:vertical;min-height:58px;margin:5px 0 8px">${esc(action.message || '')}</textarea><label class="owa-muted">Manual targets</label><textarea class="owa-input" data-response-list="${base}.targets" rows="3" placeholder="notify.mobile_app_phone" style="resize:vertical;min-height:58px;margin-top:5px">${esc(arrayToLines(action.targets))}</textarea><div class="owa-muted" style="margin-top:6px">Placeholders: {{ alarm_name }}, {{ trigger_scope }}</div>`; }
   function responseSetHtml(scope, title, description, set) { const actions = set.actions || []; return `<div class="owa-section" data-response-scope="${scope}"><div style="font-weight:700;margin-bottom:4px">${esc(title)}</div><div class="owa-muted" style="margin-bottom:8px">${esc(description)}</div>${actions.map((a,i) => responseActionCardHtml(scope, a, i)).join('') || `<div class="owa-response-empty">No response actions yet.</div>`}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="owa-btn" data-response-add="${scope}.siren">+ Siren</button><button class="owa-btn" data-response-add="${scope}.light">+ Light</button><button class="owa-btn" data-response-add="${scope}.notify">+ Notify</button><button class="owa-btn" data-response-add="${scope}.script">+ HA Script</button><button class="owa-btn" data-response-add="${scope}.automation">+ HA Automation</button></div></div>`; }
   function responseProfileHtml() {

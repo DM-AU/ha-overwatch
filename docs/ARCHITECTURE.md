@@ -109,7 +109,7 @@ HA reports no state change when a switch is turned on that already is on. The in
 
 The zones change a moment after the alarm switch does. A script that arms an alarm and then disarms one of its zones should wait a second in between.
 
-Alarm state comes from `alarm-state.js`: `/ow/alarms/effective` gives `armed`, `partial` or `disarmed` with the disarmed zones, and `/ow/alarms/triggered` gives `triggered_armed` and `triggered_disarmed` per alarm. `modules/ow-alarms.js` works out the same states in the browser. Tests: `scripts/test-alarm-rules.js`.
+Alarm state comes from `alarm-state.js`: `/ow/alarms/effective` gives `armed`, `partial` or `disarmed` with the disarmed zones, and `/ow/alarms/triggered` gives `triggered_armed` and `triggered_disarmed` per alarm. `modules/ow-alarms.js` works out the same states in the browser. `POST /ow/alarms` takes the whole list, so the editor loads the newest list first and changes only its own alarm in it. Tests: `scripts/test-alarm-rules.js`.
 
 Zone triggers reach HA at once (D-049): when a sensor that can trigger a zone starts or stops detecting, `core/zone-trigger-push.js` compares the zones with what it last sent, and `ha-listener.js` fires `ha_overwatch_zones_triggered` on HA's event bus with the zones that changed. The integration's `TriggeredCoordinator` updates `binary_sensor.overwatch_zone_*_triggered` from it, and keeps polling `/ow/triggered` as a safety net. The alarm entities are still polled. Tests: `scripts/test-zone-trigger-push.js`.
 
