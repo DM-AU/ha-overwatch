@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.69] - 2026-12-23
+
+After this update, restart Home Assistant once, then reload the dashboards.
+
+### Fixed
+- Alarm card in Home Assistant: on a device with a wrong clock, countdowns were wrong by as much, up to thousands of hours. The card now goes by Home Assistant's clock.
+
 ## [0.05.36.68] - 2026-12-23
 
 ### Added

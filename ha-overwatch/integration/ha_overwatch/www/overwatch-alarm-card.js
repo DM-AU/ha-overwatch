@@ -41,8 +41,31 @@
     return list.length ? list.slice(0, 6) : DEFAULT_STEPS;
   };
   const stepLabel = min => (min >= 60 && min % 60 === 0 ? `+${min / 60} h` : `+${min} min`);
+  /* Countdowns end at a time on Home Assistant's clock, and the clock of this device can be wrong, by months after a flat
+   * battery. So the difference is measured, from the Date header of this file (whole seconds, so a small one is ignored). It is
+   * measured again when the device's clock was changed or the device slept. */
+  const CLOCK_URL = "/ha_overwatch/overwatch-alarm-card.js";
+  let clockOffset = 0, clockBase = null, clockAsked = -Infinity;
+  const now = () => Date.now() + clockOffset;
+  async function checkClock(changed) {
+    const base = Date.now() - performance.now();   // stays the same while the clock runs normally
+    if ((clockBase !== null && Math.abs(base - clockBase) < 2000) || performance.now() - clockAsked < 30000) return;
+    clockAsked = performance.now();
+    try {
+      const sent = Date.now();
+      const r = await fetch(`${CLOCK_URL}?clock=${sent}`, { cache: "no-store" });   // a new address each time, so no cache answers
+      r.body?.cancel();
+      const took = performance.now() - clockAsked, server = Date.parse(r.headers.get("Date"));
+      if (!Number.isFinite(server) || took > 5000) return;   // asked again later
+      const offset = server + 500 - (sent + took / 2);
+      clockOffset = Math.abs(offset) > 3000 ? offset : 0;
+      clockBase = base;
+      changed();
+    } catch { /* no connection: asked again later */ }
+  }
+
   const timeLeft = endsAt => {
-    const s = Math.max(0, Math.ceil((Date.parse(endsAt) - Date.now()) / 1000));
+    const s = Math.max(0, Math.ceil((Date.parse(endsAt) - now()) / 1000));
     const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, "0");
     return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
   };
@@ -145,6 +168,7 @@
     getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
     _tick() {
+      checkClock(() => { if (this.isConnected) this._tick(); });
       this.shadowRoot?.querySelectorAll("[data-ends]").forEach(el => { el.textContent = timeLeft(el.dataset.ends); });
     }
 
@@ -210,7 +234,7 @@
     _last(last) {
       if (!last?.at) return "";
       const at = new Date(last.at);
-      const day = at.toDateString() === new Date().toDateString() ? ""
+      const day = at.toDateString() === new Date(now()).toDateString() ? ""
         : `${at.toLocaleDateString(this._hass.locale?.language, { weekday: "short", day: "numeric", month: "short" })}, `;
       const why = [...new Set((last.reasons || []).map(r => `${(TRIGGERS[r.type] || ["Trigger"])[0]} in ${r.zone}`))].join(", ");
       return `<div class="last"><ha-icon icon="mdi:history"></ha-icon><div><b>Last triggered ${esc(day + this._clock(at))}</b>${last.count > 1 ? ` (${Number(last.count)} times)` : ""}<br>${esc(why)}</div></div>`;
