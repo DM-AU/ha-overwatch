@@ -33,3 +33,5 @@ Each file is wrapped in its own function so nothing leaks into the page's global
 When you move or add a function that another file needs, add it to that list at the top of its file.
 
 The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close`, `searchAutomations`, `repushAll`, `refreshEntityCache`), used by `app.js` and `features/zone-editor/`.
+
+Copying (#22): `copyDraft()` in `ow-auto-editor.js` clones an automation with new ids for it and every step, and opens it as a new one.

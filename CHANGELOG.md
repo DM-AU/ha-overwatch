@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.88] - 2026-12-23
+### Added
+- Automation Editor: a copy button (⧉) on each automation (#22). It opens a new automation with the same triggers, conditions and actions, named "(copy)", with its own ids, so saving it never changes the original. Nothing is saved until Save.
+### Changed
+- "Zone flash for doors and windows" now defaults to Always, so zones flash for doors and windows as they did before 0.05.36.86. When Armed and Never stay available on each dashboard (the owner's choice).
+
 ## [0.05.36.87] - 2026-12-23
 ### Changed
 - Zone Editor: while editing a zone's points, tapping another zone switches to editing that zone (#30). It used to do nothing. A tap right beside the edited zone's own edge (within about 24 px) still adds a point, so neighbouring zones can still meet. Points are saved as they change, so nothing is lost by switching.
