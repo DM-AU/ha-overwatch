@@ -4,6 +4,7 @@ The parts of the dashboard runtime (formerly `app.js`) that are not one feature.
 
 | File | Contents |
 | --- | --- |
+| `ow-ha-filters.js` | `OW_HAFilters`: which entities of an HA area a zone uses, and as what. Pure, also used by the server for the daily report |
 | `ow-app-state.js` | Config defaults and shared state: zones, search, HA states; the HTML module loader |
 | `ow-app-config.js` | Flat YAML parser, loading and applying `ui.yaml`, sidebar, zoom and pan, polling, coordinate helpers |
 | `ow-ha-client.js` | The browser's connection to HA: WebSocket (admins) or direct-mode polling (paired panels), reconnect, state fetch and subscriptions |

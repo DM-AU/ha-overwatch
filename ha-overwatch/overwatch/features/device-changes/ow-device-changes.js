@@ -39,15 +39,15 @@ function settingsDeviceChangesHtml(c) {
   if (!c.isAdmin) return '';
   return `
         <div class="settings-section" id="devChgSection">
-          <div class="settings-section-title">Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). New devices are added to zones automatically; removed ones stay until you press Sync in the zone editor.</div>
+          <div class="settings-section-title">Daily Report and Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). New sensors, cameras, lights and sirens are added to the zone automatically while a dashboard is open. New doors and windows, and anything removed, wait until you press Sync in the Zone Editor. The daily report says which.</div>
           <div class="settings-field">
             <label><input type="checkbox" id="devChgHaNotify"> Also show a Home Assistant notification</label>
           </div>
           <div class="settings-field">
-            <label>Daily email through</label>
+            <label>Daily report by email to</label>
             <select id="devChgService"><option value="">Off (no email)</option></select>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. Sent only on days with changes, or while a zone device is unavailable.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. Sent only on days with changes, or while a zone device is unavailable or needs action.</div>
           </div>
           <div class="settings-field">
             <label>Send at</label>
@@ -58,9 +58,9 @@ function settingsDeviceChangesHtml(c) {
             <input type="text" id="devChgSubject">
           </div>
           <div class="settings-field">
-            <label>Body</label>
+            <label>Text, for phones and other targets without an email layout</label>
             <textarea id="devChgBody" rows="7" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:var(--text-note);"></textarea>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all} {unavailable} {unavailable_count}</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all} {unavailable} {unavailable_count} {needs_action} {action_count} {unlinked_zones} {unlinked_count}</div>
           </div>
           <div style="display:flex;gap:6px;">
             <button class="settings-btn" id="devChgSave">Save</button>

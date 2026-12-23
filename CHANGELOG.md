@@ -4,6 +4,19 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.70] - 2026-12-23
+
+### Added
+- The daily device email is now the Daily Report, laid out like the incident report but in blue. Each device links to its page in Home Assistant, and a button opens Overwatch. It is grouped by zone, with one line for each device; a device that is new in the list is marked, and the others say since when they have been in it.
+- Daily Report: "Needs action" lists devices that joined but still need a Sync, and devices that a zone uses but Home Assistant removed or moved. They stay in it until that is done. Every other new device says that it was added automatically or that there is nothing to do.
+- Daily Report: the zones that are not linked to a Home Assistant area, with how many devices each has.
+
+### Changed
+- Settings, Zones: the section is now "Daily Report and Device Changes" and says which devices are added automatically and which need a Sync. The editable text is for phones and other targets that cannot show the layout. A subject or text you changed is kept.
+
+### Fixed
+- Devices that joined or left a zone, and new zones, were never reported, in the email, the event log or the Home Assistant notification: the server did not read which Home Assistant area a zone is linked to. It starts from how things are at the update, so only changes after it are reported.
+
 ## [0.05.36.69] - 2026-12-23
 
 After this update, restart Home Assistant once, then reload the dashboards.

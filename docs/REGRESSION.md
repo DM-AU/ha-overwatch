@@ -66,7 +66,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With "Also show the other cameras in the area" on, a real report has one small picture from each other camera in the zone group, below "alarm triggered", and with it off it has none
 - [ ] The link in a test report opens Home Assistant on a phone away from home, asks for a sign-in if needed, and downloads the PDF
 - [ ] Several cameras of one area that detect the same person are one entry in the timeline, with a picture from each
-- [ ] Settings > Zones > Device changes: "Send test email" still arrives
+- [ ] Settings > Zones > Daily Report: "Send test email" arrives in the blue layout, a device name opens that device in Home Assistant, and zones without a Home Assistant area are listed
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
 - [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed

@@ -99,5 +99,101 @@ const saved = S.saveDeviceChangeSettings({ email_service: "notify.smtp", email_t
 assert.strictEqual(saved.email_service, "notify.smtp");
 assert.strictEqual(S.loadDeviceChangeSettings().email_time, "07:30");
 
-require("fs").rmSync(tmp, { recursive: true, force: true });
-console.log("device changes tests passed");
+// A saved copy of an earlier default text or subject becomes the new one; one that was changed stays.
+const settingsPath = path.join(tmp, "config", "device-changes-settings.json");
+require("fs").writeFileSync(settingsPath, JSON.stringify({ email_service: "notify.smtp", email_subject: "HA Overwatch: device changes for {date}", email_body: "Mine {joined}" }));
+assert.ok(S.loadDeviceChangeSettings().email_subject.includes("daily report"));
+assert.strictEqual(S.loadDeviceChangeSettings().email_body, "Mine {joined}");
+S.saveDeviceChangeSettings({ email_body: "" });   // empty: back to the default
+
+// The server reads a zone's area from its file (it did not before 0.05.36.70, so nothing ever joined or left), and a
+// baseline from before that is taken again instead of reporting every zone as new.
+S.DATA_DIR = tmp;
+require(path.join(core, "zones-pins-floors"));
+require("fs").mkdirSync(path.join(tmp, "config", "zones"), { recursive: true });
+require("fs").writeFileSync(path.join(tmp, "config", "zones", "index.json"), '["a.yaml"]');
+require("fs").writeFileSync(path.join(tmp, "config", "zones", "a.yaml"), "id: a\nname: A\nha_area_id: hall\nsensors:\n  - binary_sensor.x\n");
+assert.strictEqual(S.loadZones()[0].ha_area_id, "hall");
+require("fs").writeFileSync(path.join(tmp, "config", "device-changes.json"), JSON.stringify({ baseline: true, areas: {} }));
+assert.strictEqual(S.loadDeviceChanges().baseline, false);
+
+// The daily report. What joined is judged by what is in the zone: doors never come by themselves.
+const R = {
+  loaded: true, areas: [{ area_id: "kit", name: "Kitchen" }],
+  devices: [{ id: "pir", name: "Motion", area_id: "kit" }, { id: "door", name: "Back <door>", area_id: "kit" }, { id: "plug", name: "Plug", area_id: "kit" }, { id: "cam", name: "Yard cam" }],
+  entities: [
+    { entity_id: "binary_sensor.k_motion", device_id: "pir" }, { entity_id: "binary_sensor.k_door", device_id: "door" }, { entity_id: "switch.plug", device_id: "plug" },
+    { entity_id: "camera.yard", device_id: "cam" }, { entity_id: "binary_sensor.yard_person_detected", device_id: "cam" },
+  ],
+};
+const st8 = (dc, state = "off") => ({ state, attributes: { device_class: dc } });
+S.serverHaStates = { "binary_sensor.k_motion": st8("motion"), "binary_sensor.k_door": st8("door"), "switch.plug": st8(), "camera.yard": st8(undefined, "unavailable"), "binary_sensor.yard_person_detected": st8(undefined, "unavailable") };
+const Z = [
+  { id: "k", name: "Kitchen", ha_area_id: "kit", sensors: ["binary_sensor.k_motion", "binary_sensor.old"] },
+  { id: "y", name: "Yard", cameras: ["camera.yard"], sensors: ["binary_sensor.yard_person_detected"] }, { id: "e", name: "Empty" },
+];
+const status = (key, pins = [], zones = Z) => S.joinedStatus(R, zones, pins, { zone_id: "k", key }).status;
+assert.strictEqual(status("device:pir"), "added");
+assert.strictEqual(status("device:door"), "sync");
+assert.strictEqual(status("device:door", [{ zone_ids: ["k"], sensor_entity: "binary_sensor.k_door" }]), "added");
+assert.strictEqual(status("device:plug"), "unused");
+assert.strictEqual(status("device:cam"), "gone");
+assert.strictEqual(status("device:door", [], [{ ...Z[0], ha_excluded_entities: ["binary_sensor.k_door"] }]), "hidden");
+assert.strictEqual(status(null), "sync");   // the whole area, for a new zone
+assert.deepStrictEqual(S.unlinkedZones(R, Z, []), [{ name: "Empty", devices: 0 }, { name: "Yard", devices: 1 }]);   // a camera with two entities is one device
+
+const change = (seq, kind, extra) => ({ seq, ts: new Date().toISOString(), kind, zone_id: "k", zone: "Kitchen", area: "Kitchen", ...extra });
+const file = path.join(tmp, "config", "device-changes.json"), read = () => JSON.parse(require("fs").readFileSync(file, "utf8"));
+require("fs").writeFileSync(file, JSON.stringify({
+  version: 2, baseline: true, seq: 4, last_email_seq: 1, areas: {}, flagged: ["k|binary_sensor.old"],
+  changes: [change(1, "joined", { key: "device:door", name: "Back <door>" }), change(2, "joined", { key: "device:pir", name: "Motion" }), change(3, "left", { key: "device:lamp", name: "Lamp" }),
+    change(4, "needs_decision", { entity_id: "binary_sensor.old", name: "binary_sensor.old", reason: "removed from Home Assistant" })],
+}));
+S.haRegistry = R; S.loadZones = () => Z; S.loadPins = () => [];
+S.mailOptions = async () => ({ timeZone: "Australia/Brisbane", locale: "en-AU" });
+S.overwatchPage = async () => "/app/x_ha_overwatch";
+S.haWebAddress = async () => ({ base: "https://ha.example", outside: true });
+let sent, email = true;
+S.isEmailTarget = () => email;
+S.sendHaMessage = async (to, m) => { sent = m; };
+(async () => {
+  assert.strictEqual((await S.sendDeviceChangesEmail({ test: true })).sent, true);
+  assert.ok(sent.html.includes("Test: Daily Report") && sent.subject.startsWith("[Test] "));
+  assert.strictEqual(read().last_email_seq, 1);   // a test marks nothing as sent
+  assert.ok(!read().down && !/>New</.test(sent.html));   // before the first report nothing is known to be new
+
+  await S.sendDeviceChangesEmail();
+  const { html, text } = sent;
+  assert.ok(html.includes("Back &#60;door&#62;") && !html.includes("<door>"), "names are escaped");
+  assert.ok(html.includes('href="https://ha.example/config/devices/device/door"') && html.includes('href="https://ha.example/app/x_ha_overwatch"'));
+  assert.ok(html.includes("2 items"), "the door from an earlier report, not synced yet, and the removed sensor");
+  assert.ok(html.includes("door or window sensors not in the zone yet") && html.includes("Kitchen: added automatically, nothing to do"));
+  assert.strictEqual(html.split("Yard cam").length, 2, "one line for a camera");
+  assert.ok(html.includes("1 device in 1 zone<"), "a removed sensor is not unavailable as well");
+  assert.ok(html.includes("2 of 3 zones") && html.includes("No devices"));
+  assert.ok(text.includes("Needs action (2):") && text.includes("- Yard: 1 device"), text);
+  assert.strictEqual(read().last_email_seq, 4);
+  assert.deepStrictEqual(Object.keys(read().down).sort(), ["binary_sensor.yard_person_detected", "camera.yard"]);
+
+  // The next day: known devices say since when, one that is new is marked, and what needs action stays.
+  const later = read(); later.down = { "camera.yard": "2026-12-21", "binary_sensor.yard_person_detected": "2026-12-22" };
+  require("fs").writeFileSync(file, JSON.stringify(later));
+  S.serverHaStates["binary_sensor.k_motion"].state = "unavailable";
+  await S.sendDeviceChangesEmail();
+  assert.ok(sent.html.includes("in this report since 21 December") && sent.html.includes(", 1 new<") && />New</.test(sent.html) && sent.html.includes("2 items"));
+  assert.strictEqual(read().down["camera.yard"], "2026-12-21");
+
+  // Not an email account: only text. No address: the report goes without links.
+  email = false; await S.sendDeviceChangesEmail(); assert.ok(!sent.html && sent.text);
+  email = true; S.haWebAddress = async () => { throw new Error("away"); };
+  await S.sendDeviceChangesEmail(); assert.ok(!sent.html.includes("href=") && sent.html.includes("There are no links"));
+
+  // Nothing wrong: no report.
+  for (const s of Object.values(S.serverHaStates)) s.state = "off";
+  S.loadZones = () => [Z[1]];
+  require("fs").writeFileSync(file, JSON.stringify({ ...read(), flagged: [] }));
+  assert.strictEqual((await S.sendDeviceChangesEmail()).sent, false);
+
+  require("fs").rmSync(tmp, { recursive: true, force: true });
+  console.log("device changes tests passed");
+})().catch(e => { console.error(e); process.exit(1); });

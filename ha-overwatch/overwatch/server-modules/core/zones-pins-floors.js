@@ -136,6 +136,7 @@ function parseZoneYaml(text) {
     else if (key === "name")     z.name     = val;
     else if (key === "enabled")  z.enabled  = val.toLowerCase() !== "false";
     else if (key === "floor_id") z.floor_id = val;
+    else if (key === "ha_area_id") z.ha_area_id = val;
   }
 
   const excluded = new Set((z.ha_excluded_entities || []).map(String));

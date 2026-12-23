@@ -1,4 +1,4 @@
-/* HA Overwatch server: device changes report (issue #39, D-035).
+/* HA Overwatch server: device changes and the daily report (issues #39 and #68, D-035, D-067).
  * Part of the server, loaded by server.js after the other core parts. Names shared with other
  * parts are on S (see README.md in this folder).
  *
@@ -11,12 +11,15 @@
  * Where changes go:
  *   - every dashboard's event log (Devices category), via /ow/device-changes and the health check,
  *   - an optional HA notification (persistent_notification, one card replaced on each change),
- *   - a daily email at a set time through an HA notify entity or action (ha-email.js), only on days with changes,
- *     from an editable subject and body template.
+ *   - the daily report, an email at a set time through an HA notify entity or action (ha-email.js), on days with changes
+ *     or while something is unavailable or needs action. device-email.js writes it; what is not an email account gets
+ *     the editable text. The subject is editable for both.
  */
 const fs   = require("fs");
 const path = require("path");
 const S = require("./shared");
+const { buildDeviceEmail } = require("./device-email");
+const { HA_AREA_FILTERS } = require("../../core/ow-ha-filters")(entityId => (S.serverHaStates || {})[entityId]);
 
 S.deviceChangesOnRegistry = deviceChangesOnRegistry;
 S.loadDeviceChanges = loadDeviceChanges;
@@ -27,6 +30,8 @@ S.deviceChangesSeq = 0;
 
 const STATE_REL    = path.join("config", "device-changes.json");
 const SETTINGS_REL = path.join("config", "device-changes-settings.json");
+// Version 1 never knew which zones have an area. Its baseline is empty, and comparing with it would report every zone as new.
+const STATE_VERSION = 2;
 const MAX_CHANGES  = 500;
 const KEEP_DAYS    = 30;
 
@@ -34,9 +39,15 @@ const DEFAULT_SETTINGS = {
   ha_notification: false,       // HA notification bell, off by default
   email_service: "",            // a notify entity or action; empty = no email
   email_time: "08:00",          // local time (HA's time zone)
-  email_subject: "HA Overwatch: device changes for {date}",
-  email_body: "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n",
+  email_subject: "HA Overwatch: daily report for {date}",
+  email_body: "Needs action ({action_count}):\n{needs_action}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
 };
+// Earlier defaults: a saved copy of one is upgraded.
+const OLD_SUBJECTS = ["HA Overwatch: device changes for {date}"];
+const OLD_BODIES = [
+  "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n",
+  "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n",
+];
 
 function _read(rel, fallback) { try { return JSON.parse(fs.readFileSync(S.safeDataPath(rel), "utf8")); } catch { return fallback; } }
 function _write(rel, data) {
@@ -45,12 +56,10 @@ function _write(rel, data) {
   fs.writeFileSync(p, JSON.stringify(data, null, 2), "utf8");
 }
 
-// The default body before unavailable devices were added; a saved copy of it is upgraded.
-const OLD_DEFAULT_BODY = "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n";
-
 function loadDeviceChangeSettings() {
   const s = { ...DEFAULT_SETTINGS, ..._read(SETTINGS_REL, {}) };
-  if (s.email_body === OLD_DEFAULT_BODY) s.email_body = DEFAULT_SETTINGS.email_body;
+  if (OLD_SUBJECTS.includes(s.email_subject)) s.email_subject = DEFAULT_SETTINGS.email_subject;
+  if (OLD_BODIES.includes(s.email_body)) s.email_body = DEFAULT_SETTINGS.email_body;
   s.ha_notification = s.ha_notification === true;
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(s.email_time || ""))) s.email_time = DEFAULT_SETTINGS.email_time;
   return s;
@@ -76,23 +85,25 @@ function saveDeviceChangeSettings(input) {
 
 // state: { baseline: bool, areas: { zoneId: [memberKey] }, flagged: [ "zoneId|entityId" ],
 //          changes: [ { seq, ts, kind, zone_id, zone, area, key, name, entity_id } ],
-//          seq, last_email_date, last_email_seq }
+//          seq, last_email_date, last_email_seq,
+//          down: { entityId: date it was first in the report as unavailable }, absent before the first report }
 function loadDeviceChanges() {
   const st = _read(STATE_REL, {});
   return {
-    baseline: st.baseline === true,
+    baseline: st.baseline === true && st.version === STATE_VERSION,
     areas: st.areas && typeof st.areas === "object" ? st.areas : {},
     flagged: Array.isArray(st.flagged) ? st.flagged : [],
     changes: Array.isArray(st.changes) ? st.changes : [],
     seq: Number(st.seq) || 0,
     last_email_date: st.last_email_date || "",
     last_email_seq: Number(st.last_email_seq) || 0,
+    ...(st.down && typeof st.down === "object" ? { down: st.down } : {}),
   };
 }
 function saveDeviceChanges(st) {
   const cutoff = Date.now() - KEEP_DAYS * 86400000;
   st.changes = st.changes.filter(c => Date.parse(c.ts) >= cutoff).slice(-MAX_CHANGES);
-  _write(STATE_REL, st);
+  _write(STATE_REL, { ...st, version: STATE_VERSION });
 }
 
 // Area members, matching the dashboard's haEntitiesForArea(): devices in the area, and entities
@@ -266,6 +277,80 @@ function unavailableZoneDevices(zones = S.loadZones(), doorPins = S.loadPins("do
 }
 S.unavailableZoneDevices = unavailableZoneDevices;
 
+const _live = e => !e.disabled_by && !e.hidden_by;
+const _entry = (reg, entityId) => (reg.entities || []).find(e => e.entity_id === entityId);
+const _devicePath = id => `/config/devices/device/${encodeURIComponent(id)}`;
+
+// The page in Home Assistant of an entity: its device, else its history. "" when it is gone.
+function _entityPath(reg, entityId) {
+  const e = _entry(reg, entityId);
+  if (e?.device_id) return _devicePath(e.device_id);
+  return e || S.serverHaStates?.[entityId] ? `/history?entity_id=${encodeURIComponent(entityId)}` : "";
+}
+
+/* Whether a device that joined an area is in its zone. Dashboards add sensors, cameras, lights and sirens by themselves
+ * (syncHAAreaZoneEntitiesFromRegistry) while one is open; doors and windows only come with a Sync in the Zone Editor.
+ * Returns "added", "sync" (part of it is not in the zone), "hidden" (ghosted), "unused" (nothing in it that a zone uses) or
+ * "gone" (no longer in the area, or the zone is gone). `kinds`: what is missing. `key`: "device:<id>", "entity:<id>", or
+ * null for the whole area. */
+function joinedStatus(reg, zones, doorPins, { zone_id, key = null }) {
+  const zone = zones.find(z => z.id === zone_id);
+  if (!zone?.ha_area_id) return { status: "gone", kinds: [] };
+  const deviceIds = new Set((reg.devices || []).filter(d => d.area_id === zone.ha_area_id).map(d => d.id));
+  const inArea = (reg.entities || []).filter(e => _live(e) && (e.area_id === zone.ha_area_id || deviceIds.has(e.device_id)));
+  const mine = !key ? inArea : inArea.filter(e => key === `device:${e.device_id}` || key === `entity:${e.entity_id}`);
+  if (key && !mine.length && !(key.startsWith("device:") && deviceIds.has(key.slice(7)))) return { status: "gone", kinds: [] };
+  const kindOf = e => Object.keys(HA_AREA_FILTERS).find(k => HA_AREA_FILTERS[k](e));
+  const usable = mine.filter(kindOf);
+  if (!usable.length) return { status: "unused", kinds: [] };
+  const ghosted = new Set(zone.ha_excluded_entities || []), used = _zoneEntities(zone, doorPins);
+  const wanted = usable.filter(e => !ghosted.has(e.entity_id));
+  if (!wanted.length) return { status: "hidden", kinds: [] };
+  const kinds = [...new Set(wanted.filter(e => !used.has(e.entity_id)).map(kindOf))];
+  return { status: kinds.length ? "sync" : "added", kinds };
+}
+S.joinedStatus = joinedStatus;
+
+// Zones without a linked area, with how many devices each uses.
+function unlinkedZones(reg, zones, doorPins) {
+  return zones.filter(z => !z.ha_area_id).map(z => ({
+    name: z.name || z.id,
+    devices: new Set([..._zoneEntities(z, doorPins)].map(id => _entry(reg, id)?.device_id || id)).size,
+  })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+}
+S.unlinkedZones = unlinkedZones;
+
+/* Everything the report says: the changes since the last one, and what still needs action from before it.
+ * Pure but for HA's states. */
+function collectReport(st, reg, zones, doorPins, unavailable) {
+  const isNew = c => c.seq > st.last_email_seq;
+  const areaPath = name => { const a = (reg.areas || []).find(x => x.name === name); return a ? `/config/areas/area/${encodeURIComponent(a.area_id)}` : ""; };
+  const pathOf = c => {
+    if (c.kind === "new_zone") return areaPath(c.area);
+    if (c.entity_id) return _entityPath(reg, c.entity_id);
+    const [type, id] = [String(c.key || "").split(":")[0], String(c.key || "").replace(/^[a-z]+:/, "")];
+    if (type === "device") return (reg.devices || []).some(d => d.id === id) ? _devicePath(id) : "";
+    return id ? _entityPath(reg, id) : "";
+  };
+  const seen = new Set(), changes = [], actions = [];
+  for (const c of [...st.changes].reverse()) {   // the newest word on a device counts
+    const status = ["joined", "new_zone"].includes(c.kind) ? joinedStatus(reg, zones, doorPins, c) : null;
+    const item = { ...c, path: pathOf(c), ...(status ? { status: status.status, missing: status.kinds } : {}) };
+    if (isNew(c)) changes.unshift(item);
+    const id = `${c.kind}|${c.zone_id}|${c.key || c.entity_id || ""}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (status?.status === "sync" || (c.kind === "needs_decision" && st.flagged.includes(`${c.zone_id}|${c.entity_id}`))) actions.unshift(item);
+  }
+  const acting = new Set(actions.map(c => c.entity_id).filter(Boolean));   // one HA no longer has needs action: listed once
+  const down = unavailable.filter(u => !(u.state === "missing" && acting.has(u.entity_id))).map(u => {
+    const e = _entry(reg, u.entity_id), d = e?.device_id && (reg.devices || []).find(x => x.id === e.device_id);
+    return { ...u, path: _entityPath(reg, u.entity_id), device_id: d?.id || "", device: d ? d.name_by_user || d.name || "" : "", since: st.down ? st.down[u.entity_id] || "" : undefined };
+  });
+  return { changes, actions, unavailable: down, unlinked: unlinkedZones(reg, zones, doorPins), zoneCount: zones.length };
+}
+S.collectReport = collectReport;
+
 // Unavailable devices for the email, grouped by zone, then sorted by type
 // (device class, else domain) and name. Every entry is unavailable, so only a
 // device missing from Home Assistant altogether says so.
@@ -285,7 +370,12 @@ function _unavailableByZone(unavailable) {
   }).join("\n\n");
 }
 
-function renderDeviceChangesTemplate(tpl, changes, date, unavailable = []) {
+function _actionText(c) {
+  if (c.kind === "needs_decision") return `${c.zone}: ${c.name}: ${c.reason}. Press Sync in the Zone Editor to take it out of the zone, or put it back.`;
+  return `${c.zone}: ${c.kind === "new_zone" ? "doors or devices of this new zone are" : `${c.name} is`} not in the zone yet. Press Sync in the Zone Editor.`;
+}
+
+function renderDeviceChangesTemplate(tpl, changes, date, unavailable = [], { actions = [], unlinked = [] } = {}) {
   const list = kind => {
     const items = changes.filter(c => c.kind === kind).map(c => `- ${c.text || _describe(c)}`);
     return items.length ? items.join("\n") : "- none";
@@ -296,8 +386,12 @@ function renderDeviceChangesTemplate(tpl, changes, date, unavailable = []) {
     all: changes.map(c => `- ${c.text || _describe(c)}`).join("\n") || "- none",
     unavailable_count: String(unavailable.length),
     unavailable: _unavailableByZone(unavailable),
+    action_count: String(actions.length),
+    needs_action: actions.map(c => `- ${_actionText(c)}`).join("\n") || "- none",
+    unlinked_count: String(unlinked.length),
+    unlinked_zones: unlinked.map(z => `- ${z.name}: ${z.devices} device${z.devices === 1 ? "" : "s"}`).join("\n") || "- none",
   };
-  return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all|unavailable_count|unavailable)\}/g, (_, k) => values[k]);
+  return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all|unavailable_count|unavailable|action_count|needs_action|unlinked_count|unlinked_zones)\}/g, (_, k) => values[k]);
 }
 S.renderDeviceChangesTemplate = renderDeviceChangesTemplate;
 S.haTimeZone = _timeZone;
@@ -306,24 +400,44 @@ S.haTimeZone = _timeZone;
 async function sendDeviceChangesEmail({ test = false } = {}) {
   const settings = loadDeviceChangeSettings();
   if (!settings.email_service) throw new Error("No email service chosen");
+  if (!S.haRegistry?.loaded) throw new Error("Home Assistant's device list is not loaded yet. Try again in a minute");
   const st = loadDeviceChanges();
-  const pending = st.changes.filter(c => c.seq > st.last_email_seq);
-  const unavailable = unavailableZoneDevices();
-  // Sent on days with changes, or while any device a zone uses is unavailable.
-  if (!pending.length && !unavailable.length && !test) return { sent: false, reason: "nothing to report" };
-  const tz = await _timeZone();
-  const date = _localParts(new Date(), tz).date;
-  const sample = pending.length ? pending : [];
-  const title = (test ? "[Test] " : "") + renderDeviceChangesTemplate(settings.email_subject, sample, date, unavailable);
-  const message = renderDeviceChangesTemplate(settings.email_body, sample, date, unavailable);
-  await S.sendHaMessage(settings.email_service, { subject: title, text: message });
+  const report = collectReport(st, S.haRegistry, S.loadZones(), S.loadPins("door_pins"), unavailableZoneDevices());
+  const { changes, actions, unavailable } = report;
+  if (!changes.length && !unavailable.length && !actions.length && !test) return { sent: false, reason: "nothing to report" };
+  const now = new Date();
+  const { timeZone, locale } = await S.mailOptions();
+  const date = _localParts(now, timeZone).date;
+  const fill = tpl => renderDeviceChangesTemplate(tpl, changes, date, unavailable, report);
+  const message = { subject: (test ? "[Test] " : "") + fill(settings.email_subject), text: fill(settings.email_body) };
+  if (S.isEmailTarget(settings.email_service)) message.html = buildDeviceEmail({ ...report, ...await _links(), test, now, timeZone, locale });
+  await S.sendHaMessage(settings.email_service, message);
   if (!test) {
     const fresh = loadDeviceChanges();
-    fresh.last_email_seq = Math.max(fresh.last_email_seq, 0, ...pending.map(c => c.seq));
+    fresh.last_email_seq = Math.max(fresh.last_email_seq, 0, ...changes.map(c => c.seq));
     fresh.last_email_date = date;
+    _noteDown(fresh, unavailable, date);
     saveDeviceChanges(fresh);
   }
-  return { sent: true, count: pending.length, unavailable: unavailable.length };
+  return { sent: true, count: changes.length, unavailable: unavailable.length };
+}
+
+// Remembers since when each device is in the report. One that works again is forgotten.
+function _noteDown(st, unavailable, date) {
+  st.down = Object.fromEntries(unavailable.map(u => [u.entity_id, st.down?.[u.entity_id] || date]));
+}
+
+// The report matters more than its links: without an address it goes without them, and says why.
+async function _links() {
+  const where = "Enter one in Home Assistant under Settings, System, Network.";
+  try {
+    const { base, outside } = await S.haWebAddress();
+    if (!base) return { linkNote: `There are no links, because Home Assistant has no address for them. ${where}` };
+    return { base, overwatch: await S.overwatchPage(), linkNote: outside ? "" : `The links only work at home, because Home Assistant has no address for use away from home. ${where}` };
+  } catch (e) {
+    console.warn("[HA-Overwatch] Daily report without links:", e.message);
+    return { linkNote: "There are no links, because Home Assistant did not give its address." };
+  }
 }
 
 async function _emailTick() {
@@ -335,10 +449,10 @@ async function _emailTick() {
     const st = loadDeviceChanges();
     if (st.last_email_date === now.date || now.time < settings.email_time) return;
     const r = await sendDeviceChangesEmail();
-    if (!r.sent) { st.last_email_date = now.date; saveDeviceChanges(st); }
-    else console.log(`[HA-Overwatch] Device changes email sent (${r.count} changes, ${r.unavailable} unavailable) via ${settings.email_service}`);
+    if (!r.sent) { st.last_email_date = now.date; _noteDown(st, [], now.date); saveDeviceChanges(st); }
+    else console.log(`[HA-Overwatch] Daily report sent (${r.count} changes, ${r.unavailable} unavailable) via ${settings.email_service}`);
   } catch (e) {
-    console.warn("[HA-Overwatch] Device changes email failed:", e.message);
+    console.warn("[HA-Overwatch] Daily report failed:", e.message);
   }
 }
 
