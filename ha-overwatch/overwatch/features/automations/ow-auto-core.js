@@ -18,9 +18,9 @@ AU.ensureActionTriggerFilters = ensureActionTriggerFilters;
 AU.alarmOptions = alarmOptions;
 AU.alarmStateSelect = alarmStateSelect;
 AU.automationErrorsFor = automationErrorsFor;
-AU.errorTimestampValue = errorTimestampValue;
 AU.formatErrorTime = formatErrorTime;
-AU.unackAutomationErrorsFor = unackAutomationErrorsFor;
+AU.problemHtml = problemHtml;
+AU.otherProblems = otherProblems;
 AU.acknowledgeAutomationErrors = acknowledgeAutomationErrors;
 AU.setAutomationEnabled = setAutomationEnabled;
 AU.zoneTriggered = zoneTriggered;
@@ -64,7 +64,8 @@ AU._open           = false;
 AU._automations    = [];        // [{draft, warnings, ha_id}]
 AU._doorPins       = [];        // [{id, zone_id, sensor_entity, name, ...}]
 AU._alarms         = [];        // HA-O alarm profiles for alarm triggers/conditions
-AU._automationErrors = [];      // runtime/trace errors from /ow/automation-errors
+AU._automationErrors = [];      // what went wrong, from /ow/automation-errors (D-077)
+AU._lastRuns = {};              // automation id -> { at, outcome, text } of its last run
 AU._editing        = null;      // automation id or 'new'
 AU._draft          = null;
 AU._haEntities     = [];
@@ -104,17 +105,33 @@ function actionTriggerFiltersHtml(a) { const f = ensureActionTriggerFilters(a); 
 function alarmSlug(a) { return nameSlug(a?.name || a?.id || 'alarm'); }
 function alarmOptions() { return (AU._alarms || []).map(a => ({ entity_id:a.id, name:a.name || a.id })).sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,undefined,{sensitivity:'base',numeric:true})); }
 function conditionCanTurnOffAction(a) { if (!a) return false; if (['light','siren','camera_view'].includes(a.type)) return true; if (a.type === 'entity') { const domain = String(a.entity_id || '').split('.')[0]; return ['light','siren','switch'].includes(domain); } return false; }
-function automationErrorsFor(auto) {
-  const id = String(auto?.id || '');
-  const name = String(auto?.name || '');
-  return (AU._automationErrors || []).filter(e => e.ow_id === id || e.ow_name === name || e.ha_entity_id === id || String(e.alias || '') === name)
-    .sort((a,b)=>String(b.time||'').localeCompare(String(a.time||'')));
+function automationErrorsFor(auto) { const id = String(auto?.id || ''); return AU._automationErrors.filter(e => e.ow_id === id); }
+// Problems of alarm responses, which this editor does not list.
+function otherProblems() { const ids = new Set(AU._automations.map(a => String(a.draft.id))); return AU._automationErrors.filter(e => !ids.has(e.ow_id)); }
+// "today 1:18 am", "yesterday 11:02 pm", "12 Dec 6:30 am"
+function formatErrorTime(value) {
+  const d = new Date(value);
+  if (!value || Number.isNaN(d.getTime())) return 'at an unknown time';
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const ago = Math.round((day(new Date()) - day(d)) / 86400000);
+  const date = ago === 0 ? 'today' : ago === 1 ? 'yesterday' : d.toLocaleDateString(undefined, { day:'numeric', month:'short' });
+  return `${date} ${d.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit' })}`;
 }
-function isGoodDateValue(v) { if (!v || String(v)==='Invalid Date') return false; const d = new Date(v); return !Number.isNaN(d.getTime()); }
-function errorTimestampValue(e) { const vals = [e?.time,e?.timestamp,e?.created_at,e?.seen_at,e?.last_seen,e?.scan_time]; return vals.find(isGoodDateValue) || vals.find(v => v && String(v)!=='Invalid Date') || ''; }
-function formatErrorTime(value) { if (!value) return 'Unknown time'; const d = new Date(value); if (!Number.isNaN(d.getTime())) return d.toLocaleString(); return String(value || 'Unknown time'); }
-function unackAutomationErrorsFor(auto) { return automationErrorsFor(auto).filter(e => e.acknowledged !== true); }
-async function acknowledgeAutomationErrors(payload) { try { await fetch(apiPath('ow/automation-errors/ack'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload || {}) }); } catch(e) { console.warn('[OW-Auto] acknowledge automation errors:', e); } await loadAutomationErrors(); }
+// One problem in plain English: what failed, why, what to do, how often.
+function problemHtml(e, withName) {
+  const line = (label, text) => `<div style="margin-top:4px;"><b>${label}</b> ${escH(text)}</div>`;
+  const times = e.count > 1 ? `Happened ${e.count} times since ${formatErrorTime(e.first_at)}. Last: ${formatErrorTime(e.last_at)}.` : `Happened once, ${formatErrorTime(e.last_at)}.`;
+  return `<div data-problem style="border:1px solid rgba(255,149,0,0.25);background:rgba(255,149,0,0.08);border-radius:8px;padding:9px 11px;margin-top:8px;color:#ffd49a;font-size:var(--text-note);line-height:1.45;overflow-wrap:anywhere;">
+    ${withName ? `<div style="color:#cc9b5c;">${escH(e.name)}</div>` : ''}
+    <div style="font-size:var(--text-small);font-weight:700;color:#ffcc66;">${escH(e.title)}</div>
+    ${line('Why:', e.why)}${line('What to do:', e.fix)}
+    ${e.note ? `<div style="margin-top:4px;">${escH(e.note)}</div>` : ''}
+    <div style="margin-top:4px;color:#cc9b5c;">${escH(times)}${e.worked_since ? ' It has worked since.' : ''}${e.carried_on ? ' The other steps still ran.' : ''}</div>
+    ${e.often ? `<div style="margin-top:4px;color:#cc9b5c;">Times each one failed: ${escH(e.often)}</div>` : ''}
+    <details style="margin-top:6px;color:#a9adb2;"><summary style="cursor:pointer;">Technical details</summary><div style="white-space:pre-wrap;margin-top:4px;">${escH(e.detail)}</div></details>
+  </div>`;
+}
+async function acknowledgeAutomationErrors(payload) { try { await fetch(apiPath('ow/automation-errors/ack'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload || {}) }); } catch(e) { console.warn('[OW-Auto] clear automation problems:', e); } await loadAutomationErrors(); }
 async function setAutomationEnabled(auto, enabled) { const r = await fetch(apiPath('ow/set-automation-enabled'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ow_id:auto.id, ow_name:auto.name, enabled }) }); const data = await r.json().catch(()=>({ok:false, detail:'Invalid response'})); if (!r.ok || data.ok === false) throw new Error(data.detail || data.reason || 'Failed to update HA automation state'); auto.enabled = enabled; return data; }
 
 /* ── Zone / Group status from haStates ─────────────────────── */
@@ -145,16 +162,20 @@ function groupArmed(group) {
 
 /* ── HA Entity / Service Discovery ─────────────────────────── */
 
-async function loadAutomationErrors(limit = 500) {
+async function loadAutomationErrors() {
   try {
-    const r = await fetch(apiPath(`ow/automation-errors?limit=${limit}`) + '&v=' + Date.now(), { cache:'no-store' });
+    const r = await fetch(apiPath('ow/automation-errors') + '?v=' + Date.now(), { cache:'no-store' });
     const data = r.ok ? await r.json() : {};
     AU._automationErrors = Array.isArray(data.entries) ? data.entries : [];
-  } catch { AU._automationErrors = []; }
+    AU._lastRuns = data.last_runs || {};
+  } catch { AU._automationErrors = []; AU._lastRuns = {}; }
+  updateSidebarBadge();
 }
 async function scanAutomationErrors() {
-  try { await fetch(apiPath('ow/automation-errors/scan'), { method:'POST' }); }
-  catch(e) { console.warn('[OW-Auto] automation error scan:', e); }
+  try {
+    const r = await fetch(apiPath('ow/automation-errors/scan'), { method:'POST' });
+    if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || `HTTP ${r.status}`);
+  } catch(e) { alert(`Could not check with Home Assistant just now:\n${e.message}`); }
   await loadAutomationErrors();
 }
 // Alarm states for a trigger and for a condition (alarm-responses.js on the server turns them into HA entities).

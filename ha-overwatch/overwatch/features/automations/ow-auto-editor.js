@@ -17,8 +17,8 @@ function renderList() {
   const filtered = AU._listSearch ? allAutos.filter(a=>a.name.toLowerCase().includes(AU._listSearch.toLowerCase())) : allAutos;
 
   AU._panelEl.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
-      <div style="display:flex;align-items:center;gap:12px;">
+    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:16px 20px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0;">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="opacity:0.7;"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
         <span style="font-size:var(--text-main);font-weight:600;">Automation Editor</span>
         <span style="font-size:var(--text-note);color:#a9adb2;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:2px 8px;">${allAutos.length} automation${allAutos.length!==1?'s':''}</span>
@@ -27,7 +27,7 @@ function renderList() {
         ${!AU._refreshing && AU._loadFailed ? '<span style="font-size:var(--text-note);color:#ff9500;background:rgba(255,149,0,0.1);border:1px solid rgba(255,149,0,0.2);border-radius:6px;padding:2px 7px;" title="Showing the list from the last time it loaded">⚠ Could not refresh from HA</span>' : ''}
         ${AU._parseErrors.length ? `<span style="font-size:var(--text-note);color:#ff3b30;background:rgba(255,59,48,0.1);border:1px solid rgba(255,59,48,0.25);border-radius:6px;padding:2px 7px;">⚠ ${AU._parseErrors.length} parse error${AU._parseErrors.length>1?'s':''}</span>` : ''}
       </div>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button id="owAutoRefreshBtn" title="Import / reload all from HA" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">↻ Import</button>
         <button id="owAutoExportAllBtn" title="Export / re-save all HA-Overwatch automations to HA" ${AU._refreshing?'disabled':''} style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">⇧ Export all</button>
         ${AU.openTemplates ? `<button id="owAutoTplBtn" title="Start from a template" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}">✦ Templates</button>` : ''}
@@ -44,11 +44,13 @@ function renderList() {
       </div>
     </div>
     <div style="flex:1;overflow-y:auto;padding:12px 20px 20px;">
-      ${filtered.length===0 ? (AU._refreshing && !AU._loadedOnce ? loadingState() : AU._listSearch?'<div style="color:#a9adb2;padding:20px;text-align:center;">No automations match.</div>':emptyState()) : filtered.map(a=>autoCard(a,AU._parseErrors.find(e=>e.id===a.id),AU.unackAutomationErrorsFor(a))).join('')}
+      ${!AU._listSearch && AU._loadedOnce && AU.otherProblems().length ? `<div style="margin-bottom:14px;"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;"><b style="font-size:var(--text-small);">Problems in alarm responses</b><button id="owAutoClearOtherBtn" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}padding:4px 9px;font-size:var(--text-note);">Clear</button></div>${AU.otherProblems().map(e=>AU.problemHtml(e,true)).join('')}</div>` : ''}
+      ${filtered.length===0 ? (AU._refreshing && !AU._loadedOnce ? loadingState() : AU._listSearch?'<div style="color:#a9adb2;padding:20px;text-align:center;">No automations match.</div>':emptyState()) : filtered.map(a=>autoCard(a,AU._parseErrors.find(e=>e.id===a.id),AU.automationErrorsFor(a))).join('')}
     </div>`;
 
   AU._panelEl.querySelector('#owAutoNewBtn').onclick=()=>{AU._editing='new';AU._draft=AU.newDraft();AU._collapsedSteps={};renderEditor();};
   AU._panelEl.querySelector('#owAutoCloseBtn').onclick=AU.close;
+  const clearOther=AU._panelEl.querySelector('#owAutoClearOtherBtn'); if(clearOther) clearOther.onclick=async()=>{ clearOther.disabled=true; await AU.acknowledgeAutomationErrors({ids:AU.otherProblems().map(e=>e.id)}); renderList(); };
   const tplBtn=AU._panelEl.querySelector('#owAutoTplBtn'); if(tplBtn) tplBtn.onclick=()=>AU.openTemplates();
   AU.bindSuggestions?.(AU._panelEl);
   AU._panelEl.querySelector('#owAutoRefreshBtn').onclick=async()=>{
@@ -178,8 +180,8 @@ function copyDraft(a) {
 function autoCard(a, parseErr, runtimeErrors = []) {
   const enabled=a.enabled!==false, runtimeCount=runtimeErrors.length, latest=runtimeErrors[0], hasIssue=!!parseErr||runtimeCount>0;
   const parts=[a.triggers?.length&&`${a.triggers.length} trigger${a.triggers.length>1?'s':''}`,a.conditions?.length&&`${a.conditions.length} condition${a.conditions.length>1?'s':''}`,a.actions?.length&&`${a.actions.length} action${a.actions.length>1?'s':''}`].filter(Boolean);
-  const sub=parseErr?`⚠ ${AU.escH(parseErr.warnings[0]||'Parse error')}`:runtimeCount?`⚠ ${runtimeCount} runtime error${runtimeCount===1?'':'s'} · last ${AU.escH(AU.formatErrorTime(AU.errorTimestampValue(latest)))} · ${AU.escH(latest?.message||latest?.status||'Trace failure')}`:(parts.join(' · ')||'Empty');
-  return `<div data-auto-edit="${AU.escH(a.id)}" style="background:rgba(255,255,255,0.03);border:1px solid ${hasIssue?'rgba(255,149,0,0.35)':`rgba(255,255,255,${enabled?'0.08':'0.04'})`};border-radius:10px;padding:13px 15px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:12px;opacity:${enabled?1:0.5};transition:background 0.12s;" onmouseenter="this.style.background='rgba(255,255,255,0.055)'" onmouseleave="this.style.background='rgba(255,255,255,0.03)'"><div style="width:30px;height:30px;border-radius:7px;flex-shrink:0;background:${hasIssue?'rgba(255,149,0,0.16)':enabled?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};display:flex;align-items:center;justify-content:center;">${hasIssue?'<span style="font-size:var(--text-main);">⚠</span>':`<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="${enabled?'#4db8ff':'#555'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}</div><div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:var(--text-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${AU.escH(a.name||'Unnamed')}</div><div style="font-size:var(--text-note);color:${parseErr?'#ff6b6b':runtimeCount?'#ffcc66':'#555'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sub}</div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-auto-tog="${AU.escH(a.id)}" title="${enabled?'Disable in HA':'Enable in HA'}" style="background:${enabled?'rgba(52,199,89,0.18)':'rgba(255,255,255,0.06)'};border:1px solid ${enabled?'rgba(52,199,89,0.45)':'rgba(255,255,255,0.12)'};color:${enabled?'#34c759':'#999'};border-radius:6px;padding:3px 9px;font-size:var(--text-note);font-weight:700;cursor:pointer;">${enabled?'ON':'OFF'}</button><button data-auto-copy="${AU.escH(a.id)}" title="Copy to a new automation" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ddd;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">⧉</button><button data-auto-del="${AU.escH(a.id)}" style="background:rgba(255,59,48,0.12);border:1px solid rgba(255,59,48,0.25);color:#ff453a;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">🗑</button></div></div>`;
+  const sub=parseErr?`⚠ ${AU.escH(parseErr.warnings[0]||'Parse error')}`:runtimeCount?`⚠ ${AU.escH(latest.title)}${runtimeCount>1?`, and ${runtimeCount-1} more`:''} · ${AU.escH(AU.formatErrorTime(latest.last_at))}`:(parts.join(' · ')||'Empty');
+  return `<div data-auto-edit="${AU.escH(a.id)}" style="background:rgba(255,255,255,0.03);border:1px solid ${hasIssue?'rgba(255,149,0,0.35)':`rgba(255,255,255,${enabled?'0.08':'0.04'})`};border-radius:10px;padding:13px 15px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:12px;opacity:${enabled?1:0.5};transition:background 0.12s;" onmouseenter="this.style.background='rgba(255,255,255,0.055)'" onmouseleave="this.style.background='rgba(255,255,255,0.03)'"><div style="width:30px;height:30px;border-radius:7px;flex-shrink:0;background:${hasIssue?'rgba(255,149,0,0.16)':enabled?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};display:flex;align-items:center;justify-content:center;">${hasIssue?'<span style="font-size:var(--text-main);">⚠</span>':`<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="${enabled?'#4db8ff':'#555'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}</div><div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:var(--text-small);overflow-wrap:anywhere;">${AU.escH(a.name||'Unnamed')}</div><div style="font-size:var(--text-note);color:${parseErr?'#ff6b6b':runtimeCount?'#ffcc66':'#555'};margin-top:2px;overflow-wrap:anywhere;">${sub}</div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-auto-tog="${AU.escH(a.id)}" title="${enabled?'Disable in HA':'Enable in HA'}" style="background:${enabled?'rgba(52,199,89,0.18)':'rgba(255,255,255,0.06)'};border:1px solid ${enabled?'rgba(52,199,89,0.45)':'rgba(255,255,255,0.12)'};color:${enabled?'#34c759':'#999'};border-radius:6px;padding:3px 9px;font-size:var(--text-note);font-weight:700;cursor:pointer;">${enabled?'ON':'OFF'}</button><button data-auto-copy="${AU.escH(a.id)}" title="Copy to a new automation" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ddd;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">⧉</button><button data-auto-del="${AU.escH(a.id)}" style="background:rgba(255,59,48,0.12);border:1px solid rgba(255,59,48,0.25);color:#ff453a;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">🗑</button></div></div>`;
 }
 
 function loadingState() {
@@ -258,29 +260,38 @@ function automationRunModeHtml(auto) {
 }
 
 
+// How the last run went and what went wrong lately (D-077).
+function automationProblemsHtml(auto) {
+  const problems = AU.automationErrorsFor(auto), last = AU._lastRuns[auto.id];
+  if (!AU._automations.some(a => a.draft.id === auto.id)) return '';
+  const small = AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true) + 'padding:4px 9px;font-size:var(--text-note);';
+  return `<div id="owAutoProblems" style="background:rgba(255,255,255,0.025);border:1px solid ${problems.length ? 'rgba(255,149,0,0.35)' : 'rgba(255,255,255,0.07)'};border-radius:9px;padding:10px;margin-top:10px;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+      <span style="font-size:var(--text-small);font-weight:800;margin-right:auto;color:${problems.length ? '#ffcc66' : '#ddd'};">${problems.length ? '⚠ What went wrong' : 'No problems in the last 7 days'}</span>
+      ${problems.length ? `<button id="owAutoAckAllErrorsBtn" title="They come back if they happen again" style="${small}">Clear</button>` : ''}<button id="owAutoScanErrorsBtn" style="${small}">Check now</button>
+    </div>
+    <div style="font-size:var(--text-note);color:#a9adb2;line-height:1.45;margin-top:4px;overflow-wrap:anywhere;">${last ? `Last run ${AU.escH(AU.formatErrorTime(last.at))}: ${AU.escH(last.text)}` : 'No run seen yet.'}</div>
+    ${problems.map(e => AU.problemHtml(e)).join('')}
+  </div>`;
+}
 function automationDiagnosticsCardHtml(auto) {
   const collapsed = AU._collapsed.diagnostics !== false;
   const mode = automationEffectiveMode(auto);
   const triggerIds = automationTriggerEntityPreview(auto);
   const branches = (auto?.actions || []).map(a => AU.actionSummary(a));
-  const errors = AU.automationErrorsFor(auto);
   const warnings = [];
   if ((auto?.actions || []).some(a => String(a?.clear_mode || 'none') === 'source_clears')) warnings.push('Source-clear cooldowns use a paired Turn OFF automation, when the action domain supports a turn_off service.');
   (auto?.triggers || []).filter(t => t.type === 'zone' && AU.triggerFiltersChangedFromDefault(t)).forEach(t => warnings.push(`Zone event filters: ${AU.triggerFiltersSummary(t)}`));
-  const border = errors.length ? 'rgba(255,149,0,0.35)' : 'rgba(255,255,255,0.07)';
-  const summary = `mode: ${mode} · ${triggerIds.length} trigger ${triggerIds.length===1?'entity':'entities'} · ${branches.length} action ${branches.length===1?'branch':'branches'} · ${errors.length} error${errors.length===1?'':'s'}`;
-  const latest = errors[0];
-  const errorHtml = errors.length ? `<div style="border:1px solid rgba(255,149,0,0.25);background:rgba(255,149,0,0.08);border-radius:8px;padding:8px 10px;color:#ffd49a;font-size:var(--text-note);line-height:1.45;"><b>Latest error:</b> ${AU.escH(AU.formatErrorTime(AU.errorTimestampValue(latest)))}<br>${latest.service ? `<b>Service:</b> ${AU.escH(latest.service)}<br>` : ''}${latest.entity_id ? `<b>Entity:</b> ${AU.escH(latest.entity_id)}<br>` : ''}<b>Message:</b> ${AU.escH(latest.message || latest.status || 'Automation trace reported a failed run.')}${errors.length>1 ? `<br><span style="color:#cc9b5c;">${errors.length-1} older error(s) hidden.</span>` : ''}</div>` : `<div style="font-size:var(--text-note);color:#a9adb2;">No recent runtime errors found.</div>`;
-  return `<div style="background:rgba(255,255,255,0.025);border:1px solid ${border};border-radius:9px;padding:10px;margin-top:10px;">
-    <button id="owDiagToggle" style="width:100%;display:flex;align-items:center;gap:8px;background:none;border:0;color:${errors.length?'#ffcc66':'#ddd'};cursor:pointer;padding:0;text-align:left;">
+  const summary = `mode: ${mode} · ${triggerIds.length} trigger ${triggerIds.length===1?'entity':'entities'} · ${branches.length} action ${branches.length===1?'branch':'branches'}`;
+  return `<div style="background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.07);border-radius:9px;padding:10px;margin-top:10px;">
+    <button id="owDiagToggle" style="width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:none;border:0;color:#ddd;cursor:pointer;padding:0;text-align:left;">
       <span style="font-size:var(--text-small);font-weight:800;">${collapsed?'▶':'▼'} Diagnostics</span>
-      <span style="font-size:var(--text-note);color:${errors.length?'#ffcc66':'#777'};margin-left:auto;">${AU.escH(summary)}</span>
+      <span style="font-size:var(--text-note);color:#999;margin-left:auto;">${AU.escH(summary)}</span>
     </button>
-    ${collapsed ? '' : `<div style="margin-top:10px;display:grid;gap:10px;">
-      <div style="display:grid;grid-template-columns:220px 1fr;gap:10px;align-items:end;"><div><label style="${AU.labelStyle}">Run mode</label><select id="owAutoRunMode" style="${AU.selectStyle}"><option value="auto" ${String(auto?.run_mode||'auto')==='auto'?'selected':''}>Auto recommended</option><option value="single" ${auto?.run_mode==='single'?'selected':''}>Single</option><option value="restart" ${auto?.run_mode==='restart'?'selected':''}>Restart</option><option value="queued" ${auto?.run_mode==='queued'?'selected':''}>Queued</option><option value="parallel" ${auto?.run_mode==='parallel'?'selected':''}>Parallel</option></select></div><div style="font-size:var(--text-note);color:#999;line-height:1.4;padding-bottom:7px;">Effective mode: <b style="color:${mode==='restart'?'#ff9500':'#ccc'};">${AU.escH(mode)}</b> — ${AU.escH(automationModeReason(auto))}</div></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div><div style="${AU.labelStyle}">Trigger entities</div><div style="font-size:var(--text-note);color:#aaa;line-height:1.45;">${triggerIds.length ? triggerIds.map(AU.escH).join('<br>') : '<span style="color:#a9adb2;">None resolved yet</span>'}</div></div><div><div style="${AU.labelStyle}">Action branches</div><div style="font-size:var(--text-note);color:#aaa;line-height:1.45;">${branches.length ? branches.map(AU.escH).join('<br>') : '<span style="color:#a9adb2;">No actions yet</span>'}</div></div></div>
+    ${collapsed ? '' : `<div style="margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:end;"><div><label style="${AU.labelStyle}">Run mode</label><select id="owAutoRunMode" style="${AU.selectStyle}"><option value="auto" ${String(auto?.run_mode||'auto')==='auto'?'selected':''}>Auto recommended</option><option value="single" ${auto?.run_mode==='single'?'selected':''}>Single</option><option value="restart" ${auto?.run_mode==='restart'?'selected':''}>Restart</option><option value="queued" ${auto?.run_mode==='queued'?'selected':''}>Queued</option><option value="parallel" ${auto?.run_mode==='parallel'?'selected':''}>Parallel</option></select></div><div style="font-size:var(--text-note);color:#999;line-height:1.4;padding-bottom:7px;">Effective mode: <b style="color:${mode==='restart'?'#ff9500':'#ccc'};">${AU.escH(mode)}</b> — ${AU.escH(automationModeReason(auto))}</div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;overflow-wrap:anywhere;"><div><div style="${AU.labelStyle}">Trigger entities</div><div style="font-size:var(--text-note);color:#aaa;line-height:1.45;">${triggerIds.length ? triggerIds.map(AU.escH).join('<br>') : '<span style="color:#a9adb2;">None resolved yet</span>'}</div></div><div><div style="${AU.labelStyle}">Action branches</div><div style="font-size:var(--text-note);color:#aaa;line-height:1.45;">${branches.length ? branches.map(AU.escH).join('<br>') : '<span style="color:#a9adb2;">No actions yet</span>'}</div></div></div>
       ${warnings.length ? `<div style="font-size:var(--text-note);color:#ffcc66;line-height:1.4;">${warnings.map(AU.escH).join('<br>')}</div>` : ''}
-      <div><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><div style="font-size:var(--text-small);font-weight:700;color:#ddd;">Runtime errors / trace failures</div>${errors.filter(e=>e.acknowledged!==true).length ? `<button id="owAutoAckAllErrorsBtn" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}padding:4px 9px;font-size:var(--text-note);margin-left:auto;">Acknowledge all</button>` : ''}<button id="owAutoScanErrorsBtn" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}padding:4px 9px;font-size:var(--text-note);margin-left:auto;">Scan traces now</button></div>${errorHtml}</div>
     </div>`}
   </div>`;
 }
@@ -308,6 +319,7 @@ function renderEditor() {
         <input id="owAutoName" type="text" placeholder='e.g. "Alert on front door trigger"' value="${AU.escH(AU._draft.name)}"
           style="${AU.inputStyle}font-size:var(--text-small);padding:9px 12px;"/>
         <div style="font-size:var(--text-note);color:#a9adb2;margin-top:5px;">Saved as: <span style="color:#a9adb2;">HA-Overwatch — <span id="owAutoNamePreview">${AU.escH(AU._draft.name||'…')}</span></span></div>
+        ${automationProblemsHtml(AU._draft)}
         ${automationDiagnosticsCardHtml(AU._draft)}
       </div>
       ${AU.editorSection('⚡','Triggers','When this happens…','triggers',col.triggers,
@@ -348,9 +360,9 @@ function renderEditor() {
   const diagToggle=AU._panelEl.querySelector('#owDiagToggle');
   if (diagToggle) diagToggle.onclick=()=>{ AU._collapsed.diagnostics = !(AU._collapsed.diagnostics !== false); AU.renderEditorKeepScroll(); };
   const scanErrorsBtn=AU._panelEl.querySelector('#owAutoScanErrorsBtn');
-  if (scanErrorsBtn) scanErrorsBtn.onclick=async()=>{ scanErrorsBtn.textContent='Scanning…'; scanErrorsBtn.disabled=true; await AU.scanAutomationErrors(); AU.renderEditorKeepScroll(); };
+  if (scanErrorsBtn) scanErrorsBtn.onclick=async()=>{ scanErrorsBtn.textContent='Checking…'; scanErrorsBtn.disabled=true; await AU.scanAutomationErrors(); AU.renderEditorKeepScroll(); };
   const ackAllBtn=AU._panelEl.querySelector('#owAutoAckAllErrorsBtn');
-  if (ackAllBtn) ackAllBtn.onclick=async()=>{ ackAllBtn.textContent='Acknowledging…'; ackAllBtn.disabled=true; await AU.acknowledgeAutomationErrors({ow_id:AU._draft.id}); AU.renderEditorKeepScroll(); };
+  if (ackAllBtn) ackAllBtn.onclick=async()=>{ ackAllBtn.textContent='Clearing…'; ackAllBtn.disabled=true; await AU.acknowledgeAutomationErrors({ow_id:AU._draft.id}); AU.renderEditorKeepScroll(); };
   const runModeEl=AU._panelEl.querySelector('#owAutoRunMode');
   if (runModeEl) runModeEl.onchange=()=>{ AU._draft.run_mode = runModeEl.value || 'auto'; AU.renderEditorKeepScroll(); };
 

@@ -41,6 +41,7 @@ node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
 node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js
+node scripts/test-automation-problems.js
 
 echo "== Device changes tests"
 node scripts/test-device-changes.js

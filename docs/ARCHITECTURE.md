@@ -55,7 +55,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 | `config/arm_allowed_ips.json` | Devices allowed to arm and disarm |
 | `config/auth.json` | Paired devices (token hashes), active pairing code (hash), integration key. Never served |
 | `config/cam_low_res.json`, `config/cam_pinned.json` | Camera options |
-| `config/automation_errors.json`, `config/automation_trace_scan.json` | Automation error monitor |
+| `config/automation_problems.json` | What went wrong in Overwatch's automations, their last runs, and which runs were read (D-077) |
 | `img/` | Uploaded floor plans |
 
 `/img/` is served from this folder to paired devices. `/config/` is never served as static files: the UI reads `ui.yaml` through `/ow/ui-config` (secrets replaced by a placeholder, and kept on save) and zone files through `/ow/zone-files/<name>`.
@@ -96,6 +96,10 @@ The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervi
 ### Reading HA automations (`overwatch/server-modules/ha-automations-file.js`)
 
 `GET /ow/ha-automations` (the Automation Editor's list) reads HA's `automations.yaml` (or `automations/*.yaml`) from `/config` and parses it in full with the `yaml` package, cached against each file's size and modified time, so a repeat open costs a file `stat`. It used to parse only names and ids, then ask HA's REST API for each Overwatch automation separately, and HA re-reads and parses the whole file for every one of those calls (D-034). A file that will not parse in full is parsed automation by automation; any entry that still fails is fetched from HA as before. On or off comes from the automation's live entity, matched by its stored id. Without a supervisor token (local runs) the route uses HA's REST API, or `OW_HA_CONFIG_DIR` for tests.
+
+### Automation problems (`overwatch/server-modules/core/automation-problems.js`)
+
+Within a minute of any automation running, the server lists HA's traces (`trace/list`), reads each finished run of an Overwatch automation it has not read before (`trace/get`), and records the steps with an error, also in runs HA calls finished because the step continues on error. `history/history_during_period` tells which of the step's devices were not as asked. A paired Turn OFF automation counts for its parent. `GET /ow/automation-errors` (admin only) returns the problems and last runs as text; `POST .../scan` checks now and `POST .../ack` clears. Tests: `scripts/test-automation-problems.js` (D-077).
 
 ### Live camera video (`overwatch/server-modules/camera-stream.js`)
 

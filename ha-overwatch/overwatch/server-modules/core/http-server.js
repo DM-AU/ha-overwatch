@@ -34,7 +34,7 @@ function routeModules() {
       _haApiRequest: S._haApiRequest,
       _isTurnOffAutomationConfig: S._isTurnOffAutomationConfig,
       auth: S.auth,
-      automationTraceCandidatePaths: S.automationTraceCandidatePaths,
+      automationProblems: S.automationProblems,
       automationsFileReader: S.automationsFileReader,
       buildAlarmEffectiveState: S.buildAlarmEffectiveState,
       buildAlarmTriggeredState: S.buildAlarmTriggeredState,
@@ -48,10 +48,8 @@ function routeModules() {
       cameraStreams: S.cameraStreams,
       canArm: S.canArm,
       checkPanelServiceCall: S.checkPanelServiceCall,
-      collectAutomationTraceErrors: S.collectAutomationTraceErrors,
       deletePin: S.deletePin,
       err: S.err,
-      findAutomationTraceFile: S.findAutomationTraceFile,
       fs,
       getHAConfig: S.getHAConfig,
       haRegistry: S.haRegistry,
@@ -60,8 +58,6 @@ function routeModules() {
       json: S.json,
       latestHAStateActivityAt: S.latestHAStateActivityAt,
       loadAlarms: S.loadAlarms,
-      loadAutomationErrors: S.loadAutomationErrors,
-      loadAutomationTraceScanState: S.loadAutomationTraceScanState,
       loadConfig: S.loadConfig,
       loadFloors: S.loadFloors,
       loadGroups: S.loadGroups,
@@ -77,7 +73,6 @@ function routeModules() {
       resolveCameraEntityIdFromSnapshotKey: S.resolveCameraEntityIdFromSnapshotKey,
       safeDataPath: S.safeDataPath,
       saveAlarms: S.saveAlarms,
-      saveAutomationErrors: S.saveAutomationErrors,
       saveFloors: S.saveFloors,
       savePin: S.savePin,
       sendSnapshotBuffer: S.sendSnapshotBuffer,
@@ -238,7 +233,7 @@ S.server.listen(S.PORT, "0.0.0.0", () => {
   console.log(`[HA-Overwatch] Data directory: ${S.DATA_DIR}`);
   writeCustomComponent();
   setTimeout(S.startHAListener, 3000);
-  S.startAutomationTraceMonitor();
+  S.startAutomationMonitor();
 });
 
 /* ─── CUSTOM COMPONENT WRITER ──────────────────────────────── */

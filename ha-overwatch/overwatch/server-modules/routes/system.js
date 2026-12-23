@@ -3,12 +3,12 @@
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
 let ctx;
-let APP_DIR, DATA_DIR, HA_STATES_REST_REFRESH_MIN_MS, HA_STATES_STALE_MS, IS_ADDON, PORT, SERVER_BUILD_ID, URL, auth, automationTraceCandidatePaths, bumpDataVersion, collectAutomationTraceErrors, err, findAutomationTraceFile, fs, haRegistry, json, latestHAStateActivityAt, loadAutomationErrors, loadAutomationTraceScanState, mergeUiYamlSecrets, path, readBody, redactUiYaml, safeDataPath, serverHaStates;
+let APP_DIR, DATA_DIR, HA_STATES_REST_REFRESH_MIN_MS, HA_STATES_STALE_MS, IS_ADDON, PORT, SERVER_BUILD_ID, URL, auth, automationProblems, bumpDataVersion, err, fs, haRegistry, json, latestHAStateActivityAt, mergeUiYamlSecrets, path, readBody, redactUiYaml, safeDataPath, serverHaStates;
 // Read through ctx because server.js reassigns them: dataVersion, haListenerConnected, haListenerLastEventAt, haListenerLastFullStateAt, haListenerLastMessageAt, haListenerReconnectCount, haStatesLastRestRefreshAt, haStatesLastRestRefreshError, haStatesRestRefreshInFlight
 
 function init(c) {
   ctx = c;
-  ({ APP_DIR, DATA_DIR, HA_STATES_REST_REFRESH_MIN_MS, HA_STATES_STALE_MS, IS_ADDON, PORT, SERVER_BUILD_ID, URL, auth, automationTraceCandidatePaths, bumpDataVersion, collectAutomationTraceErrors, err, findAutomationTraceFile, fs, haRegistry, json, latestHAStateActivityAt, loadAutomationErrors, loadAutomationTraceScanState, mergeUiYamlSecrets, path, readBody, redactUiYaml, safeDataPath, serverHaStates } = c);
+  ({ APP_DIR, DATA_DIR, HA_STATES_REST_REFRESH_MIN_MS, HA_STATES_STALE_MS, IS_ADDON, PORT, SERVER_BUILD_ID, URL, auth, automationProblems, bumpDataVersion, err, fs, haRegistry, json, latestHAStateActivityAt, mergeUiYamlSecrets, path, readBody, redactUiYaml, safeDataPath, serverHaStates } = c);
 }
 
 async function handle(req, res, pathname, requestSearch, who) {
@@ -74,32 +74,18 @@ async function handle(req, res, pathname, requestSearch, who) {
   }
 
 
-  /* ── /ow/automation-errors ───────────────────────────────── */
+  /* ── /ow/automation-errors: what went wrong in Overwatch's automations (D-077) ── */
   if (pathname === "/ow/automation-errors" && req.method === "GET") {
-    try {
-      const url = new URL(req.url, `http://localhost:${PORT}`);
-      const owId = url.searchParams.get("ow_id") || "";
-      const limit = Math.max(1, Math.min(500, parseInt(url.searchParams.get("limit") || "100", 10)));
-      let entries = loadAutomationErrors();
-      if (owId) entries = entries.filter(e => e.ow_id === owId || e.ha_entity_id === owId || e.ow_name === owId);
-      json(res, { ok: true, entries: entries.slice(0, limit), count: entries.length });
-    } catch (e) { err(res, e.message); }
+    json(res, { ok: true, entries: automationProblems.list(), last_runs: automationProblems.lastRuns() });
     return true;
   }
-
-  /* ── /ow/automation-errors/scan ──────────────────────────── */
   if (pathname === "/ow/automation-errors/scan" && req.method === "POST") {
-    try { json(res, collectAutomationTraceErrors()); }
+    try { json(res, await automationProblems.scan()); }
     catch (e) { err(res, e.message); }
     return true;
   }
-
-  /* ── /ow/automation-errors/status ────────────────────────── */
   if (pathname === "/ow/automation-errors/status" && req.method === "GET") {
-    try {
-      const state = loadAutomationTraceScanState();
-      json(res, { ok: true, traceFile: findAutomationTraceFile(), candidates: automationTraceCandidatePaths(), state, errorCount: loadAutomationErrors().length });
-    } catch (e) { err(res, e.message); }
+    json(res, { ok: true, ...automationProblems.status() });
     return true;
   }
 
