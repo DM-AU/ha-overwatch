@@ -456,6 +456,8 @@ let placingZoneId   = null;
 let _placingExistingPinId = null; // if set, update existing pin position rather than create new
 
 function selectPin(type, id) {
+  // A tap on a map icon while a zone's points are being edited would leave that zone: ignore it (D-075).
+  if (typeof zedPointsLocked === 'function' && zedPointsLocked()) return;
   // Toggle — clicking same pin deselects it
   if (activePinType === type && activePinId === id) {
     activePinId = null; activePinType = null;

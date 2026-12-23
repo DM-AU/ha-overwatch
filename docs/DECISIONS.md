@@ -158,6 +158,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-074 The door and lock log is kept by the add-on** (2026-12-23, issue #33). The add-on logs door pins' sensors and controls, and a zone's door, garage door, window and opening sensors, locks and door, garage and gate covers, from HA's state changes, and keeps 30 days (at most 5000 entries) in `config/door_log.json`. Only finished changes are logged (locked, not locking). Who did it comes from who-changed.js (D-065); because HA sees every dashboard as the add-on's user, a press on a dashboard in the 15 s before the change names that dashboard instead, and a door pin's control press also names its sensor. A lock's `changed_by` attribute is used next. A door sensor otherwise has no who. Going offline is a Fault entry, never a close (D-012).
 
+**D-075 Nothing on the map ends point editing** (2026-12-23, the owner: a mis-click must not take you away from the zone). While a zone's points are being edited, taps on another zone, on empty map or on a map icon never leave that zone or select something else. Only a deliberate action in the editor ends it: Done Editing, picking in the zone list, closing the editor or another editor button. Replaces the switch-on-tap tried in 0.05.36.87.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.
