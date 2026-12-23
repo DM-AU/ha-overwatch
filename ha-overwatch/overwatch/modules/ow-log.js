@@ -58,6 +58,7 @@ function renderLogPanel(toggle = true) {
   if (toggle) {
     if (panel) {
       panel.classList.toggle("open");
+      if (typeof doorLogShown === "function") doorLogShown(panel.classList.contains("open") && logFilter === "doors");
       if (panel.classList.contains("open")) {
         buildLogBody(panel);
         // Only wire draggable once — check if already wired
@@ -88,7 +89,7 @@ function renderLogPanel(toggle = true) {
 }
 
 function buildLogShell(panel) {
-  const catLabel = { all: "All", system: "System", zone: "Zones", entity: "Entities", ha: "HA", devices: "Devices" };
+  const catLabel = { all: "All", system: "System", zone: "Zones", entity: "Entities", ha: "HA", devices: "Devices", doors: "Doors" };
   panel.innerHTML = `
     <div class="log-titlebar" id="logTitlebar">
       <span class="log-title">Log</span>
@@ -101,7 +102,7 @@ function buildLogShell(panel) {
       <input type="text" class="log-search-input" id="logSearchInput"
         placeholder="Search log\u2026" value="" autocomplete="off">
       <div class="log-filter-tabs" id="logFilterTabs">
-        ${["all","system","zone","entity","ha","devices"].map(cat => `
+        ${["all","system","zone","entity","ha","devices"].concat(typeof doorLogBodyHtml === "function" ? ["doors"] : []).map(cat => `
           <button class="log-filter-tab ${logFilter === cat ? "active" : ""}" data-cat="${cat}">
             ${catLabel[cat]}
           </button>`).join("")}
@@ -113,12 +114,13 @@ function buildLogShell(panel) {
 
   panel.addEventListener("pointerdown", e => e.stopPropagation());
 
-  document.getElementById("logCloseBtn").onclick = () => panel.classList.remove("open");
+  document.getElementById("logCloseBtn").onclick = () => { panel.classList.remove("open"); if (typeof doorLogShown === "function") doorLogShown(false); };
 
   document.getElementById("logClearBtn").onclick = () => {
     connLog.length = 0;
     logSearch = "";
     logFilter = "all";
+    if (typeof doorLogShown === "function") doorLogShown(false);
     const inp = document.getElementById("logSearchInput");
     if (inp) inp.value = "";
     panel.querySelectorAll(".log-filter-tab").forEach(b => b.classList.toggle("active", b.dataset.cat === "all"));
@@ -137,6 +139,7 @@ function buildLogShell(panel) {
   panel.querySelectorAll(".log-filter-tab").forEach(btn => {
     btn.addEventListener("click", () => {
       logFilter = btn.dataset.cat;
+      if (typeof doorLogShown === "function") doorLogShown(logFilter === "doors");
       panel.querySelectorAll(".log-filter-tab").forEach(b => b.classList.toggle("active", b === btn));
       buildLogBody(panel);
     });
@@ -195,6 +198,9 @@ function buildLogBody(panel) {
 
   const levelIcon = { info: "\u2139", warn: "\u26a0", error: "\u2717", ok: "\u2713" };
   const levelCol  = { info: "#888", warn: "#ff9500", error: "#ff3b30", ok: "#32d74b" };
+
+  // The door log lives on the server (features/door-log/).
+  if (logFilter === "doors" && typeof doorLogBodyHtml === "function") { bodyEl.innerHTML = doorLogBodyHtml(logSearch); return; }
 
   const q = logSearch.trim().toLowerCase();
   const filtered = connLog.filter(e => {

@@ -156,6 +156,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-073 A zone can be disarmed for a while** (2026-12-23, issue #83). Each zone can have one timer, like an alarm's (D-041): starting it disarms the zone, and when it ends the add-on arms the zone again. It is kept in `config/zone_timers.json`, so it survives a restart, and it does nothing while Home Assistant is not connected or the zone's switch has no state. Arming the zone, or an alarm that covers it, by hand, automation or HA cancels the timer instead of letting it run on. A step is at most 24 hours and a timer at most 7 days. It uses the same allow-list and PIN as disarming the zone.
 
+**D-074 The door and lock log is kept by the add-on** (2026-12-23, issue #33). The add-on logs door pins' sensors and controls, and a zone's door, garage door, window and opening sensors, locks and door, garage and gate covers, from HA's state changes, and keeps 30 days (at most 5000 entries) in `config/door_log.json`. Only finished changes are logged (locked, not locking). Who did it comes from who-changed.js (D-065); because HA sees every dashboard as the add-on's user, a press on a dashboard in the 15 s before the change names that dashboard instead, and a door pin's control press also names its sensor. A lock's `changed_by` attribute is used next. A door sensor otherwise has no who. Going offline is a Fault entry, never a close (D-012).
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

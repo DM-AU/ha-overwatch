@@ -17,6 +17,8 @@ Run on the live system after each update. Always run the first three groups; run
 
 ## Triggers and cameras
 
+- [ ] Log panel > Doors: opening and closing a zone's door, and locking a lock from a dashboard, from HA and at the lock, each show once with the right time and who; a door that goes offline shows as a Fault, not closed
+
 - [ ] A triggered zone shows in the armed colour when it is armed and in the disarmed colour when it is not, whatever the other zones and alarms are
 - [ ] Zoomed out, lights, sirens and cameras that touch show as one icon with a count and split when zooming in; tapping merged lights switches them all, merged cameras give a list; every icon can still be picked in the Zone Editor
 - [ ] A zone set to "One light for the zone" shows one light icon, lit when any of its lights is on, and a tap switches all of them; "Every light" brings the others back
