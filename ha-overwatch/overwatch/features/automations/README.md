@@ -35,3 +35,5 @@ When you move or add a function that another file needs, add it to that list at 
 The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close`, `searchAutomations`, `repushAll`, `refreshEntityCache`), used by `app.js` and `features/zone-editor/`.
 
 Copying (#22): `copyDraft()` in `ow-auto-editor.js` clones an automation with new ids for it and every step, and opens it as a new one.
+
+Overlap warning (#24): `actionOverlapHtml()` in `ow-auto-editor.js` lists devices that more than one action of the open automation works on, and devices another enabled Overwatch automation acts on with a different service. `actionDevices()` resolves zone, group and floor scopes to their lights, sirens and cameras.
