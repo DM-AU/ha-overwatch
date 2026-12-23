@@ -156,6 +156,30 @@ function renderZonesEditor(force = false) {
   zedBindFrame(container);
 }
 
+/* ── New states from Home Assistant ──
+ * They arrive several times a second, so they never rebuild the editor: that would lose a tap halfway, the focus and the
+ * place somebody scrolled to. Only what shows a state changes, at most four times a second. */
+let _zedLiveTimer = null;
+function refreshZonesEditorLive() {
+  if (!editorMode || _zedLiveTimer) return;
+  _zedLiveTimer = setTimeout(() => {
+    _zedLiveTimer = null;
+    const container = document.getElementById("zonesEditorContainer"), list = container?.querySelector("#zonesList");
+    if (!editorMode || !list) return;
+    const fresh = document.createElement("template"), rows = ".zones-list-item, .zed-group-header";
+    fresh.innerHTML = zedZoneListHtml();
+    const now = [...list.querySelectorAll(rows)], next = [...fresh.content.querySelectorAll(rows)];
+    // Other zones than before (a zone was added, another floor): that is for the redraw of whatever changed them.
+    if (now.length === next.length) now.forEach((row, i) => { if (row.dataset.zoneId === next[i].dataset.zoneId && row.innerHTML !== next[i].innerHTML) row.innerHTML = next[i].innerHTML; });
+    refreshZoneDeviceStates(container);
+    const armed = (id, on) => { const box = document.getElementById(id); if (box && box !== document.activeElement) box.checked = on; };
+    const zone = zones.find(z => z.id === selectedZoneId), group = groups.find(g => g.id === selectedGroupId);
+    if (zone) armed("zoneEnabledToggle", zoneIsEnabled(zone));
+    const members = (group?.zone_ids || []).map(id => zones.find(z => z.id === id)).filter(Boolean);
+    if (group) armed("groupArmedToggle", members.length > 0 && members.every(z => getZoneState(z) !== "disabled"));
+  }, 250);
+}
+
 /* ── Wiring shared by every view: list clicks, floors, add/delete, edit points ── */
 function zedBindCommon(container, selectedZone, selectedGroup) {
   // ── Wire events ────────────────────────────────────────────

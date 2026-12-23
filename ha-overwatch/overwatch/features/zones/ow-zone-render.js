@@ -553,7 +553,8 @@ function captureZoneEditorScrollState(container) {
 }
 function restoreZoneEditorScrollState(container, state) {
   if (!container || !state?.length) return;
-  requestAnimationFrame(() => state.forEach(s => { const el = container.querySelector(s.selector); if (el) { el.scrollTop = s.scrollTop; el.scrollLeft = s.scrollLeft; } }));
+  // At once, not on the next frame: a second redraw before that frame would read 0 and stay at the top.
+  state.forEach(s => { const el = container.querySelector(s.selector); if (el) { el.scrollTop = s.scrollTop; el.scrollLeft = s.scrollLeft; } });
 }
 // While the user scrolls inside the editor (wheel or touch, and a moment after for momentum),
 // background redraws only refresh the state dots, so the list does not jump or stop mid-swipe

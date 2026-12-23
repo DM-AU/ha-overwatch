@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.76] - 2026-12-23
+
+### Fixed
+- The Zone Editor jumped back to the top every few seconds while devices changed state. Live changes now update the states in place, without redrawing the editor, and a redraw keeps your place.
+
 ## [0.05.36.75] - 2026-12-23
 
 ### Changed
