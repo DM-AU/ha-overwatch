@@ -11,7 +11,9 @@ AU.renderEditor = renderEditor;
  * ═══════════════════════════════════════════════════════════ */
 function renderList() {
   if (!AU._panelEl) return;
-  const allAutos = AU._automations.map(a=>a.draft);
+  // A to Z by name (#23), numbers in order ("Zone 2" before "Zone 10"), capitals ignored.
+  const allAutos = AU._automations.map(a=>a.draft)
+    .sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),undefined,{sensitivity:'base',numeric:true}));
   const filtered = AU._listSearch ? allAutos.filter(a=>a.name.toLowerCase().includes(AU._listSearch.toLowerCase())) : allAutos;
 
   AU._panelEl.innerHTML = `
@@ -87,8 +89,7 @@ ${failed.slice(0,10).join('\n')}`);
       const next = !(a.enabled !== false);
       try {
         if (btn) { btn.disabled = true; btn.textContent = next ? 'ON…' : 'OFF…'; }
-        const result = await AU.setAutomationEnabled(a, next);
-        if (result?.entity_ids && !result.entity_ids.length) console.warn('[OW-Auto] Toggle updated config but no HA automation entity IDs were resolved.', result);
+        await AU.setAutomationEnabled(a, next);
         await AU.loadFromHA();
         await AU.loadAutomationErrors();
         renderList();
