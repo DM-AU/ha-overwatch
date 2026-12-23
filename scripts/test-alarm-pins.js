@@ -22,7 +22,13 @@ const hall = { key: "dev_hall", name: "Hall tablet" }, office = { key: "dev_offi
   pins = open();
   assert.strictEqual(await pins.check("1234", hall), "Ana");
   assert.strictEqual(await pins.check("56789", hall), "Ben");
-  assert.ok(!saved.includes("1234") && !saved.includes("56789"));
+  // Ids, salts and hashes are random hex, which now and then contains "1234" by chance: check their form, then the rest for a PIN.
+  const { people, ...others } = JSON.parse(saved);
+  const plain = people.map(({ id, salt, hash, ...p }) => {
+    assert.match(id, /^pin_[0-9a-f]{12}$/); assert.match(salt, /^[0-9a-f]{32}$/); assert.match(hash, /^[0-9a-f]{64}$/);
+    return p;
+  });
+  assert.doesNotMatch(JSON.stringify([plain, others]), /1234|56789/);
   assert.ok(!/salt|hash/.test(JSON.stringify(pins.list())));
 
   await fails(pins.check(undefined, hall), 403, "needed");
