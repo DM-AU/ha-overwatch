@@ -40,7 +40,7 @@ function settingsDeviceChangesHtml(c) {
   return `
         <div class="settings-section" id="devChgSection">
           <div class="settings-section-title">Daily Report and Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). New sensors, cameras, lights and sirens are added to the zone automatically while a dashboard is open. New doors and windows, and anything removed, wait until you press Sync in the Zone Editor. The daily report says which.</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). New sensors, cameras, lights and sirens are added to the zone automatically while a dashboard is open. New doors and windows wait until you press Sync in the Zone Editor. Sync only adds; you take devices out of a zone yourself. The daily report says which.</div>
           <div class="settings-field">
             <label><input type="checkbox" id="devChgHaNotify"> Also show a Home Assistant notification</label>
           </div>

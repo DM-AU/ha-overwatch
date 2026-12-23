@@ -5,8 +5,9 @@
  * Each time HA's registry finishes loading, this compares, for every zone linked to an HA area,
  * which devices (and device-less entities) are in that area with the last time it looked, and
  * records what joined or left. It also flags entities a zone still uses that HA no longer has,
- * or that moved out of the zone's area: those "need a decision" (removing them stays a manual
- * Sync in the zone editor, D-030). The very first run only records a baseline.
+ * or that moved out of the zone's area: those "need a decision" (only the owner takes a device out
+ * of a zone, D-068). One that never was in the area was added by hand and is left alone. The very
+ * first run only records a baseline.
  *
  * Where changes go:
  *   - every dashboard's event log (Devices category), via /ow/device-changes and the health check,
@@ -166,6 +167,7 @@ function diffDeviceChanges(reg, zones, doorPins, prev) {
       areas[zone.id] = [...now].map(([key, name]) => ({ key, name }));
     }
     // Entities the zone still uses but HA no longer has, or that left the zone's area.
+    const wasInArea = new Set((prev.areas?.[zone.id] || []).map(m => typeof m === "string" ? m : m.key));
     for (const entityId of _zoneEntities(zone, doorPins)) {
       const ent = entityById.get(entityId);
       let reason = "";
@@ -176,7 +178,8 @@ function diffDeviceChanges(reg, zones, doorPins, prev) {
         if (Object.keys(states).length && !states[entityId]) reason = "removed from Home Assistant";
       } else if (zone.ha_area_id) {
         const area = ent.area_id || (ent.device_id ? deviceArea.get(ent.device_id) : null);
-        if (area && area !== zone.ha_area_id) reason = `moved to area ${areaName(area)}`;
+        const moved = wasInArea.has(`device:${ent.device_id}`) || wasInArea.has(`entity:${entityId}`) || prevFlagged.has(`${zone.id}|${entityId}`);
+        if (area && area !== zone.ha_area_id && moved) reason = `moved to area ${areaName(area)}`;
       }
       if (!reason) continue;
       const flagKey = `${zone.id}|${entityId}`;
@@ -371,7 +374,7 @@ function _unavailableByZone(unavailable) {
 }
 
 function _actionText(c) {
-  if (c.kind === "needs_decision") return `${c.zone}: ${c.name}: ${c.reason}. Press Sync in the Zone Editor to take it out of the zone, or put it back.`;
+  if (c.kind === "needs_decision") return `${c.zone}: ${c.name}: ${c.reason}. Take it out of the zone in the Zone Editor, or put it back.`;
   return `${c.zone}: ${c.kind === "new_zone" ? "doors or devices of this new zone are" : `${c.name} is`} not in the zone yet. Press Sync in the Zone Editor.`;
 }
 

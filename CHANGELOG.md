@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.72] - 2026-12-23
+
+### Changed
+- Sync in the Zone Editor only adds what is missing from the zone's Home Assistant area. It no longer removes devices you added by hand, or shows hidden ones again. Take a device out of a zone with its own remove button.
+- Choosing another Home Assistant area for a zone now asks whether to remove the old area's devices, as removing the area already did.
+
+### Fixed
+- Removing a zone's Home Assistant area deleted doors that other zones use too. They now stay in those zones.
+- Daily Report: a device you added by hand from another area is no longer listed under "Needs action" as moved.
+
 ## [0.05.36.71] - 2026-12-23
 
 After this update, restart Home Assistant once, then reload the dashboards.

@@ -148,6 +148,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-067 The daily email is a general report** (2026-12-23, the owner approved a sample; amends D-035). It is called Daily Report, so that other things can go in it. It uses the incident report's layout, in blue because red means an alarm. What needs doing comes first and stays until it is done. A device that joined is judged by what is in its zone when the report is made, not by what should have happened: dashboards add sensors, cameras, lights and sirens by themselves while one is open, but doors and windows only come with a Sync. The rules for which entities a zone uses are in `core/ow-ha-filters.js`, shared by the browser and the server, so the report cannot disagree with Sync. Zones without a Home Assistant area are listed because nothing is ever added to them or reported as joined. The layout is fixed; the editable text goes to targets that are not email accounts.
 
+**D-068 Sync only adds** (2026-12-23, the owner; replaces the end of D-030 and of D-035). Sync in the Zone Editor adds what a zone is missing from its Home Assistant area and never removes a device, because one that is not in the area may have been added by hand. Only a person takes a device out of a zone. Choosing another area for a zone asks first whether the old area's devices should go. The daily report asks for a decision about a device that moved to another area only if it was in the zone's area before.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

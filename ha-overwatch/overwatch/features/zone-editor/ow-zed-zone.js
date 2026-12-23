@@ -67,7 +67,7 @@ function zedBindZone(selectedZone) {
     });
 
     // HA Area select — assignment/removal must not change floors.
-    // When unlinking an area, default behaviour is to remove the old area's entities; Cancel keeps them as manual.
+    // When unlinking or changing the area, default behaviour is to remove the old area's entities; Cancel keeps them as manual.
     document.getElementById("zoneHAAreaSelect")?.addEventListener("change", async e => {
       const oldAreaId = selectedZone.ha_area_id;
       const newAreaId = e.target.value || null;
@@ -78,7 +78,7 @@ function zedBindZone(selectedZone) {
       window._owSuppressFloorChange = true;
 
       try {
-        if (oldAreaId && oldAreaId !== newAreaId && !newAreaId) {
+        if (oldAreaId && oldAreaId !== newAreaId) {
           const removeOldAreaEntities = confirm(
             'Remove entities from the old HA Area?\n\n' +
             'OK = remove old HA Area sensors, cameras, lights, sirens, and door/window pins.\n' +
@@ -88,13 +88,17 @@ function zedBindZone(selectedZone) {
             const oldAreaEntities = new Set(haEntitiesForArea(oldAreaId).map(e => e.entity_id));
             const oldDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(selectedZone.id) && oldAreaEntities.has(p.sensor_entity));
             for (const pin of oldDoorPins) {
-              doorPins.splice(doorPins.indexOf(pin), 1);
-              await fetch(apiPath('ow/delete-door-pin'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: pin.id }) });
+              // A door that other zones use too only leaves this one.
+              const others = doorPinZoneIds(pin).filter(id => id !== selectedZone.id);
+              if (!others.length) { await deleteDoorPin(pin.id); continue; }
+              pin.zone_ids = others; pin.zone_id = others[0];
+              await saveDoorPin(pin);
             }
             ['sensors','cameras','lights','sirens'].forEach(tab => {
               selectedZone[tab] = (selectedZone[tab]||[]).filter(eid => !oldAreaEntities.has(eid));
             });
             selectedZone.ha_excluded_entities = (selectedZone.ha_excluded_entities||[]).filter(eid => !oldAreaEntities.has(eid));
+            rememberZoneEntitySnapshot(selectedZone);   // or saveZone puts them back (preserveEntitiesOnHAAreaAssignment)
           }
         }
 
@@ -114,7 +118,7 @@ function zedBindZone(selectedZone) {
       if (window._updateFloorBtn) window._updateFloorBtn();
     });
 
-    // HA Area sync button — authoritative refresh + reconcile from HA area without changing floors
+    // HA Area sync button — adds what the zone is missing from its HA area, without changing floors
     document.getElementById("zoneHAAreaSync")?.addEventListener("click", async () => {
       const prevActiveFloorId = activeFloorId;
       const prevSelectedZoneId = selectedZoneId;

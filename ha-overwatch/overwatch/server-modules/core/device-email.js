@@ -76,12 +76,12 @@ function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlink
     const since = d.entities.map(e => e.since).filter(Boolean).sort()[0];
     return [capital(what), d.entities.every(e => e.state === "missing") ? "not found in Home Assistant" : "", since ? `in this report since ${short(since)}` : ""].filter(Boolean).join(", ");
   };
-  const toDo = c => c.kind === "needs_decision" ? `${c.zone}: ${c.reason}. The zone still uses it: press Sync to take it out, or put it back.`
+  const toDo = c => c.kind === "needs_decision" ? `${c.zone}: ${c.reason}. The zone still uses it: take it out in the Zone Editor, or put it back.`
     : `${c.kind === "new_zone" ? "New zone" : c.zone}: ${c.missing.join(", ").replace("doors", "door or window sensors")} not in the zone yet. Press Sync to add.`;
   const zoneLine = z => room-- <= 0 ? (hidden++, "") : `<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:15px;line-height:20px;color:#17191c">${esc(z.name)}</td><td align="right" style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:14px;line-height:20px;color:#454a50;white-space:nowrap">${z.devices ? count(z.devices, "device") : "No devices"}</td></tr>`;
   // What needs doing comes first. The rows are made in that order, so that the limit cuts the least important ones.
   const body = [
-    section("Needs action", "Open the zone in the Zone Editor and press Sync. That adds what is missing, and takes out every device that is not in the zone's Home Assistant area.", simple(actions, "warn", toDo)),
+    section("Needs action", "Open the zone in the Zone Editor. Sync adds what is missing and never removes anything.", simple(actions, "warn", toDo)),
     section("Unavailable now", "", zones.map(z => {
       const rows = z.devices.map(d => row("bad", d.name, d.path, describe(d), isNew(d) ? "New" : "")).join("");
       return rows && zoneRow(z.zone) + rows;

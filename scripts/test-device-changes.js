@@ -37,7 +37,7 @@ assert.deepStrictEqual(r.changes, []);
 // A new device joins the hall; the door is moved to the shed.
 const reg2 = reg(
   [{ id: "dev_pir", name: "Hall PIR", area_id: "hall" }, { id: "dev_door", name: "Front door", area_id: "shed" }, { id: "dev_new", name: "New sensor", area_id: "hall" }],
-  [{ entity_id: "binary_sensor.hall_pir", device_id: "dev_pir" }, { entity_id: "binary_sensor.front_door", device_id: "dev_door" }],
+  [{ entity_id: "binary_sensor.hall_pir", device_id: "dev_pir" }, { entity_id: "binary_sensor.front_door", device_id: "dev_door" }, { entity_id: "light.shed", area_id: "shed" }],
 );
 r = S.diffDeviceChanges(reg2, [zone], pins, st);
 const kinds = r.changes.map(c => `${c.kind}:${c.name}`).sort();
@@ -46,6 +46,10 @@ st = { baseline: true, areas: r.areas, flagged: r.flagged };
 
 // Same state again: the needs-decision item is not repeated.
 r = S.diffDeviceChanges(reg2, [zone], pins, st);
+assert.deepStrictEqual(r.changes, []);
+
+// A device that was never in the zone's area was added by hand: nothing to decide.
+r = S.diffDeviceChanges(reg2, [{ ...zone, lights: ["light.shed"] }], pins, { ...st, areas: { z_hall: r.areas.z_hall } });
 assert.deepStrictEqual(r.changes, []);
 
 // The PIR is deleted from HA altogether.
