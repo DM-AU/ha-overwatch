@@ -257,10 +257,19 @@
         ${button("ack", `<ha-icon icon="mdi:check"></ha-icon>`, "", "", "Acknowledge: hide this on every dashboard until the next trigger")}</div>`;
     }
 
+    // After an update Home Assistant serves the new card at once, but knows new actions only after a restart.
+    _missing(service) {
+      const known = this._hass.services;
+      if (!known || known.ha_overwatch?.[service]) return false;
+      this.dispatchEvent(new CustomEvent("hass-notification", { bubbles: true, composed: true,
+        detail: { message: "Overwatch was updated. Restart Home Assistant once to use this button." } }));
+      return true;
+    }
+
     // Fades the notice out here at once; Home Assistant's answer then clears it on every dashboard.
     async _acknowledge(btn, id) {
       const at = this._hass.states[id]?.attributes.last_triggered?.at;
-      if (!at || this._acked.get(id) === at) return;
+      if (!at || this._acked.get(id) === at || this._missing("acknowledge_trigger")) return;
       const showAgain = () => { if (this._acked.get(id) === at) { this._acked.delete(id); this._render(); } };
       this._acked.set(id, at);
       btn.closest(".last").classList.add("gone");
@@ -316,6 +325,7 @@
         stop:   ["ha_overwatch", "stop_alarm_timer"],
         stay:   ["ha_overwatch", "stay_disarmed"],
       }[act];
+      if (domain === "ha_overwatch" && this._missing(service)) return;
       // Plus buttons stay usable, so time can be added with quick taps. The others wait for the alarm to answer.
       const before = this._hass.states[id];
       let done;

@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.36.73] - 2026-12-23
+## [0.05.36.74] - 2026-12-23
 
 After this update, reload every dashboard. One that still runs the old version keeps adding devices by itself.
 
@@ -18,6 +18,11 @@ After this update, reload every dashboard. One that still runs the old version k
 
 ### Removed
 - The Sync button in the Zone Editor. New devices show up without it.
+
+## [0.05.36.73] - 2026-12-23
+
+### Fixed
+- Alarm card in Home Assistant: a button that needs a restart of Home Assistant after an update showed "Action ... not found". It now says to restart Home Assistant once.
 
 ## [0.05.36.72] - 2026-12-23
 
