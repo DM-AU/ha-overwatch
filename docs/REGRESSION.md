@@ -115,6 +115,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Choosing another HA area for a zone asks whether to remove the old area's devices, and Cancel keeps them
 - [ ] The Automation Editor opens at once and lists every Overwatch automation A to Z with the right ON or OFF; after saving one, the list shows the change; your own HA automations are not listed or changed
 - [ ] Automation Editor: ON/OFF turns the automation off and on in Home Assistant (check it in HA); one turned off in HA shows OFF
+- [ ] Automation Editor: an automation whose light does not answer names that light, why and what to check; one stopped by a condition shows no warning and says which condition
+- [ ] Automation Editor on a phone: nothing runs off the right edge, in the list or in an open automation
 
 ## Security and access
 

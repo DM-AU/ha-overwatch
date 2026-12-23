@@ -4,11 +4,11 @@
  * server's shared helpers and state; handle() returns true when it answered the request. */
 const S = require("../core/shared");
 let ctx;
-let buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations;
+let automationProblems, buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, readBody, saveAlarms, setManagedAutomationEnabled, syncAlarmResponseAutomations;
 
 function init(c) {
   ctx = c;
-  ({ buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, loadAutomationErrors, readBody, saveAlarms, saveAutomationErrors, setManagedAutomationEnabled, syncAlarmResponseAutomations } = c);
+  ({ automationProblems, buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, readBody, saveAlarms, setManagedAutomationEnabled, syncAlarmResponseAutomations } = c);
 }
 
 // What the dashboards poll: timers, alarms that are Pending or Triggered, and undismissed notices.
@@ -207,7 +207,7 @@ catch (e) { err(res, e.message, 500); }
 return true;
 }
 
-if (pathname === "/ow/automation-errors/ack" && req.method === "POST") { try { const body = await readBody(req); const now = new Date().toISOString(); const ids = new Set((body?.ids || []).map(String)); const owId = String(body?.ow_id || ""); const all = body?.all === true; const entries = loadAutomationErrors().map(e => { const match = all || ids.has(String(e.id || "")) || (owId && (e.ow_id === owId || e.ha_entity_id === owId || e.ow_name === owId)); return match ? { ...e, acknowledged:true, acknowledged_at:now } : e; }); saveAutomationErrors(entries); json(res, { ok:true, acknowledged: entries.filter(e => e.acknowledged === true).length }); } catch (e) { err(res, e.message); } return true; }
+if (pathname === "/ow/automation-errors/ack" && req.method === "POST") { try { json(res, { ok:true, cleared: automationProblems.clear(await readBody(req) || {}) }); } catch (e) { err(res, e.message); } return true; }
 if (pathname === "/ow/set-automation-enabled" && req.method === "POST") { try { const body = await readBody(req); const owId = String(body?.ow_id || body?.id || ""); const owName = String(body?.ow_name || body?.name || ""); if (!owId) { err(res, "ow_id required", 400); return true; } json(res, await setManagedAutomationEnabled(owId, owName, body?.enabled !== false)); } catch (e) { err(res, e.message, 500); } return true; }
 
 if (pathname === "/ow/alarms/responses/sync" && req.method === "POST") {

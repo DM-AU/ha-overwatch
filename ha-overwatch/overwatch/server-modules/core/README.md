@@ -38,7 +38,8 @@
 | `live-camera.js` | The camera a phone plays live: the low-res one when there is one, started as the notification goes out, and the camera that shows an alert's picture first (D-064) |
 | `notify-buttons.js` | What a pressed notification button does, and when it is refused |
 | `alarm-pictures.js` | Which cameras a zone has, and saving a small picture of one in HA's media folder, for alarm messages |
-| `automation-monitor.js` | Automation trace and error monitor, the access policy sets |
+| `automation-monitor.js` | Starts the check for automation problems, the access policy sets |
+| `automation-problems.js` | What went wrong in an automation, in plain English, from Home Assistant's traces (D-077). No file or network access of its own |
 | `http-server.js` | The route context, the HTTP request handler, static files, `listen`, the custom component writer |
 | `ha-listener.js` | The server-side HA state listener, the switch cascade, the browser WebSocket proxy |
 | `alarm-responses.js` | Managed alarm response automations, automation action controls. Saving alarms sends HA only the automations that differ from its own file |

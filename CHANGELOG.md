@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.95] - 2026-12-24
+### Changed
+- The Automation Editor says what went wrong in plain English: which device did not do what it was asked, why, what to check, how often it happened and whether it has worked since. When Home Assistant only says that one of several lights did not answer, Overwatch works out which. The original message is under Technical details.
+- Each automation shows when it last ran and what came of it. If a condition stopped it, it says which one, for example that someone was still home.
+- Clear forgets a problem until it happens again. A problem also goes by itself after a day of working, or after 7 days without happening.
+### Fixed
+- An automation that did nothing because a condition was not met was counted as an error. It is normal and no longer listed. The old error log is discarded.
+- Problems show within about a minute. They were read from a file Home Assistant writes only when it shuts down, so new ones were missed and old ones looked current.
+- On a phone the Automation Editor's list, buttons and Diagnostics fit the screen, and names are no longer cut off.
+
 ## [0.05.36.94] - 2026-12-23
 ### Added
 - Alarm editor: "What it reacts to" replaces "What sets it off" (D-076). For each kind of detection (person, animal, vehicle, motion, door, window, smoke, gas) choose Alarm, Report or Nothing while its zone is Armed, and Report or Nothing while it is Disarmed. Report tells people without setting off the alarm: no Triggered state, sirens, lights or critical sound.

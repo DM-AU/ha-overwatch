@@ -142,6 +142,7 @@ function startHAListener() {
       return;
     }
     if (msg.type === "event" && RUN_EVENTS[msg.event?.event_type]) {
+      S.automationsRan = true;
       who.onRun(RUN_EVENTS[msg.event.event_type], msg.event.data?.name || msg.event.data?.entity_id, msg.event.context);
       return;
     }
