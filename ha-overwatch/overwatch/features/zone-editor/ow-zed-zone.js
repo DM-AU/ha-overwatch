@@ -33,16 +33,7 @@ function zedBindZone(selectedZone) {
       }
       const newName = (selectedZone.name || '').trim();
       if (newName && newName !== _zoneOrigName) {
-        // Re-push all OW automations so entity IDs reflect the new slug
-        if (window.OW_Automations?.repushAll) {
-          window.OW_Automations.repushAll().then(() =>
-            logEvent("ok", `Automations updated for renamed zone "${newName}".`, "system")
-          );
-        } else {
-          logEvent("warn",
-            `Zone renamed to "${newName}". Re-open Automation Editor and re-save any automations referencing this zone.`,
-            "system");
-        }
+        // The server updates the automations that use it (automation-sync.js).
         _zoneOrigName = newName;
         // The renamed zone's new HA switch starts armed or disarmed as the old one was:
         // the server tells the integration (#60), so nothing to send from here.

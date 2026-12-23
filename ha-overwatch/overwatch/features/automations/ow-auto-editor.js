@@ -58,11 +58,12 @@ function renderList() {
     await AU.loadFromHA(); await AU.loadHAEntities(); await AU.loadAutomationErrors(); renderList();
   };
   AU._panelEl.querySelector('#owAutoExportAllBtn').onclick=async()=>{
-    if(!confirm(`Export / re-save all ${AU._automations.length} HA-Overwatch automation(s) back to Home Assistant?`)) return;
+    const edited=AU._automations.filter(x=>x.draft._edited_in_ha).map(x=>x.draft.name), list=AU._automations.filter(x=>!x.draft._edited_in_ha);
+    if(!confirm(`Export / re-save ${list.length} HA-Overwatch automation(s) back to Home Assistant?${edited.length?`\n\nLeft out, because Home Assistant has a different version: ${edited.join(', ')}. Open and save one to replace that version.`:''}`)) return;
     const btn=AU._panelEl.querySelector('#owAutoExportAllBtn');
     if(btn){btn.disabled=true;btn.textContent='Exporting…';}
     let ok=0, failed=[];
-    for (const item of AU._automations) {
+    for (const item of list) {
       const result = await AU.pushToHA(item.draft);
       if (result?.ok === false) failed.push(`${item.draft.name}: ${result.detail||'failed'}`);
       else ok++;
@@ -119,17 +120,12 @@ ${err.message}`);
 function actionDevices(a) {
   const out = new Set();
   const add = id => { if (typeof id === 'string' && id) out.add(id); };
-  [a.entity_ids, a.entity_ids_zone, a.entity_ids_other].forEach(l => (l || []).forEach(add));
+  if (['light', 'siren', 'camera'].includes(a.type)) AU.stepDevices(a).forEach(add);
+  else if (a.type === 'arm') { AU.stepZones(a).forEach(z => add(`switch.overwatch_zone_${AU.nameSlug(z.name) || z.id}`)); AU.stepView(a).other.forEach(add); }
+  else (a.entity_ids || []).forEach(add);
+  [a.entity_ids_other, a.entity_ids_extra].forEach(l => (l || []).forEach(add));
   add(a.entity_id);
   (a.alarm_ids || []).forEach(id => add('alarm:' + id));
-  const key = { light: 'lights', siren: 'sirens', camera: 'cameras', camera_view: 'cameras' }[a.type];
-  if (key) {
-    const zs = AU.zones(), floors = (AU.ow().floors || []), first = floors[0]?.id;
-    const zoneIds = new Set(a.zone_ids || []);
-    (a.group_ids || []).forEach(gid => (AU.groups().find(g => g.id === gid)?.zone_ids || []).forEach(z => zoneIds.add(z)));
-    (a.floor_ids || []).forEach(fid => zs.forEach(z => { if (z.floor_id === fid || (!z.floor_id && fid === first)) zoneIds.add(z.id); }));
-    zoneIds.forEach(zid => (zs.find(z => z.id === zid)?.[key] || []).forEach(add));
-  }
   return out;
 }
 const actionVerb = a => a.type === 'notify' ? 'notify' : String(a.service || 'turn_on').replace(/_/g, ' ');
@@ -181,7 +177,8 @@ function autoCard(a, parseErr, runtimeErrors = []) {
   const enabled=a.enabled!==false, runtimeCount=runtimeErrors.length, latest=runtimeErrors[0], hasIssue=!!parseErr||runtimeCount>0;
   const parts=[a.triggers?.length&&`${a.triggers.length} trigger${a.triggers.length>1?'s':''}`,a.conditions?.length&&`${a.conditions.length} condition${a.conditions.length>1?'s':''}`,a.actions?.length&&`${a.actions.length} action${a.actions.length>1?'s':''}`].filter(Boolean);
   const sub=parseErr?`⚠ ${AU.escH(parseErr.warnings[0]||'Parse error')}`:runtimeCount?`⚠ ${AU.escH(latest.title)}${runtimeCount>1?`, and ${runtimeCount-1} more`:''} · ${AU.escH(AU.formatErrorTime(latest.last_at))}`:(parts.join(' · ')||'Empty');
-  return `<div data-auto-edit="${AU.escH(a.id)}" style="background:rgba(255,255,255,0.03);border:1px solid ${hasIssue?'rgba(255,149,0,0.35)':`rgba(255,255,255,${enabled?'0.08':'0.04'})`};border-radius:10px;padding:13px 15px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:12px;opacity:${enabled?1:0.5};transition:background 0.12s;" onmouseenter="this.style.background='rgba(255,255,255,0.055)'" onmouseleave="this.style.background='rgba(255,255,255,0.03)'"><div style="width:30px;height:30px;border-radius:7px;flex-shrink:0;background:${hasIssue?'rgba(255,149,0,0.16)':enabled?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};display:flex;align-items:center;justify-content:center;">${hasIssue?'<span style="font-size:var(--text-main);">⚠</span>':`<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="${enabled?'#4db8ff':'#555'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}</div><div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:var(--text-small);overflow-wrap:anywhere;">${AU.escH(a.name||'Unnamed')}</div><div style="font-size:var(--text-note);color:${parseErr?'#ff6b6b':runtimeCount?'#ffcc66':'#555'};margin-top:2px;overflow-wrap:anywhere;">${sub}</div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-auto-tog="${AU.escH(a.id)}" title="${enabled?'Disable in HA':'Enable in HA'}" style="background:${enabled?'rgba(52,199,89,0.18)':'rgba(255,255,255,0.06)'};border:1px solid ${enabled?'rgba(52,199,89,0.45)':'rgba(255,255,255,0.12)'};color:${enabled?'#34c759':'#999'};border-radius:6px;padding:3px 9px;font-size:var(--text-note);font-weight:700;cursor:pointer;">${enabled?'ON':'OFF'}</button><button data-auto-copy="${AU.escH(a.id)}" title="Copy to a new automation" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ddd;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">⧉</button><button data-auto-del="${AU.escH(a.id)}" style="background:rgba(255,59,48,0.12);border:1px solid rgba(255,59,48,0.25);color:#ff453a;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">🗑</button></div></div>`;
+  const edited=a._edited_in_ha?`<div data-auto-edited style="font-size:var(--text-note);color:#ffcc66;margin-top:2px;">Home Assistant has a different version: changed there, or saved by an older Overwatch. Zones and devices added later do not join it until you open and save it here.</div>`:'';
+  return `<div data-auto-edit="${AU.escH(a.id)}" style="background:rgba(255,255,255,0.03);border:1px solid ${hasIssue?'rgba(255,149,0,0.35)':`rgba(255,255,255,${enabled?'0.08':'0.04'})`};border-radius:10px;padding:13px 15px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:12px;opacity:${enabled?1:0.5};transition:background 0.12s;" onmouseenter="this.style.background='rgba(255,255,255,0.055)'" onmouseleave="this.style.background='rgba(255,255,255,0.03)'"><div style="width:30px;height:30px;border-radius:7px;flex-shrink:0;background:${hasIssue?'rgba(255,149,0,0.16)':enabled?'rgba(0,100,210,0.2)':'rgba(255,255,255,0.05)'};display:flex;align-items:center;justify-content:center;">${hasIssue?'<span style="font-size:var(--text-main);">⚠</span>':`<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="${enabled?'#4db8ff':'#555'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`}</div><div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:var(--text-small);overflow-wrap:anywhere;">${AU.escH(a.name||'Unnamed')}</div><div style="font-size:var(--text-note);color:${parseErr?'#ff6b6b':runtimeCount?'#ffcc66':'#555'};margin-top:2px;overflow-wrap:anywhere;">${sub}</div>${edited}</div><div style="display:flex;gap:5px;flex-shrink:0;"><button data-auto-tog="${AU.escH(a.id)}" title="${enabled?'Disable in HA':'Enable in HA'}" style="background:${enabled?'rgba(52,199,89,0.18)':'rgba(255,255,255,0.06)'};border:1px solid ${enabled?'rgba(52,199,89,0.45)':'rgba(255,255,255,0.12)'};color:${enabled?'#34c759':'#999'};border-radius:6px;padding:3px 9px;font-size:var(--text-note);font-weight:700;cursor:pointer;">${enabled?'ON':'OFF'}</button><button data-auto-copy="${AU.escH(a.id)}" title="Copy to a new automation" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#ddd;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">⧉</button><button data-auto-del="${AU.escH(a.id)}" style="background:rgba(255,59,48,0.12);border:1px solid rgba(255,59,48,0.25);color:#ff453a;border-radius:6px;padding:3px 7px;font-size:var(--text-note);cursor:pointer;">🗑</button></div></div>`;
 }
 
 function loadingState() {
@@ -214,18 +211,13 @@ function automationTriggerEntityPreview(auto) {
   const ids = [];
   (auto?.triggers || []).forEach(t => {
     if (t.type === 'zone' || t.type === 'zone_arm') {
-      const isArm = t.type === 'zone_arm';
-      (t.group_ids || []).forEach(gid => {
-        if (OW_GroupFloors.isPart(AU.home(), gid)) return;   // its zones are in zone_ids
-        const g = AU.groups().find(x => x.id === gid);
-        const slug = AU.nameSlug(g?.name || gid);
-        ids.push(isArm ? `switch.overwatch_zone_group_${slug}` : `binary_sensor.overwatch_zone_group_${slug}_triggered`);
+      AU.stepZones(t).forEach(z => {
+        const slug = AU.nameSlug(z.name) || z.id;
+        ids.push(t.type === 'zone_arm' ? `switch.overwatch_zone_${slug}` : `binary_sensor.overwatch_zone_${slug}_triggered`);
       });
-      (t.zone_ids || []).forEach(zid => {
-        const z = AU.zones().find(x => x.id === zid);
-        const slug = AU.nameSlug(z?.name || zid);
-        ids.push(isArm ? `switch.overwatch_zone_${slug}` : `binary_sensor.overwatch_zone_${slug}_triggered`);
-      });
+      ids.push(...(t.device_ids || []));
+    } else if (t.type === 'sensor' || t.type === 'door') {
+      ids.push(...AU.stepDevices(t));
     } else if (t.type === 'alarm') {
       const panel = ['partial', 'arming', 'pending'].includes(t.event), onOff = ['enabled', 'disabled'].includes(t.event);
       const domain = panel ? 'alarm_control_panel' : onOff ? 'switch' : 'binary_sensor';
@@ -432,13 +424,11 @@ function renderEditor() {
   AU._draft.conditions.forEach(c=>AU.wireConditionFields(c));
   AU._draft.actions.forEach(a=>AU.wireActionFields(a));
   AU._panelEl.querySelectorAll('[data-entity-autocomplete]').forEach(w=>AU.bindEntityAutocomplete(w));
-  // Set indeterminate state on parent checkboxes after all wiring is done
-  requestAnimationFrame(()=>AU.updateIndeterminateStates(AU._panelEl));
-
   AU._panelEl.querySelector('#owAutoBackBtn').onclick=()=>{AU._editing=null;AU._draft=null;renderList();};
   AU._panelEl.querySelector('#owAutoSaveBtn').onclick=async()=>{
     if(!AU._draft.name.trim()){alert('Please enter an automation name.');return;}
-    const full={...AU._draft,name:AU._draft.name.trim()};
+    if(AU._draft._edited_in_ha&&!confirm('Home Assistant has a different version of this automation. If someone changed it in Home Assistant itself, saving here replaces those changes with what is shown in this editor. Save?'))return;
+    const full={...AU._draft,name:AU._draft.name.trim()};delete full._edited_in_ha;
     const saveBtn=AU._panelEl.querySelector('#owAutoSaveBtn');
     if(saveBtn){saveBtn.textContent='Saving…';saveBtn.disabled=true;}
     const result=await AU.pushToHA(full);

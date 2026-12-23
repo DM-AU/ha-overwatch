@@ -47,7 +47,7 @@ function draftFor(st, zoneList) {
   d.triggers = [{ id: id(), type: 'zone', zone_ids: ids, group_ids: [], event: 'triggered', for_duration: null, trigger_filters: { ...st.filters } }];
   d.conditions = st.when === 'any' ? [] : [{ id: id(), type: 'zone_arm', zone_ids: ids, group_ids: [], state: st.when }];
   const action = { id: id(), type: kind.type, entity_ids: [], floor_ids: [], group_ids: [], zone_ids: ids, service: 'turn_on' };
-  if (kind.type === 'light') Object.assign(action, { entity_ids_zone: [], entity_ids_other: [] });
+  if (kind.type === 'light') Object.assign(action, { entity_ids_other: [] });
   // The same start as "+ Notify" in the editor: nobody picked yet, a Disarm button on the phone.
   if (kind.type === 'notify') Object.assign(action, { target: '', title: '', message: 'HA-Overwatch: Zone triggered.', zone_ids: [], phone: { ...OW_NotifyOptions.defaults(), buttons: ['disarm_zone'] } });
   AU.normaliseActionControls(action);
@@ -134,7 +134,7 @@ function smokeZones() {
 // A zone is looked after when an automation reacts to its smoke or gas without needing it Armed.
 function smokeCovered(z) {
   return AU._automations.some(({ draft: d }) => d && d.enabled !== false
-    && (d.triggers || []).some(t => t.type === 'zone' && (t.zone_ids || []).includes(z.id) && (t.trigger_filters?.smoke !== false || t.trigger_filters?.gas !== false))
+    && (d.triggers || []).some(t => t.type === 'zone' && AU.stepZones(t).some(x => x.id === z.id) && (t.trigger_filters?.smoke !== false || t.trigger_filters?.gas !== false))
     && !(d.conditions || []).some(c => c.type === 'zone_arm' || c.type === 'alarm'));
 }
 const awayAlarm = () => (AU._alarms || []).find(a => a.role === 'away');

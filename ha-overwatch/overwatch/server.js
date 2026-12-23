@@ -33,7 +33,7 @@ S.APP_DIR  = __dirname;                          // static files (app.js, style.
 S.DATA_DIR = process.argv[3] || __dirname;       // persistent data (config, zones, img)
 S.SERVER_BUILD_ID = Date.now();                  // unique per server start — triggers client reload
 S.dataVersion = Date.now();                        // bumped on every data write — triggers client data refresh
-function bumpDataVersion() { S.dataVersion = Date.now(); }
+function bumpDataVersion() { S.dataVersion = Date.now(); S.homeChanged?.(); }
 
 /* ─── ACCESS CONTROL (server-modules/auth.js) ─────────────────────── */
 const { createAuth, ipAllowed } = require("./server-modules/auth");
@@ -167,6 +167,7 @@ require("./server-modules/core/http-server");
 require("./server-modules/core/ha-listener");
 require("./server-modules/core/alarm-responses");
 require("./server-modules/core/automation-builder");
+require("./server-modules/core/automation-sync");
 require("./server-modules/core/ha-email");
 require("./server-modules/core/device-changes");
 require("./server-modules/core/device-inbox");

@@ -9,12 +9,13 @@ Loaded by `index.html` as classic scripts, in this order (the camera wall does n
 | File | Contents |
 | --- | --- |
 | `ow-auto-core.js` | State, helpers, trigger filters, zone and group status, HA entity and service discovery, zone and group device helpers, storage and HA sync (`loadFromHA`, `pushToHA`, `deleteFromHA`), drafts, panel mount, open and close |
+| `ow-auto-scope.js` | What is ticked in a step's tree (`OW_StepScope`, pure) and the wiring of its boxes, `AU.wireStepScope` |
 | `ow-auto-editor.js` | List view and editor view |
 | `ow-auto-triggers.js` | Trigger cards and the zone and group selector |
 | `ow-auto-conditions-actions.js` | Condition cards and action cards |
 | `ow-auto-device-tree.js` | Floor, group, zone and device tree for light and camera actions, and field wiring for triggers, conditions and actions |
 | `ow-auto-templates.js` | The Templates form (#21) |
-| `ow-auto-widgets.js` | Shared widgets, partial checkbox states, styles, search, start-up and the public `window.OW_Automations` object. Must load last |
+| `ow-auto-widgets.js` | Shared widgets, styles, search, start-up and the public `window.OW_Automations` object. Must load last |
 
 ## Opening
 
@@ -22,7 +23,11 @@ Loaded by `index.html` as classic scripts, in this order (the camera wall does n
 
 ## Alarms (D-051)
 
-`ALARM_STATES` in `ow-auto-core.js` lists the states offered for alarm triggers (`event`) and conditions (`state`); the server's `alarm-responses.js` turns each into HA entities (`_alarmStateTrigger`, `_alarmConditionTemplate`). Add a state in both. The Arm/Disarm action stores alarms in `alarm_ids` and zone and group switches in `entity_ids`; `_armActionFor` joins them. `scripts/test-automation-alarms.js` checks what is generated.
+`ALARM_STATES` in `ow-auto-core.js` lists the states offered for alarm triggers (`event`) and conditions (`state`); the server's `alarm-responses.js` turns each into HA entities (`_alarmStateTrigger`, `_alarmConditionTemplate`). Add a state in both. The Arm/Disarm action stores alarms in `alarm_ids` and floors, groups and zones as below; `_automationActionCall` joins them. `scripts/test-automation-alarms.js` checks what is generated.
+
+## What is ticked (D-078)
+
+Every tree of floors, groups, zones and devices stores what was ticked in `floor_ids`, `group_ids`, `zone_ids` and `device_ids`. The boxes carry their id in a data attribute; `AU.wireStepScope(root, step, attrs)` ticks, half-ticks and stores them, so a card only draws the rows. Read a step with `AU.stepZones(step)` and `AU.stepDevices(step)`, not from its lists: a step saved before D-078 has `entity_ids_zone` or `entity_ids` instead, which `OW_StepScope.view` understands. The server keeps Home Assistant's copy right (`core/automation-sync.js`), so nothing is sent again from here. The camera view tree still stores Overwatch's own camera switches, which act on whatever is in them. Tests: `scripts/test-step-scope.js`, `scripts/test-automation-sync.js`.
 
 ## How the parts share state
 
@@ -33,7 +38,7 @@ Each file is wrapped in its own function so nothing leaks into the page's global
 
 When you move or add a function that another file needs, add it to that list at the top of its file.
 
-The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close`, `searchAutomations`, `repushAll`, `refreshEntityCache`), used by `app.js` and `features/zone-editor/`.
+The only public entry point is `window.OW_Automations` (`toggle`, `open`, `close`, `searchAutomations`, `refreshEntityCache`), used by `app.js` and `features/zone-editor/`.
 
 Copying (#22): `copyDraft()` in `ow-auto-editor.js` clones an automation with new ids for it and every step, and opens it as a new one.
 

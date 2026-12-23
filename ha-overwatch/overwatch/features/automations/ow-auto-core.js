@@ -422,6 +422,7 @@ async function loadFromHA({ keepOnError = false } = {}) {
         AU._parseErrors.push({ id:draft.id, name:draft.name, warnings });
         ow().logEvent?.('warn', `[AutoEditor] "${draft.name}" has parse warnings: ${warnings.join('; ')}`, 'automation');
       }
+      draft._edited_in_ha = !!ha.ow_edited;
       return { draft, warnings, ha_id: ha.id };
     });
     // Update sidebar badge
@@ -582,12 +583,12 @@ function newDraft() { return {id:uid(),name:'',enabled:true,triggers:[],conditio
 
 function addTrigger(type) {
   const defaults = {
-    zone:     {zone_ids:[],group_ids:[],event:'triggered',for_duration:null,trigger_filters:defaultTriggerFilters()},
-    zone_arm: {zone_ids:[],group_ids:[],state:'armed',for_duration:null},
+    zone:     {floor_ids:[],group_ids:[],zone_ids:[],device_ids:[],event:'triggered',for_duration:null,trigger_filters:defaultTriggerFilters()},
+    zone_arm: {floor_ids:[],group_ids:[],zone_ids:[],state:'armed',for_duration:null},
     person:   {entity_ids:[],state:'home',for_duration:null},
     device:   {entity_ids:[],state:'home',for_duration:null},
-    sensor:   {entity_ids:[],state:'on',for_duration:null},
-    door:     {entity_ids:[],state:'on',for_duration:null},
+    sensor:   {floor_ids:[],group_ids:[],zone_ids:[],device_ids:[],state:'on',for_duration:null},
+    door:     {floor_ids:[],group_ids:[],zone_ids:[],device_ids:[],state:'on',for_duration:null},
     entity:   {entity_id:'',to:'on',for_duration:null},
     alarm:    {alarm_ids:[],event:'triggered_armed',for_duration:null},
   };
@@ -598,7 +599,7 @@ function addCondition(type) {
   const defaults = {
     time:   {time_mode:'manual',after:'00:00',before:'23:59',time_entity:''},
     entity: {entity_id:'',state:'on'},
-    zone_arm: {zone_ids:[],group_ids:[],state:'armed'},
+    zone_arm: {floor_ids:[],group_ids:[],zone_ids:[],state:'armed'},
     alarm: {alarm_ids:[],state:'enabled'},
     person: {entity_ids:[],state:'home'},
     device: {entity_ids:[],state:'home'},
@@ -629,7 +630,9 @@ function normaliseActionControls(a) {
 }
 function actionEntityCount(a) {
   const ids = new Set();
-  ['entity_ids','entity_ids_zone','entity_ids_other','entity_ids_extra'].forEach(k => (a[k]||[]).forEach(id=>ids.add(id)));
+  if (['light','siren','camera'].includes(a.type)) AU.stepDevices(a).forEach(id=>ids.add(id));
+  else (a.entity_ids||[]).forEach(id=>ids.add(id));
+  ['entity_ids_other','entity_ids_extra'].forEach(k => (a[k]||[]).forEach(id=>ids.add(id)));
   if (a.entity_id) ids.add(a.entity_id);
   if (a.target) ids.add(a.target);
   return ids.size;
@@ -649,10 +652,10 @@ function actionTurnOffText(a) {
   if (mode === 'conditions') return `Turn OFF when selected conditions are met for ${a.clear_for || '00:00:00'}`;
   return 'Do not turn off automatically';
 }
-// "Arm 1 alarm and 3 zones or groups"
+// "Arm 1 alarm and 3 zones"
 function armSummary(a) {
-  const alarms = (a.alarm_ids || []).length, zones = new Set(a.entity_ids || []).size;
-  const what = [alarms && `${alarms} alarm${alarms === 1 ? '' : 's'}`, zones && `${zones} zone${zones === 1 ? '' : 's'} or group${zones === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || (a.entity_id ? 'alarm' : 'nothing yet');
+  const alarms = (a.alarm_ids || []).length, all = AU.stepView(a).other.includes('switch.overwatch_zone_master'), zones = AU.stepZones(a).length;
+  const what = [alarms && `${alarms} alarm${alarms === 1 ? '' : 's'}`, all ? 'all zones' : zones && `${zones} zone${zones === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || (a.entity_id ? 'alarm' : 'nothing yet');
   return `${a.service === 'turn_off' || a.service === 'alarm_disarm' ? 'Disarm' : a.service === 'toggle' ? 'Toggle' : 'Arm'} ${what}`;
 }
 // A Notify action's settings (D-053). One made before that has only a target, and sends the words.

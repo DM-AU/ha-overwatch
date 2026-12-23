@@ -112,6 +112,8 @@ function startHAListener() {
     S.refetchHARegistry();
     // Once everything above has arrived.
     setTimeout(() => S.updateAlarmResponseAutomations().catch(e => console.warn("[OW-AlarmResponse] update failed:", e.message)), 60000);
+    S.noteAutomationHome();
+    S.homeChanged(60000);   // changed while HA was away
   }
 
   function handleMsg(msg) {

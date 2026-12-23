@@ -99,6 +99,6 @@ const OW_AlarmMembers = (() => {
     store(mem, floors, groups, type === "all" ? [] : zones);
   }
 
-  return { covered, state, isAll, set: (mem, home, type, id, on) => (on ? add : remove)(mem, home, type, id) };
+  return { covered, state, isAll, zonesOf, set: (mem, home, type, id, on) => (on ? add : remove)(mem, home, type, id) };
 })();
 if (typeof module !== "undefined") module.exports = OW_AlarmMembers;
