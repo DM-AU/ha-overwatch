@@ -187,6 +187,11 @@
 .zp-arm-row button { flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid #50545a; background: #26292c; color: #fff; font-size: var(--text-main); font-weight: 700; font-family: inherit; cursor: pointer; }
 #zpArm[aria-pressed="true"] { border-color: #ff6b61; background: #8e1f19; }
 #zpDisarm[aria-pressed="true"] { border-color: #32d74b; background: #1c5a2a; }
+/* Disarm for a while (#83) */
+.zp-zone-timer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+.zp-zone-timer-left { flex: 1; min-width: 0; font-size: var(--text-small); color: #c4c8cc; font-variant-numeric: tabular-nums; }
+.zp-zone-timer-left b { color: #32d74b; }
+.zp-zone-timer button { min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #50545a; background: #26292c; color: #fff; font-size: var(--text-small); font-weight: 600; font-family: inherit; cursor: pointer; }
 .ow-alarm-notice.open { border-left-color: #ff9f0a; background: rgba(255,159,10,0.08); }
 .ow-arm-check { width: min(432px, calc(100vw - 32px)); max-height: calc(100vh - 32px); box-sizing: border-box; padding: 22px; border: 1px solid #3a3d41; border-radius: 14px; background: #0e0e0e; color: #fff; }
 .ow-arm-check::backdrop { background: rgba(0,0,0,0.7); }

@@ -5,6 +5,7 @@ const http    = require("http");
 const { createHAConnection } = require("../ha-connection");
 const { createAlarmRules } = require("./alarm-rules");
 const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
+const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
 const { createZoneTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
@@ -214,6 +215,9 @@ function startHAListener() {
     getState: switchState,
     onCommand: (alarm, on, person) => {
       alarmTimers.onCommand(alarm.id);
+      // Arming or disarming an alarm is newer than a zone's own timer (#83).
+      const covered = new Set(alarm.zones);
+      S.zoneTimers?.onCommand(S.loadZones().filter(z => covered.has(zoneSwitch(z))).map(z => z.id));
       S.noteAlarmCommand(alarm.id, on, person);
     },
     write: (entityIds, on) => {
@@ -240,6 +244,20 @@ function startHAListener() {
   });
   S.alarmTimers = alarmTimers;
   setInterval(() => who.during({ by: "by the alarm's timer", sure: true }, alarmTimers.tick), TICK_MS);
+
+  // Zone timers: disarm one zone for a while (zone-timers.js, #83, D-066).
+  const zoneTimersFile = jsonFile("zone_timers.json");
+  const zoneTimers = createZoneTimers({
+    findZone: id => { const z = S.loadZones().find(z => z.id === id); return z ? { id: z.id, name: z.name, entity: zoneSwitch(z) } : null; },
+    stateOf: switchState,
+    setZone: (zone, on) => callHASwitch([zone.entity], on),
+    connected: () => S.haListenerConnected,
+    load: () => { const saved = zoneTimersFile.load(); return Array.isArray(saved) ? saved : []; },
+    save: zoneTimersFile.save,
+    log: text => console.log(`[HA-Overwatch] ${text}`),
+  });
+  S.zoneTimers = zoneTimers;
+  setInterval(() => who.during({ by: "by the zone's timer", sure: true }, zoneTimers.tick), TICK_MS);
 
   // Pause when someone goes out (alarm-pause.js, D-047).
   const alarmPause = createAlarmPause({

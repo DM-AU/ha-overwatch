@@ -55,6 +55,7 @@ node scripts/test-cam-order.js
 
 echo "== Zone rename tests"
 node scripts/test-zone-rename.js
+node scripts/test-zone-timers.js
 
 echo "== HA area filter tests"
 node scripts/test-ha-filters.js

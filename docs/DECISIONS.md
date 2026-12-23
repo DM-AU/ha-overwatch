@@ -154,6 +154,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-070 A zone has one device list** (2026-12-23, the owner approved a mock-up). The Zone Editor shows one row for each Home Assistant device in place of a tab for each kind, because a camera with its detections is one thing to a person. A device from the zone's area is used or ignored with a switch and cannot be removed, since it would only come back as waiting; one added by hand is removed. A part can be switched by itself. What "You decide" asks about is not listed twice. What a zone stores is unchanged: the same five lists and the ghosted entities.
 
+**D-073 A zone can be disarmed for a while** (2026-12-23, issue #83). Each zone can have one timer, like an alarm's (D-041): starting it disarms the zone, and when it ends the add-on arms the zone again. It is kept in `config/zone_timers.json`, so it survives a restart, and it does nothing while Home Assistant is not connected or the zone's switch has no state. Arming the zone, or an alarm that covers it, by hand, automation or HA cancels the timer instead of letting it run on. A step is at most 24 hours and a timer at most 7 days. It uses the same allow-list and PIN as disarming the zone.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

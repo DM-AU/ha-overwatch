@@ -5,6 +5,7 @@ Run on the live system after each update. Always run the first three groups; run
 ## Alarms and zones
 
 - [ ] Arming a small alarm while a larger one covering the same zones is Disarmed: the small one shows Armed, the larger stays Disarmed, and a trigger runs the small alarm's "while armed" actions
+- [ ] Zone pop-up "Disarm for 15 min" disarms the zone, shows "Arms again in" on every dashboard and in the status overlay, and the zone arms itself when it ends; "Arm now" arms it, ∞ keeps it Disarmed, and arming the zone by hand cancels the timer
 - [ ] Two Armed alarms sharing a zone: disarming that zone makes both Partial; arming it again makes both Armed
 - [ ] Two Armed alarms sharing zones: disarming one disarms its zones and leaves the other Partial
 - [ ] Turning on a Partial alarm in HA arms its Disarmed zones (after HA has restarted once on this version)
