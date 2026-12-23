@@ -35,6 +35,7 @@ function renderList() {
         <button id="owAutoCloseBtn" style="${AU.btnStyle('rgba(255,255,255,0.08)','rgba(255,255,255,0.05)',true)}">✕ Close</button>
       </div>
     </div>
+    ${!AU._listSearch && AU._loadedOnce && AU.suggestionsHtml ? AU.suggestionsHtml() : ''}
     <div style="padding:10px 20px 0;flex-shrink:0;">
       <div style="position:relative;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:0.4;"><circle cx="11" cy="11" r="7" stroke="white" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
@@ -49,6 +50,7 @@ function renderList() {
   AU._panelEl.querySelector('#owAutoNewBtn').onclick=()=>{AU._editing='new';AU._draft=AU.newDraft();AU._collapsedSteps={};renderEditor();};
   AU._panelEl.querySelector('#owAutoCloseBtn').onclick=AU.close;
   const tplBtn=AU._panelEl.querySelector('#owAutoTplBtn'); if(tplBtn) tplBtn.onclick=()=>AU.openTemplates();
+  AU.bindSuggestions?.(AU._panelEl);
   AU._panelEl.querySelector('#owAutoRefreshBtn').onclick=async()=>{
     const btn=AU._panelEl.querySelector('#owAutoRefreshBtn'); if(btn)btn.textContent='Importing…';
     await AU.loadFromHA(); await AU.loadHAEntities(); await AU.loadAutomationErrors(); renderList();
