@@ -112,7 +112,11 @@ function createAlarmTriggers(deps) {
     if (changed) save();
   }
 
-  function dismiss(id) { if (notices.delete(id)) save(); }
+  // at: the trigger that was on screen, if known, so that a newer one nobody has seen stays.
+  function dismiss(id, at) {
+    if (at !== undefined && notices.get(id)?.at !== at) return;
+    if (notices.delete(id)) save();
+  }
 
   // When something will next change without a sensor or a switch changing, or null.
   function nextDeadline() {

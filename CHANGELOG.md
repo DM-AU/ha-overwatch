@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.71] - 2026-12-23
+
+After this update, restart Home Assistant once, then reload the dashboards.
+
+### Added
+- Alarm card in Home Assistant: a tick box beside "Last triggered" acknowledges it. The line fades out on every Home Assistant and Overwatch dashboard until the alarm is triggered again. Automations can do the same with the new action "Acknowledge last trigger".
+
+### Changed
+- The alarm card is much smaller: the countdown sits beside the Arm button, and the title, buttons and spacing are tighter.
+- "Stay Disarmed with no timer" is now an infinity button just before Stop, on the same line.
+
 ## [0.05.36.70] - 2026-12-23
 
 ### Added
