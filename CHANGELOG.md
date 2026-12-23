@@ -3,6 +3,8 @@
 All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions match `ha-overwatch/config.yaml`.
 
 ## [Unreleased]
+### Fixed
+- The automatic check no longer fails now and then when the random characters in its PIN test happen to contain the test PIN. The add-on itself is unchanged.
 
 ## [0.05.36.95] - 2026-12-24
 ### Changed
