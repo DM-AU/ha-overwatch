@@ -203,6 +203,9 @@ class OverwatchZoneSwitch(OWSwitch):
             unique_id=f"overwatch_zone_{zid}",
             name=f"Zone: {z.get('name', zid)}",
             icon="mdi:map-marker-radius")
+        # Only for a switch HA has no saved state for: a new zone, or one renamed, which keeps
+        # the armed state it had under its old name (#60).
+        self._is_on = bool(z.get("armed", True))
 
 
 class OverwatchZoneFloorSwitch(OWSwitch):

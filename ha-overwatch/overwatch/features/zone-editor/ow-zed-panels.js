@@ -14,7 +14,7 @@ function zedZoneListHtml() {
   const groupedZoneIds = new Set(groups.flatMap(g => g.zone_ids || []));
   const ungroupedZones = floorZones.filter(z => !groupedZoneIds.has(z.id))
     .sort((a, b) => (a.name||a.id).localeCompare(b.name||b.id));
-  let html = "";
+  let html = zedSwitchClashBanner();
 
   sortedGroups.forEach(g => {
     // Skip groups with no members on current floor
@@ -68,6 +68,28 @@ function zedZoneItemHtml(z, indented) {
       ${deviceInboxZoneCount(z.id) ? `<span class="inbox-zone-count" title="Devices to sort out">${deviceInboxZoneCount(z.id)}</span>` : ''}
       ${z.hidden ? `<span style="font-size:var(--text-note);color:#a9adb2;">hidden</span>` : state === "triggered" ? `<span style="font-size:var(--text-note);color:#ff3b30;">⚠</span>` : `<span style="font-size:var(--text-note);color:#a9adb2;">${(z.points||[]).length}pt</span>`}
     </div>`;
+}
+
+/* Above the zone list: every zone or group, on any floor, whose name gives the same
+ * Home Assistant switch as another one (#131), so they can be renamed. */
+function zedSwitchClashBanner() {
+  const pairs = new Map();
+  const add = (self, other) => { const k = [self, other].sort().join(' and '); if (!pairs.has(k)) pairs.set(k, k); };
+  zones.forEach(z => { const c = switchNameClash('zone', z.id, z.name); if (c) add(`zone "${z.name || z.id}"`, c); });
+  groups.forEach(g => { const c = switchNameClash('group', g.id, g.name); if (c) add(`group "${g.name || g.id}"`, c); });
+  const lines = [...pairs.values()];
+  if (!lines.length) return '';
+  return `<div role="alert" style="margin:4px 6px 8px;padding:6px 8px;border:1px solid rgba(255,159,10,0.4);border-radius:8px;background:rgba(255,159,10,0.08);color:#ff9f0a;font-size:var(--text-note, 11px);">
+    These share one Home Assistant switch, so arming or disarming one also changes the other. Rename one of each pair:<br>${lines.map(escapeHtml).join('<br>')}</div>`;
+}
+
+/* Warning under a zone's or group's name when its HA switch name is taken (#131). */
+function zedNameClashLine(id, text) {
+  return `<div id="${id}" role="alert" style="${text ? '' : 'display:none;'}margin:-4px 0 8px;font-size:var(--text-note, 11px);color:#ff9f0a;">${escapeHtml(text)}</div>`;
+}
+function zedShowNameClash(id, text) {
+  const el = document.getElementById(id);
+  if (el) { el.textContent = text; el.style.display = text ? '' : 'none'; }
 }
 
 /* Camera grid order number for a zone or group (#109): lower shows further left. */
@@ -262,6 +284,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
           <div class="zones-editor-row"><label>Group Name</label>
             <input type="text" id="groupNameInput" value="${escapeHtml(selectedGroup.name || "")}" placeholder="Group name">
           </div>
+          ${zedNameClashLine('groupNameClash', switchClashText('group', switchNameClash('group', selectedGroup.id, selectedGroup.name)))}
           <div class="zones-editor-row"><label>Colour</label>
             <input type="color" id="groupColorInput" value="${selectedGroup.colorHex || '#ff3b30'}">
           </div>
@@ -308,6 +331,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
           <div class="zones-editor-row"><label>Name</label>
             <input type="text" id="zoneNameInput" value="${escapeHtml(selectedZone.name || "")}" placeholder="Zone name">
           </div>
+          ${zedNameClashLine('zoneNameClash', switchClashText('zone', switchNameClash('zone', selectedZone.id, selectedZone.name)))}
           <div class="zones-editor-row"><label>Colour</label>
             <input type="color" id="zoneColorInput" value="${selectedZone.colorHex || '#0096ff'}">
           </div>

@@ -52,6 +52,9 @@ node scripts/test-cam-layout.js
 echo "== Camera order tests"
 node scripts/test-cam-order.js
 
+echo "== Zone rename tests"
+node scripts/test-zone-rename.js
+
 echo "== HA area filter tests"
 node scripts/test-ha-filters.js
 node scripts/test-zone-colours.js

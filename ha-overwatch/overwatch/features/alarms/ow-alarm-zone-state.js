@@ -294,6 +294,27 @@ function nameSlug(name) {
 function zoneSlug(zone)  { return nameSlug(zone.name)  || zone.id; }
 function groupSlug(group) { return nameSlug(group.name) || group.id; }
 
+// Zones, groups, floors and the master share one family of Home Assistant switch names
+// (switch.overwatch_zone_<name>, ..._zone_group_<name>, ..._zone_floor_<id>, ..._zone_master),
+// so two of them can end up with the same switch (#131). Returns what already uses the switch
+// that `name` would give this zone or group, as "zone Front" or "group Front", or null.
+function switchNameClash(kind, selfId, name) {
+  const key = 'switch.overwatch_zone_' + (kind === 'group' ? 'group_' : '') + (nameSlug(name) || selfId);
+  if (key === 'switch.overwatch_zone_master') return 'the master switch';
+  for (const z of zones) if (!(kind === 'zone' && z.id === selfId) && 'switch.overwatch_zone_' + zoneSlug(z) === key) return `zone "${z.name || z.id}"`;
+  for (const g of groups) if (!(kind === 'group' && g.id === selfId) && 'switch.overwatch_zone_group_' + groupSlug(g) === key) return `group "${g.name || g.id}"`;
+  for (const f of (typeof floors !== 'undefined' ? floors : [])) if ('switch.overwatch_zone_floor_' + f.id === key) return `floor "${f.name || f.id}"`;
+  return null;
+}
+// A name not taken yet, for a new zone or group: "New Zone", then "New Zone 2", ...
+function freeSwitchName(kind, selfId, base) {
+  for (let n = 1; ; n++) { const name = n === 1 ? base : `${base} ${n}`; if (!switchNameClash(kind, selfId, name)) return name; }
+}
+// Text for the warning under a name box, or '' when the name is free.
+function switchClashText(kind, clash) {
+  return clash ? `Shares its Home Assistant switch with ${clash}. Rename one of them so each ${kind} has its own switch.` : '';
+}
+
 function owCallSwitch(entityId, on) {
   if (IS_DIRECT_MODE) {
     // Direct Mode: no WebSocket — call HA via backend REST proxy
