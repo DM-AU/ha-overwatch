@@ -55,7 +55,6 @@
 
 
   const TRIGGER_FILTER_KEYS = ['person','animal','motion','door','window','vehicle','smoke','gas'];
-  const TRIGGER_FILTER_LABELS = { person:'Person', animal:'Animal', motion:'Motion', door:'Door', window:'Window', vehicle:'Vehicle', smoke:'Smoke', gas:'Gas / CO' };
   function defaultTriggerFilters() { const out = {}; TRIGGER_FILTER_KEYS.forEach(k => out[k] = true); return out; }
   function normaliseTriggerFilters(filters) {
     const f = (filters && typeof filters === 'object') ? filters : {};
@@ -440,6 +439,7 @@ document.head.appendChild(s);
     ensureResponses(draft);
     ensureTriggerFilters(draft);
     draft.description ||= '';
+    draft.detection_reports ||= {};
     draftBefore = JSON.stringify(draft);
     storedBefore = stored.get(editingId);
     renderEditor();
@@ -455,10 +455,8 @@ document.head.appendChild(s);
       const names = [...named(floors(), mem.floor_ids), ...mem.group_ids.map(id => OW_GroupFloors.name(home(), id)), ...named(zones(), mem.zone_ids)].filter(Boolean);
       return names.length ? `${count}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}` : 'None chosen yet';
     },
-    filters() {
-      const on = TRIGGER_FILTER_KEYS.filter(k => draft.trigger_filters[k]);
-      return on.length === TRIGGER_FILTER_KEYS.length ? 'Anything detected' : on.map(k => TRIGGER_FILTER_LABELS[k]).join(', ') || 'Nothing, so this alarm never goes off';
-    },
+    filters: () => OW_AlarmReactEditor.summary(draft),
+    detections: () => OW_AlarmReactEditor.reportsSummary(draft),
     timing() {
       const parts = [
         draft.leaving_delay_s && `Leaving ${secondsText(draft.leaving_delay_s)}`,
@@ -539,7 +537,8 @@ document.head.appendChild(s);
         ${sectionHtml('zones', 'Zones', draft.role === 'away'
           ? '<p class="owa-muted">This alarm always covers every zone, including zones added later.</p>'
           : '<p class="owa-muted">Tick a floor or group to include zones added to it later. Tick zones one by one to choose only those.</p><div id="owaTree" class="owa-tree"></div>')}
-        ${sectionHtml('filters', 'What sets it off', triggerFiltersHtml())}
+        ${sectionHtml('filters', 'What it reacts to', OW_AlarmReactEditor.html())}
+        ${sectionHtml('detections', 'Reports without an alarm', OW_AlarmReactEditor.reportsHtml())}
         ${sectionHtml('timing', 'Delays', timingHtml())}
         ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
         ${sectionHtml('pin', 'PIN', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
@@ -568,7 +567,7 @@ document.head.appendChild(s);
     const tree = panel.querySelector('#owaTree');
     if (tree) renderTree(tree);
     wireResponseControls();
-    panel.querySelectorAll('[data-trigfilter]').forEach(cb => cb.onchange = () => { const k = cb.dataset.trigfilter; ensureTriggerFilters(draft)[k] = !!cb.checked; const warn = panel.querySelector('.owa-warn'); const any = TRIGGER_FILTER_KEYS.some(x => ensureTriggerFilters(draft)[x]); if (warn) warn.style.display = any ? 'none' : ''; else if (!any) { const host = panel.querySelector('#owaTrigFilters'); if (host) host.insertAdjacentHTML('afterend', '<div class="owa-warn">Tick at least one, or this alarm never goes off.</div>'); } });
+    OW_AlarmReactEditor.wire(panel, draft, haStates());
     panel.querySelector('#owaSave').onclick = async e => {
       const btn = e.currentTarget;
       if (!(draft.name || '').trim()) { window.showToast?.('Give the alarm a name first.', 'error'); panel.querySelector('#owaName').focus(); return; }
@@ -685,16 +684,6 @@ function isDevCollapsed(key) { try { return sessionStorage.getItem('owa_dev_' + 
   function updateResponseCardState(base) { if (!base) return; const [scope,id] = base.split('.'); const a = responseActionById(scope,id); const card = panel.querySelector(`[data-response-action-card="${CSS.escape(scope)}.${CSS.escape(id)}"]`); if (!a || !card) return; const configured = responseActionConfigured(a); card.classList.toggle('disabled', !configured); const count = card.querySelector(`[data-response-card-count="${CSS.escape(scope)}.${CSS.escape(id)}"]`); if (count) count.textContent = responseActionCountText(a); const summary = card.querySelector(`[data-response-card-summary="${CSS.escape(scope)}.${CSS.escape(id)}"]`); if (summary) summary.textContent = responseActionSummary(a); }
   function updateResponseParentStates(key) { if (!key) return; panel.querySelectorAll(`[data-response-parent="${CSS.escape(key)}"]`).forEach(parent => { const ids = (parent.dataset.responseIds || '').split('|').filter(Boolean); const checks = ids.flatMap(id => Array.from(panel.querySelectorAll(`[data-response-entity-check="${CSS.escape(key)}"][value="${CSS.escape(id)}"]`))); const total = checks.length; const checked = checks.filter(c => c.checked).length; parent.indeterminate = checked > 0 && checked < total; parent.checked = total > 0 && checked === total; }); }
   function readResponseDraft() { const r = ensureResponses(draft); ['shared','triggered_armed','triggered_disarmed'].forEach(scope => { r[scope].actions = (r[scope].actions || []).map(action => { const a = normaliseResponseAction(action, action.type); const base = `${scope}.${a.id}`; if (panel.querySelector(`[data-response-entity-check="${CSS.escape(base)}"]`)) a.entities = [...new Set(Array.from(panel.querySelectorAll(`[data-response-entity-check="${CSS.escape(base)}"]:checked`)).map(el => el.value).filter(Boolean))]; const notifyChecks = panel.querySelectorAll(`[data-response-notify-target="${CSS.escape(base)}"]:checked`); if (notifyChecks.length || panel.querySelector(`[data-response-notify-target="${CSS.escape(base)}"]`)) a.targets = [...new Set([...Array.from(notifyChecks).map(el => el.value), ...linesToArray(panel.querySelector(`[data-response-list="${CSS.escape(base)}.targets"]`)?.value || '')])]; const title = panel.querySelector(`[data-response-field="${CSS.escape(base)}.title"]`); if (title) a.title = String(title.value || ''); const msg = panel.querySelector(`[data-response-field="${CSS.escape(base)}.message"]`); if (msg) a.message = String(msg.value || ''); const auto = panel.querySelector(`[data-response-auto-zones="${CSS.escape(base)}"]`); if (auto) a.auto_zones = !!auto.checked; const cm = panel.querySelector(`[data-response-clear-mode="${CSS.escape(base)}"]`); if (cm) a.clear_mode = String(cm.value || 'none'); const tf = panel.querySelector(`[data-response-duration="${CSS.escape(base)}.trigger_for"]`); if (tf) a.trigger_for = normaliseDuration(tf.value, '00:00:00'); const cf = panel.querySelector(`[data-response-duration="${CSS.escape(base)}.clear_for"]`); if (cf) a.clear_for = normaliseDuration(cf.value, '00:00:00'); const mode = panel.querySelector(`[data-response-condition-mode="${CSS.escape(base)}"]`); if (mode) a.condition_mode = String(mode.value || 'always'); const ta = panel.querySelector(`[data-response-time-after="${CSS.escape(base)}"]`); if (ta) a.time_after = String(ta.value || '00:00'); const tb = panel.querySelector(`[data-response-time-before="${CSS.escape(base)}"]`); if (tb) a.time_before = String(tb.value || '23:59'); const ce = panel.querySelector(`[data-response-condition-entity="${CSS.escape(base)}"]`); if (ce) { a.condition_entity = ce.dataset.entity; a.condition_state = ce.dataset.state; } a.enabled = responseActionConfigured(a); return a; }); }); draft.responses = normaliseResponses(r); }
-function triggerFiltersHtml() {
-    const f = ensureTriggerFilters(draft);
-    const any = TRIGGER_FILTER_KEYS.some(k => f[k]);
-    const warn = !any ? `<div class="owa-warn">Tick at least one, or this alarm never goes off.</div>` : '';
-    return `<div id="owaTrigFilters" class="owa-checks">` +
-      `${TRIGGER_FILTER_KEYS.map(k => `<label><input type="checkbox" data-trigfilter="${k}" ${f[k] ? 'checked' : ''}> ${esc(TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}` +
-      `</div>` + warn;
-  }
-
-
   function renderTree(host) {
     const mem = m(draft), at = home();
     const grouped = new Set(groups().flatMap(g => g.zone_ids || []));

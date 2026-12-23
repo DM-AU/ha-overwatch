@@ -21,6 +21,7 @@ S.testNotification = testNotification;
 S.notifyTargets = notifyTargets;
 S.overwatchPage = overwatchPage;
 S.replyToNotification = replyToNotification;
+S.sendPhoneMessage = sendAlert;
 
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -82,7 +83,7 @@ async function sendAlert(alert, { test = false, camera } = {}) {
   const { alarms, zones, options, quiet } = alert;
   const at = newStamp(), tag = tagOf(alert.tag || at);
   const [time, url, blocked] = await Promise.all([clockTime(), overwatchPage(), test ? new Set() : S.buttonsNeedingPin(zones.map(z => z.zone_raw_id), alarms.map(a => a.id))]);
-  const text = alert.text || alarmText(alert, time);
+  const text = typeof alert.text === "function" ? alert.text(time) : alert.text || alarmText(alert, time);
   if (test) text.title = `Test: ${text.title}`;
   const buttons = makeButtons({ options, zones: zones.map(z => ({ id: z.zone_raw_id, name: z.zone_name })), alarms, at, blocked, test });
   const look = { at, tag, url, critical: options.critical, buttons };

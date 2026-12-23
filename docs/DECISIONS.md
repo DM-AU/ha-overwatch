@@ -160,6 +160,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-075 Nothing on the map ends point editing** (2026-12-23, the owner: a mis-click must not take you away from the zone). While a zone's points are being edited, taps on another zone, on empty map or on a map icon never leave that zone or select something else. Only a deliberate action in the editor ends it: Done Editing, picking in the zone list, closing the editor or another editor button. Replaces the switch-on-tap tried in 0.05.36.87.
 
+**D-076 A detection can be reported without being an alarm** (2026-12-23, the owner approved a mock-up). Each kind of detection is Alarm, Report or Nothing while its zone is Armed, and Report or Nothing while it is Disarmed. "Alarm" is still the alarm's `trigger_filters`, so nothing changed for alarms made before; the rest is in `detection_reports`. The zone's own state decides, not the alarm's, so reports also come from a Disarmed alarm. A report never touches an alarm: it is not Pending or Triggered, runs no actions and is not in an incident report. Everything seen until nothing is seen for 5 minutes (adjustable) is one visit: the phone sounds once, and again only for another kind of detection; a further zone updates it quietly. The email comes when the visit is over, or after 15 minutes with what there is and again at the end. Each person is told once when two alarms cover the same zone. Limits (night, a toggle, people home or away) must all hold when the detection begins; one that Home Assistant cannot tell does not hold, as in D-056.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.

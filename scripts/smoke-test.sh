@@ -39,6 +39,7 @@ node scripts/test-notifications.js
 node scripts/test-sensor-groups.js
 node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
+node scripts/test-detection-reports.js
 node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js
 node scripts/test-automation-problems.js

@@ -18,6 +18,9 @@
 | `incident-pdf.js` | The same content as a PDF, drawn with `pdfkit` |
 | `text-decoder.js` | Stands in for the text formats that the add-on image's Node cannot decode, which `pdfkit` needs |
 | `incident-reports.js` | Joins the two to alarms, cameras and HA: who armed and disarmed, sending and retrying, the link when a report is too big, the test report, deleting old pictures |
+| `detection-visits.js` | Detections reported without an alarm (D-076): the settings, their limits, what is one visit and who has been told. No I/O |
+| `detection-email.js` | Such a report as a phone message and an email. No I/O |
+| `detection-reports.js` | Joins the two to zones, cameras and HA: pictures, sending and retrying, the test report |
 | `who-changed.js` | Who or what turned an alarm or zone switch (D-065). No I/O; `ha-listener.js` feeds it, `incident-reports.js` uses it |
 | `ha-email.js` | Sends a message to an HA notify entity or action, with HTML and pictures for SMTP (D-055) |
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |

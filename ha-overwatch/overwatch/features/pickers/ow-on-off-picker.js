@@ -9,14 +9,14 @@ const OW_OnOffPicker = (() => {
   let _count = 0;
 
   /* opts: entity, state ("on" or "off"), ids: every entity to offer, states: Home Assistant's states,
-   * changed(entity, state). What is chosen is also kept in host.dataset.entity and .state. */
-  function mount(host, { entity, state, ids, states, changed }) {
+   * changed(entity, state), label: above on or off. What is chosen is also kept in host.dataset.entity and .state. */
+  function mount(host, { entity, state, ids, states, changed, label = "Run only while it is" }) {
     const radio = `ow-onoff-${++_count}`;
     host.dataset.entity = entity || "";
     host.dataset.state = state === "off" ? "off" : "on";
     host.classList.add("own");
     host.innerHTML = `
-      <label class="own-field"><span>Run only while it is</span><select data-oop-state><option value="on">On</option><option value="off" ${state === "off" ? "selected" : ""}>Off</option></select></label>
+      <label class="own-field"><span>${label}</span><select data-oop-state><option value="on">On</option><option value="off" ${state === "off" ? "selected" : ""}>Off</option></select></label>
       <label class="own-field"><span>Toggle or sensor</span><input type="search" class="own-search" data-oop-filter placeholder="Filter by name" autocomplete="off"></label>
       <div class="own-targets" data-oop-list></div>`;
     const byName = (a, b) => nameOf(states, a).localeCompare(nameOf(states, b), undefined, { numeric: true, sensitivity: "base" });
