@@ -439,6 +439,9 @@ function parseHAAutomation(ha) {
     (restored.triggers || []).forEach(t => { if (t.type === 'zone') ensureZoneTriggerFilters(t); });
     (restored.actions || []).forEach(a => ensureActionTriggerFilters(a));
     restored._ha_parse_warnings = [];
+    // On or off is the automation's live state in HA (#23): the copy stored with the draft is
+    // only what it was when last saved, and goes stale when it is switched in HA itself.
+    if (ha.state === 'on' || ha.state === 'off') restored.enabled = ha.state === 'on';
     return { draft: restored, warnings: [] };
   }
 

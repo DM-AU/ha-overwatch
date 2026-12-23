@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.80] - 2026-12-23
+### Fixed
+- Automation Editor: the ON/OFF button on each automation did nothing (#23). It looked for the automation through a Home Assistant address that does not exist, so it never found it. It now turns the automation on or off in Home Assistant, and says so when Home Assistant does not.
+- Automation Editor: ON or OFF now follows the automation in Home Assistant, also when it was switched there, instead of what it was when last saved.
+
+### Changed
+- Automation Editor: the list is sorted A to Z, with numbers in order ("Alpha 2" before "Alpha 10").
+
 ## [0.05.36.79] - 2026-12-24
 
 ### Fixed

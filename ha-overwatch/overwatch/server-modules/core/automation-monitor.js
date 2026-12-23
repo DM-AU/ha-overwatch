@@ -130,7 +130,13 @@ function startAutomationTraceMonitor() {
   automationTraceScanTimer = setInterval(() => { try { collectAutomationTraceErrors(); } catch (e) { console.warn(`[HA-Overwatch] automation trace scan failed: ${e.message}`); } }, AUTOMATION_TRACE_SCAN_INTERVAL_MS);
 }
 
+// Every automation HA has. HA's REST API has no list of automation configs (that GET is a 404,
+// so the on/off switch never found its automation, #23): read HA's own file, as the rest of
+// Overwatch does (D-034).
 async function _getAutomationConfigs() {
+  const dir = process.env.SUPERVISOR_TOKEN ? "/config" : (process.env.OW_HA_CONFIG_DIR || null);
+  const found = dir ? S.automationsFileReader?.read(dir) : null;
+  if (found) return found.automations || [];
   const r = await S._haApiRequest('GET', '/api/config/automation/config', null);
   if (r.status < 200 || r.status >= 300) return [];
   try { const p = JSON.parse(r.body || '[]'); return Array.isArray(p) ? p : (Array.isArray(p?.automations) ? p.automations : []); } catch { return []; }
@@ -144,6 +150,11 @@ async function _pushAutomationConfigById(id, cfg) { return S._haApiRequest('POST
 async function _deleteAutomationConfigById(id) { return S._haApiRequest('DELETE', `/api/config/automation/config/${encodeURIComponent(String(id))}`, null); }
 async function _findManagedAutomationDraft(owId) {
   const parentId = String(owId || '');
+  // The parent automation is stored under the Overwatch id itself: ask HA for it first.
+  try {
+    const r = await S._haApiRequest('GET', `/api/config/automation/config/${encodeURIComponent(parentId)}`, null);
+    if (r.status >= 200 && r.status < 300) { const c = JSON.parse(r.body || 'null'); if (c?.variables?.ow_draft) return JSON.parse(JSON.stringify(c.variables.ow_draft)); }
+  } catch {}
   const configs = await _getAutomationConfigs();
   const parent = configs.find(c => String(c?.id || '') === parentId || c?.variables?.ow_id === parentId);
   if (parent?.variables?.ow_draft) return JSON.parse(JSON.stringify(parent.variables.ow_draft));
@@ -191,11 +202,21 @@ async function setManagedAutomationEnabled(owId, owName, enabled) {
   } catch(e) { deleted.push({ error:e.message }); }
   await S._reloadHAAutomations();
   const entityIds = await _automationEntityIdsForConfigIds([...generatedIds]);
-  let serviceResult = null;
-  if (entityIds.length) {
-    serviceResult = await S._haApiRequest('POST', `/api/services/automation/${draft.enabled ? 'turn_on' : 'turn_off'}`, draft.enabled ? { entity_id:entityIds } : { entity_id:entityIds, stop_actions:false });
+  // Report a switch that did not take (#23), instead of answering ok and changing nothing.
+  if (!entityIds.length) return { ok:false, reason:'Home Assistant has no automation for it yet. Save it once in the editor, then try again.', enabled:draft.enabled, ids:[...generatedIds], pushed, deleted };
+  const want = draft.enabled ? 'on' : 'off';
+  const serviceResult = await S._haApiRequest('POST', `/api/services/automation/${draft.enabled ? 'turn_on' : 'turn_off'}`, draft.enabled ? { entity_id:entityIds } : { entity_id:entityIds, stop_actions:false });
+  if (serviceResult.status < 200 || serviceResult.status >= 300) return { ok:false, reason:`Home Assistant refused to turn it ${want} (${serviceResult.status})`, detail:serviceResult.body, enabled:draft.enabled, entity_ids:entityIds };
+  // Wait for HA's state change to reach the server, so the list read next shows it.
+  const reached = () => entityIds.every(id => (S.serverHaStates || {})[id]?.state === want);
+  for (let i = 0; i < 30 && !reached(); i++) await new Promise(r => setTimeout(r, 100));
+  if (!reached()) {
+    const r = await S._haApiRequest('GET', '/api/states', null).catch(() => null);
+    let live = [];
+    try { live = JSON.parse(r?.body || '[]').filter(st => entityIds.includes(st.entity_id)); } catch {}
+    if (live.length && live.some(st => st.state !== want)) return { ok:false, reason:`Home Assistant did not turn it ${want}`, enabled:draft.enabled, entity_ids:entityIds };
   }
-  return { ok:true, enabled:draft.enabled, ids:[...generatedIds], entity_ids:entityIds, pushed, deleted, service_status:serviceResult?.status || null, service_detail:serviceResult?.body || null };
+  return { ok:true, enabled:draft.enabled, ids:[...generatedIds], entity_ids:entityIds, pushed, deleted, service_status:serviceResult.status };
 }
 
 /* ─── ACCESS POLICY ───────────────────────────────────────── */
