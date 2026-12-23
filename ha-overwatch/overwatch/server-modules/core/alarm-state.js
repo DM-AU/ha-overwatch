@@ -21,6 +21,7 @@ S.noteAlarmCommand = noteAlarmCommand;
 S.noteZoneFlip = noteZoneFlip;
 S.alarmArmCheck = alarmArmCheck;
 S.withMembers = zone => sensorGroups.withMembers(zone);
+S.zoneDetections = zone => sensorGroups.withMembers({ matches: zoneAlarmTriggerMatches(zone) }).matches;   // everything it detects now
 S.loadGroups = loadGroups;
 
 function zoneIsArmed(zone) {

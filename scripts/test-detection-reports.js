@@ -1,0 +1,95 @@
+// Tests for reports of detections that are not an alarm (server-modules/core/detection-visits.js, detection-email.js, D-076).
+// Run: node scripts/test-detection-reports.js
+const assert = require("assert");
+const path = require("path");
+const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
+const { cleanDetectionReports, limitsHold, createDetectionVisits, PART_MS } = require(path.join(core, "detection-visits"));
+const { detectionText, buildDetectionEmail } = require(path.join(core, "detection-email"));
+const MIN = 60000;
+
+// Settings: nothing for alarms from before; what sets the alarm off is not reported too.
+const none = cleanDetectionReports({ trigger_filters: { animal: false } });
+assert.deepStrictEqual([none.armed, none.disarmed, none.phones, none.emails, none.gap_min], [[], [], [], [], 5]);
+const set = cleanDetectionReports({ trigger_filters: { animal: false, person: true }, detection_reports: { armed: ["animal", "person", "door", "x"], disarmed: ["animal", "person"], phones: ["notify.a", "notify.a", "switch.b"], gap_min: 900, people: ["person.a", "light.b"] } });
+assert.deepStrictEqual([set.armed, set.disarmed, set.phones, set.gap_min, set.people], [["animal"], ["person", "animal"], ["notify.a"], 5, ["person.a"]]);
+
+// Limits: all that are set must hold, and one that is not known does not.
+const holds = (settings, states) => limitsHold(cleanDetectionReports({ detection_reports: settings }), Object.fromEntries(Object.entries(states).map(([id, state]) => [id, { state }])));
+assert.ok(holds({}, {}));
+assert.ok(holds({ night: true }, { "sun.sun": "below_horizon" }));
+assert.ok(!holds({ night: true }, { "sun.sun": "above_horizon" }) && !holds({ night: true }, {}));
+assert.ok(holds({ entity: "input_boolean.x", entity_state: "off" }, { "input_boolean.x": "off" }));
+assert.ok(!holds({ entity: "input_boolean.x" }, { "input_boolean.x": "off" }) && !holds({ entity: "input_boolean.x", entity_state: "off" }, { "input_boolean.x": "unavailable" }));
+const people = { "person.a": "home", "person.b": "Work", "person.c": "unknown" };
+const who = (ids, people_state, people_match) => holds({ people: ids.map(x => `person.${x}`), people_state, people_match }, people);
+assert.deepStrictEqual([who(["a", "b"], "away", "any"), who(["a", "b"], "away", "all"), who(["a", "b"], "home", "any"), who(["a", "b"], "home", "all")], [true, false, true, false]);
+assert.ok(who(["b"], "away", "all") && !who(["c"], "away", "any") && !who(["c"], "home", "any"));
+assert.ok(!holds({ night: true, people: ["person.a"], people_state: "home" }, { ...people, "sun.sun": "above_horizon" }), "all limits");
+
+// Visits.
+let clock = 1e12, saved = {};
+const sensors = {};   // entity -> { on: true | false | null, at }
+const turn = (id, on) => { sensors[id] = { on, at: clock }; };
+const make = () => createDetectionVisits({ load: () => JSON.parse(JSON.stringify(saved)), save: d => { saved = JSON.parse(JSON.stringify(d)); }, now: () => clock, isDetecting: id => sensors[id]?.on ?? null, changedAt: id => sensors[id]?.at });
+let visits;
+const reset = () => { saved = {}; for (const id of Object.keys(sensors)) delete sensors[id]; visits = make(); };
+const zoneOf = { dog: "yard", cat: "path", car: "yard", door: "yard" }, typeOf = { dog: "animal", cat: "animal", car: "vehicle", door: "door" };
+const alarm = (id, extra = {}) => ({
+  id, name: id, phones: ["notify.p"], emails: ["notify.e"], gapMs: 5 * MIN, allowed: true,
+  active: Object.keys(sensors).filter(e => sensors[e].on).map(e => ({ entity: e, type: typeOf[e], name: e, zoneId: zoneOf[e], zone: zoneOf[e], armed: false, at: sensors[e].at, report: typeOf[e] !== "door" })), ...extra,
+});
+const run = (...alarms) => { const r = visits.update(alarms.length ? alarms : [alarm("a")]); return { alerts: r.alerts.map(a => [a.targets.join(), a.quiet, a.events.map(e => e.entity).join()]), emails: r.emails.map(e => [e.targets.join(), e.part, e.events.map(x => x.entity).join()]), pictures: r.pictures.map(p => p.entity).join(), raw: r }; };
+
+reset(); run(); turn("dog", true);
+let r = run();
+assert.deepStrictEqual([r.alerts, r.emails, r.pictures], [[["notify.p", false, "dog"]], [], "dog"]);
+const tag = r.raw.alerts[0].tag;
+assert.deepStrictEqual(run().alerts, [], "told once");
+visits = make(); assert.deepStrictEqual(run().alerts, [], "not again after a restart");
+clock += MIN; turn("dog", false); run();
+clock += MIN; turn("cat", true); r = run();
+assert.deepStrictEqual([r.alerts, r.raw.alerts[0].tag], [[["notify.p", true, "cat,dog"]], tag], "another zone, quietly");
+clock += 1000; turn("car", true); assert.deepStrictEqual(run().alerts, [["notify.p", false, "car,cat,dog"]], "another kind sounds");
+clock += MIN; turn("cat", false); turn("car", false); run();
+clock += MIN; turn("dog", true); assert.deepStrictEqual(run().alerts, [], "the same kind in the same zone is nothing new");
+clock += 1000; turn("dog", false); run(); const ended = clock;
+clock += 5 * MIN - 1; assert.deepStrictEqual(run().emails, []);
+clock += 1; r = run();
+assert.deepStrictEqual([r.emails, r.raw.emails[0].ended], [[["notify.e", false, "dog,cat,car,dog"]], ended]);
+assert.strictEqual(visits.open().length, 0);
+turn("dog", true); assert.deepStrictEqual(run().alerts, [["notify.p", false, "dog"]], "a new visit");
+
+// Not reported: on before it was set up, a kind that is not chosen, a limit that does not hold, Home Assistant away.
+reset(); turn("dog", true); clock += 10 * MIN; assert.deepStrictEqual(run().alerts, []);
+reset(); turn("door", true); assert.deepStrictEqual(run().alerts, []);
+reset(); turn("dog", true); assert.deepStrictEqual(run(alarm("a", { allowed: false })).alerts, []); assert.deepStrictEqual(run().alerts, [], "judged when it begins");
+reset(); turn("dog", true); run(); sensors.dog.on = null; clock += 1000; run(); turn("dog", true); assert.deepStrictEqual(run().alerts, []);
+sensors.dog.on = null; clock += 5 * MIN; assert.strictEqual(run().emails.length, 1, "a sensor that is gone does not keep a visit open");
+
+// Going on for long: what there is after 15 minutes, everything at the end, a picture a minute at most.
+reset(); turn("dog", true); run(); let shots = 0, parts = [];
+const start = clock;
+for (let i = 0; i < 40; i++) { clock += 30000; r = run(); shots += r.raw.pictures.length; parts.push(...r.raw.emails.map(e => [e.part, clock - start])); }
+assert.deepStrictEqual([shots, parts], [5, [[true, PART_MS]]]);
+turn("dog", false); run(); clock += 5 * MIN; assert.deepStrictEqual(run().emails, [["notify.e", false, "dog"]]);
+
+// Two alarms for one zone tell each person once; someone only one of them tells is still told.
+reset(); turn("dog", true);
+r = run(alarm("a"), alarm("b", { phones: ["notify.p", "notify.q"], emails: [] }));
+assert.deepStrictEqual(r.alerts, [["notify.p", false, "dog"], ["notify.q", false, "dog"]]);
+assert.strictEqual(new Set(r.raw.alerts.map(a => a.tag)).size, 2, "one alarm's message never replaces another's");
+reset(); turn("dog", true); assert.deepStrictEqual(run(alarm("a", { phones: ["notify.p", "notify.q"] })).alerts, [["notify.p,notify.q", false, "dog"]], "one message for two people");
+assert.deepStrictEqual(run(alarm("a", { phones: [], emails: [] })).emails, []); assert.strictEqual(visits.open().length, 0, "turned off: no more reports");
+
+// The words. Names are never HTML.
+const events = [{ key: "1", type: "animal", name: "Yard <cam>", zone: "Back & Yard", armed: false, at: clock, until: clock + 40000 }, { key: "2", type: "animal", name: "Path", zone: "Path", armed: true, at: clock + 50000, until: null }];
+assert.deepStrictEqual(detectionText([events[1], events[0]], "9:14 PM"), { title: "Animal in Path and Back & Yard", message: "Animal in Path (Armed) at 9:14 PM. Path. This is not an alarm." });
+const pic = (n, bytes) => ({ name: `c${n}`, at: clock + n, bytes, media_id: `m${n}`, content_type: "image/jpeg" });
+const report = { name: "Night", events, started: clock, ended: clock + 60000, part: false, pictures: { 1: [pic(1, 10), pic(2, 10)], 2: [pic(3, 10)] } };
+const mail = buildDetectionEmail(report, { maxBytes: 20 });
+assert.strictEqual(mail.subject, "Detection Report: Animal in Back & Yard and Path");
+assert.deepStrictEqual(mail.pictures.map(p => p.media_id), ["m1", "m3"], "the first of each detection when not all fit");
+assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("No alarm was triggered.") && mail.html.includes("1 more picture not shown"));
+assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(Disarmed)") && !/undefined|NaN/.test(mail.html + mail.text));
+assert.ok(buildDetectionEmail({ ...report, part: true, ended: null }).text.includes("Still going on"));
+console.log("Detection report tests passed");
