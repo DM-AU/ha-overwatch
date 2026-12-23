@@ -252,7 +252,7 @@ function zedBindCommon(container, selectedZone, selectedGroup) {
   // Add Zone
   document.getElementById("addZoneBtn")?.addEventListener("click", () => {
     const id = "zone_" + Date.now();
-    const nz = { id, name: "New Zone", colorHex: "#0096ff", color: hexToRgba("#0096ff", 0.25),
+    const nz = { id, name: freeSwitchName("zone", id, "New Zone"), colorHex: "#0096ff", color: hexToRgba("#0096ff", 0.25),
                  points: [], sensors: [], cameras: [], lights: [], sirens: [], enabled: true, hidden: false,
                  floor_id: activeFloorId || null };
     pushUndo(); zones.push(nz);
@@ -265,7 +265,7 @@ function zedBindCommon(container, selectedZone, selectedGroup) {
   // Add Group
   document.getElementById("addGroupBtn")?.addEventListener("click", () => {
     const id = "grp_" + Date.now();
-    const ng = { id, name: "New Group", colorHex: "#ff3b30", zone_ids: [] };
+    const ng = { id, name: freeSwitchName("group", id, "New Group"), colorHex: "#ff3b30", zone_ids: [] };
     groups.push(ng);
     selectedGroupId = id; selectedZoneId = null;
     saveGroup(ng); renderZonesEditor();

@@ -44,6 +44,7 @@ Run on the live system after each update. Always run the first three groups; run
 
 ## Home Assistant sync
 
+- [ ] Zone Editor: naming a zone like another zone (also with other spaces or capitals), or "Group X" when a group X exists, shows a warning and is not saved; leaving the box puts the old name back. Renaming a disarmed zone leaves its new switch off
 - [ ] Toggling an alarm or zone in HA updates the panel within 2 s, and the reverse
 - [ ] Each alarm has an alarm panel in Home Assistant; arming and disarming it changes the alarm, its switch and its zones, a Partial alarm shows "Armed custom bypass" and lists `disarmed_zones`, pressing Away on it arms every zone, and the dashboard's status bar is unaffected
 - [ ] The status bar opens an overlay over the whole page, in map, split and camera view, and on a phone; only the bar, ✕ or Escape closes it, not a tap on a name or an empty part

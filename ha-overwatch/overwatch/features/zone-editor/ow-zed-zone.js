@@ -7,6 +7,9 @@ function zedBindZone(selectedZone) {
   if (selectedZone) {
     let _zoneOrigName = selectedZone.name || "";
     document.getElementById("zoneNameInput")?.addEventListener("input", e => {
+      const clash = switchNameClash('zone', selectedZone.id, e.target.value);
+      zedShowNameClash('zoneNameClash', switchClashText('zone', clash));
+      if (clash) return; // not saved: it would share another switch
       selectedZone.name = e.target.value;
       saveZone(selectedZone);
       // Update the name label in the left panel tree immediately without full re-render
@@ -18,7 +21,17 @@ function zedBindZone(selectedZone) {
       }
     });
     document.getElementById("zoneNameInput")?.addEventListener("blur", e => {
-      const newName = e.target.value.trim();
+      const clash = switchNameClash('zone', selectedZone.id, e.target.value);
+      if (clash && e.target.value !== selectedZone.name) {
+        showToast(`Name not changed: "${e.target.value.trim()}" would share a Home Assistant switch with ${clash}.`, 'warn');
+        // Back to the name it had before this edit, not a half-typed one saved on the way.
+        if (selectedZone.name !== _zoneOrigName && !switchNameClash('zone', selectedZone.id, _zoneOrigName)) {
+          selectedZone.name = _zoneOrigName; saveZone(selectedZone);
+        }
+        e.target.value = selectedZone.name || '';
+        zedShowNameClash('zoneNameClash', switchClashText('zone', switchNameClash('zone', selectedZone.id, selectedZone.name)));
+      }
+      const newName = (selectedZone.name || '').trim();
       if (newName && newName !== _zoneOrigName) {
         // Re-push all OW automations so entity IDs reflect the new slug
         if (window.OW_Automations?.repushAll) {
@@ -31,8 +44,8 @@ function zedBindZone(selectedZone) {
             "system");
         }
         _zoneOrigName = newName;
-        // Re-sync the new entity state to HA
-        owEntitySet("zone", selectedZone.id, selectedZone.enabled !== false);
+        // The renamed zone's new HA switch starts armed or disarmed as the old one was:
+        // the server tells the integration (#60), so nothing to send from here.
       }
     });
 

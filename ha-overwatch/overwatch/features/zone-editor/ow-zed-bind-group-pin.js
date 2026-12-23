@@ -5,7 +5,11 @@
 function zedBindGroup(selectedZone, selectedGroup) {
   // ── Group config wiring ──────────────────────────────────
   if (selectedGroup && !selectedZone) {
+    let _groupOrigName = selectedGroup.name || "";
     document.getElementById("groupNameInput")?.addEventListener("input", e => {
+      const clash = switchNameClash('group', selectedGroup.id, e.target.value);
+      zedShowNameClash('groupNameClash', switchClashText('group', clash));
+      if (clash) return; // not saved: it would share another switch (#131)
       selectedGroup.name = e.target.value;
       saveGroup(selectedGroup);
       renderZonesEditor();
@@ -14,7 +18,19 @@ function zedBindGroup(selectedZone, selectedGroup) {
       if (treeHdr) treeHdr.textContent = e.target.value || '(unnamed)';
     });
     document.getElementById("groupNameInput")?.addEventListener("blur", e => {
+      const clash = switchNameClash('group', selectedGroup.id, e.target.value);
+      if (clash && e.target.value !== selectedGroup.name) {
+        showToast(`Name not changed: "${e.target.value.trim()}" would share a Home Assistant switch with ${clash}.`, 'warn');
+        if (selectedGroup.name !== _groupOrigName && !switchNameClash('group', selectedGroup.id, _groupOrigName)) {
+          selectedGroup.name = _groupOrigName; saveGroup(selectedGroup);
+        }
+        e.target.value = selectedGroup.name || '';
+        zedShowNameClash('groupNameClash', switchClashText('group', switchNameClash('group', selectedGroup.id, selectedGroup.name)));
+        return;
+      }
       const newName = e.target.value.trim();
+      if (newName === _groupOrigName.trim()) return;
+      _groupOrigName = newName;
       if (newName && window.OW_Automations?.repushAll) {
         window.OW_Automations.repushAll().then(() =>
           logEvent("ok", `Automations updated for renamed group "${newName}".`, "system")

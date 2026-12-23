@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.77] - 2026-12-23
+After this update, restart Home Assistant once, so a renamed zone keeps its state.
+
+### Fixed
+- Two zones or groups could get the same name, and then shared one Home Assistant switch, so arming or disarming one also changed the other (#131). The Zone Editor now refuses a name whose switch is already used by another zone, group or floor, or by the master switch, and says which one. A name that is refused goes back to the one it had before. New zones and groups are called "New Zone 2" and so on when "New Zone" is taken. No existing switch is renamed.
+- The Zone Editor lists, above the zones, any zones or groups that already share a switch, so one of each pair can be renamed.
+- Renaming a zone showed an error, and its new Home Assistant switch started armed whatever the zone was before (#60). The new switch now starts armed or disarmed as the old one was.
+
 ## [0.05.36.76] - 2026-12-23
 
 ### Fixed

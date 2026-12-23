@@ -34,6 +34,8 @@ async function handle(req, res, pathname, requestSearch, who) {
           name:     z.name || z.id,
           raw_id:   z.id,
           floor_id: z.floor_id || null,
+          // Starting state of a new switch, which a renamed zone gets (#60). HA keeps it after that.
+          armed:    S.zoneStartArmed?.[z.id] ?? true,
         })),
         floors: floors.map(f => ({
           id:   f.id,

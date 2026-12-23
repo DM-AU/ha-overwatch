@@ -2,6 +2,7 @@
 /* HA Overwatch server routes: zone save and delete; light, siren and camera pin lists; camera low-res map; arm allow-list (read).
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
+const S = require("../core/shared");
 let ctx;
 let DATA_DIR, bumpDataVersion, deletePin, err, fs, json, loadPins, path, readBody, safeDataPath, savePin;
 
@@ -10,6 +11,24 @@ function init(c) {
   ({ DATA_DIR, bumpDataVersion, deletePin, err, fs, json, loadPins, path, readBody, safeDataPath, savePin } = c);
 }
 
+// A zone's HA switch is named from the zone's name, so a rename makes a new switch (#60).
+// Remember whether the zone was armed under its old switch: the integration starts the new
+// switch in that state instead of on (S.zoneStartArmed, read by /ow/ha-entities). Kept
+// across the in-between names a rename passes through while being typed.
+const _yamlName = text => { const m = String(text).match(/^name:\s*"?(.*?)"?\s*$/m); return m ? m[1].replace(/\\"/g, '"') : ""; };
+const _yamlId = text => { const m = String(text).match(/^id:\s*(\S+)/m); return m ? m[1] : ""; };
+function noteZoneRename(filePath, newText) {
+  try {
+    if (!fs.existsSync(filePath)) return;
+    const oldText = fs.readFileSync(filePath, "utf8");
+    const id = _yamlId(newText) || _yamlId(oldText);
+    const oldSlug = S.nameSlug(_yamlName(oldText)) || id, newSlug = S.nameSlug(_yamlName(newText)) || id;
+    if (!id || oldSlug === newSlug) return;
+    const st = (S.serverHaStates || {})[`switch.overwatch_zone_${oldSlug}`];
+    S.zoneStartArmed = S.zoneStartArmed || {};
+    if (st && (st.state === "on" || st.state === "off")) S.zoneStartArmed[id] = st.state === "on";
+  } catch {}
+}
 async function handle(req, res, pathname, requestSearch, who) {
 
   /* ── /api/save-zone ──────────────────────────────────────── */
@@ -30,6 +49,7 @@ async function handle(req, res, pathname, requestSearch, who) {
         json(res, { ok: true });
         return true;
       }
+      noteZoneRename(filePath, String(body.content || ""));
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
       fs.writeFileSync(filePath, body.content, "utf8");
 
@@ -105,4 +125,4 @@ async function handle(req, res, pathname, requestSearch, who) {
   return false;
 }
 
-module.exports = { init, handle };
+module.exports = { init, handle, noteZoneRename };
