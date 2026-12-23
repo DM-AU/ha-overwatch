@@ -51,6 +51,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       dataVersion: ctx.dataVersion,
       haRegistryRevision: haRegistry.revision || 0,
       deviceChangesSeq: require("../core/shared").deviceChangesSeq || 0,
+      ...(who.role === "admin" ? { devicesToSortOut: require("../core/shared").deviceInboxCount() } : {}),
       isAddon,
       appDir:  APP_DIR,
       dataDir: DATA_DIR,

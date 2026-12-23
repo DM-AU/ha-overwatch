@@ -120,8 +120,12 @@ require("fs").writeFileSync(path.join(tmp, "config", "zones", "a.yaml"), "id: a\
 assert.strictEqual(S.loadZones()[0].ha_area_id, "hall");
 require("fs").writeFileSync(path.join(tmp, "config", "device-changes.json"), JSON.stringify({ baseline: true, areas: {} }));
 assert.strictEqual(S.loadDeviceChanges().baseline, false);
+require(path.join(core, "device-inbox"));
+// Version 2 flagged devices added by hand from another area without reporting them: only the reported ones stay.
+require("fs").writeFileSync(path.join(tmp, "config", "device-changes.json"), JSON.stringify({ version: 2, baseline: true, flagged: ["a|light.hand", "a|light.moved"], changes: [{ kind: "needs_decision", zone_id: "a", entity_id: "light.moved" }] }));
+assert.deepStrictEqual([S.loadDeviceChanges().baseline, S.loadDeviceChanges().flagged], [true, ["a|light.moved"]]);
 
-// The daily report. What joined is judged by what is in the zone: doors never come by themselves.
+// The daily report. What joined is judged by what is in the zone: nothing comes by itself.
 const R = {
   loaded: true, areas: [{ area_id: "kit", name: "Kitchen" }],
   devices: [{ id: "pir", name: "Motion", area_id: "kit" }, { id: "door", name: "Back <door>", area_id: "kit" }, { id: "plug", name: "Plug", area_id: "kit" }, { id: "cam", name: "Yard cam" }],
@@ -136,14 +140,14 @@ const Z = [
   { id: "k", name: "Kitchen", ha_area_id: "kit", sensors: ["binary_sensor.k_motion", "binary_sensor.old"] },
   { id: "y", name: "Yard", cameras: ["camera.yard"], sensors: ["binary_sensor.yard_person_detected"] }, { id: "e", name: "Empty" },
 ];
-const status = (key, pins = [], zones = Z) => S.joinedStatus(R, zones, pins, { zone_id: "k", key }).status;
+const status = (key, pins = [], zones = Z) => S.joinedStatus(R, zones, pins, { zone_id: "k", key });
 assert.strictEqual(status("device:pir"), "added");
-assert.strictEqual(status("device:door"), "sync");
+assert.strictEqual(status("device:door"), "waiting");
 assert.strictEqual(status("device:door", [{ zone_ids: ["k"], sensor_entity: "binary_sensor.k_door" }]), "added");
 assert.strictEqual(status("device:plug"), "unused");
 assert.strictEqual(status("device:cam"), "gone");
 assert.strictEqual(status("device:door", [], [{ ...Z[0], ha_excluded_entities: ["binary_sensor.k_door"] }]), "hidden");
-assert.strictEqual(status(null), "sync");   // the whole area, for a new zone
+assert.strictEqual(status(null), "waiting");   // the whole area, for a new zone
 assert.deepStrictEqual(S.unlinkedZones(R, Z, []), [{ name: "Empty", devices: 0 }, { name: "Yard", devices: 1 }]);   // a camera with two entities is one device
 
 const change = (seq, kind, extra) => ({ seq, ts: new Date().toISOString(), kind, zone_id: "k", zone: "Kitchen", area: "Kitchen", ...extra });
@@ -170,8 +174,8 @@ S.sendHaMessage = async (to, m) => { sent = m; };
   const { html, text } = sent;
   assert.ok(html.includes("Back &#60;door&#62;") && !html.includes("<door>"), "names are escaped");
   assert.ok(html.includes('href="https://ha.example/config/devices/device/door"') && html.includes('href="https://ha.example/app/x_ha_overwatch"'));
-  assert.ok(html.includes("2 items"), "the door from an earlier report, not synced yet, and the removed sensor");
-  assert.ok(html.includes("door or window sensors not in the zone yet") && html.includes("Kitchen: added automatically, nothing to do"));
+  assert.ok(html.includes("2 items"), "the door, still waiting, and the removed sensor");
+  assert.ok(html.includes("Kitchen: Door sensor. Waiting: add it or ghost it.") && html.includes("Kitchen: added to the zone"));
   assert.strictEqual(html.split("Yard cam").length, 2, "one line for a camera");
   assert.ok(html.includes("1 device in 1 zone<"), "a removed sensor is not unavailable as well");
   assert.ok(html.includes("2 of 3 zones") && html.includes("No devices"));

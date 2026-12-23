@@ -7,7 +7,8 @@
  * records what joined or left. It also flags entities a zone still uses that HA no longer has,
  * or that moved out of the zone's area: those "need a decision" (only the owner takes a device out
  * of a zone, D-068). One that never was in the area was added by hand and is left alone. The very
- * first run only records a baseline.
+ * first run only records a baseline. What waits for that decision, and to be added or ghosted, is
+ * in device-inbox.js (D-069).
  *
  * Where changes go:
  *   - every dashboard's event log (Devices category), via /ow/device-changes and the health check,
@@ -27,12 +28,15 @@ S.loadDeviceChanges = loadDeviceChanges;
 S.loadDeviceChangeSettings = loadDeviceChangeSettings;
 S.saveDeviceChangeSettings = saveDeviceChangeSettings;
 S.sendDeviceChangesEmail = sendDeviceChangesEmail;
+S.zoneEntityIds = _zoneEntities;
+S.leftZoneReason = leftZoneReason;
 S.deviceChangesSeq = 0;
 
 const STATE_REL    = path.join("config", "device-changes.json");
 const SETTINGS_REL = path.join("config", "device-changes-settings.json");
 // Version 1 never knew which zones have an area. Its baseline is empty, and comparing with it would report every zone as new.
-const STATE_VERSION = 2;
+// Version 2 also marked devices added by hand from another area as moved, without reporting it.
+const STATE_VERSION = 3;
 const MAX_CHANGES  = 500;
 const KEEP_DAYS    = 30;
 
@@ -90,8 +94,10 @@ function saveDeviceChangeSettings(input) {
 //          down: { entityId: date it was first in the report as unavailable }, absent before the first report }
 function loadDeviceChanges() {
   const st = _read(STATE_REL, {});
+  const reported = c => c.kind === "needs_decision" && `${c.zone_id}|${c.entity_id}`;
+  if (st.version === 2) st.flagged = (st.flagged || []).filter(key => (st.changes || []).some(c => reported(c) === key));
   return {
-    baseline: st.baseline === true && st.version === STATE_VERSION,
+    baseline: st.baseline === true && st.version >= 2,
     areas: st.areas && typeof st.areas === "object" ? st.areas : {},
     flagged: Array.isArray(st.flagged) ? st.flagged : [],
     changes: Array.isArray(st.changes) ? st.changes : [],
@@ -136,6 +142,21 @@ function _zoneEntities(zone, doorPins) {
   return out;
 }
 
+// Why an entity that a zone uses no longer belongs there, "" when it does. A device added by hand from another area gives a
+// reason too: whether it moved is for the caller to know.
+function leftZoneReason(reg, zone, entityId) {
+  const ent = (reg.entities || []).find(e => e.entity_id === entityId);
+  if (!ent) {
+    // Entities without a registry entry (e.g. some YAML-defined ones) are only judged by
+    // their state: present in HA's states means it still exists.
+    const states = S.serverHaStates || {};
+    return Object.keys(states).length && !states[entityId] ? "removed from Home Assistant" : "";
+  }
+  if (!zone.ha_area_id) return "";
+  const area = ent.area_id || (ent.device_id ? (reg.devices || []).find(d => d.id === ent.device_id)?.area_id : null);
+  return area && area !== zone.ha_area_id ? `moved to area ${(reg.areas || []).find(a => a.area_id === area)?.name || area}` : "";
+}
+
 // Pure diff, exported for tests: returns { changes, areas, flagged } without touching disk.
 function diffDeviceChanges(reg, zones, doorPins, prev) {
   const changes = [];
@@ -143,7 +164,6 @@ function diffDeviceChanges(reg, zones, doorPins, prev) {
   const flagged = new Set();
   const areaName = id => (reg.areas || []).find(a => a.area_id === id)?.name || id;
   const entityById = new Map((reg.entities || []).map(e => [e.entity_id, e]));
-  const deviceArea = new Map((reg.devices || []).map(d => [d.id, d.area_id || null]));
   const prevFlagged = new Set(prev.flagged || []);
 
   for (const zone of zones) {
@@ -169,20 +189,10 @@ function diffDeviceChanges(reg, zones, doorPins, prev) {
     // Entities the zone still uses but HA no longer has, or that left the zone's area.
     const wasInArea = new Set((prev.areas?.[zone.id] || []).map(m => typeof m === "string" ? m : m.key));
     for (const entityId of _zoneEntities(zone, doorPins)) {
-      const ent = entityById.get(entityId);
-      let reason = "";
-      if (!ent) {
-        // Entities without a registry entry (e.g. some YAML-defined ones) are only judged by
-        // their state: present in HA's states means it still exists.
-        const states = S.serverHaStates || {};
-        if (Object.keys(states).length && !states[entityId]) reason = "removed from Home Assistant";
-      } else if (zone.ha_area_id) {
-        const area = ent.area_id || (ent.device_id ? deviceArea.get(ent.device_id) : null);
-        const moved = wasInArea.has(`device:${ent.device_id}`) || wasInArea.has(`entity:${entityId}`) || prevFlagged.has(`${zone.id}|${entityId}`);
-        if (area && area !== zone.ha_area_id && moved) reason = `moved to area ${areaName(area)}`;
-      }
-      if (!reason) continue;
       const flagKey = `${zone.id}|${entityId}`;
+      const ent = entityById.get(entityId), reason = leftZoneReason(reg, zone, entityId);
+      if (!reason) continue;
+      if (ent && !wasInArea.has(`device:${ent.device_id}`) && !wasInArea.has(`entity:${entityId}`) && !prevFlagged.has(flagKey)) continue;
       flagged.add(flagKey);
       if (prev.baseline && !prevFlagged.has(flagKey)) {
         changes.push({ kind: "needs_decision", zone_id: zone.id, zone: zoneName, entity_id: entityId, name: entityId, reason });
@@ -291,26 +301,22 @@ function _entityPath(reg, entityId) {
   return e || S.serverHaStates?.[entityId] ? `/history?entity_id=${encodeURIComponent(entityId)}` : "";
 }
 
-/* Whether a device that joined an area is in its zone. Dashboards add sensors, cameras, lights and sirens by themselves
- * (syncHAAreaZoneEntitiesFromRegistry) while one is open; doors and windows only come with a Sync in the Zone Editor.
- * Returns "added", "sync" (part of it is not in the zone), "hidden" (ghosted), "unused" (nothing in it that a zone uses) or
- * "gone" (no longer in the area, or the zone is gone). `kinds`: what is missing. `key`: "device:<id>", "entity:<id>", or
- * null for the whole area. */
+/* What became of a device that joined an area: "added", "waiting" (part of it is neither used nor ghosted anywhere, see
+ * device-inbox.js), "hidden" (ghosted), "unused" (nothing in it that a zone uses) or "gone" (no longer in the area, or the zone is
+ * gone). `key`: "device:<id>", "entity:<id>", or null for the whole area. */
 function joinedStatus(reg, zones, doorPins, { zone_id, key = null }) {
   const zone = zones.find(z => z.id === zone_id);
-  if (!zone?.ha_area_id) return { status: "gone", kinds: [] };
+  if (!zone?.ha_area_id) return "gone";
   const deviceIds = new Set((reg.devices || []).filter(d => d.area_id === zone.ha_area_id).map(d => d.id));
   const inArea = (reg.entities || []).filter(e => _live(e) && (e.area_id === zone.ha_area_id || deviceIds.has(e.device_id)));
   const mine = !key ? inArea : inArea.filter(e => key === `device:${e.device_id}` || key === `entity:${e.entity_id}`);
-  if (key && !mine.length && !(key.startsWith("device:") && deviceIds.has(key.slice(7)))) return { status: "gone", kinds: [] };
-  const kindOf = e => Object.keys(HA_AREA_FILTERS).find(k => HA_AREA_FILTERS[k](e));
-  const usable = mine.filter(kindOf);
-  if (!usable.length) return { status: "unused", kinds: [] };
-  const ghosted = new Set(zone.ha_excluded_entities || []), used = _zoneEntities(zone, doorPins);
+  if (key && !mine.length && !(key.startsWith("device:") && deviceIds.has(key.slice(7)))) return "gone";
+  const usable = mine.filter(e => Object.values(HA_AREA_FILTERS).some(f => f(e)));
+  if (!usable.length) return "unused";
+  const ghosted = S.ghostedEntityIds(zones), used = new Set(zones.flatMap(z => [..._zoneEntities(z, doorPins)]));
   const wanted = usable.filter(e => !ghosted.has(e.entity_id));
-  if (!wanted.length) return { status: "hidden", kinds: [] };
-  const kinds = [...new Set(wanted.filter(e => !used.has(e.entity_id)).map(kindOf))];
-  return { status: kinds.length ? "sync" : "added", kinds };
+  if (!wanted.length) return "hidden";
+  return wanted.every(e => used.has(e.entity_id)) ? "added" : "waiting";
 }
 S.joinedStatus = joinedStatus;
 
@@ -323,9 +329,9 @@ function unlinkedZones(reg, zones, doorPins) {
 }
 S.unlinkedZones = unlinkedZones;
 
-/* Everything the report says: the changes since the last one, and what still needs action from before it.
+/* Everything the report says: the changes since the last one, and `box`, the devices to sort out now (device-inbox.js).
  * Pure but for HA's states. */
-function collectReport(st, reg, zones, doorPins, unavailable) {
+function collectReport(st, reg, zones, doorPins, unavailable, box) {
   const isNew = c => c.seq > st.last_email_seq;
   const areaPath = name => { const a = (reg.areas || []).find(x => x.name === name); return a ? `/config/areas/area/${encodeURIComponent(a.area_id)}` : ""; };
   const pathOf = c => {
@@ -335,17 +341,10 @@ function collectReport(st, reg, zones, doorPins, unavailable) {
     if (type === "device") return (reg.devices || []).some(d => d.id === id) ? _devicePath(id) : "";
     return id ? _entityPath(reg, id) : "";
   };
-  const seen = new Set(), changes = [], actions = [];
-  for (const c of [...st.changes].reverse()) {   // the newest word on a device counts
-    const status = ["joined", "new_zone"].includes(c.kind) ? joinedStatus(reg, zones, doorPins, c) : null;
-    const item = { ...c, path: pathOf(c), ...(status ? { status: status.status, missing: status.kinds } : {}) };
-    if (isNew(c)) changes.unshift(item);
-    const id = `${c.kind}|${c.zone_id}|${c.key || c.entity_id || ""}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    if (status?.status === "sync" || (c.kind === "needs_decision" && st.flagged.includes(`${c.zone_id}|${c.entity_id}`))) actions.unshift(item);
-  }
-  const acting = new Set(actions.map(c => c.entity_id).filter(Boolean));   // one HA no longer has needs action: listed once
+  const changes = st.changes.filter(isNew).map(c => ({ ...c, path: pathOf(c), ...(["joined", "new_zone"].includes(c.kind) ? { status: joinedStatus(reg, zones, doorPins, c) } : {}) }));
+  const actions = [...box.decide.map(i => ({ ...i, kind: "needs_decision" })), ...box.waiting.map(i => ({ ...i, kind: "waiting" }))]
+    .map(i => ({ ...i, path: _entityPath(reg, i.entities[0].id) }));
+  const acting = new Set(actions.flatMap(c => c.entities.map(e => e.id)));   // one HA no longer has needs action: listed once
   const down = unavailable.filter(u => !(u.state === "missing" && acting.has(u.entity_id))).map(u => {
     const e = _entry(reg, u.entity_id), d = e?.device_id && (reg.devices || []).find(x => x.id === e.device_id);
     return { ...u, path: _entityPath(reg, u.entity_id), device_id: d?.id || "", device: d ? d.name_by_user || d.name || "" : "", since: st.down ? st.down[u.entity_id] || "" : undefined };
@@ -374,8 +373,7 @@ function _unavailableByZone(unavailable) {
 }
 
 function _actionText(c) {
-  if (c.kind === "needs_decision") return `${c.zone}: ${c.name}: ${c.reason}. Take it out of the zone in the Zone Editor, or put it back.`;
-  return `${c.zone}: ${c.kind === "new_zone" ? "doors or devices of this new zone are" : `${c.name} is`} not in the zone yet. Press Sync in the Zone Editor.`;
+  return c.kind === "needs_decision" ? `${c.zone}: ${c.name}: ${c.reason}. Move it, remove it or keep it.` : `${c.zone}: ${c.name} is waiting. Add it or ghost it.`;
 }
 
 function renderDeviceChangesTemplate(tpl, changes, date, unavailable = [], { actions = [], unlinked = [] } = {}) {
@@ -405,7 +403,7 @@ async function sendDeviceChangesEmail({ test = false } = {}) {
   if (!settings.email_service) throw new Error("No email service chosen");
   if (!S.haRegistry?.loaded) throw new Error("Home Assistant's device list is not loaded yet. Try again in a minute");
   const st = loadDeviceChanges();
-  const report = collectReport(st, S.haRegistry, S.loadZones(), S.loadPins("door_pins"), unavailableZoneDevices());
+  const report = collectReport(st, S.haRegistry, S.loadZones(), S.loadPins("door_pins"), unavailableZoneDevices(), S.deviceInbox());
   const { changes, actions, unavailable } = report;
   if (!changes.length && !unavailable.length && !actions.length && !test) return { sent: false, reason: "nothing to report" };
   const now = new Date();

@@ -1,0 +1,29 @@
+/* Devices to sort out: the page, and "You decide" in the Zone Editor (features/device-inbox/). */
+#deviceInbox { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; background: rgba(10,10,11,0.97); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.inbox-page { max-width: 860px; margin: 0 auto; padding: 36px 16px 40px; box-sizing: border-box; color: #fff; }
+.inbox-page h2 { margin: 0; font-size: var(--text-title); }
+.inbox-page h3 { margin: 24px 0 4px; font-size: var(--text-main); }
+.inbox-page h4, .inbox-decide h4 { margin: 0; font-size: var(--text-small); }
+.inbox-page p, .inbox-decide p { margin: 0 0 8px; font-size: var(--text-note); line-height: 1.4; color: #c4c8cc; }
+.inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.inbox-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; padding: 8px 12px; box-sizing: border-box; border-radius: 10px; background: #1d1f22; }
+.inbox-name { flex: 1 1 180px; min-width: 0; }
+.inbox-name b, .inbox-name span { display: block; overflow-wrap: break-word; }
+.inbox-name b { font-size: var(--text-main); font-weight: 600; }
+.inbox-name span { font-size: var(--text-note); color: #c4c8cc; }
+.inbox-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.inbox-btn { min-height: 44px; padding: 0 14px; border-radius: 9px; border: 1px solid #4a4e53; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }
+.inbox-btn.go, .inbox-decide .inbox-btn.go { border-color: #8fc1ea; background: #17344b; color: #fff; }
+.inbox-zone, #inboxSearch { min-height: 44px; max-width: 200px; padding: 0 10px; border-radius: 9px; border: 1px solid #4a4e53; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); box-sizing: border-box; }
+#inboxSearch { flex: 1; max-width: none; min-width: 0; }
+.inbox-parts { flex: 1 1 100%; padding-left: 12px; }
+.inbox-parts .inbox-row { background: #26292c; }
+.inbox-section { margin-top: 24px; }
+.inbox-section summary { min-height: 44px; line-height: 44px; font-size: var(--text-main); font-weight: 700; cursor: pointer; }
+.inbox-decide { flex-shrink: 0; margin: 4px 0 8px; padding: 6px 10px 6px; border-radius: 10px; border: 1px solid #d9a21b; background: #33290f; color: #fff; }
+.inbox-decide .inbox-row { padding: 6px 10px; }
+.inbox-decide .inbox-name b { font-size: var(--text-small); }
+.inbox-decide .inbox-btn { min-height: 36px; padding: 0 11px; }
+#inboxBtn { position: relative; }
+.inbox-badge { position: absolute; bottom: -6px; left: -6px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; background: #ffcc00; color: #111; font-size: var(--text-note); font-weight: 700; line-height: 22px; text-align: center; }
+.inbox-zone-count { min-width: 18px; padding: 1px 5px; box-sizing: border-box; border-radius: 9px; background: #ffcc00; color: #111; font-size: var(--text-count); font-weight: 700; text-align: center; }

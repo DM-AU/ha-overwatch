@@ -38,6 +38,7 @@
 | `alarm-responses.js` | Managed alarm response automations, automation action controls. Saving alarms sends HA only the automations that differ from its own file |
 | `automation-builder.js` | Builds HA automation configs from Overwatch drafts |
 | `device-changes.js` | Devices that joined or left zones after HA registry changes, the optional HA notification and the Daily Report (D-035, D-067) |
+| `device-inbox.js` | Devices to sort out: what waits to be added or ghosted, moved or is gone, and doing what is chosen (D-069) |
 | `device-email.js` | The Daily Report as HTML. No I/O |
 
 The `/ow/*` routes themselves are in `../routes/`.

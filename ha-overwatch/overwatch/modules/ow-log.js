@@ -306,6 +306,8 @@ async function checkServerHealth() {
 
     // Devices that joined or left zones (issue #39): add new ones to the event log
     if (typeof deviceChangesOnHealth === "function") deviceChangesOnHealth(data.deviceChangesSeq);
+    // Devices that wait for an admin to add or ghost them (D-069)
+    if (typeof deviceInboxOnHealth === "function") deviceInboxOnHealth(data);
 
     // Detect add-on mode from health response
     if (data.isAddon && !isAddonMode) {

@@ -203,7 +203,7 @@ async function setManagedAutomationEnabled(owId, owName, enabled) {
 const PUBLIC_API      = new Set(["/ow/health", "/ow/auth/status", "/ow/auth/pair"]);
 const INTEGRATION_GET = new Set(["/ow/health", "/ow/zones", "/ow/triggered", "/ow/alarms/effective", "/ow/alarms/triggered"]);
 const PANEL_POST      = new Set(["/ow/alarms/timer", "/ow/alarms/notice/dismiss", "/ow/call-service", "/ow/save-zone", "/ow/auth/unpair"]);
-const ADMIN_ONLY_GET  = new Set(["/ow/arm-allowed-ips", "/ow/auth/devices", "/ow/ha-automations", "/ow/ha-services", "/ow/automations", "/ow/automation-errors/status", "/ow/device-changes/settings", "/ow/alarm-pins", "/ow/alarm-reports", "/ow/notify-targets"]);
+const ADMIN_ONLY_GET  = new Set(["/ow/arm-allowed-ips", "/ow/auth/devices", "/ow/ha-automations", "/ow/ha-services", "/ow/automations", "/ow/automation-errors/status", "/ow/device-changes/settings", "/ow/device-inbox", "/ow/alarm-pins", "/ow/alarm-reports", "/ow/notify-targets"]);
 
 function apiAllowed(who, method, pathname) {
   if (PUBLIC_API.has(pathname)) return true;

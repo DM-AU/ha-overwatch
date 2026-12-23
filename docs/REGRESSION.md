@@ -92,8 +92,10 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] On that card the plus buttons, the infinity button (stay Disarmed with no timer) and Stop are on one line, also on a phone
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
-- [ ] Sync on an HA-linked zone puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors
-- [ ] A sensor or door added by hand to a zone, from another area or with none, is still there after Sync, and a hidden one is still hidden
+- [ ] A device put in a zone's Home Assistant area does not join the zone: within about half a minute the sidebar shows a number, and "Devices to sort out" and the Zone Editor list it with Add and Ghost
+- [ ] Add puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors; an added door triggers its zone, a waiting or ghosted one does not
+- [ ] A device added by hand from another area, or with none, stays in its zone and is not listed
+- [ ] A device moved to another area in Home Assistant is offered to move to that zone or stay; after either it is not asked about again
 - [ ] Choosing another HA area for a zone asks whether to remove the old area's devices, and Cancel keeps them
 - [ ] The Automation Editor opens at once and lists every Overwatch automation with the right ON or OFF; after saving one, the list shows the change; your own HA automations are not listed or changed
 
