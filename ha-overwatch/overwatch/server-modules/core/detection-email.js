@@ -58,7 +58,7 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
 <tr><td style="${FONT}padding:18px 24px 14px;font-size:16px;line-height:23px;color:#17191c">${esc(day)}, ${esc(span)}</td></tr>
 <tr><td style="padding:0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${shown.map(row).join("\n")}</table></td></tr>
 ${notes ? `<tr><td style="${FONT}padding:4px 24px 10px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
-<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. What is reported and to whom is set in the alarm ${esc(report.name)}, under What it reacts to and Reports without an alarm.</td></tr>
+<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
   const text = [title, `${status}.`, `${day}, ${span}`, "", ...shown.map(e => `${time(e.at)} ${EVENT[e.type] || "Detection"} in ${e.zone} (${stateWord(e)}). ${e.name}${e.until ? `, until ${time(e.until)}` : ""}`), notes].join("\n").trim();
   return { subject: title, text, html, pictures: files };
