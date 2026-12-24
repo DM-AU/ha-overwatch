@@ -47,7 +47,6 @@
 | `automation-scopes.js` | What the floors, groups, zones and devices ticked in a step stand for, and whether an automation was changed in Home Assistant (D-078) |
 | `automation-sync.js` | Sends Home Assistant the automations that a changed zone, group, floor or device changes (D-078) |
 | `action-sets.js` | Action sets (D-082): storing them, replacing a use by the set's steps, and the automations that turn off what they turned on |
-| `turn-off.js` | Which lights and switches an alarm or automation turned on itself, so that it turns off only those (D-084) |
 | `action-set-sync.js` | Where action sets are used, and carrying a saved or deleted set over to those alarms and automations |
 | `device-changes.js` | Devices that joined or left zones after HA registry changes, the optional HA notification and the Daily Report (D-035, D-067) |
 | `device-inbox.js` | Devices to sort out: what waits to be added or ghosted, moved or is gone, and doing what is chosen (D-069) |

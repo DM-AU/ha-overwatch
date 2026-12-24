@@ -5,7 +5,6 @@ const S = require("./shared");
 const scopes = require("./automation-scopes");
 const sets = require("./action-sets");
 const { cleanOptions, phoneData } = require("./notify-message");
-const turnOff = require("./turn-off");
 
 S.buildHAAutomation = buildHAAutomation;
 S.notifyAction = notifyAction;
@@ -50,7 +49,7 @@ function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()
     });
   }
   // OW metadata stored in 'variables' — a valid HA field, not shown in UI, survives round-trips
-  const owMeta = { ow_id: auto.id, ow_name: auto.name, ow_draft: auto, ow_turn_off: turnOff.VERSION };
+  const owMeta = { ow_id: auto.id, ow_name: auto.name, ow_draft: auto };
 
   for (const t of (auto.triggers || [])) {
     const forDur = t.for_duration || null;

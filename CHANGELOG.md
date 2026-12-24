@@ -5,13 +5,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ## [0.05.37.01] - 2026-12-24
-### Changed
-- Alarms, automations and action sets turn off only the lights and switches they turned on themselves (D-084). A light that was on already, for example turned on by hand, now stays on. Before, it went off with the rest. Sirens always stop, as before.
-- When two automations use one light, the one that turned it on turns it off. Tick "Keep forcing ON during active/cooldown lifecycle" on an automation that must keep it on.
-- Existing alarms and automations are updated in Home Assistant about a minute after the add-on starts, except ones that were changed in Home Assistant itself: open and save those.
-
 ### Fixed
 - An alarm's lights with "Only run" set, such as only at night, go off when the alarm is over even if that no longer holds by then, for example after sunrise (D-083). They stayed on.
+- If "Only run" kept the alarm from acting on a light, the alarm leaves it alone. Before, it turned the light off if "Only run" held at the end.
+- Alarms made earlier are updated in Home Assistant after the add-on starts.
 
 ## [0.05.37.00] - 2026-12-24
 ### Added
