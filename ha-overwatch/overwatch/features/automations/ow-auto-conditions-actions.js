@@ -90,6 +90,8 @@ function actionCard(a, idx, total) {
         style="background:none;border:1px solid rgba(255,255,255,0.1);border-radius:4px;color:${idx===total-1?'#333':'#666'};cursor:${idx===total-1?'default':'pointer'};font-size:var(--text-note);padding:1px 6px;line-height:1.4;">↓</button>
     </div>`;
 
+  if (a.type === 'set') return AU.setUseCard(a, moveControls);
+
   if (a.type === 'siren') {
     const sirenTree = AU.sirensByGroupZone();
     const zoneSirenIds = new Set(AU.zones().flatMap(z=>z.sirens||[]));
@@ -316,8 +318,8 @@ function actionCard(a, idx, total) {
   }
   if (a.type === 'entity') {
     inner = `
-      <div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Entity</label>${AU.entityAutocomplete(`act-entity-ac-${a.id}`,a.entity_id||'','Search any entity…')}</div>
-      <div><label style="${AU.labelStyle}">Service</label>
+      <div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Entity</label>${AU.entityAutocomplete(`act-entity-ac-${a.id}`,a.entity_id||'',a.picker?'Search HA scripts…':'Search any entity…',null,a.picker?[a.picker]:null)}</div>
+      <div style="display:${a.picker==='script'?'none':''}"><label style="${AU.labelStyle}">Service</label>
         <select id="act-entity-svc-${a.id}" style="${AU.selectStyle}">
           <option value="turn_on"  ${a.service==='turn_on' ?'selected':''}>turn_on</option>
           <option value="turn_off" ${a.service==='turn_off'?'selected':''}>turn_off</option>
@@ -325,7 +327,7 @@ function actionCard(a, idx, total) {
         </select></div>`;
   }
 
-  const labels={siren:'Siren',light:'Light',camera:'Camera',camera_view:'Camera View',notify:'Notify',arm:'Arm/Disarm',entity:'Other Entity'};
+  const labels={siren:'Siren',light:'Light',camera:'Camera',camera_view:'Camera View',notify:'Notify',arm:'Arm/Disarm',entity:a.picker==='script'?'HA Script':'Other Entity'};
   AU.normaliseActionControls(a);
   inner = AU.actionLayoutHtml(a, labels[a.type]||a.type, inner);
   return AU.stepCard(a.id, labels[a.type]||a.type, inner, 'action', moveControls, AU.actionSummary(a));

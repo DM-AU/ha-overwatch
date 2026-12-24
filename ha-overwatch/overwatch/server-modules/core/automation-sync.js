@@ -7,6 +7,8 @@ const { isDeepStrictEqual } = require("util");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { homeForAutomations, editedInHA, withAway } = require("./automation-scopes");
+const { isUse, isLost, withSets } = require("./action-sets");
+const { rewriteSets } = require("./action-set-sync");
 
 const file = jsonFile("automation_home.json");
 const SETTLE_MS = 5000;    // several saves in a row are one change
@@ -64,11 +66,15 @@ async function syncAutomations() {
 
   const ids = renamedEntities(was, now), updated = [], left = [];
   let failed = false;
+  // Before is made with the action sets as they were, and a renamed zone or group is renamed in the sets too.
+  const setsWere = S.loadActionSets();
+  rewriteSets(all => replaceIds(all, ids));
   for (const [id, auto] of current) {
     const draft = auto.variables?.ow_draft;
     if (!draft || String(draft.id) !== id) continue;   // the owner's own, or a part of another
+    if ((draft.actions || []).some(a => isLost(a, setsWere))) continue;   // its set cannot be read
     try {
-      const before = build(draft, was), after = build(replaceIds(draft, ids), now);
+      const before = withSets(setsWere, () => build(draft, was)), after = build(replaceIds(draft, ids), now);
       if (isDeepStrictEqual(steps(before), steps(after)) && !outdated(auto)) continue;
       const children = partsOf(id);
       if (editedInHA(auto, before[0]) || children.some(c => c.variables.ow_built && editedInHA(c))) { left.push(draft.name || id); continue; }
@@ -83,9 +89,9 @@ async function syncAutomations() {
     console.log(`[OW-Auto] Updated for a changed zone, group, floor or device, or for a newer version: ${updated.join(", ")}`);
   }
   if (left.length) console.log(`[OW-Auto] Left alone, changed in Home Assistant or saved by an older version: ${left.join(", ")}`);
-  // "All lights / sirens in this alarm's zones" is written out in the same way.
-  const auto_zones = S.loadAlarms().some(a => JSON.stringify(a.responses || {}).includes('"auto_zones":true'));
-  if (auto_zones && (await S.syncAlarmResponseAutomations()).errors.length) failed = true;
+  // "All lights / sirens in this alarm's zones" and the action sets in alarms are written out in the same way.
+  const inAlarms = S.loadAlarms().some(a => JSON.stringify(a.responses || {}).includes('"auto_zones":true') || Object.values(a.responses || {}).some(r => (r?.actions || []).some(isUse)));
+  if (inAlarms && (await S.syncAlarmResponseAutomations()).errors.length) failed = true;
   if (!failed) file.save(now);
   return !failed;
 }

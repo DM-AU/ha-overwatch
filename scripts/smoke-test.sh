@@ -44,6 +44,8 @@ node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js
 node scripts/test-automation-sync.js
 node scripts/test-step-scope.js
+node scripts/test-action-sets.js
+node scripts/test-alarm-set-steps.js
 node scripts/test-automation-problems.js
 
 echo "== Device changes tests"

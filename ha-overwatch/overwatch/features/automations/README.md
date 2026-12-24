@@ -14,6 +14,7 @@ Loaded by `index.html` as classic scripts, in this order (the camera wall does n
 | `ow-auto-triggers.js` | Trigger cards and the zone and group selector |
 | `ow-auto-conditions-actions.js` | Condition cards and action cards |
 | `ow-auto-device-tree.js` | Floor, group, zone and device tree for light and camera actions, and field wiring for triggers, conditions and actions |
+| `ow-action-sets.js` | Action sets (D-082): the list, the set editor, using one in an automation, and `window.OW_ActionSets`, which the alarm editor uses |
 | `ow-auto-templates.js` | The Templates form (#21) |
 | `ow-auto-widgets.js` | Shared widgets, styles, search, start-up and the public `window.OW_Automations` object. Must load last |
 
@@ -49,3 +50,5 @@ Templates (#21): `ow-auto-templates.js` (loaded last) draws the Templates form i
 Suggestions (#85): `suggestions()` in `ow-auto-templates.js` checks the zones (smoke or gas sensors with no automation that acts on them without an arm condition) and the people and Away alarm (nothing arms Away on leaving). `AU.suggestionsHtml()` draws them above the list; Review fills the template form or the editor; Not now is kept per device in `ow_auto_suggestions_dismissed`.
 
 Problems (D-077): `loadAutomationErrors()` in `ow-auto-core.js` reads the server's problems and last runs, already in plain English. `problemHtml()` draws one; `automationProblemsHtml()` in `ow-auto-editor.js` is the box at the top of an open automation, and `autoCard()` shows the latest on the list. Problems of an automation the list does not have are shown above it.
+
+Action sets (D-082): the set editor puts a layer of its own on the screen and makes it the current panel (`AU._panelEl`, `AU._draft`, `AU._setEdit`), so the ordinary action cards draw and wire themselves in it, over the Automation Editor or the alarm editor; closing it puts the panel below back. In it an action has "When it is over" in place of its start, conditions and turn-off (`actionLayoutHtml`, `wireCommonActionFields`). "Keep forcing ON" does not exist for sets.

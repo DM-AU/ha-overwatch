@@ -3,7 +3,7 @@
  * modules/ow-alarms.js, which calls it. */
 const OW_AlarmAlertEditor = (() => {
   // An alarm may also have its own Notify action, which would tell people twice.
-  const hasNotifyAction = draft => ["triggered_armed", "shared"].some(s => (draft.responses?.[s]?.actions || []).some(a => a.type === "notify" && a.targets?.length));
+  const hasNotifyAction = draft => ["triggered_armed", "shared"].some(s => (draft.responses?.[s]?.actions || []).some(a => a.type === "notify" && a.targets?.length || a.type === "set" && OW_ActionSets.steps(a).some(s => s.type === "notify")));
   const TWICE = 'This alarm also has a Notify action under "What happens when it goes off", so the same people may be told twice. Remove that one if you no longer need it.';
 
   const html = () => `

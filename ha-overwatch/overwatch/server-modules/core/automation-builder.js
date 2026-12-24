@@ -3,9 +3,11 @@
  * Names shared with other parts are on S (see README.md in this folder). */
 const S = require("./shared");
 const scopes = require("./automation-scopes");
+const sets = require("./action-sets");
 const { cleanOptions, phoneData } = require("./notify-message");
 
 S.buildHAAutomation = buildHAAutomation;
+S.notifyAction = notifyAction;
 
 /* A Notify action. Home Assistant sends the words itself, so they do not depend on the add-on; for phones it then asks
  * Overwatch, with an event, to add the picture and buttons under the same tag (D-053, notify-send.js).
@@ -155,7 +157,7 @@ function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()
   }
 
   const actionBranches = [];
-  for (const a of (auto.actions || [])) {
+  for (const a of sets.expand(auto.actions, S.loadActionSets())) {
     const call = a.type === 'notify' ? notifyAction(a) : S._automationActionCall(a, home);
     if (call) actionBranches.push(S.buildAutomationActionBranch(a, call, sourceClearSources, auto));
   }

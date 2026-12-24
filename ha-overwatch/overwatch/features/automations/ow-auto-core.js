@@ -49,6 +49,12 @@ AU.addTrigger = addTrigger;
 AU.addCondition = addCondition;
 AU.normaliseActionControls = normaliseActionControls;
 AU.actionSummary = actionSummary;
+AU.armSummary = armSummary;
+AU.conditionCanTurnOffAction = conditionCanTurnOffAction;
+AU.actionCommonControlsHtml = actionCommonControlsHtml;
+AU.loadDoorPins = loadDoorPins;
+AU.loadAutomationAlarms = loadAutomationAlarms;
+AU.loadHAServices = loadHAServices;
 AU.notifyOptions = notifyOptions;
 AU.actionLayoutHtml = actionLayoutHtml;
 AU.addAction = addAction;
@@ -661,12 +667,14 @@ function armSummary(a) {
 // A Notify action's settings (D-053). One made before that has only a target, and sends the words.
 function notifyOptions(a) { return a.phone || { targets: a.target ? [a.target] : [], critical: false, picture: false, buttons: [], minutes: 30 }; }
 function actionSummary(a) {
+  if (AU._setEdit) return AU.stepSummary(a);
   const label = {siren:'selected sirens', light:'selected lights', camera:'selected cameras', camera_view:'selected camera views', arm:'selected arm/disarm targets', entity:'selected entity'}[a.type] || 'selected entities';
   const verb = a.service === 'turn_off' ? 'Turn OFF' : a.service === 'toggle' ? 'Toggle' : 'Turn ON';
   const count = actionEntityCount(a);
   const delay = (a.trigger_for && a.trigger_for !== '00:00:00') ? ` after ${a.trigger_for}` : ' immediately';
   const condition = actionConditionText(a);
   const off = actionTurnOffText(a);
+  if (a.type === 'set') return `${AU.setUseText(a)}. Starts${delay}, ${condition}.`;
   const does = a.type === 'arm' ? armSummary(a) : a.type === 'notify' ? `Notify ${OW_NotifyOptions.summary(notifyOptions(a)) || 'nobody yet'}` : `${verb} ${count ? count + ' ' : ''}${label}`;
   return `${does}${delay}, ${condition}${off ? ', and ' + off : ''}.`;
 }
@@ -674,7 +682,7 @@ function actionCommonControlsHtml(a) {
   normaliseActionControls(a);
   return `<div style="background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:9px;margin-bottom:10px;">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-      <div><label style="${AU.labelStyle}">Turn ON after automation has been triggered for</label><input id="act-for-${a.id}" type="text" value="${escH(a.trigger_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="${AU.inputStyle}"/></div>
+      <div><label style="${AU.labelStyle}">${a.type === 'set' ? 'Start' : 'Turn ON'} after automation has been triggered for</label><input id="act-for-${a.id}" type="text" value="${escH(a.trigger_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="${AU.inputStyle}"/></div>
       <div><label style="${AU.labelStyle}">Only run</label><select id="act-cond-mode-${a.id}" style="${AU.selectStyle}">
         <option value="always" ${a.condition_mode==='always'?'selected':''}>Always</option>
         <option value="night" ${a.condition_mode==='night'?'selected':''}>Night (sunset to sunrise)</option>
@@ -709,6 +717,7 @@ function actionTurnOffControlsHtml(a) {
 }
 
 function actionLayoutHtml(a, label, inner) {
+  if (AU._setEdit) return `<div data-set-step>${inner}${AU.stepUndoHtml(a)}</div>`;   // a step of an action set has no start or end of its own
   return `${actionCommonControlsHtml(a)}<div style="background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.06);border-radius:9px;padding:9px;">${inner}</div>${actionTurnOffControlsHtml(a)}`;
 }
 
@@ -721,6 +730,7 @@ function addAction(type) {
     camera: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'snapshot',service_data:{}},
     camera_view: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
     entity: {entity_id:'',service:'turn_on'},
+    script: {type:'entity',picker:'script',entity_id:'',service:'turn_on'},   // only in an action set
   };
   AU._draft.actions.push(normaliseActionControls({id:uid(),type,...(defaults[type]||{})}));
   renderEditorKeepScroll();
@@ -766,7 +776,7 @@ async function open() {
 }
 async function refreshInBackground(firstLoad) {
   const run = AU._refreshRun = (AU._refreshRun || 0) + 1;
-  await Promise.all([loadFromHA({ keepOnError: !firstLoad }), loadDoorPins(), loadAutomationAlarms(), loadAutomationErrors()]);
+  await Promise.all([loadFromHA({ keepOnError: !firstLoad }), loadDoorPins(), loadAutomationAlarms(), loadAutomationErrors(), AU.loadSets()]);
   loadHAServices('camera');
   if (run !== AU._refreshRun) return;     // a newer open() took over
   AU._refreshing = false; AU._loadedOnce = true;
