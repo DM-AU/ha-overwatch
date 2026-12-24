@@ -127,6 +127,35 @@ async function awayUpdated() {
   console.log("ok   an automation made before that gets the new meaning once, by itself");
 }
 
+// A light goes off although nothing starts its automation again, such as when "Only run" stopped holding at sunset (D-080).
+async function goesOff() {
+  const trig = [{ id: "t", type: "zone", event: "triggered", zone_ids: ["den"] }];
+  const light = { id: "a", type: "light", service: "turn_on", device_ids: ["light.den"], condition_mode: "night", clear_mode: "source_clears", clear_for: "00:02:00", maintain_state: false };
+  const off = x => set({ id: "auto_off", name: "Off", triggers: trig, actions: [].concat(x) }).slice(1);
+  const last = { action: "light.turn_off", target: { entity_id: "light.den" }, continue_on_error: true };
+  for (const a of [light, { ...light, maintain_state: true }]) {
+    const steps = off(a)[0].actions, again = steps.at(-2).repeat;
+    assert.deepStrictEqual(steps.at(-1), last);
+    assert.strictEqual(again.while[0].value_template, "{{ not (not is_state('binary_sensor.overwatch_zone_den_triggered', 'on')) }}");
+    assert.deepStrictEqual([again.sequence[2].timeout, again.sequence[2].continue_on_timeout], ["00:02:00", true]);
+    assert(!JSON.stringify(again).includes("turn_on"), "nothing is turned on again by then");
+  }
+  assert.deepStrictEqual(off({ ...light, clear_for: "00:00:00" })[0].actions.length, 2, "without a time it goes off at once");
+  const timed = { ...light, id: "b", clear_mode: "after_delay" };
+  assert.deepStrictEqual(off(timed), [], "a fixed time stays in the automation itself");
+  assert.deepStrictEqual(off([light, timed])[1].actions, [{ delay: "00:02:00" }, last], "unless a new detection restarts that one");
+  assert(!JSON.stringify(set({ id: "auto_off", triggers: trig, actions: [light, timed] })[0].actions).includes("turn_off"));
+
+  const made = JSON.parse(JSON.stringify(set({ id: "auto_night", name: "Night", triggers: trig, actions: [light] })));
+  made.forEach(a => delete a.variables.ow_built);
+  made[1].actions = [{ wait_template: "x", continue_on_timeout: false }, { delay: "00:02:00" }, { condition: "template", value_template: "x" }, last];
+  home = start(); write(made); await S.syncAutomations(); write(made); calls = [];
+  assert.strictEqual(await S.syncAutomations(), true);
+  assert.deepStrictEqual(calls, ["POST auto_night", "POST auto_night_turn_off_a", "POST /api/services/automation/reload"]);
+  calls = []; await S.syncAutomations(); assert.deepStrictEqual(calls, [], "only once");
+  console.log("ok   a light goes off when its condition stopped holding meanwhile, also in automations made before");
+}
+
 async function synced() {
   const light = { id: "a", type: "light", service: "turn_on", clear_mode: "source_clears", clear_for: "00:05:00" };
   const own = { id: "17", alias: "Mine", triggers: [{ trigger: "state", entity_id: zoneOn("gate") }], actions: [] };
@@ -190,7 +219,7 @@ async function synced() {
 }
 
 server.listen(0, "127.0.0.1", async () => {
-  try { generated(); away(); await synced(); await awayUpdated(); }
+  try { generated(); away(); await synced(); await awayUpdated(); await goesOff(); }
   catch (e) { console.error("FAIL", e.message, e.stack); process.exitCode = 1; }
   server.close();
 });

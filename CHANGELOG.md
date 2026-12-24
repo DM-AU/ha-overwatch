@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.98] - 2026-12-24
+### Fixed
+- Lights no longer stay on when the time for them ends while they are on (D-080). With "Only run" set to night, a time range or a toggle, or with a condition on the automation, a new detection just after that moment cancelled the turning off, and nothing turned the light off later. Now it goes off once its source has stayed clear for the set time. If something else has turned the light off and on again meanwhile, it is left alone.
+- "Turn OFF after fixed time" had the same fault when another action in the same automation turns off when its source clears.
+- Automations made earlier are updated in Home Assistant about a minute after the add-on starts, except ones that were changed in Home Assistant itself: open and save those.
+
 ## [0.05.36.97] - 2026-12-24
 ### Changed
 - In automations, "Away" now means anywhere but home (D-079). Someone at another place that Home Assistant knows, such as Work, counted as neither home nor away, so "arm when everyone has left" did not run while they were there. Someone whose location is not known still does not count as away, and going from one place to another does not count as leaving again.
