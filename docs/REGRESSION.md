@@ -41,9 +41,9 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Each camera view shows a green dot while video plays and a camera icon otherwise, top right; grid tiles add HD or SD, also with names hidden; a fallback shows no pop-up
 - [ ] Live views show seconds behind real time next to the green dot (a few seconds is normal); a pause shows an amber dot and "buffering"
 - [ ] Zone Editor: typing slowly in a camera's Low res box or a device search box for 30 s keeps focus and every character, also right after saving a zone
-- [ ] Zone Editor: a zone lists each device once. Its switch ignores the device and brings it back, and a door or motion sensor that is on still triggers the zone; a part of a camera can be ignored by itself
+- [ ] Zone Editor: a zone lists each device once. Its switch ignores the device and brings it back, and a door or motion sensor that is on still triggers the zone; a detection of a camera can be ignored by itself with its button
 - [ ] Zone Editor: a light, siren, camera and door can each be placed on the map from the list; Remove on a door that two zones use leaves it in the other
-- [ ] Zone Editor, a camera's row opened: a low-res camera picked for a camera stays in its box after the editor redraws, and grid tiles then use it (unless "Always use high resolution" is on for that device)
+- [ ] Zone Editor, a camera's row opened: a low-res camera picked for a camera stays chosen after the editor redraws, and grid tiles then use it (unless "Always use high resolution" is on for that device)
 - [ ] Camera tiles show the camera name without "High/Low resolution channel"; each tile says "high res" or "low res" for the stream it plays
 - [ ] Camera order: with Zone Editor Camera order numbers set, "By zone, Camera order numbers first" keeps a left zone's cameras left of a right zone's even when the right one detects first; pinned cameras stay first; a playing tile keeps playing when the order changes; a camera in two zones keeps its place while those zones trigger and clear
 - [ ] Camera grid tiles match each camera's shape (portrait narrow, 180-degree wide) with no tile spilling off screen, beside the map and on the camera page; "Equal size camera tiles" brings back the equal grid

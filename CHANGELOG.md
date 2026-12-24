@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.98] - 2026-12-24
+### Changed
+- Zone Editor: the device list is easier to read (D-080). Devices are grouped by kind (cameras, doors and windows, sensors, lights, sirens), each with its own coloured icon, and an opened device's parts are set in on a darker background.
+- A camera's detections are small buttons named Person, Vehicle and so on, in place of a full row each. Tap one to ignore it or use it again, or use "Ignore all" and "Use all". A detection going on now has a red dot, and one in fault says so.
+- Entity IDs are hidden until you tap "Show entity IDs".
+- The low resolution version of a camera is chosen from a list of its own channels, or "Another camera".
+
 ## [0.05.36.97] - 2026-12-24
 ### Changed
 - In automations, "Away" now means anywhere but home (D-079). Someone at another place that Home Assistant knows, such as Work, counted as neither home nor away, so "arm when everyone has left" did not run while they were there. Someone whose location is not known still does not count as away, and going from one place to another does not count as leaving again.
