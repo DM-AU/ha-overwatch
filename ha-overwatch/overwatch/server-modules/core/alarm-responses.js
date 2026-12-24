@@ -67,8 +67,8 @@ function alarmResponseAction(action, fallbackType = "light") {
   const enabled = !!a.enabled || !!a.auto_zones || entities.length > 0 || targets.length > 0 || !!a.title || !!a.message || (a.clear_mode && a.clear_mode !== "none");
   return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || ""), condition_state:a.condition_state === "off" ? "off" : "on" };
 }
-function _legacyResponseActions(raw) { const out = []; const add = (key, type) => { if (!raw?.[key]) return; const a = alarmResponseAction(raw[key], type); if (a.enabled) out.push(a); }; add("notify", "notify"); add("sirens", "siren"); add("lights", "light"); add("scripts", "script"); add("automations", "automation"); return out; }
-function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses && typeof alarm.responses === "object") ? alarm.responses : {}; const raw = (responses[scope] && typeof responses[scope] === "object") ? responses[scope] : {}; const actions = Array.isArray(raw.actions) ? raw.actions.flatMap(a => sets.isUse(a) ? _setResponseActions(a) : [alarmResponseAction(a, a?.type || "light")]) : _legacyResponseActions(raw); return { actions }; }
+function _legacyResponseActions(raw) { const out = []; const add = (key, type) => { if (!raw?.[key]) return; const a = alarmResponseAction({ id:type, ...raw[key] }, type); if (a.enabled) out.push(a); }; add("notify", "notify"); add("sirens", "siren"); add("lights", "light"); add("scripts", "script"); add("automations", "automation"); return out; }
+function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses && typeof alarm.responses === "object") ? alarm.responses : {}; const raw = (responses[scope] && typeof responses[scope] === "object") ? responses[scope] : {}; const actions = Array.isArray(raw.actions) ? raw.actions.flatMap((a, i) => sets.isUse(a) ? _setResponseActions(a) : [alarmResponseAction({ id:`action${i}`, ...a }, a?.type || "light")]) : _legacyResponseActions(raw); return { actions }; }
 
 /* An action set in an alarm (D-082): one action for each step. Lights and sirens it turns on count as the alarm's own, so
  * disarming stops the sirens (D-050); the rest are "step" actions, made as in an automation. */
@@ -98,18 +98,48 @@ function buildAlarmSetTurnOffs(alarm, scope) {
   const actions = alarmResponseSet(alarm, scope).actions.filter(a => a.set_step?.undo);
   if (!actions.length) return [];
   const heldBy = sets.holders(S.loadActionSets(), _setStepHome());
-  const parent = alarmResponseAutomationId(alarm, scope), alarmName = alarm?.name || alarm?.id || "Alarm";
   return actions.map(a => {
     const entities = _setStepTargets(a);
     if (!entities.length) return null;
     const over = a.set_step.over === "when_alarm_disarmed" ? [S.alarmSwitchEntityIds(alarm)[0]] : _scopeTriggerEntities(alarm, scope);
-    const id = `${parent}_turn_off_${a.id}`;
     return sets.turnOffAutomation({
-      id, alias:`HA-Overwatch - Alarm - ${alarmName} - ${_scopeLabel(scope)} - Turn OFF - ${a.id}`,
-      variables:{ ow_id:id, ow_name:`Alarm ${alarmName} ${scope} turn off`, ow_managed:true, ow_type:"alarm_response", ow_alarm_id:alarm?.id || null, ow_alarm_name:alarmName, ow_trigger_scope:scope, ow_cleanup:true },
-      started:{ ow_id:parent, action_id:a.id }, step:a.set_step, entities, heldBy, staysOver:_waitUntilStaysClear, turnOff:ids => _setTurnOffCalls(a.type, ids, alarm),
+      ..._alarmTurnOffNames(alarm, scope, a), started:{ ow_id:alarmResponseAutomationId(alarm, scope), action_id:a.id }, step:a.set_step, entities, heldBy, staysOver:_waitUntilStaysClear, turnOff:ids => _setTurnOffCalls(a.type, ids, alarm),
       over:over.map(e => `is_state('${e}', 'off')`).join(" and "),
     });
+  }).filter(Boolean);
+}
+function _alarmTurnOffNames(alarm, scope, action) {
+  const id = `${alarmResponseAutomationId(alarm, scope)}_turn_off_${action.id}`, alarmName = alarm?.name || alarm?.id || "Alarm";
+  return {
+    id, alias:`HA-Overwatch - Alarm - ${alarmName} - ${_scopeLabel(scope)} - Turn OFF - ${action.id}`,
+    variables:{ ow_id:id, ow_name:`Alarm ${alarmName} ${scope} turn off`, ow_managed:true, ow_type:"alarm_response", ow_alarm_id:alarm?.id || null, ow_alarm_name:alarmName, ow_trigger_scope:scope, ow_cleanup:true },
+  };
+}
+// A light with "Only run" is turned off by an automation that starts only when the light was turned on (D-083): by the end the
+// condition may have changed either way, so it cannot tell whether the alarm did it.
+function _lightHasOwnTurnOff(a) { return a.type === "light" && !a.set_step && a.enabled && a.clear_mode !== "none" && _responseActionConditions(a).length > 0; }
+function buildAlarmLightTurnOffs(alarm, scope) {
+  const armSwitch = S.alarmSwitchEntityIds(alarm)[0];
+  const cleared = _scopeTriggerEntities(alarm, scope).map(e => `is_state('${e}', 'off')`).join(" and ");
+  // "Disarmed" is something that happens after the light came on: a Disarmed alarm can turn lights on too. A detection that goes
+  // on after disarming starts the alarm's actions again, which is no reason to forget that it was just disarmed.
+  const wasArmed = `is_state('${armSwitch}', 'on') or (is_state('${armSwitch}', 'off') and (now() - states['${armSwitch}'].last_changed).total_seconds() < 10)`;
+  const start = {
+    when_alarm_clears: { over:cleared, first:[] },
+    when_alarm_disarmed: { over:`is_state('${armSwitch}', 'off')`, first:[{ wait_template:`{{ ${wasArmed} }}` }] },
+    when_alarm_clears_or_disarmed: { over:`(${cleared}) or (ow_armed and is_state('${armSwitch}', 'off'))`, first:[{ variables:{ ow_armed:`{{ ${wasArmed} }}` } }] },
+  };
+  return alarmResponseSet(alarm, scope).actions.filter(_lightHasOwnTurnOff).map(a => {
+    const off = _cleanupSequenceForResponseAction(alarm, a), wait = _durationForHA(a.clear_for);
+    if (!off.length || !start[a.clear_mode]) return null;
+    const { over, first } = start[a.clear_mode], entity_id = off.flatMap(c => c.target.entity_id);
+    return {
+      ..._alarmTurnOffNames(alarm, scope, a), description:"Created by HA-Overwatch", mode:"restart",
+      triggers:[_actionLifecycleEventTrigger({ id:alarmResponseAutomationId(alarm, scope) }, a)], conditions:[],
+      actions:[...first, { wait_template:`{{ ${over} }}` },
+        ...(wait ? [{ wait_template:`{{ not (${over}) }}`, timeout:wait, continue_on_timeout:true }, _waitUntilStaysClear(over, { target:{ entity_id } }, wait)] : []),
+        ...off.map(_withContinueOnError)],
+    };
   }).filter(Boolean);
 }
 function _setTurnOffCalls(type, ids, alarm) {
@@ -164,9 +194,6 @@ function alarmCleanupAutomationId(alarm, scope) { const slug = S.nameSlug(alarm?
 function _scopeTriggerEntities(alarm, scope) { if (scope === "shared") return [alarmTriggerBinaryEntity(alarm, "triggered_armed"), alarmTriggerBinaryEntity(alarm, "triggered_disarmed")]; return [alarmTriggerBinaryEntity(alarm, scope)]; }
 function _scopeLabel(scope) { if (scope === "shared") return "Triggered Armed & Disarmed"; return scope === "triggered_armed" ? "Triggered Armed" : "Triggered Disarmed"; }
 function _responseActionConditions(action) { const mode = action.condition_mode || "always"; if (mode === "night") return [{ condition:"state", entity_id:"sun.sun", state:"below_horizon" }]; if (mode === "time") { const cond = { condition:"time" }; if (action.time_after) cond.after = action.time_after; if (action.time_before) cond.before = action.time_before; return [cond]; } if (mode === "entity" && action.condition_entity) return [{ condition:"state", entity_id: action.condition_entity, state: action.condition_state === "off" ? "off" : "on" }]; return []; }
-// "Only run" decides whether a siren starts, not whether it stops: the toggle or the time of day can change while it sounds.
-// A light keeps the condition, so one that was turned on by hand when the action did not run is left on.
-function _responseStopConditions(action) { return action.type === "siren" ? [] : _responseActionConditions(action); }
 function _responseActionTargets(alarm, action) { if (action.set_step) return action.type === "step" ? [] : _setStepTargets(action); if (action.type === "light") return resolveAlarmResponseEntities(alarm, "lights", action); if (action.type === "siren") return resolveAlarmResponseEntities(alarm, "sirens", action); if (action.type === "script") return _cleanList(action.entities); if (action.type === "automation") return _cleanList(action.entities); return _cleanList(action.entities); }
 function _serviceSequenceForResponseAction(alarm, scope, action) { if (action.set_step) return _setStepSequence(alarm, scope, action); const alarmName = alarm?.name || alarm?.id || "Alarm"; const seq = []; if (action.type === "notify") { const targets = action.targets.length ? action.targets : ["notify.notify"]; targets.forEach(target => { const svc = String(target || "notify.notify").startsWith("notify.") ? String(target).slice("notify.".length) : String(target || "notify"); const title = (action.title || `HA-Overwatch - Alarm - ${alarmName}`).replace(/\{\{\s*alarm_name\s*\}\}/g, alarmName).replace(/\{\{\s*trigger_scope\s*\}\}/g, scope); const message = (action.message || (scope === "triggered_armed" ? `Alarm ${alarmName} triggered while armed.` : `Alarm ${alarmName} triggered while disarmed.`)).replace(/\{\{\s*alarm_name\s*\}\}/g, alarmName).replace(/\{\{\s*trigger_scope\s*\}\}/g, scope); seq.push({ action: `notify.${svc}`, data: { title, message } }); }); } else if (action.type === "light") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "light", "turn_on"); else if (action.type === "siren") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "siren", "turn_on"); else if (action.type === "script") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "script", "turn_on"); else if (action.type === "automation") { const ids = _responseActionTargets(alarm, action); if (ids.length) seq.push({ action: "automation.trigger", target: { entity_id: _asTargetValue(ids) }, data: { skip_condition: true } }); } return seq; }
 function _cleanupSequenceForResponseAction(alarm, action) { const seq = []; if (!action.clear_mode || action.clear_mode === "none") return seq; if (action.type === "light") _pushDomainServiceActions(seq, _responseActionTargets(alarm, action), "light", "turn_off"); if (action.type === "siren") _pushSirenOffActions(seq, alarm, _responseActionTargets(alarm, action)); return seq; }
@@ -255,9 +282,9 @@ function turnOffEntities(ids) {
 }
 
 function _triggerWithFor(entity_id, fields = {}, duration = "00:00:00") { const t = { trigger: "state", entity_id, ...fields }; const f = _durationForHA(duration); if (f) t.for = f; return t; }
-function buildAlarmCleanupAutomation(alarm, scope) { const candidates = (alarmResponseSet(alarm, scope).actions || []).filter(a => a.enabled && !a.set_step && a.clear_mode && a.clear_mode !== "none" && _cleanupSequenceForResponseAction(alarm, a).length); if (!candidates.length) return null; const alarmSwitch = S.alarmSwitchEntityIds(alarm)[0]; const triggerEntities = _scopeTriggerEntities(alarm, scope); const triggers = [], choices = []; candidates.forEach((a, idx) => { const idBase = `cleanup_${a.id || idx}`; if (a.clear_mode === "when_alarm_clears" || a.clear_mode === "when_alarm_clears_or_disarmed") triggerEntities.forEach((entityId, entityIdx) => triggers.push({ ..._triggerWithFor(entityId, { from:"on", to:"off" }, a.clear_for), id: `${idBase}_clear_${entityIdx}` })); if ((a.clear_mode === "when_alarm_disarmed" || a.clear_mode === "when_alarm_clears_or_disarmed") && alarmSwitch) triggers.push({ ..._triggerWithFor(alarmSwitch, { to:"off" }, a.clear_for), id: `${idBase}_disarm` }); choices.push({ conditions: [{ condition:"trigger", id:[`${idBase}_clear_0`, `${idBase}_clear_1`, `${idBase}_disarm`] }, ..._responseStopConditions(a)], sequence:_cleanupSequenceForResponseAction(alarm, a) }); }); if (!triggers.length || !choices.length) return null; const autoId = alarmCleanupAutomationId(alarm, scope); const alarmName = alarm?.name || alarm?.id || "Alarm"; return { id:autoId, alias:`HA-Overwatch - Alarm - ${alarmName} - ${_scopeLabel(scope)} Response Cleanup`, description:"Managed by HA-Overwatch alarm response cleanup profile", variables:{ ow_id:autoId, ow_name:`Alarm ${alarmName} ${scope} response cleanup`, ow_managed:true, ow_type:"alarm_response", ow_alarm_id:alarm?.id || null, ow_alarm_name:alarmName, ow_trigger_scope:scope, ow_cleanup:true }, mode:"restart", triggers, conditions:[], actions:[{ choose: choices }] }; }
+function buildAlarmCleanupAutomation(alarm, scope) { const candidates = (alarmResponseSet(alarm, scope).actions || []).filter(a => a.enabled && !a.set_step && !_lightHasOwnTurnOff(a) && a.clear_mode && a.clear_mode !== "none" && _cleanupSequenceForResponseAction(alarm, a).length); if (!candidates.length) return null; const alarmSwitch = S.alarmSwitchEntityIds(alarm)[0]; const triggerEntities = _scopeTriggerEntities(alarm, scope); const triggers = [], choices = []; candidates.forEach((a, idx) => { const idBase = `cleanup_${a.id || idx}`; if (a.clear_mode === "when_alarm_clears" || a.clear_mode === "when_alarm_clears_or_disarmed") triggerEntities.forEach((entityId, entityIdx) => triggers.push({ ..._triggerWithFor(entityId, { from:"on", to:"off" }, a.clear_for), id: `${idBase}_clear_${entityIdx}` })); if ((a.clear_mode === "when_alarm_disarmed" || a.clear_mode === "when_alarm_clears_or_disarmed") && alarmSwitch) triggers.push({ ..._triggerWithFor(alarmSwitch, { to:"off" }, a.clear_for), id: `${idBase}_disarm` }); choices.push({ conditions: [{ condition:"trigger", id:[`${idBase}_clear_0`, `${idBase}_clear_1`, `${idBase}_disarm`] }], sequence:_cleanupSequenceForResponseAction(alarm, a) }); }); if (!triggers.length || !choices.length) return null; const autoId = alarmCleanupAutomationId(alarm, scope); const alarmName = alarm?.name || alarm?.id || "Alarm"; return { id:autoId, alias:`HA-Overwatch - Alarm - ${alarmName} - ${_scopeLabel(scope)} Response Cleanup`, description:"Managed by HA-Overwatch alarm response cleanup profile", variables:{ ow_id:autoId, ow_name:`Alarm ${alarmName} ${scope} response cleanup`, ow_managed:true, ow_type:"alarm_response", ow_alarm_id:alarm?.id || null, ow_alarm_name:alarmName, ow_trigger_scope:scope, ow_cleanup:true }, mode:"restart", triggers, conditions:[], actions:[{ choose: choices }] }; }
 
-function buildAlarmResponseActions(alarm, scope) { return (alarmResponseSet(alarm, scope).actions || []).filter(a => a.enabled).map(a => ({ action:a, sequence:_serviceSequenceForResponseAction(alarm, scope, a) })).filter(x => x.sequence.length); }
+function buildAlarmResponseActions(alarm, scope) { return (alarmResponseSet(alarm, scope).actions || []).filter(a => a.enabled).map(a => ({ action:a, sequence:_serviceSequenceForResponseAction(alarm, scope, a) })).filter(x => x.sequence.length).map(x => _lightHasOwnTurnOff(x.action) ? { ...x, sequence:[...x.sequence.map(_withContinueOnError), _actionLifecycleEventAction({ id:alarmResponseAutomationId(alarm, scope) }, x.action)] } : x); }
 function buildAlarmResponseAutomation(alarm, scope) { const autoId = alarmResponseAutomationId(alarm, scope); const alarmName = alarm?.name || alarm?.id || "Alarm"; const triggerEntities = _scopeTriggerEntities(alarm, scope); const responseSteps = buildAlarmResponseActions(alarm, scope); if (!responseSteps.length) return null; const triggers = []; responseSteps.forEach((step, idx) => triggerEntities.forEach((entityId, entityIdx) => triggers.push({ ..._triggerWithFor(entityId, { to:"on" }, step.action.trigger_for), id:`response_${step.action.id || idx}_${entityIdx}` }))); const choices = responseSteps.map((step, idx) => ({ conditions:[{ condition:"trigger", id:triggerEntities.map((_, entityIdx) => `response_${step.action.id || idx}_${entityIdx}`) }, ..._responseActionConditions(step.action), ..._sirenStartConditions(alarm, scope, step.action)], sequence:step.sequence })); return { id:autoId, alias:`HA-Overwatch - Alarm - ${alarmName} - ${_scopeLabel(scope)} Response`, description:"Managed by HA-Overwatch alarm response profile", variables:{ ow_id:autoId, ow_name:`Alarm ${alarmName} ${scope} response`, ow_managed:true, ow_type:"alarm_response", ow_alarm_id:alarm?.id || null, ow_alarm_name:alarmName, ow_trigger_scope:scope }, mode:"parallel", triggers, conditions:[], actions:[{ choose: choices }] }; }
 
 function _getHARequestConfig() {
@@ -385,8 +412,8 @@ function syncAlarmResponseAutomations(alarms = S.loadAlarms(), options = {}) {
 }
 
 // Raise this when an update changes what is generated for alarms that exist already. It then updates them once, after
-// starting, and only the automations HA has: it never adds or deletes one.
-const RESPONSE_VERSION = 2;
+// starting, and only for alarms whose automation HA has: it adds or removes one only when its work moved to another (D-083).
+const RESPONSE_VERSION = 3;
 async function updateAlarmResponseAutomations() {
   const file = jsonFile("alarm_response_version.json");
   if (file.load()?.version === RESPONSE_VERSION || !S.haRegistry.entities?.length || !haAutomationsById()) return;
@@ -405,9 +432,9 @@ async function _syncAlarmResponseAutomations(alarms, { existingOnly = false } = 
   const expectedIds = new Set();
   const current = haAutomationsById();
 
-  async function apply(id, wanted) {
+  async function apply(id, wanted, moved = false) {
     expectedIds.add(id);
-    if (existingOnly && !(wanted && current?.has(id))) return;
+    if (existingOnly && !(moved || (wanted && current?.has(id)))) return;
     try {
       if (wanted) {
         const same = current?.has(id) && isDeepStrictEqual(current.get(id), JSON.parse(JSON.stringify(wanted)));
@@ -430,7 +457,9 @@ async function _syncAlarmResponseAutomations(alarms, { existingOnly = false } = 
         continue;
       }
       await apply(main, buildAlarmResponseAutomation(alarm, scope));
-      await apply(alarmCleanupAutomationId(alarm, scope), buildAlarmCleanupAutomation(alarm, scope));
+      const lightOffs = buildAlarmLightTurnOffs(alarm, scope), moved = lightOffs.length > 0 && !!current?.has(main);
+      for (const off of lightOffs) await apply(off.id, off, moved);
+      await apply(alarmCleanupAutomationId(alarm, scope), buildAlarmCleanupAutomation(alarm, scope), moved && !!current.has(alarmCleanupAutomationId(alarm, scope)));
       for (const off of buildAlarmSetTurnOffs(alarm, scope)) await apply(off.id, off);
     }
   }

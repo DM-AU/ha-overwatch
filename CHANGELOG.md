@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.01] - 2026-12-24
+### Fixed
+- An alarm's lights with "Only run" set, such as only at night, go off when the alarm is over even if that no longer holds by then, for example after sunrise (D-083). They stayed on.
+- If "Only run" kept the alarm from acting on a light, the alarm leaves it alone. Before, it turned the light off if "Only run" held at the end.
+- Alarms made earlier are updated in Home Assistant after the add-on starts.
+
 ## [0.05.37.00] - 2026-12-24
 ### Added
 - Action sets (D-082): give a list of actions a name, such as the front lights and a camera, and add it to any alarm or automation. Change the set once and every alarm and automation that uses it is updated in Home Assistant.
