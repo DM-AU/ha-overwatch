@@ -99,7 +99,7 @@ The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervi
 
 Automations follow the home (D-078): `S.bumpDataVersion()` calls `S.homeChanged()`, and 5 s later `core/automation-sync.js` compares the home with the one in `config/automation_home.json` and sends Home Assistant the automations that come out differently. `core/automation-scopes.js` turns what is ticked into zones, switches and sensors, and tells whether an automation was changed in Home Assistant.
 
-Turning off (D-080): an action that turns off when its source clears has a second automation, started by the event `ha_overwatch_action_started` that the main one fires after turning on. `_turnOffSequenceForAction` in `core/alarm-responses.js` builds it. A new detection starts it over through that event; when the main automation's conditions no longer hold there is no event, and it waits by itself until the source has stayed clear.
+Turning off (D-081): an action that turns off when its source clears has a second automation, started by the event `ha_overwatch_action_started` that the main one fires after turning on. `_turnOffSequenceForAction` in `core/alarm-responses.js` builds it. A new detection starts it over through that event; when the main automation's conditions no longer hold there is no event, and it waits by itself until the source has stayed clear.
 
 ### Automation problems (`overwatch/server-modules/core/automation-problems.js`)
 
@@ -164,7 +164,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-pins.js` | Map pins (lights, sirens, cameras), tap actions, animation |
 | `features/map-icons/ow-pin-merge.js` | Merging map icons that touch at the current zoom, and what a tap on a merged icon does (D-061) |
 | `features/map-icons/ow-one-light.js` | One light icon for a whole zone, chosen under its devices in the Zone Editor (D-062) |
-| `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, and the device list of a zone (`ow-zed-devices.js`, D-070; tests: `scripts/test-zone-devices.js`) (see its README) |
+| `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, and the device list of a zone (`ow-zed-devices.js`, D-070, D-080; tests: `scripts/test-zone-devices.js`) (see its README) |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green dot live, camera icon snapshot, `OWLive.setBadge`); fallback reasons logged once, no pop-up; per-device Live/Snapshot preference |
 | `core/ow-ha-filters.js` | Which entities of an HA area a zone can use, and as what. Only the server uses it, for the devices to sort out and the Daily Report |

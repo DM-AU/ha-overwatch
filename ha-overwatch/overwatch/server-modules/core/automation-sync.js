@@ -53,7 +53,7 @@ async function syncAutomations() {
   if (!current) return true;   // no access to HA's file: not running as an add-on
   // Sent before Away meant anywhere but home (D-079): these are sent again although the home is the same.
   const oldAway = auto => !!(auto.variables?.ow_draft && String(auto.variables.ow_draft.id) === String(auto.id) && withAway(auto));
-  // The same for those that could leave a light on (D-080).
+  // The same for those that could leave a light on (D-081).
   const partsOf = id => [...current.values()].filter(a => a.variables?.ow_parent_automation_id === id && a.variables.ow_child_type === "turn_off");
   const outdated = auto => oldAway(auto) || (String(auto.variables?.ow_draft?.id) === String(auto.id) && partsOf(String(auto.id)).some(S.givesUpTurningOff));
   if (isDeepStrictEqual(was, now) && ![...current.values()].some(outdated)) return true;

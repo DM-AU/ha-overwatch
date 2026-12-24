@@ -1,16 +1,24 @@
 /* HA Overwatch: the devices of a zone, as one list in the Zone Editor (D-070).
- * One row for each Home Assistant device, whatever its entities are: sensors, cameras, lights, sirens, doors and windows.
+ * One row for each Home Assistant device, under a heading for its kind and with that kind's icon: a camera with its detections is a camera.
  *   From the area   follows the zone's HA area. A switch says whether the zone uses the device or ignores (ghosts) it.
  *   Added by you    added by hand, or no longer in the area. Stays until it is removed.
- * A row opens to show its parts, with the settings of a camera and of a door. What waits to be added is in "You decide"
- * above the list (features/device-inbox/). Classic script: functions are global. Names come from Home Assistant, so
- * everything goes through escapeHtml. */
+ * A row opens to show its parts (D-080): video channels, doors, lights and sirens as lines, sensors as small buttons, entity ids on
+ * request. What waits to be added is in "You decide" above the list (features/device-inbox/). Classic script: functions are
+ * global. Names come from Home Assistant, so everything goes through escapeHtml. */
 
 const ZDEV_LISTS = ['sensors', 'cameras', 'lights', 'sirens'];
-const ZDEV_ORDER = ['doors', 'cameras', 'sensors', 'lights', 'sirens'];   // of the rows, and of the parts in a row
+const ZDEV_ORDER = ['cameras', 'doors', 'sensors', 'lights', 'sirens'];   // of the rows, and of the parts in a row: the first part says what the device is
 const ZDEV_DOOR_CLASSES = new Set(['door', 'window', 'garage_door', 'opening', 'gate', 'lock', 'awning', 'blind', 'curtain', 'damper', 'shutter', 'shade']);
 const ZDEV_KIND_NAMES = { sensors: 'Sensor', cameras: 'Camera', lights: 'Light', sirens: 'Siren', doors: 'Door or window' };
+const ZDEV_TITLES = { cameras: 'Cameras', doors: 'Doors and windows', sensors: 'Motion and other sensors', lights: 'Lights', sirens: 'Sirens' };
+const ZDEV_ICONS = {   // paths in a 24 x 24 box
+  cameras: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', doors: 'M6 21V3h12v18M3 21h18M14 12h.01', lights: 'M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0z',
+  sensors: 'M12 12h.01M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8', sirens: 'M7 17v-5a5 5 0 0 1 10 0v5M4 21h16v-4H4zM12 3V2M4.5 6l-1-1M19.5 6l1-1',
+  pin: 'M12 22s7-7.2 7-12.5a7 7 0 0 0-14 0C5 14.8 12 22 12 22zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5', used: 'M5 12.5l4.5 4.5L19 7.5', off: 'M6 6l12 12M18 6L6 18', open: 'M6 9l6 6 6-6', closed: 'M9 6l6 6-6 6',
+};
 const _zdevOpen = new Set();   // rows with their parts shown, kept through a redraw
+const _zdevIds = new Set();    // rows with their entity ids shown
+const _zdevOtherLow = new Set();   // cameras whose low-res version is being searched for among all cameras
 let _zdevAddAs = '';           // "Add as" in the search, '' = work it out
 
 /* ── What is in the zone ── */
@@ -35,9 +43,9 @@ function zoneDevices(zone) {
     }
     rows.get(key).parts.push(part);
   }
-  const rank = row => ZDEV_ORDER.indexOf(row.parts[0].kind);
+  const rank = row => ZDEV_ORDER.indexOf(row.kind);
   return [...rows.values()]
-    .map(row => ({ ...row, name: (row.parts.length === 1 && row.parts[0].pin?.name) || row.deviceName || row.parts[0].name }))
+    .map(row => ({ ...row, kind: row.parts[0].kind, name: (row.parts.length === 1 && row.parts[0].pin?.name) || row.deviceName || row.parts[0].name }))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
@@ -51,7 +59,17 @@ function zoneDeviceKind(id) {
   return /^(binary_)?sensor$/.test(domain) && ZDEV_DOOR_CLASSES.has(deviceClass) ? 'doors' : 'sensors';
 }
 
-/* ── State and type, in words ── */
+// A part's name without its device's: "Driveway camera Person detected" is "Person" on the driveway camera.
+function zoneDevicePartName(row, part) {
+  const words = part.name.split(/\s+/), device = row.deviceName.toLowerCase().split(/\s+/);
+  let n = 0;
+  while (n < words.length && words[n].toLowerCase() === device[n]) n++;
+  const left = words.slice(n).join(' ').replace(/^[-–:\s]+/, '').replace(/\s*\b(detected|detection)$/i, '');
+  if (!left) return part.kind === 'cameras' ? 'Main channel' : part.name;
+  return left.charAt(0).toUpperCase() + left.slice(1);
+}
+
+/* ── State, in words ── */
 const _zdevGhosted = (zone, id) => (zone.ha_excluded_entities || []).includes(id);
 
 function _zdevPartState(part) {
@@ -64,26 +82,23 @@ function _zdevPartState(part) {
   return { cls: on ? (part.kind === 'lights' ? 'lit' : 'on') : 'off', text: known ? words[on ? 0 : 1] : state.charAt(0).toUpperCase() + state.slice(1) };
 }
 
-function zoneDeviceState(zone, parts) {
-  const used = parts.filter(p => !_zdevGhosted(zone, p.id));
+// The state of a device: what it is first (a door open, a camera recording), then what it detects, and what is wrong or off.
+function zoneDeviceState(zone, row) {
+  const used = row.parts.filter(p => !_zdevGhosted(zone, p.id));
   if (!used.length) return { cls: '', text: 'Ignored' };
-  const states = used.map(_zdevPartState), faults = states.filter(s => s.cls === 'unavailable').length;
-  const main = states.find(s => s.cls === 'on') || states.find(s => s.cls === 'lit') || states.find(s => s.cls !== 'unavailable') || states[0];
-  const more = [];
-  if (faults && faults < states.length) more.push(`${faults} in fault`);
-  if (used.length < parts.length) more.push(`${parts.length - used.length} ignored`);
-  return { cls: main.cls, text: [main.text, ...more].join(', ') };
-}
-
-function _zdevType(part) {
-  if (part.kind !== 'sensors' && part.kind !== 'doors') return ZDEV_KIND_NAMES[part.kind].toLowerCase();
-  const deviceClass = haStates[part.id]?.attributes?.device_class;
-  return deviceClass ? `${String(deviceClass).replace(/_/g, ' ')} sensor` : part.kind === 'doors' ? 'door sensor' : 'detection';
-}
-function _zdevWhat(row) {
-  const types = [...new Set(row.parts.map(_zdevType))];
-  const text = (types.length > 3 ? `${types.slice(0, 3).join(', ')} and ${types.length - 3} more` : types.join(', ')) + (row.fromArea || !row.area ? '' : `, from the ${row.area} area`);
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  const states = used.map(part => ({ part, ..._zdevPartState(part) }));
+  const same = states.filter(s => s.part.kind === used[0].kind), active = s => s.cls === 'on' || s.cls === 'lit';
+  const lead = same.find(active) || same.find(s => s.cls !== 'unavailable') || same[0];
+  const now = states.filter(s => s.cls === 'on' && s.part.kind === 'sensors').map(s => zoneDevicePartName(row, s.part));
+  const more = [], faults = states.filter(s => s.cls === 'unavailable' && s !== lead).length, sensors = row.parts.filter(p => p.kind === 'sensors');
+  if (now.length && row.parts.length > 1) more.push(`${now.slice(0, 2).join(' and ')}${now.length > 2 ? ` and ${now.length - 2} more` : ''} detected`);
+  if (faults) more.push(`${faults} in fault`);
+  const ignored = row.parts.length - used.length, off = sensors.filter(p => _zdevGhosted(zone, p.id)).length;
+  if (row.kind === 'cameras' && off) more.push(`${sensors.length - off} of ${sensors.length} detections used`);
+  else if (row.kind === 'cameras' && sensors.length && !more.length) more.push(`${sensors.length} detection${sensors.length === 1 ? '' : 's'}`);
+  else if (ignored) more.push(`${ignored} ignored`);
+  const text = lead.part.kind === 'sensors' && more.length && now.length ? more : [lead.text, ...more];
+  return { cls: now.length ? 'on' : lead.cls, text: text.join(', ') };
 }
 
 // New states on the rows that are there, without touching what somebody is typing (refreshEntityStateDots).
@@ -95,16 +110,26 @@ function refreshZoneDeviceStates(container) {
   boxes.forEach(box => {
     const [key, part] = box.dataset.zdevState.split('#');
     const row = rows.get(key);
-    const html = row && _zdevStateHtml(zone, part ? row.parts.filter((_, i) => String(i) === part) : row.parts);
-    if (html && box.innerHTML !== html) box.innerHTML = html;
+    const html = !row ? null : !part ? _zdevStateHtml(zone, row) : row.parts[part] ? _zdevPartStateHtml(zone, row.parts[part], box.dataset.brief === '1') : null;
+    if (html !== null && box.innerHTML !== html) box.innerHTML = html;
   });
 }
-function _zdevStateHtml(zone, parts) {
-  const s = zoneDeviceState(zone, parts);
-  return `<i class="zdev-dot ${s.cls}"></i>${escapeHtml(s.text)}`;
+// A dot only for what stands out: on, lit or in fault.
+const _zdevDot = cls => cls && cls !== 'off' ? `<i class="zdev-dot ${cls}"></i>` : '';
+function _zdevStateHtml(zone, row) {
+  const s = zoneDeviceState(zone, row);
+  return _zdevDot(s.cls) + escapeHtml(s.text);
+}
+// brief: on a small button, where only a detection going on now and a fault are shown.
+function _zdevPartStateHtml(zone, part, brief) {
+  if (_zdevGhosted(zone, part.id)) return brief ? '' : 'Ignored';
+  const s = _zdevPartState(part);
+  if (!brief) return _zdevDot(s.cls) + escapeHtml(s.text);
+  return s.cls === 'on' ? _zdevDot('on') : s.cls === 'unavailable' ? `${_zdevDot(s.cls)}Fault` : '';
 }
 
 /* ── Markup ── */
+const _zdevIcon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ZDEV_ICONS[name]}"/></svg>`;
 const _zdevButton = (row, action, label, { part = '', tip = '', cls = '', name = '' } = {}) =>
   `<button type="button" class="zdev-btn ${cls}" data-zdev="${action}" data-key="${escapeHtml(row.key)}" data-part="${part}" title="${escapeHtml(tip)}"${name ? ` aria-label="${escapeHtml(name)}"` : ''}>${label}</button>`;
 const _zdevSwitch = (row, on, name, part = '') => `<label class="zone-toggle-switch" title="${on ? 'Used. Turn off to ignore it' : 'Ignored. Turn on to use it'}">
@@ -118,52 +143,87 @@ function _zdevMapButton(row, i) {
   const part = row.parts[i];
   if (part.kind === 'sensors') return '';
   const placed = !!_zdevPin(part);
-  return _zdevButton(row, 'map', '📍', { part: i, cls: placed ? 'placed' : '', tip: placed ? 'On the map. Open its settings' : 'Place on the map', name: `${placed ? 'Map settings of' : 'Place on the map:'} ${part.name}` });
+  return _zdevButton(row, 'map', _zdevIcon('pin'), { part: i, cls: placed ? 'icon placed' : 'icon', tip: placed ? 'On the map. Open its settings' : 'Place on the map', name: `${placed ? 'Map settings of' : 'Place on the map:'} ${part.name}` });
 }
 
-function _zdevCameraHtml(zone, id) {
+function _zdevCameraHtml(zone, row, id) {
   // The stored mapping itself: getCamLowRes() answers the high-res camera when this device always uses high resolution.
-  const low = camLowResMap[id] || '', order = zone.camera_order?.[id];
+  const stored = camLowResMap[id] || '', low = stored === id ? '' : stored, order = zone.camera_order?.[id];
   const off = low && localStorage.getItem('ow_cam_always_high_res') === 'true';
-  return `<div class="zdev-fields"><label ${off ? 'title="Saved, but not used on this device: Settings > Cameras has Always use high resolution on"' : ''}>Low res${off ? ' (off here)' : ''}
-      <input class="cam-low-res-input" data-high="${escapeHtml(id)}" type="text" value="${escapeHtml(low === id ? '' : low)}" placeholder="camera.entity_low (optional)" autocomplete="off"></label>
+  const channels = row.parts.filter(p => p.kind === 'cameras' && p.id !== id).map(p => [p.id, zoneDevicePartName(row, p)]);
+  if (low && !channels.some(([c]) => c === low)) channels.push([low, haStates[low]?.attributes?.friendly_name || low]);
+  const other = _zdevOtherLow.has(id);
+  return `<div class="zdev-fields"><label ${off ? 'title="Saved, but not used on this device: Settings > Cameras has Always use high resolution on"' : ''}>Low resolution version${off ? ' (off here)' : ''}
+      ${other ? `<input class="cam-low-res-input" data-high="${escapeHtml(id)}" type="text" value="${escapeHtml(low)}" placeholder="Search cameras" autocomplete="off">`
+    : `<select class="cam-low-res-pick" data-high="${escapeHtml(id)}">${[['', 'None'], ...channels, ['other', 'Another camera…']].map(([v, t]) => `<option value="${escapeHtml(v)}" ${v === low ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>`}</label>
     <label class="short" title="Order in the camera grid among this zone's cameras: lower is further left. Numbers may repeat; empty goes last.">Order
       <input class="cam-grid-order" data-cam="${escapeHtml(id)}" type="number" step="1" inputmode="numeric" placeholder="—" value="${escapeHtml(order != null && order !== '' && Number.isFinite(Number(order)) ? String(order) : '')}"></label></div>`;
 }
 
-function _zdevPartHtml(zone, row, i) {
-  const part = row.parts[i], many = row.parts.length > 1, ghosted = _zdevGhosted(zone, part.id);
+// A camera, door, light or siren of a device, as a line.
+function _zdevLineHtml(zone, row, i) {
+  const part = row.parts[i], many = row.parts.length > 1, ghosted = _zdevGhosted(zone, part.id), name = zoneDevicePartName(row, part);
   const links = part.pin ? doorPinZoneIds(part.pin).length : 0;
-  const buttons = [
-    part.pin ? _zdevButton(row, 'edit', 'Edit', { part: i, tip: 'Name, sensor, control and zones of this door or window' }) : '',
-    links > 1 ? _zdevButton(row, 'links', `${links} zones`, { part: i, tip: 'Show the zones that use it' }) : '',
-    part.pin && _zdevPin(part) ? '' : _zdevMapButton(row, i),   // Edit opens the same settings
-    many && !row.fromArea ? _zdevButton(row, 'remove', '✕', { part: i, tip: 'Remove this part from the zone', name: `Remove ${part.name}` }) : '',
-    many && (row.fromArea || ghosted) ? _zdevSwitch(row, !ghosted, part.name, i) : '',
-  ].join('');
-  return `<div class="zdev-part${ghosted ? ' ignored' : ''}"><div class="zdev-name">${many ? `<b>${escapeHtml(part.name)}</b>` : ''}<span class="zdev-id">${escapeHtml(part.id || 'No sensor chosen')}</span>
-      ${many ? `<span data-zdev-state="${escapeHtml(row.key)}#${i}">${_zdevStateHtml(zone, [part])}</span>` : ''}</div>
-    <div class="zdev-buttons">${buttons}</div>${part.kind === 'cameras' ? _zdevCameraHtml(zone, part.id) : ''}</div>`;
+  const isLowRes = row.parts.some(p => p.kind === 'cameras' && p.id !== part.id && camLowResMap[p.id] === part.id);   // it is chosen on the other one
+  return `<div class="zdev-line${ghosted ? ' ignored' : ''}"><div class="zdev-name"><b>${escapeHtml(name)}</b><span data-zdev-state="${escapeHtml(row.key)}#${i}">${_zdevPartStateHtml(zone, part)}</span></div>
+    <div class="zdev-buttons">${part.pin ? _zdevButton(row, 'edit', 'Edit', { part: i, tip: 'Name, sensor, control and zones of this door or window' }) : ''}
+      ${links > 1 ? _zdevButton(row, 'links', `${links} zones`, { part: i, tip: 'Show the zones that use it' }) : ''}
+      ${part.pin && _zdevPin(part) ? '' : _zdevMapButton(row, i)}
+      ${many && !row.fromArea ? _zdevButton(row, 'remove', '✕', { part: i, tip: 'Remove this part from the zone', name: `Remove ${name}` }) : ''}
+      ${many && (row.fromArea || ghosted) ? _zdevSwitch(row, !ghosted, name, i) : ''}</div>
+    ${part.kind === 'cameras' && !isLowRes ? _zdevCameraHtml(zone, row, part.id) : ''}</div>`;
+}
+
+// The sensors of a device, as small buttons. From the area a tap ignores one or uses it again. One added by hand is removed:
+// ignoring it would also ignore it in the zone it comes from.
+function _zdevSensorsHtml(zone, row) {
+  const sensors = row.parts.map((part, i) => ({ part, i, name: zoneDevicePartName(row, part), used: !_zdevGhosted(zone, part.id) })).filter(s => s.part.kind === 'sensors');
+  if (!sensors.length || row.parts.length < 2) return '';
+  const used = sensors.filter(s => s.used).length, all = used === sensors.length;
+  const chip = ({ i, name, used: on }) => {
+    const [action, tip] = !on ? ['on', 'Ignored. Tap to use it'] : row.fromArea ? ['off', 'Used. Tap to ignore it'] : ['remove', 'Tap to remove it from the zone'];
+    return `<button type="button" class="zdev-chip${on ? '' : ' ignored'}" data-zdev="${action}" data-key="${escapeHtml(row.key)}" data-part="${i}" title="${tip}" ${action === 'remove' ? `aria-label="Remove ${escapeHtml(name)}"` : `aria-pressed="${on}"`}>${
+      _zdevIcon(action === 'off' ? 'used' : 'off')}${escapeHtml(name)}<span data-zdev-state="${escapeHtml(row.key)}#${i}" data-brief="1">${_zdevPartStateHtml(zone, row.parts[i], true)}</span></button>`;
+  };
+  return `<section><div class="zdev-head"><h6>${row.kind === 'cameras' ? 'Detections' : 'Sensors'}: ${all ? 'all used' : `${used} of ${sensors.length} used`}</h6>
+    ${row.fromArea && sensors.length > 1 ? _zdevButton(row, all ? 'off' : 'on', all ? 'Ignore all' : 'Use all', { part: 'sensors', cls: 'link' }) : ''}</div>
+    <div class="zdev-chips">${sensors.map(chip).join('')}</div></section>`;
+}
+
+function _zdevBodyHtml(zone, row) {
+  const kinds = [...new Set(row.parts.map(p => p.kind))], ids = _zdevIds.has(row.key);
+  const lines = kinds.filter(k => k !== 'sensors').map(kind => `<section>${kinds.length > 1 ? `<h6>${kind === 'cameras' ? 'Video' : ZDEV_TITLES[kind]}</h6>` : ''}${
+    row.parts.map((p, i) => p.kind === kind ? _zdevLineHtml(zone, row, i) : '').join('')}</section>`).join('');
+  return `<div class="zdev-body">${lines}${_zdevSensorsHtml(zone, row)}
+    <section>${_zdevButton(row, 'ids', ids ? 'Hide entity IDs' : 'Show entity IDs', { cls: 'link' })}
+      ${ids ? row.parts.map(p => `<div class="zdev-id">${escapeHtml(p.id || 'No sensor chosen')}</div>`).join('') : ''}</section></div>`;
 }
 
 function _zdevRowHtml(zone, row, known) {
-  const open = _zdevOpen.has(row.key), used = row.parts.some(p => !_zdevGhosted(zone, p.id));
-  const mapped = row.parts.map((_, i) => _zdevMapButton(row, i)).filter(Boolean);
-  return `<div class="zdev-row${used ? '' : ' ignored'}"><button type="button" class="zdev-name" data-zdev="open" data-key="${escapeHtml(row.key)}" aria-expanded="${open}">
-      <b>${escapeHtml(row.name)}<i class="zdev-more" aria-hidden="true">${open ? '▾' : '▸'}</i></b><span><span data-zdev-state="${escapeHtml(row.key)}">${_zdevStateHtml(zone, row.parts)}</span> · ${escapeHtml(_zdevWhat(row))}</span></button>
+  const opens = row.parts.length > 1 || row.kind === 'cameras' || row.kind === 'doors', open = opens && _zdevOpen.has(row.key);
+  const used = row.parts.some(p => !_zdevGhosted(zone, p.id)), mapped = row.parts.map((_, i) => _zdevMapButton(row, i)).filter(Boolean);
+  const face = `<span class="zdev-tile ${row.kind}">${_zdevIcon(row.kind)}</span><span class="zdev-name"><b>${escapeHtml(row.name)}</b>
+      <span><span data-zdev-state="${escapeHtml(row.key)}">${_zdevStateHtml(zone, row)}</span>${row.fromArea || !row.area ? '' : ` · from the ${escapeHtml(row.area)} area`}</span></span>`;
+  return `<div class="zdev-row${used ? '' : ' ignored'}${open ? ' open' : ''}"><div class="zdev-top">
+    ${opens ? `<button type="button" class="zdev-face" data-zdev="open" data-key="${escapeHtml(row.key)}" aria-expanded="${open}">${face}${_zdevIcon(open ? 'open' : 'closed')}</button>`
+    : `<div class="zdev-face" title="${escapeHtml(row.parts[0].id)}">${face}</div>`}
     <div class="zdev-buttons">${mapped.length === 1 && !open ? mapped[0] : ''}
       ${known && (row.fromArea || !used) ? _zdevSwitch(row, used, row.name) : ''}
-      ${known && !row.fromArea ? _zdevButton(row, 'remove', 'Remove', { tip: `Take it out of ${zone.name || 'this zone'}`, name: `Remove ${row.name}` }) : ''}</div>
-    ${open ? `<div class="zdev-parts">${row.parts.map((_, i) => _zdevPartHtml(zone, row, i)).join('')}</div>` : ''}</div>`;
+      ${known && !row.fromArea ? _zdevButton(row, 'remove', 'Remove', { tip: `Take it out of ${zone.name || 'this zone'}`, name: `Remove ${row.name}` }) : ''}</div></div>
+    ${open ? _zdevBodyHtml(zone, row) : ''}</div>`;
 }
 
 function zoneDevicesHtml(zone) {
   const known = !zone.ha_area_id || !!_haRegistry.loaded;   // until then nothing says which devices follow the area
   const rows = zoneDevices(zone), area = rows.filter(r => r.fromArea), hand = rows.filter(r => !r.fromArea);
   const areaName = (_haRegistry.areas || []).find(a => a.area_id === zone.ha_area_id)?.name || zone.ha_area_id;
-  const section = (title, note, list) => `<h4>${escapeHtml(title)}</h4><p>${note}</p>${list.map(r => _zdevRowHtml(zone, r, known)).join('')}`;
+  // A few devices added by hand need no headings: their icons say what they are.
+  const section = (title, note, list) => `<h4>${escapeHtml(title)}</h4><p>${note}</p>${ZDEV_ORDER.map(kind => {
+    const mine = list.filter(r => r.kind === kind);
+    return mine.length ? `${list === hand && list.length < 5 ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${mine.map(r => _zdevRowHtml(zone, r, known)).join('')}` : '';
+  }).join('')}`;
   return `<div id="zoneDevices">
-    ${zone.ha_area_id && known ? section(`From the ${areaName} area`, area.length ? 'Turn off the ones this zone should ignore.' : 'Nothing yet. New devices show under "You decide" first.', area) : ''}
+    ${zone.ha_area_id && known ? section(`From the ${areaName} area`, area.length ? 'Turn off the ones this zone should ignore. Tap a device to see its parts.' : 'Nothing yet. New devices show under "You decide" first.', area) : ''}
     ${section(known ? zone.ha_area_id ? 'Added by you' : 'Devices' : 'Devices', known ? 'These stay until you remove them.' : 'Waiting for Home Assistant\'s list of devices.', hand)}
     <div class="zdev-add"><div class="zdev-add-row"><input type="text" id="zdevSearch" placeholder="Add a device" aria-label="Add a device: search by name or id" autocomplete="off">
       <select id="zdevAddAs" aria-label="Add as">${[['', 'As: automatic'], ...ZDEV_ORDER.map(k => [k, `As: ${ZDEV_KIND_NAMES[k].toLowerCase()}`])].map(([v, t]) => `<option value="${v}" ${v === _zdevAddAs ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -257,7 +317,7 @@ function zedBindDevices(zone) {
   if (!root) return;
   const partsOf = el => {
     const row = zoneDevices(zone).find(r => r.key === el.dataset.key);
-    return !row ? [] : el.dataset.part === '' || el.dataset.part === undefined ? row.parts : [row.parts[Number(el.dataset.part)]].filter(Boolean);
+    return !row ? [] : !el.dataset.part ? row.parts : el.dataset.part === 'sensors' ? row.parts.filter(p => p.kind === 'sensors') : [row.parts[Number(el.dataset.part)]].filter(Boolean);
   };
   root.addEventListener('click', e => {
     const button = e.target.closest('button[data-zdev]');
@@ -265,9 +325,14 @@ function zedBindDevices(zone) {
     e.stopPropagation();
     const action = button.dataset.zdev, parts = partsOf(button);
     if (action === 'open') {
+      _zdevOtherLow.clear();
       if (!_zdevOpen.delete(button.dataset.key)) _zdevOpen.add(button.dataset.key);
       renderZonesEditorStable(true);
+    } else if (action === 'ids') {
+      if (!_zdevIds.delete(button.dataset.key)) _zdevIds.add(button.dataset.key);
+      renderZonesEditorStable(true);
     } else if (!parts.length) renderZonesEditorStable(true);   // it is gone since this was drawn
+    else if (action === 'on' || action === 'off') _zdevUse(zone, parts, action === 'on');
     else if (action === 'remove') _zdevRemove(zone, parts);
     else if (action === 'map') _zdevPlace(zone, parts[0]);
     else if (action === 'edit') { selectPin('door', parts[0].pin.id); renderZones(); renderZonesEditor(true); }
@@ -277,6 +342,18 @@ function zedBindDevices(zone) {
   document.getElementById('addDoorPinBtn').onclick = () => _zdevPlace(zone, null);
 
   root.querySelectorAll('.cam-low-res-input').forEach(bindCamLowResLookup);
+  root.querySelectorAll('.cam-low-res-pick').forEach(box => {
+    box.onchange = () => {
+      const id = box.dataset.high;
+      if (box.value === 'other') _zdevOtherLow.add(id);
+      else {
+        if (box.value) camLowResMap[id] = box.value; else delete camLowResMap[id];
+        saveCamLowResMap();
+      }
+      renderZonesEditorStable(true);
+      if (box.value === 'other') root.ownerDocument.querySelector(`.cam-low-res-input[data-high="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    };
+  });
   // Camera grid order within this zone (#109): saved on change, not per keystroke.
   root.querySelectorAll('.cam-grid-order').forEach(box => {
     box.onchange = () => {

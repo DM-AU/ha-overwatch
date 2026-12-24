@@ -636,7 +636,7 @@ function _durationObject(value) { const s = _autoDuration(value) || '00:00:00'; 
 function _sourceClearSourcesFromTriggers(triggers = []) { const out = [], seen = new Set(); (triggers || []).forEach(t => { const away = t && scopes.awayTriggerWho(t); if (away) t = { trigger:'state', entity_id:away, to:'not_home' }; if (!t || (t.trigger || t.platform) !== 'state') return; const activeState = String(t.to || 'on'); _flattenEntityIds(t.entity_id).forEach(entityId => { const key = `${entityId}::${activeState}`; if (seen.has(key)) return; seen.add(key); out.push({ entity_id: entityId, active_state: activeState }); }); }); return out; }
 function _canUseSimpleStateClearTrigger(sourceClearSources = []) { return sourceClearSources.length === 1 && String(sourceClearSources[0]?.active_state || 'on') === 'on'; }
 function _clearTriggerIdForAction(a) { return `clear_${a?.id || 'action'}`; }
-// Still triggered again after the source had cleared (D-080). A new detection normally starts the main automation, which
+// Still triggered again after the source had cleared (D-081). A new detection normally starts the main automation, which
 // starts this one over. It does not when "Only run" or a condition no longer holds, such as after sunset, so the wait goes on
 // here until it has been clear for the whole time. Nothing is turned on again, and it stops once the devices are off, so one
 // that something else turns on afterwards is left alone.
@@ -665,7 +665,7 @@ function _turnOffSequenceForAction(a, actionObj, sourceClearSources = []) {
   }
   return [...sequence, offAction];
 }
-// Made before D-080: it gave up when triggered at the moment the time was over, and the device stayed on.
+// Made before D-081: it gave up when triggered at the moment the time was over, and the device stayed on.
 function givesUpTurningOff(auto) {
   return auto?.variables?.ow_child_type === 'turn_off' && [].concat(auto.actions || []).at(-2)?.condition === 'template';
 }

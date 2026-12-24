@@ -127,7 +127,7 @@ async function awayUpdated() {
   console.log("ok   an automation made before that gets the new meaning once, by itself");
 }
 
-// A light goes off although nothing starts its automation again, such as when "Only run" stopped holding at sunset (D-080).
+// A light goes off although nothing starts its automation again, such as when "Only run" stopped holding at sunset (D-081).
 async function goesOff() {
   const trig = [{ id: "t", type: "zone", event: "triggered", zone_ids: ["den"] }];
   const light = { id: "a", type: "light", service: "turn_on", device_ids: ["light.den"], condition_mode: "night", clear_mode: "source_clears", clear_for: "00:02:00", maintain_state: false };
