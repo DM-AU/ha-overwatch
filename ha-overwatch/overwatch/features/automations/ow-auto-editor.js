@@ -5,12 +5,14 @@ const AU = window.OW_AutoInternal || (window.OW_AutoInternal = {});
 
 AU.renderList = renderList;
 AU.renderEditor = renderEditor;
+AU.wireEditorSteps = wireEditorSteps;
 
 /* ════════════════════════════════════════════════════════════
  * LIST VIEW
  * ═══════════════════════════════════════════════════════════ */
 function renderList() {
   if (!AU._panelEl) return;
+  if (AU._tab === 'sets') { AU.renderSetList(); return; }
   // A to Z by name (#23), numbers in order ("Zone 2" before "Zone 10"), capitals ignored.
   const allAutos = AU._automations.map(a=>a.draft)
     .sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),undefined,{sensitivity:'base',numeric:true}));
@@ -35,6 +37,7 @@ function renderList() {
         <button id="owAutoCloseBtn" style="${AU.btnStyle('rgba(255,255,255,0.08)','rgba(255,255,255,0.05)',true)}">✕ Close</button>
       </div>
     </div>
+    ${AU.setTabsHtml()}
     ${!AU._listSearch && AU._loadedOnce && AU.suggestionsHtml ? AU.suggestionsHtml() : ''}
     <div style="padding:10px 20px 0;flex-shrink:0;">
       <div style="position:relative;">
@@ -48,7 +51,8 @@ function renderList() {
       ${filtered.length===0 ? (AU._refreshing && !AU._loadedOnce ? loadingState() : AU._listSearch?'<div style="color:#a9adb2;padding:20px;text-align:center;">No automations match.</div>':emptyState()) : filtered.map(a=>autoCard(a,AU._parseErrors.find(e=>e.id===a.id),AU.automationErrorsFor(a))).join('')}
     </div>`;
 
-  AU._panelEl.querySelector('#owAutoNewBtn').onclick=()=>{AU._editing='new';AU._draft=AU.newDraft();AU._collapsedSteps={};renderEditor();};
+  AU.wireSetTabs();
+  AU._panelEl.querySelector('#owAutoNewBtn').onclick=()=>{AU._pickSet=false;AU._editing='new';AU._draft=AU.newDraft();AU._collapsedSteps={};renderEditor();};
   AU._panelEl.querySelector('#owAutoCloseBtn').onclick=AU.close;
   const clearOther=AU._panelEl.querySelector('#owAutoClearOtherBtn'); if(clearOther) clearOther.onclick=async()=>{ clearOther.disabled=true; await AU.acknowledgeAutomationErrors({ids:AU.otherProblems().map(e=>e.id)}); renderList(); };
   const tplBtn=AU._panelEl.querySelector('#owAutoTplBtn'); if(tplBtn) tplBtn.onclick=()=>AU.openTemplates();
@@ -82,12 +86,12 @@ ${failed.slice(0,10).join('\n')}`);
 
   filtered.forEach(a=>{
     AU._panelEl.querySelector(`[data-auto-edit="${a.id}"]`)?.addEventListener('click',()=>{
-      AU._editing=a.id;AU._draft=JSON.parse(JSON.stringify(a));AU._collapsedSteps={};renderEditor();
+      AU._pickSet=false;AU._editing=a.id;AU._draft=JSON.parse(JSON.stringify(a));AU._collapsedSteps={};renderEditor();
     });
     // Copy (#22): opens the editor on a new automation with the same steps. Nothing is saved until Save.
     AU._panelEl.querySelector(`[data-auto-copy="${a.id}"]`)?.addEventListener('click',e=>{
       e.stopPropagation();
-      AU._editing='new';AU._draft=copyDraft(a);AU._collapsedSteps={};renderEditor();
+      AU._pickSet=false;AU._editing='new';AU._draft=copyDraft(a);AU._collapsedSteps={};renderEditor();
     });
     AU._panelEl.querySelector(`[data-auto-del="${a.id}"]`)?.addEventListener('click',async e=>{
       e.stopPropagation();
@@ -137,17 +141,18 @@ function deviceLabel(id) {
 // does something else to it (one unlocks a door, the other locks it). Nothing is changed for the owner.
 function actionOverlapHtml(draft) {
   const mine = new Map();   // device -> [action number and verb]
-  (draft.actions || []).forEach((a, i) => actionDevices(a).forEach(id => {
+  const steps = a => a.type === 'set' ? AU.setSteps(a) : [a];
+  (draft.actions || []).forEach((a, i) => steps(a).forEach(s => actionDevices(s).forEach(id => {
     if (!mine.has(id)) mine.set(id, []);
-    mine.get(id).push({ n: i + 1, verb: actionVerb(a) });
-  }));
+    if (!mine.get(id).some(u => u.n === i + 1 && u.verb === actionVerb(s))) mine.get(id).push({ n: i + 1, verb: actionVerb(s) });
+  })));
   const lines = [];
   for (const [id, uses] of mine) {
     if (uses.length > 1) lines.push(`${AU.escH(deviceLabel(id))}: actions ${uses.map(u => `${u.n} (${AU.escH(u.verb)})`).join(' and ')}`);
   }
   for (const other of AU._automations.map(x => x.draft)) {
     if (!other || other.id === draft.id || other.enabled === false) continue;
-    for (const a of other.actions || []) {
+    for (const a of (other.actions || []).flatMap(steps)) {
       for (const id of actionDevices(a)) {
         const here = mine.get(id);
         if (here && here.some(u => u.verb !== actionVerb(a))) lines.push(`${AU.escH(deviceLabel(id))}: ${AU.escH(other.name || 'another automation')} does "${AU.escH(actionVerb(a))}", this one does "${AU.escH(here.map(u => u.verb).join('", "'))}"`);
@@ -289,6 +294,7 @@ function automationDiagnosticsCardHtml(auto) {
 }
 function renderEditor() {
   if (!AU._panelEl || !AU._draft) return;
+  if (AU._setEdit) { AU.renderSetEditor(); return; }
   const isNew = AU._editing === 'new';
   if (!AU._draft.run_mode) AU._draft.run_mode = 'auto';
   (AU._draft.triggers || []).forEach(t => { if (t.type === 'zone') AU.ensureZoneTriggerFilters(t); });
@@ -335,8 +341,9 @@ function renderEditor() {
         <button class="ow-add-btn" data-add-cond="alarm">+ Alarm</button>`
       )}
       ${AU.editorSection('🎯','Actions','Then do this…','actions',col.actions,
-        actionOverlapHtml(AU._draft)+(AU._draft.actions.map((a,i)=>AU.actionCard(a,i,AU._draft.actions.length)).join('')||AU.emptyStepMsg('No actions yet.')),
-        `<button class="ow-add-btn" data-add-action="siren">+ Siren</button>
+        actionOverlapHtml(AU._draft)+(AU._draft.actions.map((a,i)=>AU.actionCard(a,i,AU._draft.actions.length)).join('')||AU.emptyStepMsg('No actions yet.'))+(AU._pickSet?AU.automationPicker():''),
+        `<button class="ow-add-btn" data-set-open aria-expanded="${!!AU._pickSet}">+ Action set</button>
+         <button class="ow-add-btn" data-add-action="siren">+ Siren</button>
          <button class="ow-add-btn" data-add-action="light">+ Light</button>
          <button class="ow-add-btn" data-add-action="camera">+ Camera</button>
          <button class="ow-add-btn" data-add-action="notify">+ Notify</button>
@@ -358,6 +365,28 @@ function renderEditor() {
   const runModeEl=AU._panelEl.querySelector('#owAutoRunMode');
   if (runModeEl) runModeEl.onchange=()=>{ AU._draft.run_mode = runModeEl.value || 'auto'; AU.renderEditorKeepScroll(); };
 
+  wireEditorSteps();
+  AU.wireAutomationPicker();
+  AU._panelEl.querySelector('#owAutoBackBtn').onclick=()=>{AU._editing=null;AU._draft=null;renderList();};
+  AU._panelEl.querySelector('#owAutoSaveBtn').onclick=async()=>{
+    if(!AU._draft.name.trim()){alert('Please enter an automation name.');return;}
+    if(AU._draft._edited_in_ha&&!confirm('Home Assistant has a different version of this automation. If someone changed it in Home Assistant itself, saving here replaces those changes with what is shown in this editor. Save?'))return;
+    const full={...AU._draft,name:AU._draft.name.trim()};delete full._edited_in_ha;
+    const saveBtn=AU._panelEl.querySelector('#owAutoSaveBtn');
+    if(saveBtn){saveBtn.textContent='Saving…';saveBtn.disabled=true;}
+    const result=await AU.pushToHA(full);
+    if(result.ok===false){
+      if(saveBtn){saveBtn.textContent='💾 Save & Push to HA';saveBtn.disabled=false;}
+      alert(`Push to HA failed:\n${result.detail||'Check server logs.'}`);
+      return;
+    }
+    await AU.loadFromHA();
+    AU._editing=null;AU._draft=null;renderList();
+  };
+}
+
+// The sections and cards on the screen, of an automation or of an action set.
+function wireEditorSteps() {
   AU._panelEl.querySelectorAll('[data-section-toggle]').forEach(btn=>{
     btn.onclick=()=>{AU._collapsed[btn.dataset.sectionToggle]=!AU._collapsed[btn.dataset.sectionToggle];AU.renderEditorKeepScroll();};
   });
@@ -424,21 +453,5 @@ function renderEditor() {
   AU._draft.conditions.forEach(c=>AU.wireConditionFields(c));
   AU._draft.actions.forEach(a=>AU.wireActionFields(a));
   AU._panelEl.querySelectorAll('[data-entity-autocomplete]').forEach(w=>AU.bindEntityAutocomplete(w));
-  AU._panelEl.querySelector('#owAutoBackBtn').onclick=()=>{AU._editing=null;AU._draft=null;renderList();};
-  AU._panelEl.querySelector('#owAutoSaveBtn').onclick=async()=>{
-    if(!AU._draft.name.trim()){alert('Please enter an automation name.');return;}
-    if(AU._draft._edited_in_ha&&!confirm('Home Assistant has a different version of this automation. If someone changed it in Home Assistant itself, saving here replaces those changes with what is shown in this editor. Save?'))return;
-    const full={...AU._draft,name:AU._draft.name.trim()};delete full._edited_in_ha;
-    const saveBtn=AU._panelEl.querySelector('#owAutoSaveBtn');
-    if(saveBtn){saveBtn.textContent='Saving…';saveBtn.disabled=true;}
-    const result=await AU.pushToHA(full);
-    if(result.ok===false){
-      if(saveBtn){saveBtn.textContent='💾 Save & Push to HA';saveBtn.disabled=false;}
-      alert(`Push to HA failed:\n${result.detail||'Check server logs.'}`);
-      return;
-    }
-    await AU.loadFromHA();
-    AU._editing=null;AU._draft=null;renderList();
-  };
 }
 })();

@@ -120,6 +120,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With a group ticked in a light automation, a zone added to that group is in the automation in Home Assistant within a minute, without opening the editor, and shows ticked in the editor
 - [ ] An automation edited in Home Assistant itself is marked in the Automation Editor's list and keeps its edits when a zone is added and when it is turned OFF and ON
 - [ ] An automation that arms when everyone is away runs when the last person leaves, also while someone is at another place that Home Assistant knows
+- [ ] An action set with a light, used by an alarm and an automation: the light comes on from either, stays on while one of them still lasts, and goes off the set's time after the last
+- [ ] Changing an action set changes both; deleting it with a copy leaves both working, and with "Remove" takes only its actions out of both
 - [ ] A light set to run only at night, or while a toggle is on, that is on when that ends goes off once its zone has stayed clear for the set time, also after new movement
 
 ## Security and access

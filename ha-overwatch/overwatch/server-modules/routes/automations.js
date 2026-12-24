@@ -3,6 +3,7 @@
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
 const { homeForAutomations, editedInHA } = require("../core/automation-scopes");
+const actionSets = require("../core/action-set-sync");
 const S = require("../core/shared");
 let ctx;
 let DATA_DIR, URL, _automationTurnOffId, _haApiRequest, _isTurnOffAutomationConfig, automationsFileReader, buildHAAutomationSet, err, fs, getHAConfig, haRegistry, http, https, json, loadConfig, path, readBody, refetchHARegistry, serverHaStates, waitForHARegistryRefresh;
@@ -10,6 +11,11 @@ let DATA_DIR, URL, _automationTurnOffId, _haApiRequest, _isTurnOffAutomationConf
 function init(c) {
   ctx = c;
   ({ DATA_DIR, URL, _automationTurnOffId, _haApiRequest, _isTurnOffAutomationConfig, automationsFileReader, buildHAAutomationSet, err, fs, getHAConfig, haRegistry, http, https, json, loadConfig, path, readBody, refetchHARegistry, serverHaStates, waitForHARegistryRefresh } = c);
+}
+
+// The turn-off automations made for one automation, from HA's own file: HA has no list to ask for them.
+function childrenInFile(id) {
+  return [...(S.haAutomationsById() || [])].filter(([cid, a]) => a.variables?.ow_parent_automation_id === id && a.variables.ow_child_type === "turn_off").map(([cid]) => cid);
 }
 
 async function handle(req, res, pathname, requestSearch, who) {
@@ -37,6 +43,19 @@ async function handle(req, res, pathname, requestSearch, who) {
       console.error("[OW-Auto] Failed to save automations:", e.message);
       err(res, "Failed to save automations", 500);
     }
+    return true;
+  }
+
+  /* ── /ow/action-sets — actions that alarms and automations share (D-082) ── */
+  if (pathname === "/ow/action-sets" && req.method === "GET") {
+    json(res, { sets: S.loadActionSets(), ...actionSets.usesOfSets() });
+    return true;
+  }
+  if (["/ow/action-sets", "/ow/action-sets/delete"].includes(pathname) && req.method === "POST") {
+    try {
+      const body = await readBody(req);
+      json(res, pathname.endsWith("delete") ? await actionSets.deleteSet(String(body?.id || ""), body?.mode === "remove" ? "remove" : "copy") : await actionSets.saveSet(body));
+    } catch (e) { err(res, e.message, 400); }
     return true;
   }
 
@@ -288,6 +307,7 @@ async function handle(req, res, pathname, requestSearch, who) {
         }
       }
     } catch(e) { console.warn('[OW-Auto] stale turn-off scan failed:', e.message); }
+    childrenInFile(auto.id).filter(cid => !generatedIds.has(cid)).forEach(cid => staleIds.add(cid));
     for (const staleId of [...staleIds]) {
       if (generatedIds.has(staleId)) continue;
       try { const del=await automationConfigRequest("DELETE",staleId,null); deleted.push({id:staleId,status:del.status}); } catch(e) { deleted.push({id:staleId,error:e.message}); }
@@ -310,6 +330,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       function deleteAutomationConfig(deleteId){ return new Promise(resolve=>{ const haReq=lib.request({hostname,port,method:"DELETE",path:`${basePath}/api/config/automation/config/${deleteId}`,headers:{"Authorization":`Bearer ${token}`,"Content-Length":"0"}},haRes=>{let d="";haRes.on("data",c=>d+=c);haRes.on("end",()=>resolve({id:deleteId,status:haRes.statusCode||0,detail:d}));}); haReq.on("error",e=>resolve({id:deleteId,error:e.message})); haReq.end(); }); }
       const idsToDelete = new Set([String(id||''), _automationTurnOffId(id)].filter(Boolean));
       try { const listRes = await _haApiRequest('GET', '/api/config/automation/config', null); if (listRes.status >= 200 && listRes.status < 300) { const parsed = JSON.parse(listRes.body || '[]'); const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.automations) ? parsed.automations : []); for (const cfgAuto of list) { const cid = String(cfgAuto?.id || ''); const vars = cfgAuto?.variables || {}; if (cid.startsWith(`${id}_turn_off_`) || (vars.ow_parent_automation_id === id && vars.ow_child_type === 'turn_off')) idsToDelete.add(cid); } } } catch(e) { console.warn('[OW-Auto] delete child scan failed:', e.message); }
+      childrenInFile(String(id||'')).forEach(cid => idsToDelete.add(cid));
       const deleted=[]; for (const deleteId of [...idsToDelete]) deleted.push(await deleteAutomationConfig(deleteId));
       json(res,{ok:true,ha_status:deleted[0]?.status||200,deleted});
     } catch(e) { err(res,e.message,500); }

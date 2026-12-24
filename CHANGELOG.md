@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.00] - 2026-12-24
+### Added
+- Action sets (D-082): give a list of actions a name, such as the front lights and a camera, and add it to any alarm or automation. Change the set once and every alarm and automation that uses it is updated in Home Assistant.
+- The set says what to turn off and how long after it is over. Each alarm or automation says when the set starts, when it may run, and when it is over: for an alarm when it clears or is disarmed, for an automation when what started it has cleared or after a set time.
+- When two sets, or two places that use one, turn on the same light, siren or switch, it stays on until the last of them is over.
+- The Automation Editor has a list of action sets, with what each does and where it is used. "Make a set from this alarm's own actions", and the same for an automation, turns actions you already have into a set.
+- Deleting a set that is in use asks whether each place gets its own copy of the actions, or the actions are removed everywhere.
+### Fixed
+- Alarm editor: each response action's card is drawn beside the one above it, not inside it.
+
 ## [0.05.36.99] - 2026-12-24
 ### Fixed
 - Lights no longer stay on when the time for them ends while they are on (D-081). With "Only run" set to night, a time range or a toggle, or with a condition on the automation, a new detection just after that moment cancelled the turning off, and nothing turned the light off later. Now it goes off once its source has stayed clear for the set time. If something else has turned the light off and on again meanwhile, it is left alone.

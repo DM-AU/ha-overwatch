@@ -136,6 +136,7 @@ function mountNotifyOptions(a) {
 }
 
 function wireActionFields(a) {
+  if (a.type==='set') AU.wireSetUse(a);
   if (a.type==='siren') {
     wireDeviceActionTree(a, `act-sirens-${a.id}`);
     AU.wireSearchableCheckbox(`act-sirens-extra-${a.id}`,ids=>a.entity_ids_extra=ids);
@@ -263,6 +264,7 @@ function wireActionFields(a) {
 }
 
 function wireCommonActionFields(a) {
+  if (AU._setEdit) { AU.wireStepUndo(a); return; }
   AU.normaliseActionControls(a);
   const actionFilterBox = AU._panelEl?.querySelector(`#act-trig-filters-${CSS.escape(a.id)}`);
   if (actionFilterBox) actionFilterBox.querySelectorAll('[data-action-trigger-filter]').forEach(cb => cb.onchange = () => { AU.ensureActionTriggerFilters(a)[cb.dataset.actionTriggerFilter] = !!cb.checked; const warn = AU._panelEl?.querySelector(`[data-action-trigger-filter-warning="${CSS.escape(a.id)}"]`); const any = AU.TRIGGER_FILTER_KEYS.some(k => AU.ensureActionTriggerFilters(a)[k]); if (warn) warn.style.display = any ? 'none' : ''; });
