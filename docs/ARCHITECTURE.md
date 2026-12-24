@@ -99,6 +99,8 @@ The server's own connection to HA (`ws://supervisor/core/api/websocket`, supervi
 
 Automations follow the home (D-078): `S.bumpDataVersion()` calls `S.homeChanged()`, and 5 s later `core/automation-sync.js` compares the home with the one in `config/automation_home.json` and sends Home Assistant the automations that come out differently. `core/automation-scopes.js` turns what is ticked into zones, switches and sensors, and tells whether an automation was changed in Home Assistant.
 
+Turning off (D-081): an action that turns off when its source clears has a second automation, started by the event `ha_overwatch_action_started` that the main one fires after turning on. `_turnOffSequenceForAction` in `core/alarm-responses.js` builds it. A new detection starts it over through that event; when the main automation's conditions no longer hold there is no event, and it waits by itself until the source has stayed clear.
+
 ### Automation problems (`overwatch/server-modules/core/automation-problems.js`)
 
 Within a minute of any automation running, the server lists HA's traces (`trace/list`), reads each finished run of an Overwatch automation it has not read before (`trace/get`), and records the steps with an error, also in runs HA calls finished because the step continues on error. `history/history_during_period` tells which of the step's devices were not as asked. A paired Turn OFF automation counts for its parent. `GET /ow/automation-errors` (admin only) returns the problems and last runs as text; `POST .../scan` checks now and `POST .../ack` clears. Tests: `scripts/test-automation-problems.js` (D-077).

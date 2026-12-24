@@ -16,6 +16,7 @@ S._haApiRequest = _haApiRequest;
 S._reloadHAAutomations = _reloadHAAutomations;
 S.syncAlarmResponseAutomations = syncAlarmResponseAutomations;
 S.buildAutomationActionBranch = buildAutomationActionBranch;
+S.givesUpTurningOff = givesUpTurningOff;
 S._automationRunMode = _automationRunMode;
 S._automationTurnOffId = _automationTurnOffId;
 S._isTurnOffAutomationConfig = _isTurnOffAutomationConfig;
@@ -448,25 +449,25 @@ function _sourceClearExpr(sourceClearSources = []) {
 function _sourceClearTemplate(sourceClearSources = []) {
   return `{{ ${_sourceClearExpr(sourceClearSources)} }}`;
 }
-function _clearTemplateForAction(a, sourceClearSources = []) {
+function _clearExprForAction(a, sourceClearSources = []) {
   const conds = Array.isArray(a?.clear_conditions) && a.clear_conditions.length ? a.clear_conditions : ['source_clear'];
   const parts = [];
   if (conds.includes('source_clear')) parts.push(_sourceClearExpr(sourceClearSources));
   if (conds.includes('alarm_not_triggered')) parts.push("states.binary_sensor | selectattr('entity_id','match','binary_sensor\\.overwatch_alarm_.*triggered') | selectattr('state','eq','on') | list | count == 0");
   if (!parts.length) parts.push(_sourceClearExpr(sourceClearSources));
   const op = (a?.clear_match === 'any') ? ' or ' : ' and ';
-  return `{{ ${parts.join(op)} }}`;
+  return parts.join(op);
 }
 function _withContinueOnError(actionObj) {
   if (actionObj && actionObj.action) actionObj.continue_on_error = true;
   return actionObj;
 }
-function _pushDynamicTurnOff(seq, a, actionObj, sourceClearSources = []) {
+function _pushDynamicTurnOff(seq, a, actionObj, auto = null) {
   const clearMode = String(a?.clear_mode || 'none');
   const offAction = _turnOffActionFor(actionObj);
   if (!offAction || clearMode === 'none') return;
   const clearFor = _autoDuration(a?.clear_for) || '00:00:00';
-  if (clearMode === 'source_clears' || clearMode === 'conditions') return;
+  if (_actionNeedsLifecycleEvent(a, actionObj, auto)) return;
   if (clearMode === 'after_delay') {
     if (clearFor !== '00:00:00') seq.push({ delay: clearFor });
     seq.push(_withContinueOnError(offAction));
@@ -477,8 +478,8 @@ function buildAutomationActionBranch(a, actionObj, sourceClearSources = [], auto
   const startDelay = _autoDuration(a?.trigger_for);
   if (startDelay) seq.push({ delay: startDelay });
   seq.push(_withContinueOnError(actionObj));
-  if (_actionNeedsLifecycleEvent(a, actionObj)) seq.push(_actionLifecycleEventAction(auto, a));
-  _pushDynamicTurnOff(seq, a, actionObj, sourceClearSources);
+  if (_actionNeedsLifecycleEvent(a, actionObj, auto)) seq.push(_actionLifecycleEventAction(auto, a));
+  _pushDynamicTurnOff(seq, a, actionObj, auto);
   const triggerFilterCondition = _actionTriggerFilterCondition(a, sourceClearSources);
   const conditions = [...(triggerFilterCondition ? [triggerFilterCondition] : []), ..._automationActionConditions(a)];
   if (conditions.length) return { choose: [{ conditions, sequence: seq }] };
@@ -574,7 +575,10 @@ function _maintainEnabledForAction(a){const clearMode=String(a?.clear_mode||'non
 function _actionLifecycleEventData(auto,a){return{ow_id:String(auto?.id||''),action_id:String(a?.id||'')};}
 function _actionLifecycleEventTrigger(auto,a){return{trigger:'event',event_type:'ha_overwatch_action_started',event_data:_actionLifecycleEventData(auto,a),id:`action_started_${a?.id||'action'}`};}
 function _actionLifecycleEventAction(auto,a){return{event:'ha_overwatch_action_started',event_data:{..._actionLifecycleEventData(auto,a),ow_name:String(auto?.name||''),action_type:String(a?.type||''),clear_mode:String(a?.clear_mode||'none')}};}
-function _actionNeedsLifecycleEvent(a,actionObj){const clearMode=String(a?.clear_mode||'none');return!!_turnOffActionFor(actionObj)&&(clearMode==='source_clears'||clearMode==='conditions');}
+// A fixed time runs in its own automation too when a new detection restarts the main one: the restart would cancel it, and
+// not start it again when "Only run" no longer holds.
+function _delayNeedsOwnAutomation(a, auto) { return String(a?.clear_mode || 'none') === 'after_delay' && !!auto && _automationRunMode(auto) === 'restart'; }
+function _actionNeedsLifecycleEvent(a,actionObj,auto=null){const clearMode=String(a?.clear_mode||'none');return!!_turnOffActionFor(actionObj)&&(clearMode==='source_clears'||clearMode==='conditions'||_delayNeedsOwnAutomation(a,auto));}
 function _actionTriggerFilters(a){return S.normaliseAlarmTriggerFilters(a?.trigger_filters||a?.filters||null);}
 function _actionAllTriggerFiltersEnabled(a){const f=_actionTriggerFilters(a);return S.ALARM_TRIGGER_FILTER_KEYS.every(k=>f[k]===true);}
 function _actionEnabledTriggerTypes(a){const f=_actionTriggerFilters(a);return new Set(S.ALARM_TRIGGER_FILTER_KEYS.filter(k=>f[k]));}
@@ -632,25 +636,38 @@ function _durationObject(value) { const s = _autoDuration(value) || '00:00:00'; 
 function _sourceClearSourcesFromTriggers(triggers = []) { const out = [], seen = new Set(); (triggers || []).forEach(t => { const away = t && scopes.awayTriggerWho(t); if (away) t = { trigger:'state', entity_id:away, to:'not_home' }; if (!t || (t.trigger || t.platform) !== 'state') return; const activeState = String(t.to || 'on'); _flattenEntityIds(t.entity_id).forEach(entityId => { const key = `${entityId}::${activeState}`; if (seen.has(key)) return; seen.add(key); out.push({ entity_id: entityId, active_state: activeState }); }); }); return out; }
 function _canUseSimpleStateClearTrigger(sourceClearSources = []) { return sourceClearSources.length === 1 && String(sourceClearSources[0]?.active_state || 'on') === 'on'; }
 function _clearTriggerIdForAction(a) { return `clear_${a?.id || 'action'}`; }
-function _offTriggerForAction(a, sourceClearSources = [], auto = null) {
-  const clearMode = String(a?.clear_mode || 'none');
-  if (clearMode !== 'source_clears' && clearMode !== 'conditions') return null;
-  return _actionLifecycleEventTrigger(auto, a);
+// Still triggered again after the source had cleared (D-081). A new detection normally starts the main automation, which
+// starts this one over. It does not when "Only run" or a condition no longer holds, such as after sunset, so the wait goes on
+// here until it has been clear for the whole time. Nothing is turned on again, and it stops once the devices are off, so one
+// that something else turns on afterwards is left alone.
+function _waitUntilStaysClear(clear, offAction, clearFor) {
+  const ids = [].concat(offAction.target?.entity_id || []);
+  const allOff = ids.map(id => `is_state('${_jinjaString(id)}', 'off')`).join(' and ') || 'false';
+  return { repeat:{ while:[{ condition:'template', value_template:`{{ not (${clear}) }}` }], sequence:[
+    { wait_template:`{{ (${clear}) or (${allOff}) }}` },
+    { if:[{ condition:'template', value_template:`{{ ${allOff} }}` }], then:[{ stop:'Already off' }] },
+    { wait_template:`{{ not (${clear}) }}`, timeout:clearFor, continue_on_timeout:true },
+  ] } };
 }
-function _turnOffChooseBranchForAction(a, actionObj, sourceClearSources = []) {
-  const clearMode = String(a?.clear_mode || 'none');
-  if (clearMode !== 'source_clears' && clearMode !== 'conditions') return null;
-  const offAction = _turnOffActionFor(actionObj);
-  if (!offAction) return null;
-  const triggerId = `action_started_${a?.id || 'action'}`;
+function _turnOffSequenceForAction(a, actionObj, sourceClearSources = []) {
+  const offAction = _withContinueOnError(_turnOffActionFor(actionObj));
+  const clearFor = _autoDuration(a?.clear_for);
+  if (String(a?.clear_mode) === 'after_delay') return [...(clearFor ? [{ delay: clearFor }] : []), offAction];
+  const clear = _clearExprForAction(a, sourceClearSources);
+  const maintain = _maintainEnabledForAction(a) && _actionSupportsMaintain(actionObj);
   const sequence = [];
-  if (_maintainEnabledForAction(a) && _actionSupportsMaintain(actionObj)) { const activeMaintain = _activeMaintainRepeat(a, actionObj, sourceClearSources); if (activeMaintain) sequence.push(activeMaintain); }
-  sequence.push({ wait_template: _clearTemplateForAction(a, sourceClearSources), continue_on_timeout: false });
-  if (_maintainEnabledForAction(a) && _actionSupportsMaintain(actionObj)) sequence.push(..._cooldownMaintainSequence(a, actionObj, sourceClearSources));
-  else { const clearFor = _autoDuration(a?.clear_for); if (clearFor) sequence.push({ delay: clearFor }); }
-  sequence.push({ condition:'template', value_template:_clearTemplateForAction(a, sourceClearSources) });
-  sequence.push(_withContinueOnError(offAction));
-  return { branch:{ conditions:[{ condition:'trigger', id:triggerId }], sequence } };
+  if (maintain) { const activeMaintain = _activeMaintainRepeat(a, actionObj, sourceClearSources); if (activeMaintain) sequence.push(activeMaintain); }
+  sequence.push({ wait_template: `{{ ${clear} }}`, continue_on_timeout: false });
+  if (clearFor) {
+    if (maintain) sequence.push(..._cooldownMaintainSequence(a, actionObj, sourceClearSources));
+    else sequence.push({ wait_template: `{{ not (${clear}) }}`, timeout: clearFor, continue_on_timeout: true });
+    sequence.push(_waitUntilStaysClear(clear, offAction, clearFor));
+  }
+  return [...sequence, offAction];
+}
+// Made before D-081: it gave up when triggered at the moment the time was over, and the device stayed on.
+function givesUpTurningOff(auto) {
+  return auto?.variables?.ow_child_type === 'turn_off' && [].concat(auto.actions || []).at(-2)?.condition === 'template';
 }
 function _alarmByAutomationId(id) { const s = String(id || ''); return S.loadAlarms().find(a => String(a.id) === s || String(a.raw_id || '') === s || S.nameSlug(a.name) === s); }
 function _alarmSwitchForAutomationId(id) { const a = _alarmByAutomationId(id); return a ? S.alarmSwitchEntityIds(a)[0] : `switch.overwatch_alarm_${S.nameSlug(id)}`; }
@@ -762,15 +779,13 @@ async function renameAlarmsInAutomations(before, after) {
 function _alarmConditionTemplate(alarmIds, state) { const ids = [...new Set((alarmIds || []).filter(Boolean))]; const trigIds = ids.flatMap(_alarmTriggeredForAutomationId); const switchIds = ids.map(_alarmSwitchForAutomationId); const j = v => String(v || '').replace(/'/g,"\\'"); if (state === 'enabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; if (state === 'disabled') return `{{ ${switchIds.map(e => `is_state('${j(e)}','off')`).join(' and ') || 'false'} }}`; if (NEW_ALARM_CONDITIONS[state]) return `{{ ${ids.map(id => NEW_ALARM_CONDITIONS[state](_alarmSlugForAutomationId(id))).join(state === 'triggered_disarmed' || state === 'triggered_armed' ? ' or ' : ' and ') || 'false'} }}`; if (state === 'triggered') return `{{ ${trigIds.map(e => `is_state('${j(e)}','on')`).join(' or ') || 'false'} }}`; return `{{ ${trigIds.map(e => `not is_state('${j(e)}','on')`).join(' and ') || 'false'} }}`; }
 function _turnOffAutomationForAction(auto, action, actionObj, sourceClearSources) {
   const scopedSources = _actionScopedSourceClearSources(action, sourceClearSources);
-  const trig = _offTriggerForAction(action, scopedSources, auto);
-  const branchWrap = _turnOffChooseBranchForAction(action, actionObj, scopedSources);
-  if (!trig || !branchWrap || !scopedSources.length) return null;
+  if (!_actionNeedsLifecycleEvent(action, actionObj, auto)) return null;
+  if (!scopedSources.length && action.clear_mode !== 'after_delay') return null;
   const id = _automationActionTurnOffId(auto, action);
-  return scopes.stamp({ id, alias:`HA-Overwatch — ${auto.name} - Turn OFF - ${action.id}`, description:'Created by HA-Overwatch', variables:{ ow_id:id, ow_name:`${auto.name} - Turn OFF - ${action.id}`, ow_draft:auto, ow_cleanup:true, ow_child_type:'turn_off', ow_parent_automation_id:auto.id, ow_action_id:action.id }, mode:'restart', triggers:[trig], conditions:[], actions:branchWrap.branch.sequence });
+  return scopes.stamp({ id, alias:`HA-Overwatch — ${auto.name} - Turn OFF - ${action.id}`, description:'Created by HA-Overwatch', variables:{ ow_id:id, ow_name:`${auto.name} - Turn OFF - ${action.id}`, ow_draft:auto, ow_cleanup:true, ow_child_type:'turn_off', ow_parent_automation_id:auto.id, ow_action_id:action.id }, mode:'restart', triggers:[_actionLifecycleEventTrigger(auto, action)], conditions:[], actions:_turnOffSequenceForAction(action, actionObj, scopedSources) });
 }
 function buildHAAutomationTurnOffSet(auto, allZones, allGroups, main, allFloors = S.loadFloors()) {
   const sourceClearSources = _sourceClearSourcesFromTriggers(main.triggers || []);
-  if (!sourceClearSources.length) return [];
   const home = { zones: allZones || [], groups: allGroups || [], floors: allFloors || [] };
   return (auto.actions || []).map(a => {
     const call = a.type === 'camera' || a.type === 'notify' ? null : _automationActionCall(a, home);

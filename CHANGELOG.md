@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.36.99] - 2026-12-24
+### Fixed
+- Lights no longer stay on when the time for them ends while they are on (D-081). With "Only run" set to night, a time range or a toggle, or with a condition on the automation, a new detection just after that moment cancelled the turning off, and nothing turned the light off later. Now it goes off once its source has stayed clear for the set time. If something else has turned the light off and on again meanwhile, it is left alone.
+- "Turn OFF after fixed time" had the same fault when another action in the same automation turns off when its source clears.
+- Automations made earlier are updated in Home Assistant about a minute after the add-on starts, except ones that were changed in Home Assistant itself: open and save those.
+
 ## [0.05.36.98] - 2026-12-24
 ### Changed
 - Zone Editor: the device list is easier to read (D-080). Devices are grouped by kind (cameras, doors and windows, sensors, lights, sirens), each with its own coloured icon, and an opened device's parts are set in on a darker background.
