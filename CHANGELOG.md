@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.02] - 2026-12-24
+### Removed
+- Detection Report email: the line at the bottom that said where its settings are.
+
 ## [0.05.37.01] - 2026-12-24
 ### Fixed
 - An alarm's lights with "Only run" set, such as only at night, go off when the alarm is over even if that no longer holds by then, for example after sunrise (D-083). They stayed on.
