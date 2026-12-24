@@ -6,6 +6,7 @@
  * use still needs. Saving and deleting sets: action-set-sync.js. */
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
+const own = require("./turn-off");
 
 const file = jsonFile("action_sets.json");
 const TYPES = ["siren", "light", "camera", "notify", "arm", "camera_view", "entity"];
@@ -66,26 +67,34 @@ function holders(sets, home) {
  * other, so one waits for those with a lower id and the lower ones leave it to the higher.
  * turnOff(ids) gives the calls; `over` is an expression, or null when only the time counts. When what started it is back
  * before the time is up, staysOver waits on (D-081). */
-function turnOffAutomation({ id, alias, variables, started, over, step, entities, heldBy, staysOver, turnOff }) {
-  const groups = new Map(), timed = step.wait !== "00:00:00";
+function byHolders(step, entities, heldBy) {
+  const groups = new Map();
   for (const entity of entities) {
     const key = [...new Set([step.id, ...(heldBy.get(entity) || [])])].sort().join("|");
     groups.set(key, [...(groups.get(key) || []), entity]);
   }
-  const running = (key, test) => "{{ states.automation | selectattr('attributes.id', 'defined') | selectattr('attributes.current', 'defined')"
+  return [...groups];
+}
+const runningExpr = (id, key, test) => "states.automation | selectattr('attributes.id', 'defined') | selectattr('attributes.current', 'defined')"
     + ` | selectattr('attributes.current', 'gt', 0) | selectattr('attributes.id', 'search', '_turn_off_.+_(${key})$')`
-    + ` | selectattr('attributes.id', '${test}', '${id}') | list | count == 0 }}`;
-  const parts = [...groups].map(([key, ids]) => [
+  + ` | selectattr('attributes.id', '${test}', '${id}') | list | count`;
+// For turn-off.js: devices that another use turned on and has yet to turn off.
+const heldElsewhere = (id, step, entities, heldBy) => byHolders(step, entities, heldBy).map(([key, ids]) => ({ ids, by: `${runningExpr(id, key, "ne")} > 0` }));
+function turnOffAutomation({ id, alias, variables, started, over, step, entities, heldBy, staysOver, turnOff }) {
+  const timed = step.wait !== "00:00:00", trigger = { trigger: "event", event_type: "ha_overwatch_action_started", event_data: started };
+  const running = (key, test) => `{{ ${runningExpr(id, key, test)} == 0 }}`;
+  const owned = turnOff(entities).every(own.owns);
+  const allOff = owned ? own.allOff : entities.map(e => `is_state('${e}', 'off')`).join(" and ");
+  const parts = byHolders(step, entities, heldBy).map(([key, ids]) => [
     { wait_template: running(key, "lt") },
-    { if: [{ condition: "template", value_template: running(key, "ne") }], then: turnOff(ids).map(c => ({ ...c, continue_on_error: true })) },
+    { if: [{ condition: "template", value_template: running(key, "ne") }], then: turnOff(ids).map(c => ({ ...(owned ? own.offCall(c) : c), continue_on_error: true })) },
   ]);
   return {
-    id, alias, description: "Created by HA-Overwatch", variables, mode: "restart",
-    triggers: [{ trigger: "event", event_type: "ha_overwatch_action_started", event_data: started }], conditions: [],
+    id, alias, description: "Created by HA-Overwatch", variables, mode: "restart", conditions: [], ...(owned ? own.runs : {}), triggers: [trigger],
     actions: [
       ...(over ? [{ wait_template: `{{ ${over} }}` }] : []),
-      ...(!timed ? [] : !over ? [{ delay: step.wait }]
-        : [{ wait_template: `{{ not (${over}) }}`, timeout: step.wait, continue_on_timeout: true }, staysOver(over, { target: { entity_id: entities } }, step.wait)]),
+      ...(!timed ? [] : !over ? [owned ? own.fixedTime(trigger, step.wait) : { delay: step.wait }]
+        : [{ wait_template: `{{ not (${over}) }}`, timeout: step.wait, continue_on_timeout: true }, staysOver(over, allOff, step.wait)]),
       ...(parts.length === 1 ? parts[0] : [{ parallel: parts.map(sequence => ({ sequence })) }]),
     ],
   };
@@ -107,4 +116,4 @@ function cleanSet(raw) {
 S.loadActionSets = loadActionSets;
 S.saveActionSets = saveActionSets;
 
-module.exports = { loadActionSets, saveActionSets, withSets, cleanSet, isUse, isLost, stepActions, expand, holders, turnOffAutomation, entitiesOf };
+module.exports = { loadActionSets, saveActionSets, withSets, cleanSet, isUse, isLost, stepActions, expand, holders, heldElsewhere, turnOffAutomation, entitiesOf };

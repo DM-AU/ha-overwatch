@@ -105,14 +105,14 @@ function stamp(auto) { auto.variables.ow_built = fingerprint(auto); return auto;
 
 // The steps without the entities they work on, to compare with an automation from before stamps existed.
 function _shape(v, ids) {
-  if (Array.isArray(v)) return v.map(x => _shape(x, ids));
+  if (Array.isArray(v)) return v.filter(x => !x?.variables?.ow_lit).map(x => _shape(x, ids));   // newer than those (D-084)
   if (typeof v === "string") {
     if (!v.includes("{{")) return v;
     (v.match(/\b(person|device_tracker)\.\w+/g) || []).forEach(id => ids.add(id));
     return "{{}}";
   }
   if (!v || typeof v !== "object") return v;
-  return Object.fromEntries(Object.keys(v).sort().map(k => {
+  return Object.fromEntries(Object.keys(v).sort().filter(k => k !== "lit").map(k => {
     if (k !== "entity_id") return [k, _shape(v[k], ids)];
     [].concat(v[k]).forEach(id => ids.add(id));
     return [k, null];

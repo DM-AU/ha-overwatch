@@ -6,6 +6,7 @@
 const { isDeepStrictEqual } = require("util");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
+const turnOff = require("./turn-off");
 const { homeForAutomations, editedInHA, withAway } = require("./automation-scopes");
 const { isUse, isLost, withSets } = require("./action-sets");
 const { rewriteSets } = require("./action-set-sync");
@@ -55,9 +56,10 @@ async function syncAutomations() {
   if (!current) return true;   // no access to HA's file: not running as an add-on
   // Sent before Away meant anywhere but home (D-079): these are sent again although the home is the same.
   const oldAway = auto => !!(auto.variables?.ow_draft && String(auto.variables.ow_draft.id) === String(auto.id) && withAway(auto));
-  // The same for those that could leave a light on (D-081).
+  // The same for those that turn something off in an older way (D-081, D-084).
   const partsOf = id => [...current.values()].filter(a => a.variables?.ow_parent_automation_id === id && a.variables.ow_child_type === "turn_off");
-  const outdated = auto => oldAway(auto) || (String(auto.variables?.ow_draft?.id) === String(auto.id) && partsOf(String(auto.id)).some(S.givesUpTurningOff));
+  const oldOff = ({ ow_draft: draft, ow_turn_off: version } = {}) => version !== turnOff.VERSION && (draft?.actions || []).some(a => a.clear_mode && a.clear_mode !== "none");
+  const outdated = auto => oldAway(auto) || (String(auto.variables?.ow_draft?.id) === String(auto.id) && oldOff(auto.variables));
   if (isDeepStrictEqual(was, now) && ![...current.values()].some(outdated)) return true;
   // Not on missing information: a failed read gives no zones or only the default floor, and without HA's devices some
   // would look gone.
@@ -76,9 +78,10 @@ async function syncAutomations() {
     try {
       const before = withSets(setsWere, () => build(draft, was)), after = build(replaceIds(draft, ids), now);
       if (isDeepStrictEqual(steps(before), steps(after)) && !outdated(auto)) continue;
+      // The main one last: it has the version that says all of them are done.
       const children = partsOf(id);
       if (editedInHA(auto, before[0]) || children.some(c => c.variables.ow_built && editedInHA(c))) { left.push(draft.name || id); continue; }
-      for (const made of after) await S.pushHAAutomation(made);
+      for (const made of [...after].reverse()) await S.pushHAAutomation(made);
       const keep = new Set(after.map(a => a.id));
       for (const c of children) if (!keep.has(String(c.id))) await S.deleteHAAutomation(String(c.id));
       updated.push(draft.name || id);

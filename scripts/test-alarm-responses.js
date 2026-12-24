@@ -75,15 +75,36 @@ server.listen(0, "127.0.0.1", async () => {
       return JSON.stringify(read().find(x => x.id === "ow_alarm_cond_triggered_armed_response")).match(/"entity_id":"input_boolean.holiday","state":"(\w+)"/)?.[1];
     };
     assert.deepStrictEqual([await only(undefined), await only("off"), await only("on")], ["on", "off", "on"]);
-    // A siren's stop does not depend on it, because the toggle can change while it sounds; a light's does.
+    // No stop depends on it, because the toggle can change meanwhile. A light has an automation of its own that starts only
+    // when the alarm turned it on (D-083).
     const stop = async type => {
       const a = sirenAlarm("d", "Stops");
       Object.assign(a.responses.triggered_armed.actions[0], { type, entities: [`${type}.x`], condition_mode: "entity", condition_entity: "input_boolean.holiday" });
       S.haRegistry.entities.push({ entity_id: "light.x" });
       await sync([a]);
-      return ["", "_cleanup"].map(kind => JSON.stringify(read().find(x => x.id === `ow_alarm_stops_triggered_armed${kind}_response`)).includes("input_boolean.holiday"));
+      return ["", "_cleanup"].map(kind => JSON.stringify(read().find(x => x.id === `ow_alarm_stops_triggered_armed${kind}_response`) || "").includes("input_boolean.holiday"));
     };
-    assert.deepStrictEqual([await stop("siren"), await stop("light")], [[true, false], [true, true]]);
+    assert.deepStrictEqual([await stop("siren"), await stop("light")], [[true, false], [true, false]]);
+    const parts = () => read().filter(a => a.id.startsWith("ow_alarm_stops")).map(a => a.id.replace("ow_alarm_stops_triggered_armed_", ""));
+    assert.deepStrictEqual(parts(), ["response", "response_turn_off_s"]);
+    const [main, lightOff] = read().filter(a => a.id.startsWith("ow_alarm_stops")), armed = "binary_sensor.overwatch_alarm_stops_triggered_armed";
+    assert.deepStrictEqual(main.actions[0].choose[0].sequence[2].event_data.action_id, lightOff.triggers[0].event_data.action_id);
+    assert.strictEqual(main.id, lightOff.triggers[0].event_data.ow_id);
+    assert.strictEqual(lightOff.actions[0].wait_template, `{{ is_state('${armed}', 'off') }}`);
+    // Only what was not on before is turned off (D-084).
+    assert(main.actions[0].choose[0].sequence[0].variables.ow_lit.includes("['light.x'] | reject('is_state', 'on')"));
+    assert(lightOff.conditions[0].value_template.includes("trigger.event.data.lit"));
+    assert.deepStrictEqual(lightOff.actions.at(-1), { action: "light.turn_off", target: { entity_id: "{{ trigger.event.data.lit | select('in', ['light.x']) | list }}" }, continue_on_error: true });
+    // From the version before: its clean-up gives way to the new one, once; an alarm HA has nothing for gets nothing.
+    const light = (id, name, cond) => { const a = sirenAlarm(id, name); Object.assign(a.responses.triggered_armed.actions[0], { type: "light", entities: ["light.x"] }, cond); return a; };
+    const atNight = { condition_mode: "night" };
+    S.loadAlarms = () => [light("d", "Stops", atNight), light("e", "Other", atNight)];
+    write([...before, { id: "ow_alarm_stops_triggered_armed_response" }, { id: "ow_alarm_stops_triggered_armed_cleanup_response" }]);
+    fs.writeFileSync(path.join(dir, "config", "alarm_response_version.json"), '{"version":2}');
+    delete require.cache[require.resolve(path.join(core, "core/alarm-responses"))]; require(path.join(core, "core/alarm-responses"));
+    await S.updateAlarmResponseAutomations();
+    assert.deepStrictEqual(read().filter(a => /alarm_(stops|other)/.test(a.id)).map(a => a.id).sort(), ["ow_alarm_stops_triggered_armed_response", "ow_alarm_stops_triggered_armed_response_turn_off_s"]);
+    console.log("ok   a light goes off when the alarm turned it on, whatever its condition says by then");
     write(before);
     console.log("ok   an action can depend on a toggle being on or off");
 

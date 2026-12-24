@@ -80,17 +80,18 @@ function automations() {
   for (const s of ["light.gate", "light.drive", "light.hall", "Someone is there", '"action_id":"u_light1"']) assert(text.includes(s), s);
   assert(!text.includes('"action_id":"u_stay1"'));
   assert.deepStrictEqual(off.triggers, [{ trigger: "event", event_type: "ha_overwatch_action_started", event_data: { ow_id: "auto_a", action_id: "u_light1" } }]);
-  assert.strictEqual(off.mode, "restart");
+  assert.strictEqual(off.mode, "parallel");
   const [clear, back, stays, others, last] = off.actions;
   assert(clear.wait_template.includes(`not ${ACTIVE}`) || clear.wait_template.includes("overwatch_zone_gate_triggered"), clear.wait_template);
   assert.strictEqual(back.timeout, "00:05:00"); assert(stays.repeat);
   assert(others.wait_template.includes("_turn_off_.+_(light1)$") && others.wait_template.includes("'lt', 'auto_a_turn_off_u_light1'"));
   assert(last.if[0].value_template.includes("'ne', 'auto_a_turn_off_u_light1'"));
-  assert.deepStrictEqual(last.then.map(c => [c.action, c.target.entity_id]), [["light.turn_off", ["light.gate", "light.drive"]]]);
+  assert.deepStrictEqual(last.then.map(c => [c.action, c.target.entity_id]), [["light.turn_off", "{{ trigger.event.data.lit | select('in', ['light.gate', 'light.drive']) | list }}"]]);
+  assert(text.includes("(['light.gate', 'light.drive'] | reject('is_state', 'on') | list) + (['light.gate', 'light.drive'] if states.automation"), "not what was on, unless another use has yet to turn it off");
   console.log("ok   an automation gets the set's actions, and one more for each thing to turn off");
 
   const [, after] = S.buildHAAutomationSet(draft("auto_a", { clear_mode: "after_delay", clear_for: "00:01:30" }));
-  assert.strictEqual(after.actions[0].delay, "00:06:30", "the time to the end, and then the set's own");
+  assert.strictEqual(after.actions[0].repeat.sequence[0].timeout, "00:06:30", "the time to the end, and then the set's own");
   assert.deepStrictEqual(S.buildHAAutomationSet(draft("auto_a", { clear_mode: "none" })).length, 1);
   assert.deepStrictEqual(S.buildHAAutomationSet(draft("auto_a", {}, { triggers: [{ id: "t", type: "alarm", event: "enabled", alarm_ids: [] }] })).filter(a => /turn_off/.test(a.id) && !a.actions.length), []);
   const night = S.buildHAAutomationSet(draft("auto_a", { condition_mode: "night", trigger_for: "00:00:10" }))[0];
@@ -101,10 +102,10 @@ function automations() {
 function shared() {
   S.saveActionSets([outside(), { id: "porch", name: "Porch", actions: [{ id: "p1", type: "light", service: "turn_on", device_ids: ["light.gate"], undo: true, undo_for: "00:00:00" }, SCREEN] }]);
   const off = S.buildHAAutomationSet(draft("auto_a")).find(a => a.id.endsWith("light1"));
-  const parts = off.actions.at(-1).parallel.map(p => [p.sequence[0].wait_template.match(/_turn_off_\.\+_\((.*?)\)/)[1], p.sequence[1].then[0].target.entity_id]);
+  const parts = off.actions.at(-1).parallel.map(p => [p.sequence[0].wait_template.match(/_turn_off_\.\+_\((.*?)\)/)[1], p.sequence[1].then[0].target.entity_id.match(/light\.\w+/g).join()]);
   assert.deepStrictEqual(parts, [["light1|p1", "light.gate"], ["light1", "light.drive"]], "a light waits only for the sets that use it");
   const screen = S.buildHAAutomationSet({ ...draft("auto_b"), actions: [use({ set_id: "porch" })] }).find(a => a.id.endsWith("scr1"));
-  assert.deepStrictEqual(screen.actions.at(-1).then.map(c => c.target.entity_id), ["switch.overwatch_camera_gate"]);
+  assert.deepStrictEqual(screen.actions.at(-1).then.map(c => c.target.entity_id), ["{{ trigger.event.data.lit | select('in', ['switch.overwatch_camera_gate']) | list }}"]);
   assert(!JSON.stringify(S.buildHAAutomationSet({ ...draft("auto_c"), actions: [{ ...LIGHTS, clear_mode: "source_clears", clear_for: "00:01:00" }] })).includes("states.automation"), "an ordinary action is made as before");
   console.log("ok   what two sets both turn on waits for the last of them");
 }
@@ -115,11 +116,11 @@ async function inAlarms() {
   alarms = [alarm({ trigger_for: "00:00:05" })]; alarms[0].responses.triggered_armed.actions.push(own); write([]);
   assert.deepStrictEqual((await S.syncAlarmResponseAutomations()).errors, []);
   const main = read().find(a => a.variables.ow_trigger_scope === "triggered_armed" && !a.variables.ow_cleanup), offs = read().filter(a => a.id.startsWith(`${main.id}_turn_off_`));
-  assert.deepStrictEqual(offs.map(a => a.id.slice(main.id.length)), ["_turn_off_u_light1", "_turn_off_u_sir1"]);
+  assert.deepStrictEqual(offs.map(a => a.id.slice(main.id.length)), ["_turn_off_mine", "_turn_off_u_light1", "_turn_off_u_sir1"]);
   assert(main.triggers.filter(t => t.id.includes("_u_")).every(t => t.for)); assert(JSON.stringify(main).includes("Someone is there"));
-  assert(offs[0].actions[0].wait_template.includes("binary_sensor.overwatch_alarm_house_triggered_armed', 'off'"), offs[0].actions[0].wait_template);
-  const cleanup = read().find(a => a.id !== main.id && !a.id.includes("_turn_off_"));
-  assert(JSON.stringify(cleanup).includes("light.porch") && !JSON.stringify(cleanup).includes("light.gate"), "the alarm's own actions are cleaned up as before");
+  assert(offs[1].actions[0].wait_template.includes("binary_sensor.overwatch_alarm_house_triggered_armed', 'off'"), offs[1].actions[0].wait_template);
+  const porch = read().find(a => a.id.endsWith("_turn_off_mine"));
+  assert(JSON.stringify(porch).includes("light.porch") && !JSON.stringify(porch).includes("light.gate"), "the alarm's own light has its own");
   alarms = [alarm({ clear_mode: "when_alarm_disarmed" })]; await S.syncAlarmResponseAutomations();
   assert(read().find(a => a.id.endsWith("light1")).actions[0].wait_template.includes("switch.overwatch_alarm_house', 'off'"));
   assert(!read().some(a => JSON.stringify(a).includes("light.porch")));

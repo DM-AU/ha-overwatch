@@ -132,7 +132,7 @@ async function goesOff() {
   const trig = [{ id: "t", type: "zone", event: "triggered", zone_ids: ["den"] }];
   const light = { id: "a", type: "light", service: "turn_on", device_ids: ["light.den"], condition_mode: "night", clear_mode: "source_clears", clear_for: "00:02:00", maintain_state: false };
   const off = x => set({ id: "auto_off", name: "Off", triggers: trig, actions: [].concat(x) }).slice(1);
-  const last = { action: "light.turn_off", target: { entity_id: "light.den" }, continue_on_error: true };
+  const last = { action: "light.turn_off", target: { entity_id: "{{ trigger.event.data.lit | select('in', ['light.den']) | list }}" }, continue_on_error: true };
   for (const a of [light, { ...light, maintain_state: true }]) {
     const steps = off(a)[0].actions, again = steps.at(-2).repeat;
     assert.deepStrictEqual(steps.at(-1), last);
@@ -143,15 +143,21 @@ async function goesOff() {
   assert.deepStrictEqual(off({ ...light, clear_for: "00:00:00" })[0].actions.length, 2, "without a time it goes off at once");
   const timed = { ...light, id: "b", clear_mode: "after_delay" };
   assert.deepStrictEqual(off(timed), [], "a fixed time stays in the automation itself");
-  assert.deepStrictEqual(off([light, timed])[1].actions, [{ delay: "00:02:00" }, last], "unless a new detection restarts that one");
+  const both = off([light, timed])[1].actions;
+  assert.deepStrictEqual([both[0].repeat.sequence[0].timeout, both[1]], ["00:02:00", last], "unless a new detection restarts that one");
+  const [turnsOff, keeps] = off({ ...light, maintain_state: true });
+  assert(!JSON.stringify(turnsOff.actions).includes("turn_on") && JSON.stringify(keeps.actions).includes("light.turn_on"), "keeping on is a separate automation");
+  assert.strictEqual(keeps.actions[0].repeat.sequence.at(-1).then[1].event_data.action_id, turnsOff.triggers[1].event_data.action_id, "one forced on again is turned off too");
+  assert(set({ id: "auto_off", triggers: trig, actions: [timed] })[0].actions[0].choose[0].sequence.at(-1).target.entity_id.startsWith("{{ ow_lit |"));
   assert(!JSON.stringify(set({ id: "auto_off", triggers: trig, actions: [light, timed] })[0].actions).includes("turn_off"));
 
   const made = JSON.parse(JSON.stringify(set({ id: "auto_night", name: "Night", triggers: trig, actions: [light] })));
-  made.forEach(a => delete a.variables.ow_built);
+  made.forEach(a => { delete a.variables.ow_built; delete a.variables.ow_turn_off; });
+  const branch = made[0].actions[0].choose[0].sequence; branch.shift(); delete branch.at(-1).event_data.lit;
   made[1].actions = [{ wait_template: "x", continue_on_timeout: false }, { delay: "00:02:00" }, { condition: "template", value_template: "x" }, last];
   home = start(); write(made); await S.syncAutomations(); write(made); calls = [];
   assert.strictEqual(await S.syncAutomations(), true);
-  assert.deepStrictEqual(calls, ["POST auto_night", "POST auto_night_turn_off_a", "POST /api/services/automation/reload"]);
+  assert.deepStrictEqual(calls, ["POST auto_night_turn_off_a", "POST auto_night", "POST /api/services/automation/reload"]);
   calls = []; await S.syncAutomations(); assert.deepStrictEqual(calls, [], "only once");
   console.log("ok   a light goes off when its condition stopped holding meanwhile, also in automations made before");
 }
@@ -175,7 +181,7 @@ async function synced() {
   const before = Object.fromEntries(read().map(a => [a.id, a]));
   home = start(); home.zones.push({ id: "shed", name: "Shed", floor_id: "up", sensors: ["binary_sensor.shed_motion"], lights: ["light.shed"], sirens: [], cameras: [] }); home.groups[0].zone_ids.push("shed");
   assert.strictEqual(await S.syncAutomations(), true);
-  assert.deepStrictEqual(calls, ["POST auto_yard", "POST auto_yard_turn_off_a", "POST /api/services/automation/reload"]);
+  assert.deepStrictEqual(calls, ["POST auto_yard_turn_off_a_keep", "POST auto_yard_turn_off_a", "POST auto_yard", "POST /api/services/automation/reload"]);
   assert.deepStrictEqual(inHA("auto_yard").triggers[0].entity_id, zoneOn("gate", "drive", "shed"));
   assert(JSON.stringify(inHA("auto_yard").actions).includes("light.shed")); assert(JSON.stringify(inHA("auto_yard_turn_off_a").actions).includes("light.shed"));
   for (const id of ["17", "auto_den", "auto_arm", "auto_hand"]) assert.deepStrictEqual(inHA(id), before[id], id);
@@ -213,7 +219,7 @@ async function synced() {
   old.find(a => a.id === "auto_yard").triggers[0].entity_id.unshift("binary_sensor.overwatch_zone_group_garden_triggered");
   write(old); calls = []; home.zones.pop(); home.groups[0].zone_ids.pop();
   await S.syncAutomations();
-  assert.deepStrictEqual(calls.filter(c => c.startsWith("POST auto")), ["POST auto_yard", "POST auto_yard_turn_off_a"]);
+  assert.deepStrictEqual(calls.filter(c => c.startsWith("POST auto")), ["POST auto_yard_turn_off_a_keep", "POST auto_yard_turn_off_a", "POST auto_yard"]);
   assert.deepStrictEqual(inHA("auto_yard").triggers[0].entity_id, zoneOn("front_gate", "drive", "shed"));
   console.log("ok   automations saved by an older version are kept up to date as well");
 }
