@@ -143,6 +143,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An automation that arms when everyone is away runs when the last person leaves, also while someone is at another place that Home Assistant knows
 - [ ] An action set with a light, used by an alarm and an automation: the light comes on from either, stays on while one of them still lasts, and goes off the set's time after the last
 - [ ] Changing an action set changes both; deleting it with a copy leaves both working, and with "Remove" takes only its actions out of both
+- [ ] A light with "Only run" on a toggle and "Also turn off when Only run ends" ticked: turn the toggle off while something is still detected and the light goes off at once; the same light without the tick stays on until the zone has cleared
 - [ ] An alarm light set to run only while a toggle is on: triggered with the toggle on, then toggle off, the light goes off when the alarm clears; triggered with the toggle off, a light turned on by hand stays on
 - [ ] A light set to run only at night, or while a toggle is on, that is on when that ends goes off once its zone has stayed clear for the set time, also after new movement
 

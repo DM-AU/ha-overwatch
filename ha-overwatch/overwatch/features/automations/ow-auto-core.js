@@ -51,6 +51,7 @@ AU.normaliseActionControls = normaliseActionControls;
 AU.actionSummary = actionSummary;
 AU.armSummary = armSummary;
 AU.conditionCanTurnOffAction = conditionCanTurnOffAction;
+AU.canEndWithLimit = a => canEndWithLimit(a);
 AU.actionCommonControlsHtml = actionCommonControlsHtml;
 AU.loadDoorPins = loadDoorPins;
 AU.loadAutomationAlarms = loadAutomationAlarms;
@@ -632,6 +633,7 @@ function normaliseActionControls(a) {
   delete a.maintain_on;
   if (!a.maintain_interval) a.maintain_interval = '00:00:20';
   if (typeof a.maintain_state !== 'boolean') a.maintain_state = true;
+  a.off_when_limit_ends = a.off_when_limit_ends === true;
   return a;
 }
 function actionEntityCount(a) {
@@ -650,8 +652,14 @@ function actionConditionText(a) {
   if (mode === 'entity') return OW_OnOffPicker.text(haStates(), a.condition_entity, a.condition_state);
   return 'always';
 }
+// "Also turn off when Only run ends" (D-100) needs both a limit and a way to turn off.
+const canEndWithLimit = a => (a.condition_mode || 'always') !== 'always' && ['after_delay','source_clears','conditions'].includes(a.clear_mode);
 function actionTurnOffText(a) {
   if (!conditionCanTurnOffAction(a)) return '';
+  const text = turnOffModeText(a);
+  return a.off_when_limit_ends && canEndWithLimit(a) ? `${text}, or at once when "Only run" ends` : text;
+}
+function turnOffModeText(a) {
   const mode = a.clear_mode || 'none';
   if (mode === 'after_delay') return `Turn OFF after ${a.clear_for || '00:00:00'}`;
   if (mode === 'source_clears') return `Turn OFF when source clears for ${a.clear_for || '00:00:00'}`;
@@ -712,6 +720,7 @@ function actionTurnOffControlsHtml(a) {
       <div id="act-clear-for-wrap-${a.id}" style="display:${clearTimed?'':'none'}"><label style="${AU.labelStyle}">For</label><input id="act-clear-for-${a.id}" type="text" value="${escH(a.clear_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="${AU.inputStyle}"/></div>
     </div>
     <label id="act-maintain-wrap-${a.id}" style="display:${clearTimed?'flex':'none'};gap:6px;align-items:center;font-size:var(--text-note);color:#bbb;margin:8px 0 0;"><input id="act-maintain-state-${a.id}" type="checkbox" ${a.maintain_state!==false?'checked':''} style="accent-color:#0a84ff;"> Keep forcing ON during active/cooldown lifecycle</label>
+    <label id="act-limit-end-wrap-${a.id}" style="display:${canEndWithLimit(a)?'flex':'none'};gap:6px;align-items:center;font-size:var(--text-note);color:#bbb;margin:8px 0 0;"><input id="act-limit-end-${a.id}" type="checkbox" ${a.off_when_limit_ends?'checked':''} style="accent-color:#0a84ff;"> Also turn off when "Only run" ends, even if something is still detected</label>
     <div id="act-clear-cond-wrap-${a.id}" style="display:${clear==='conditions'?'block':'none'};margin-top:8px;border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px;background:rgba(255,255,255,0.025);"><label style="${AU.labelStyle}">Conditions</label><select id="act-clear-match-${a.id}" style="${AU.selectStyle};margin-bottom:6px;"><option value="all" ${a.clear_match!=='any'?'selected':''}>ALL selected conditions</option><option value="any" ${a.clear_match==='any'?'selected':''}>ANY selected condition</option></select><label style="display:flex;gap:6px;align-items:center;font-size:var(--text-note);color:#bbb;margin:4px 0;"><input type="checkbox" data-clear-cond="source_clear" ${((a.clear_conditions||['source_clear']).includes('source_clear'))?'checked':''}> Source/trigger entity is OFF/clear</label><label style="display:flex;gap:6px;align-items:center;font-size:var(--text-note);color:#bbb;margin:4px 0;"><input type="checkbox" data-clear-cond="alarm_not_triggered" ${((a.clear_conditions||[]).includes('alarm_not_triggered'))?'checked':''}> Alarm triggered sensors are OFF</label></div>
   </div>`;
 }

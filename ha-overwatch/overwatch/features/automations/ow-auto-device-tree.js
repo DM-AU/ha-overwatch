@@ -270,6 +270,9 @@ function wireCommonActionFields(a) {
   if (actionFilterBox) actionFilterBox.querySelectorAll('[data-action-trigger-filter]').forEach(cb => cb.onchange = () => { AU.ensureActionTriggerFilters(a)[cb.dataset.actionTriggerFilter] = !!cb.checked; const warn = AU._panelEl?.querySelector(`[data-action-trigger-filter-warning="${CSS.escape(a.id)}"]`); const any = AU.TRIGGER_FILTER_KEYS.some(k => AU.ensureActionTriggerFilters(a)[k]); if (warn) warn.style.display = any ? 'none' : ''; });
   const maintainCb = AU._panelEl?.querySelector(`#act-maintain-state-${CSS.escape(a.id)}`);
   if (maintainCb) maintainCb.onchange = () => { a.maintain_state = !!maintainCb.checked; };
+  const limitCb = AU._panelEl?.querySelector(`#act-limit-end-${CSS.escape(a.id)}`);
+  if (limitCb) limitCb.onchange = () => { a.off_when_limit_ends = limitCb.checked; showSummary(a); };
+  const showLimitEnd = () => { const w = AU._panelEl?.querySelector(`#act-limit-end-wrap-${CSS.escape(a.id)}`); if (w) w.style.display = AU.canEndWithLimit(a) ? 'flex' : 'none'; };
 
   AU.wireInput(`act-for-${a.id}`, v=>a.trigger_for=v || '00:00:00');
   AU.wireSelect(`act-cond-mode-${a.id}`, v=>{
@@ -279,6 +282,7 @@ function wireCommonActionFields(a) {
     if(tw) tw.style.display = a.condition_mode === 'time' ? 'grid' : 'none';
     if(ew) ew.style.display = a.condition_mode === 'entity' ? 'block' : 'none';
     mountConditionPicker(a);
+    showLimitEnd();
     showSummary(a);
   });
   AU.wireInput(`act-time-after-${a.id}`, v=>a.time_after=v || '00:00');
@@ -290,6 +294,7 @@ function wireCommonActionFields(a) {
     const condWrap=AU._panelEl?.querySelector(`#act-clear-cond-wrap-${a.id}`);
     if(wrap) wrap.style.display = ['after_delay','source_clears','conditions'].includes(a.clear_mode) ? '' : 'none'; const mw=AU._panelEl?.querySelector(`#act-maintain-wrap-${a.id}`); if(mw) mw.style.display = ['after_delay','source_clears','conditions'].includes(a.clear_mode) ? 'flex' : 'none';
     if(condWrap) condWrap.style.display = a.clear_mode === 'conditions' ? 'block' : 'none';
+    showLimitEnd();
   });
   AU.wireInput(`act-clear-for-${a.id}`, v=>a.clear_for=v || '00:00:00');
   AU.wireSelect(`act-clear-match-${a.id}`, v=>a.clear_match=v || 'all');
