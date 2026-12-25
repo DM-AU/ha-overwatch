@@ -10,6 +10,7 @@ const S = require("./shared");
 
 S.snapshotCorsHeaders = snapshotCorsHeaders;
 S.fetchSnapshotFromHA = fetchSnapshotFromHA;
+S.fetchReportStill = fetchReportStill;
 S.sendSnapshotPlaceholder = sendSnapshotPlaceholder;
 S.sendSnapshotBuffer = sendSnapshotBuffer;
 S.resolveCameraEntityIdFromSnapshotKey = resolveCameraEntityIdFromSnapshotKey;
@@ -22,6 +23,7 @@ S.refreshSnapshotSingleFlight = refreshSnapshotSingleFlight;
 S.SNAPSHOT_CACHE_TTL_MS   = Math.max(1000, parseInt(process.env.OW_SNAPSHOT_CACHE_TTL_MS || "2000", 10));   // per-camera upstream min interval
 S.SNAPSHOT_STALE_TTL_MS   = 45000;  // v1.3: longer stale fallback for slow 180 cameras
 const CAMERA_429_BACKOFF_MS   = 8000;   // v1.3: short 429 backoff; stale served during backoff
+const REPORT_TIMEOUT_MS       = 12000;  // Home Assistant itself gives up after 10 s, so nothing it still sends is missed (D-097)
 const CAMERA_ERROR_BACKOFF_MS = 3000;   // v1.3: transient error backoff
 
 S.cameraSnapshotCache   = new Map(); // entityId → { buf, contentType, fetchedAt }
@@ -30,6 +32,8 @@ S.cameraBackoff         = new Map(); // entityId → { until, reason, lastStatus
 
 S.SNAPSHOT_MAX_BYTES = 12 * 1024 * 1024; // v1.3: Reolink 180 snapshots can be >5MB
 S.SNAPSHOT_GLOBAL_CONCURRENCY = Math.max(1, parseInt(process.env.OW_SNAPSHOT_CONCURRENCY || "6", 10));
+S.snapshotReportFetches = 0;   // pictures for reports and alerts being fetched now: dashboards then ask for less at once
+const DASHBOARDS_MEANWHILE = 2;
 S.snapshotActiveFetches = 0;
 S.snapshotQueue = [];
 
@@ -77,13 +81,33 @@ function scheduleSnapshotJob(fn) {
       S.snapshotActiveFetches++;
       Promise.resolve().then(fn).then(resolve, reject).finally(() => {
         S.snapshotActiveFetches--;
-        const next = S.snapshotQueue.shift();
-        if (next) next();
+        startSnapshotJobs();
       });
     };
-    if (S.snapshotActiveFetches < S.SNAPSHOT_GLOBAL_CONCURRENCY) run();
-    else S.snapshotQueue.push(run);
+    S.snapshotQueue.push(run);
+    startSnapshotJobs();
   });
+}
+
+function startSnapshotJobs() {
+  const most = S.snapshotReportFetches ? Math.min(DASHBOARDS_MEANWHILE, S.SNAPSHOT_GLOBAL_CONCURRENCY) : S.SNAPSHOT_GLOBAL_CONCURRENCY;
+  while (S.snapshotQueue.length && S.snapshotActiveFetches < most) S.snapshotQueue.shift()();
+}
+
+// A still picture for a report or an alert, ahead of the dashboards. Two that want it from one camera at once share the request.
+const reportFetches = new Map();
+function fetchReportStill(entity, size) {
+  const key = JSON.stringify([entity, size]);
+  if (!reportFetches.has(key)) {
+    const askedAt = Date.now();
+    S.snapshotReportFetches++;
+    reportFetches.set(key, fetchSnapshotFromHA(entity, size, { timeoutMs: REPORT_TIMEOUT_MS }).then(r => ({ ...r, askedAt })).finally(() => {
+      reportFetches.delete(key);
+      S.snapshotReportFetches--;
+      startSnapshotJobs();
+    }));
+  }
+  return reportFetches.get(key);
 }
 
 

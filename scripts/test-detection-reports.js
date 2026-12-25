@@ -195,6 +195,12 @@ async function pictureTests() {
   await shooter.take({ key: "3", entity: "b", zoneId: "z", at: Date.now() + 2000, first: true });
   await new Promise(r => setTimeout(r, 120));
   assert.strictEqual(near[3].filter(x => x === "b").length, 2, "a shared picture from before it started: another one follows");
+  {   // a small picture of the camera itself comes before another camera is asked
+    const got = [], asked = [], sh = createDetectionPictures({ backupMs: 30, lowMs: 5, videoMs: 5, againMs: 2, log() {}, camerasOf: () => ["own"], backupsOf: () => { asked.push("backup"); return []; }, offline: () => false, nameOf: x => x, remove() {}, note: (k, t) => asked.push(t),
+      still: () => new Promise((_, no) => setTimeout(() => no(new Error("snapshot timeout")), 60)), video: fail("x", 404), low: async () => ({ n: "tiny", low: true }), add: (k, p) => got.push(p.n) });
+    await sh.take({ key: "a", entity: "s", zoneId: "z" });
+    assert.deepStrictEqual([got, asked], [["tiny"], []]);
+  }
   assert.ok(/no camera/.test((await run({}, ["a"], { cameras: [] })).notes.a));
 }
 

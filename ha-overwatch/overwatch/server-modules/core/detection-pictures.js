@@ -6,13 +6,13 @@ const { firstPicture } = require("./first-picture");
 const GAP_MS = 8000;        // UniFi Protect refuses quicker requests
 const GIVE_UP_MS = 40000;   // a camera that never answers must not keep the note away
 const AROUND_GAP_MS = 30000;   // the other cameras nearby: not again this soon
-const BACKUP_MS = 4000;     // no picture by then: also ask another camera, before what was detected is gone
+const BACKUP_MS = 5000;     // no picture by then, not even a small one: also ask another camera, before what was detected is gone
 
 /* deps: camerasOf(zone id, sensor id) -> [camera ids], aroundOf(zone id, [camera ids], alarms) -> [other camera ids nearby], detecting(sensor id) -> true | false | null, backupsOf(zone id, [camera ids]) -> [{ id, same: another stream of one of these cameras }],
- *       still(camera), video(camera) -> promise of a picture, offline(camera) -> true | false, nameOf(camera), log(text),
+ *       still(camera), video(camera) -> promise of a picture, low(camera) -> promise of a small one or null, offline(camera) -> true | false, nameOf(camera), log(text),
  *       remove(picture), note(key, text), add(key, picture, backup: it is from another camera and a note says so, around: from another camera nearby) */
 function createDetectionPictures(deps) {
-  const { gapMs = GAP_MS, backupMs = BACKUP_MS, giveUpMs = GIVE_UP_MS, videoMs = 1000, againMs = 500, now = Date.now } = deps;
+  const { gapMs = GAP_MS, backupMs = BACKUP_MS, giveUpMs = GIVE_UP_MS, videoMs = 1000, againMs = 500, lowMs, now = Date.now } = deps;
   const shots = new Map(), small = new Set();   // small: cameras that only give small stills
 
   // One round of pictures from a camera, for every detection that wants one within the gap.
@@ -30,12 +30,12 @@ function createDetectionPictures(deps) {
       throw e;
     });
     const add = p => {
-      if (p.small) small.add(camera);
+      if (p.small && !p.low) small.add(camera);
       shot.got.push(p);
       for (const k of shot.keys) deps.add(k, p);
       return p;
     };
-    shot.done = firstPicture({ now: watch(deps.still), sharp: watch(deps.video, true), add, log: text => deps.log(`${text} (${camera})`), slowMs: small.has(camera) ? 0 : videoMs, againMs });
+    shot.done = firstPicture({ low: deps.low && (() => deps.low(camera)), drop: deps.remove, lowHere: () => { shot.low = true; }, lowMs, now: watch(deps.still), sharp: watch(deps.video, true), add, log: text => deps.log(`${text} (${camera})`), slowMs: small.has(camera) ? 0 : videoMs, againMs });
     return shot;
   }
 
@@ -65,7 +65,7 @@ function createDetectionPictures(deps) {
     for (const s of mine) if (first && s.at < at - 1000) setTimeout(() => { if (deps.detecting?.(entity) !== false) shoot(s.camera, key); }, Math.max(0, s.at + gapMs - now()) + 50);
     let backups = null;
     const askBackups = () => (backups ||= Promise.all(deps.backupsOf(zoneId, cameras).slice(0, 2).map(b => deps.still(b.id).then(p => ({ ...b, p }), e => deps.log(`No picture from ${b.id} either: ${e.message}`)))).then(x => x.filter(Boolean)));
-    const timer = setTimeout(() => { if (!has()) askBackups(); }, backupMs);
+    const timer = setTimeout(() => { if (!has() && !mine.some(s => s.low)) askBackups(); }, backupMs);
     let giveUp;
     await Promise.race([Promise.all(mine.map(s => s.done)), new Promise(r => { giveUp = setTimeout(r, giveUpMs); })]);
     clearTimeout(giveUp);

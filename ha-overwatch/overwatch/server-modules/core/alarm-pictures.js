@@ -25,6 +25,7 @@ S.backupCameraIds = backupCameraIds;
 S.cameraName = cameraName;
 S.saveCameraPicture = saveCameraPicture;
 S.saveStreamPicture = saveStreamPicture;
+S.saveLowPicture = saveLowPicture;
 S.deleteCameraPicture = p => fs.promises.unlink(p.file).catch(() => {});
 S.saveMediaFile = saveMediaFile;
 S.mediaFile = mediaFile;
@@ -74,12 +75,28 @@ function backupCameraIds(zoneId, cameras) {
 
 // Takes a picture now and saves it in `folder`, such as "incidents/abc". Resolves to
 // { entity_id, name, at, file, media_id, content_type, bytes }. Rejects when the camera or the media folder fails.
-// first: before the pictures that dashboards ask for.
-async function saveCameraPicture(entity, folder, size = SIZE, first = false) {
+async function saveCameraPicture(entity, folder, size = SIZE) {
   if (!fs.existsSync(MEDIA_DIR)) throw new Error("Home Assistant's media folder is not available");
-  const at = Date.now();
-  const { buf, contentType } = await S.fetchSnapshotFromHA(S.cameraMerges.working(entity), size, first ? {} : null);
-  return savePicture(entity, folder, at, buf, contentType);
+  const { buf, contentType, askedAt } = await S.fetchReportStill(S.cameraMerges.working(entity), size);
+  return savePicture(entity, folder, askedAt, buf, contentType);
+}
+
+// The small stream of a camera, or of another copy of it, for a still picture that comes sooner. UniFi Protect gives the same
+// still for every stream, so its small ones are no help.
+function lowCameraId(entity) {
+  const merge = S.cameraMerges.ofCamera(entity), protect = id => (S.haRegistry.entities || []).find(e => e.entity_id === id)?.platform === "unifiprotect";
+  for (const id of new Set([S.cameraMerges.working(entity), entity, merge?.view.camera, merge?.view.backup].filter(Boolean))) {
+    const low = S.smallStreamOf(id);
+    if (low && low !== id && !protect(low)) return low;
+  }
+  return null;
+}
+// Resolves to null when there is none.
+async function saveLowPicture(entity, folder) {
+  const low = lowCameraId(entity);
+  if (!low) return null;
+  const { buf, contentType, askedAt } = await S.fetchReportStill(low, SIZE);
+  return { ...await savePicture(entity, folder, askedAt, buf, contentType), low: true };
 }
 
 /* A sharp picture from the camera's live video, for cameras that only give small pictures. The integration takes it
