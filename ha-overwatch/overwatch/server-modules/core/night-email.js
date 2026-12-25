@@ -1,6 +1,7 @@
 /* HA Overwatch server: the overnight summary (D-095) as an email and as the content of its PDF. No I/O, tested by
  * scripts/test-night-summary.js. The look is that of the detection report. Names come from Home Assistant: esc() for all. */
 const { headline } = require("./detection-email");
+const { shortWhen } = require("./report-words");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;", BLUE = "#0b3d78";
 const LIVING = ["person", "animal", "vehicle"];
@@ -81,7 +82,7 @@ function nightContent(night, { timeZone = "UTC", locale = "en" } = {}) {
   ].filter(Boolean).join(" ");
   const seen = new Set(night.groups.flatMap(g => g.events.map(e => e.zone)));
   return {
-    title: `${night.test ? "Test: " : ""}Overnight Summary`, when: `${day(night.from)}, ${time(night.from)} to ${whole(night.to)}, ${time(night.to)}`,
+    title: `${night.test ? "Test: " : ""}Overnight Summary`, when: `${day(night.from)}, ${time(night.from)} to ${whole(night.to)}, ${time(night.to)}`, short: shortWhen(night.from, night.to, { timeZone, locale }),
     summary, look, hours, quiet: night.zones.filter(z => !seen.has(z)), paths: shown, more: all.length - shown.length,
     note: "What belongs together was worked out from the times and from which zones are next to each other. That does not prove it was one person.",
   };
@@ -134,7 +135,7 @@ ${notes ? `<tr><td ${words(14, "#454a50", "padding:4px 24px 10px")}>${esc(notes)
 </table></body></html>`;
   const text = [c.title, c.when, "", c.summary, ...(c.look.length ? ["", "Needs a look:", ...c.look.map(l => `${l.time}  ${l.head}. ${l.text}`)] : []), ...(c.quiet.length ? ["", `Zones with nothing seen: ${list(c.quiet)}`] : []),
     ...(c.paths.length ? ["", "Paths:", ...c.paths.map(p => `${p.time}  ${p.title}.${p.note ? ` ${p.note}` : ""}`)] : []), "", notes].join("\n").trim();
-  return { subject: `${c.title}, ${c.when}`, text, html, pictures: pics.list, bytes: pics.bytes };
+  return { subject: `${c.title}, ${c.short}`, text, html, pictures: pics.list, bytes: pics.bytes };
 }
 
 // For incident-pdf.js, which draws `night` with night-pdf.js. count: its pictures.

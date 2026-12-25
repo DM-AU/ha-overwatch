@@ -8,6 +8,7 @@ const { withChoices } = require(path.join(core, "alarm-choices"));
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require(path.join(core, "detection-email"));
 const { plain } = require(path.join(core, "incident-email"));
 const { incidentPdf, reportFileName } = require(path.join(core, "incident-pdf"));
+const { shortWhen } = require(path.join(core, "report-words"));
 const { createDetectionPictures } = require(path.join(core, "detection-pictures"));
 const MIN = 60000;
 
@@ -62,7 +63,8 @@ const alarm = (id, extra = {}) => ({
   id, name: id, phones: ["notify.p"], emails: ["notify.e"], gapMs: 5 * MIN, allowed: true,
   active: Object.keys(sensors).filter(e => sensors[e].on).map(e => ({ entity: e, type: typeOf[e], name: e, zoneId: zoneOf[e], zone: zoneOf[e], armed: false, at: sensors[e].at, report: typeOf[e] !== "door" })), ...extra,
 });
-const run = (...alarms) => { const r = visits.update(alarms.length ? alarms : [alarm("a")]); return { alerts: r.alerts.map(a => [a.targets.join(), a.quiet, a.events.map(e => e.entity).join()]), emails: r.emails.map(e => [e.targets.join(), e.part, e.events.map(x => x.entity).join()]), pictures: r.pictures.map(p => p.entity).join(), raw: r }; };
+const next = { near: () => true, gapMs: MIN };   // yard and path are next to each other
+const run = (...alarms) => { const r = visits.update(alarms.length ? alarms : [alarm("a")], next); return { alerts: r.alerts.map(a => [a.targets.join(), a.quiet, a.events.map(e => e.entity).join()]), emails: r.emails.map(e => [e.targets.join(), e.part, e.events.map(x => x.entity).join()]), pictures: r.pictures.map(p => p.entity).join(), raw: r }; };
 
 reset(); run(); turn("dog", true);
 let r = run();
@@ -105,11 +107,11 @@ assert.deepStrictEqual([r.raw.emails[0].started, r.raw.emails[0].ended], [seenAt
 const withDoor = () => { const a = alarm("a"); a.active.forEach(d => { d.report = true; }); return a; };
 reset(); turn("door", true); assert.strictEqual(run(withDoor()).pictures, "door"); clock += 3 * MIN; assert.strictEqual(run(withDoor()).pictures, "");
 
-// A camera that reports an animal and a person at once: the person is named, also when only animals are reported.
+// A camera that reports an animal and a person at once: the person is noted, also when only animals are reported.
 const both = () => { const a = alarm("a"); a.active.forEach(d => { if (d.entity === "car") Object.assign(d, { type: "person", report: false }); }); return a; };
 reset(); turn("car", true); clock += 5000; turn("dog", true); r = run(both());
 assert.deepStrictEqual(r.raw.alerts[0].events[0].also, [{ type: "person", name: "car", at: clock - 5000 }]);
-assert.strictEqual(detectionText(r.raw.alerts[0].events, "x").title, "Animal (perhaps a person) in yard");
+assert.strictEqual(detectionText(r.raw.alerts[0].events, "x").title, "Animal in yard");
 
 // Two alarms for one zone tell each person once; someone only one of them tells is still told.
 reset(); turn("dog", true);
@@ -125,7 +127,7 @@ assert.deepStrictEqual(detectionText([events[1], events[0]], "9:14 PM"), { title
 const pic = (n, bytes) => ({ name: `c${n}`, at: clock + n * 15000, bytes, media_id: `m${n}`, content_type: "image/jpeg" });
 const report = { name: "Night", events, started: clock, ended: clock + 60000, part: false, pictures: { 1: [pic(1, 10), pic(2, 10)], 2: [pic(4, 10)] } };
 const mail = buildDetectionEmail(report, { maxBytes: 20 });
-assert.strictEqual(mail.subject, "Detection Report: Animal - Multiple Zones, 2:44 AM to 2:45 AM, September 9, 2001");
+assert.strictEqual(mail.subject, "Detection Report: Animal - Multiple Zones, 2:44-2:45am Sep 9");
 assert.deepStrictEqual(mail.pictures.map(p => p.media_id), ["m1", "m4"], "the first of each detection when not all fit");
 assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("Reported by: Night. This was not an alarm.") && mail.html.includes("1 more picture not shown"));
 assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(Disarmed)") && !/undefined|NaN/.test(mail.html + mail.text));
@@ -155,7 +157,7 @@ const alarmed = { ...trip, alarms: [{ id: "x", name: "Yard & Gate", states: [{ a
 const toldOf = buildDetectionEmail(alarmed);
 assert.ok(/Yard & Gate alarm: Disarmed, then Armed at .*\. Detected in Garage and Drive\./.test(toldOf.text) && toldOf.text.includes("Night alarm: Not known. Detected in Garage.") && toldOf.text.includes("did not report this: Away (Partial)."), toldOf.text);
 assert.ok(toldOf.text.includes("Alarms: Yard & Gate, Night") && toldOf.text.includes("Alarm: Yard & Gate") && toldOf.html.includes("Yard &#38; Gate") && toldOf.html.includes(">Disarmed</span>") && toldOf.html.includes(">Person</span> detected in"));
-assert.strictEqual(toldOf.subject.split(",")[0], "Detection Report: Person and Animal (perhaps a person) - Multiple Zones");
+assert.strictEqual(toldOf.subject.split(",")[0], "Detection Report: Person and Animal - Multiple Zones");
 const tripMail = buildDetectionEmail(trip);
 assert.deepStrictEqual(tripMail.pictures.map(p => p.media_id).sort(), ["2", "3", "5", "6", "7", "9"], "a camera that has its own picture is not shown as nearby");
 assert.ok(/Also detected here, but not set to be reported: Person at .* \(Drive person\)/.test(tripMail.text));
@@ -164,8 +166,10 @@ assert.deepStrictEqual([buildDetectionEmail(many).pictures.length, detectionPdfR
 
 // File names.
 const at = Date.UTC(2026, 0, 5, 9, 30);
-assert.strictEqual(reportFileName("Detection Report", "Person - Garden: Path/Gate?", at, at + 5 * 60000, { timeZone: "Europe/Paris", locale: "en-AU" }), "Detection Report - Person - Garden Path Gate - 10.30 am to 10.35 am 5 Jan 2026.pdf");
-assert.strictEqual(reportFileName("Detection Report", "", at, null, { timeZone: "UTC", locale: "en-AU", part: true }), "Detection Report - 9.30 am 5 Jan 2026 - so far.pdf");
+assert.strictEqual(reportFileName("Detection Report", "Person - Garden: Path/Gate?", at, at + 5 * 60000, { timeZone: "Europe/Paris", locale: "en-AU" }), "Detection Report - Person - Garden Path Gate - 10.30-10.35am 5 Jan.pdf");
+assert.strictEqual(reportFileName("Detection Report", "", at, null, { timeZone: "UTC", locale: "en-AU", part: true }), "Detection Report - 9.30am 5 Jan - so far.pdf");
+const when = (from, minutes, locale) => shortWhen(from, from + minutes * MIN, { timeZone: "UTC", locale });
+assert.deepStrictEqual([when(at, 0, "en-AU"), when(at, 200, "en-AU"), when(at, 900, "en-AU"), when(at, 5, "de")], ["9:30am 5 Jan", "9:30am-12:50pm 5 Jan", "9:30am 5 Jan - 12:30am 6 Jan", "9:30-9:35 5. Jan."]);
 
 // Why a detection has no picture of its own.
 const noted = { ...report, pictures: { 1: [pic(1, 10)], 2: [pic(1, 10)] }, notes: { 1: "", 2: "" } };
