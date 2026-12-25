@@ -28,4 +28,18 @@ require(path.join(core, "incident-reports"));
 const others = ["porch", "deck"].map(id => ({ ...hit(id, "group"), disarmed: true }));   // a door that stays open in Disarmed zones
 S.alarmWatchers[0]([{ alarm, on: true, phase: "triggered", since: Date.now(), ends_at: null, hits: [hit("gate", "person")], zones: [hit("gate", "person")], others }], id => id === "gate");
 assert.ok(seen.some(i => i.alarms.a?.triggered), "the alarm that went off has an incident");
+
+// Another alarm that was disarmed because of a sensor in the incident is in its report; one disarmed by a person is not (D-104).
+const yard = { id: "y", name: "Yard" }, shed = { id: "s", name: "Shed" };
+S.loadAlarms = () => [alarm, yard, shed];
+S.alarmSwitchEntityIds = a => [`switch.${a.id}`];
+S.noteAlarmFlip("switch.y", false, { by: "for 15 minutes, because Gate person opened", sure: true, entity: "person" });
+S.noteAlarmFlip("switch.s", false, { by: "by Sam in Home Assistant", sure: true });
+S.noteAlarmFlip("switch.a", false, { by: 'by the automation "Leave"', sure: true, entity: "person" });
+const all = S.alarmChanges(0, Date.now(), () => true);
+assert.deepStrictEqual(all.map(c => [c.name, c.on, c.by]).sort(), [["Outside", false, 'by the automation "Leave", started by Gate person'], ["Shed", false, "by Sam in Home Assistant"], ["Yard", false, "for 15 minutes, because Gate person opened"]]);
+const { buildIncidentEmail } = require(path.join(core, "incident-email"));
+const open = S.openIncident(seen.find(i => i.alarms.a).id);
+assert.deepStrictEqual(open.changes.map(c => c.name), ["Yard"]);
+assert.ok(buildIncidentEmail(open, { part: true }).text.includes("Yard alarm disarmed - for 15 minutes, because Gate person opened"));
 console.log("incident watch ok");

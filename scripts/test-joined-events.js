@@ -137,6 +137,18 @@ Date.now = () => realNow() + shift;
   S.saveZoneLinks({ zones: ["carport", "loft"], linked: true }); climb("gate", "loft", 5, 12 * HOUR); assert.deepStrictEqual(asked(), [], "one way between two floors is enough");
   S.saveZoneLinks({ zones: ["carport", "loft"], linked: false }); climb("gate", "loft", 5, 12 * HOUR); assert.deepStrictEqual(asked(), ["gate|loft"], "and asked again when it is taken away");
   S.saveZoneLinks({ ask_stairs: false }); climb("gate", "loft", 5, 12 * HOUR); S.saveZoneLinks({ ask_stairs: true }); assert.deepStrictEqual(asked(), [], "nothing is collected while it may not ask");
+
+  // Where someone came from and went to, when nothing reports that (D-104). The gap is 60 seconds.
+  shift += 3 * HOUR; active = {}; look();
+  const t0 = Date.now(), at = (s, on) => { shift += t0 + s * S1 - Date.now(); active = Object.fromEntries(Object.entries(on).map(([z, since]) => [z, t0 + since * S1])); look(); };
+  at(1, { gate: 1 }); at(5, { gate: 1, carport: 5 }); at(12, { gate: 1, carport: 5, drive: 12 }); at(30, { gate: 1, drive: 12 }); at(33, { gate: 1, drive: 12, carport: 33 }); at(40, { gate: 1, carport: 33 }); at(45, { gate: 1, carport: 33, front: 45 }); at(50, { gate: 1 });
+  const own = { key: "x", entity: "s.drive", type: "person", name: "drive", zoneId: "drive", zone: "Drive", at: t0 + 12 * S1, until: t0 + 40 * S1, alarms: ["a"] };
+  const beside = S.zonesBeside([own]);
+  assert.deepStrictEqual(beside.map(e => [e.zoneId, e.beside, Math.round((e.at - t0) / S1)]), [["carport", "Drive", 5]], "a sensor that goes on and off is one line, and it was there first");
+  at(300, { gate: 1 }); at(305, { gate: 1, drive: 305 }); at(310, { gate: 1 }); at(340, { gate: 1, front: 340 }); at(350, { gate: 1 });
+  assert.deepStrictEqual(S.zonesBeside([{ ...own, at: t0 + 305 * S1, until: t0 + 310 * S1 }]).map(e => [e.zoneId, Math.round((e.at - t0) / S1)]), [["front", 340]], "and where it went on to");
+  assert.deepStrictEqual(S.zonesBeside([{ ...own, at: t0 + 200 * S1, until: t0 + 205 * S1 }]), [], "not a sensor that is on all day, nor anything a minute away");
+  assert.deepStrictEqual(S.zonesBeside([{ ...own, zoneId: "shed" }]), []);
   Date.now = realNow;
 
   // The report: the path in the title, one picture for each stop at the top, and in the timeline as well.
@@ -154,6 +166,14 @@ Date.now = () => realNow() + shift;
   assert.ok(/Path: Probably two people\. One: .*\. Another: /.test(buildDetectionEmail(two).text), buildDetectionEmail(two).text);
   const one = { ...report, events: events.slice(0, 1), ...S.eventPath(events.slice(0, 1)) };
   assert.ok(!/Path|prove/.test(buildDetectionEmail(one).text) && !detectionPdfReport(one).stops, "one zone looks as before");
+
+  // The zone next door and what happened to an alarm are lines in the timeline, and the title stays about what was reported.
+  const next = { ...ev("carport", 0, 9), key: "beside k", beside: "Drive" }, around = { ...report, events: [events[1]], pictures: { [events[1].key]: [pic("b1", 16)] }, beside: [next], changes: [{ id: "f", name: "Front", on: false, at: 16 * S1, by: "for 15 minutes, because Drive door opened" }], ...S.eventPath([next, events[1]], 200 * S1) };
+  const wide = buildDetectionEmail(around);
+  assert.ok(wide.subject.startsWith("Detection Report: Person - Drive,"), wide.subject);
+  for (const words of ["Person detected in Carport", "Shown because it is next to Drive", "Front alarm disarmed for 15 minutes, because Drive door opened", "Path: Carport and Drive"]) assert.ok(wide.text.includes(words), `${words}\n${wide.text}`);
+  assert.ok(detectionPdfReport(around).rows.every(r => r.large), "one picture is large, and only in the timeline");
+  assert.strictEqual((await incidentPdf(detectionPdfReport(around))).subarray(0, 5).toString(), "%PDF-");
 
   // An alarm: the way to it, with earlier detections in zones that are not its own.
   const incident = { id: "9", started: 60 * S1, triggeredAt: 60 * S1, endedAt: 120 * S1, alarms: { a: { name: "Night", triggered: true, leadMs: 0 } }, open: [],

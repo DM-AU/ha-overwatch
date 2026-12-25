@@ -184,6 +184,7 @@ function startHAListener() {
       S.noteDetectionStart(entity_id, previous, new_state);
       const inZone = !!sensorToZones[entity_id]?.length;
       if (inZone) {
+        who.noteSensor(entity_id, new_state.context);
         console.log(`[HA-Overwatch] state_changed: ${entity_id} → ${new_state.state} (zone sensor)`);
       }
       onStateChanged(entity_id, new_state.state || "");
@@ -283,7 +284,7 @@ function startHAListener() {
     pauseFor: (id, minutes, door) => {
       const name = S.serverHaStates[door]?.attributes?.friendly_name || door;
       console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} pauses for ${minutes} min`);
-      who.during({ by: `automatically, because ${name} opened`, sure: true }, () => alarmTimers.pause(id, minutes, `${name} opening`));
+      who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`));
     },
   });
 

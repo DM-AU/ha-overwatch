@@ -74,7 +74,8 @@ S.alarmWatchers.push((rows, zoneOn) => {
   for (const { targets, ...report } of emails) {
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
-    Object.assign(report, S.eventPath(report.events), alarmsAt(report));
+    Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(report.events) });
+    Object.assign(report, pathOf(report), { changes: changesIn(report) });
     S.historyDetectionReport(report, targets);
     queueReport(report, targets);
   }
@@ -113,6 +114,14 @@ function alarmsAt(report) {
   };
 }
 
+const pathOf = r => S.eventPath([...r.events, ...(r.beside || []).filter(e => !e.ended)].sort((a, b) => a.at - b.at));
+// Alarms that were armed or disarmed meanwhile: those that report this or cover its zones, and any other because of what was seen (D-104).
+function changesIn(report) {
+  const own = new Set([...report.alarms, ...report.others].map(a => a.id)), end = report.ended || Date.now();
+  return S.alarmChanges(report.started - 1000, Date.now(), (id, entity, at) => (own.has(id) && at <= end) || causedBy(report.events, entity, at));
+}
+const causedBy = (events, entity, at) => events.some(e => e.entity === entity && at >= e.at - 1000);
+
 const byZone = events => [...new Set(events.map(e => e.zoneId))].map(id => {
   const own = events.filter(e => e.zoneId === id);
   return { zone_raw_id: id, zone_name: own[0].zone, matches: own.map(e => ({ entity_id: e.entity, type: e.type, name: e.name })) };
@@ -138,14 +147,15 @@ function ownPart(report, target) {
   const covered = new Set(S.loadAlarms().filter(a => alarms.some(x => x.id === a.id)).flatMap(zonesOf).map(z => z.id));
   const pictures = Object.fromEntries(mine.map(e => [e.key, (report.pictures[e.key] || []).filter(p => !p.around || p.zoneIds?.some(id => covered.has(id)))]));
   const ended = report.part ? null : Math.max(...mine.map(e => e.until || report.ended));
-  return { ...report, alarms, name: listNames(alarms.map(a => a.name)), events: mine, pictures, started: Math.min(...mine.map(e => e.at)), ended, ...S.eventPath(mine) };
+  return { ...report, alarms, name: listNames(alarms.map(a => a.name)), events: mine, pictures, started: Math.min(...mine.map(e => e.at)), ended, beside: [], changes: (report.changes || []).filter(c => alarms.some(a => a.id === c.id) || causedBy(mine, c.entity, c.at)), ...S.eventPath(mine) };
 }
 // A visit that is still going on, as a report so far, or null.
 function openReport(id) {
   const v = visits.open().find(v => v.id === id);
   if (!v) return null;
   const report = { events: v.events, started: v.started, ended: null, alarms: Object.entries(v.alarms).map(([id, a]) => ({ id, name: a.name })) };
-  return { id, name: v.name, ...report, ...alarmsAt(report), part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...S.eventPath(v.events) };
+  Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(v.events) });
+  return { id, name: v.name, ...report, changes: changesIn(report), part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...pathOf(report) };
 }
 
 /* ── Pictures ── */

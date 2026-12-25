@@ -18,6 +18,7 @@ const GAP_MS = 8000;                                 // UniFi Protect refuses qu
 const SAME_CAMERA_MS = 30000;
 const UNUSED_MS = 30 * 60000;
 const PICTURE_SIZE = { width: 1920, height: 1080 };
+const NO_END = ["door", "window"];                   // a door that stays open does not mean that someone is there
 const MAX_FOLDER_BYTES = 512 * 1024 ** 2;
 const STAIRS_MS = 20000, STAIRS_TIMES = 5, STAIRS_DAYS = 3, STAIRS_FOR_MS = 7 * 86400000;   // when stairs are suggested
 const ONE_WALK_MS = 10 * 60000;                      // several sensors going on within this time are one walk
@@ -104,6 +105,30 @@ function forget(t) {
   for (const [id, e] of seen) if (e.until && old(e)) seen.delete(id);
   const files = new Set(all().flatMap(e => e.pictures.map(p => p.file)));
   for (const f of own.keys()) if (!files.has(f)) own.delete(f);
+}
+
+/* Where someone probably came from and went to, when no alarm reports that (D-104). events: those of a report, the oldest first.
+ * At most two zones: the one next to the first event that detected something last before it, and the one next to the last event
+ * that detected something first after it. Returns one entry for each time something was seen there, however many sensors saw it:
+ * [{ key, type, name, zoneId, zone, beside, armed, at, until, ended: it began long before, so only its end belongs here }]. */
+S.zonesBeside = zonesBeside;
+function zonesBeside(events, now = Date.now()) {
+  if (!events.length) return [];
+  const gap = settings.gap_s * 1000, mine = new Set(events.map(e => e.zoneId)), endOf = e => (NO_END.includes(e.type) ? e.at : e.until || now);
+  const first = events[0], last = events.reduce((a, b) => (endOf(b) >= endOf(a) ? b : a)), found = new Map();
+  const near = x => all().filter(e => ON_THE_WAY.includes(e.type) && !mine.has(e.zoneId) && links().steps(x.zoneId, e.zoneId) === 1);
+  // When it was last seen there before the event: a sensor that is on all day says nothing.
+  const before = e => [e.at, e.until].filter(at => at && at <= first.at + 1000 && at >= first.at - gap).at(-1);
+  const from = near(first).filter(before).sort((a, b) => before(b) - before(a))[0];
+  const to = near(last).filter(e => e.at > last.at && e.at <= endOf(last) + gap).sort((a, b) => a.at - b.at)[0];
+  for (const [e, x] of [[to, last], [from, first]]) if (e) found.set(e.zoneId, x.zone);
+  const out = [], start = first.at - gap, end = endOf(last) + gap;
+  for (const e of all().filter(e => found.has(e.zoneId) && ON_THE_WAY.includes(e.type) && e.at <= end && (e.at >= start || (e.until && e.until >= start && e.until <= end))).sort((a, b) => a.at - b.at)) {
+    const same = out.findLast(o => o.zoneId === e.zoneId && o.type === e.type && !NO_END.includes(e.type) && (!o.until || e.at - o.until <= gap));
+    if (!same) out.push({ key: `beside ${e.key}`, type: e.type, name: e.name, zoneId: e.zoneId, zone: e.zone, beside: found.get(e.zoneId), armed: e.armed, at: e.at, until: e.until });
+    else same.until = same.until && e.until ? Math.max(same.until, e.until) : null;
+  }
+  return out.map(o => ({ ...o, ended: o.at < start }));
 }
 
 function shoot(camera, e) {

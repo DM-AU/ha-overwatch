@@ -89,6 +89,15 @@ function byText(alarmId, on, at) {
   return flip?.by || "by an unidentified source";
 }
 
+/* Alarms that were armed or disarmed from `from` to `to`: [{ id, name, on, at, by }], when wanted(alarm id, entity, at) says so.
+ * entity: the sensor that led to it, if known. */
+S.alarmChanges = (from, to, wanted) => S.loadAlarms().flatMap(a => (state.flips[a.id] || [])
+  .filter(f => f.at >= from && f.at <= to && wanted(a.id, f.entity, f.at))
+  .map(f => {
+    const by = byText(a.id, f.on, f.at), started = f.entity && by.startsWith("by the automation") ? `, started by ${S.serverHaStates[f.entity]?.attributes?.friendly_name || f.entity}` : "";
+    return { id: a.id, name: a.name || a.id, on: f.on, at: f.at, by: by + started, entity: f.entity || null };
+  })).sort((a, b) => a.at - b.at);
+
 /* ── Recording ── */
 const smallCameras = new Set();   // these only give Home Assistant small pictures
 const incidents = createAlarmIncidents({
@@ -126,6 +135,7 @@ const incidents = createAlarmIncidents({
   finish(incident, part) {
     complete(incident);
     addWalk(incident);
+    addChanges(incident);
     if (!part) walks.delete(incident.id);
     const targets = new Set(S.loadAlarms().filter(a => incident.alarms[a.id]).flatMap(a => a.report?.targets || []));
     if (!targets.size) log("No report sent: nobody is chosen to get it");
@@ -140,7 +150,7 @@ const quietIncidents = createAlarmIncidents({
   log() {}, takePictures() {}, discard() {},
   changedAt: id => S.detectionChangedAt(id),
   isDetecting: id => S.isDetecting(id),
-  finish(incident, part) { complete(incident); S.historyIncident(incident, { part, quiet: true }); },
+  finish(incident, part) { complete(incident); addChanges(incident); S.historyIncident(incident, { part, quiet: true }); },
 });
 
 // What is only known when the report is made: who armed and disarmed, and what is still open.
@@ -156,6 +166,7 @@ function openIncident(id, quiet) {
   const copy = JSON.parse(JSON.stringify(found));
   complete(copy);
   if (!quiet) addWalk(copy);
+  addChanges(copy);
   return copy;
 }
 
@@ -185,6 +196,11 @@ function addWalk(incident) {
     const picture = e.pictures.find(p => !p.small) || e.pictures[0];
     if (picture && !incident.pictures.some(p => p.event === aside.id || p.file === picture.file)) incident.pictures.push({ ...picture, event: aside.id });
   });
+}
+// Other alarms that were armed or disarmed because of something in this incident (D-104). Its own alarms have events for that.
+function addChanges(incident) {
+  const seen = [...incident.events.filter(e => e.kind === "detected"), ...(incident.aside || [])];
+  incident.changes = S.alarmChanges(Math.min(incident.started, ...seen.map(e => e.at)) - 1000, Date.now(), (id, entity, at) => !incident.alarms[id] && seen.some(e => e.entity === entity && at >= e.at - 1000));
 }
 function queueReport(incident, targets, part = false) {
   state.outbox = state.outbox.filter(x => !(x.incident.id === incident.id && x.part === part && targets.includes(x.target)));

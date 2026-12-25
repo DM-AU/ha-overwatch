@@ -77,7 +77,8 @@ const noteAlert = (id, results) => { for (const r of results) noteSent(id, { tar
 
 /* ── Detection reports ── */
 const reportId = visit => `seen-${visit.id}`;
-const visitFields = v => ({ kind: "seen", at: v.started, title: headline(v.events, v.path), what: `Reported by ${v.name}, not an alarm` });
+// The title is about what was reported, not about the zones next to it (D-104).
+const visitFields = v => ({ kind: "seen", at: v.started, title: headline(v.events, v.beside?.length ? S.eventPath(v.events).path : v.path), what: `Reported by ${v.name}, not an alarm` });
 const hasPictures = d => Object.values(d?.report?.pictures || {}).some(p => p.length);
 function putReport(report, fields) {
   const id = reportId(report), before = store.detail(id);
