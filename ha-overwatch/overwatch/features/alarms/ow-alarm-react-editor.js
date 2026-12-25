@@ -41,7 +41,7 @@ const OW_AlarmReactEditor = (() => {
   const nameOf = id => names[id] || id.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 
   const html = () => `
-    <p class="owa-muted">Alarm sets off the alarm. Report only tells the people you choose under "Reports without an alarm", and leaves the alarm alone. Each zone goes by its own state, so in a Partial alarm its Disarmed zones follow the second choice.</p>
+    <p class="owa-muted">Alarm sets off the alarm. Report only tells the people you choose under "Reports without an alarm", and leaves the alarm alone. Each zone goes by its own state, so in a Partial alarm its Disarmed zones follow the second choice. While the alarm itself is Disarmed it cannot go off, so what is set to Alarm follows the second choice in every zone, also in one that is Armed.</p>
     <div data-react></div>
     <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Alarm, so this alarm never goes off.</p>
     <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Reports without an alarm".</p>`;

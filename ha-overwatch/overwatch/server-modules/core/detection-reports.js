@@ -7,7 +7,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
-const { cleanDetectionReports, limitsHold, createDetectionVisits, listNames } = require("./detection-visits");
+const { cleanDetectionReports, isReported, alarmTellsAll, limitsHold, createDetectionVisits, listNames } = require("./detection-visits");
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require("./detection-email");
 const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 const { createDetectionPictures } = require("./detection-pictures");
@@ -42,10 +42,10 @@ const folderToday = () => `${FOLDER}/${new Date().toISOString().slice(0, 10)}`;
 
 let _checkSoon = null;
 S.alarmWatchers.push((rows, zoneOn) => {
-  const mine = rows.map(r => ({ alarm: r.alarm, set: cleanDetectionReports(r.alarm) }))
+  const mine = rows.map(r => ({ alarm: r.alarm, on: r.on, set: cleanDetectionReports(r.alarm) }))
     .filter(({ set }) => (set.armed.length || set.disarmed.length) && (set.phones.length || set.emails.length));
   if (!mine.length && !visits.open().length) return;
-  const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, set }) => ({
+  const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, on, set }) => ({
     id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails: set.emails, gapMs: set.gap_min * 60000,
     allowed: limitsHold(set, S.serverHaStates),
     active: zonesOf(alarm).flatMap(zone => {
@@ -53,8 +53,8 @@ S.alarmWatchers.push((rows, zoneOn) => {
       if (armed === null) return [];   // not known while Home Assistant starts: looked at again once it is
       return S.zoneDetections(zone).map(m => ({
         entity: m.entity_id, type: m.type, name: m.name || m.entity_id, zoneId: zone.id, zone: zone.name || zone.id, armed,
-        at: Date.parse(m.last_changed) || Date.now(), report: (armed ? set.armed : set.disarmed).includes(m.type),
-      }));
+        at: Date.parse(m.last_changed) || Date.now(), report: isReported(set, m.type, armed, on, () => alarmTellsAll(rows, m.entity_id, set)),
+      })).filter(d => d.report !== null);
     }),
   })), S.eventJoin());
   S.historyVisits(visits.open(), over);

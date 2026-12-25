@@ -3,7 +3,7 @@
 const assert = require("assert");
 const path = require("path");
 const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
-const { cleanDetectionReports, limitsHold, createDetectionVisits, PART_MS } = require(path.join(core, "detection-visits"));
+const { cleanDetectionReports, isReported, alarmTellsAll, limitsHold, createDetectionVisits, PART_MS } = require(path.join(core, "detection-visits"));
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require(path.join(core, "detection-email"));
 const { incidentPdf, reportFileName } = require(path.join(core, "incident-pdf"));
 const { createDetectionPictures } = require(path.join(core, "detection-pictures"));
@@ -18,6 +18,17 @@ assert.deepStrictEqual([set.armed, set.disarmed, set.phones, set.gap_min, set.pe
 // Sounds set an alarm off only when chosen (D-086), so an alarm from before can report them as it is.
 const sounds = trigger_filters => cleanDetectionReports({ trigger_filters, detection_reports: { armed: ["sound"] } }).armed;
 assert.deepStrictEqual([sounds({}), sounds({ sound: false }), sounds({ sound: true })], [["sound"], ["sound"], []]);
+
+// An Armed zone of a Disarmed alarm (D-096): what cannot set the alarm off follows the choice for Disarmed.
+const choices = cleanDetectionReports({ trigger_filters: { person: true, vehicle: true, animal: false, door: false }, detection_reports: { armed: ["animal"], disarmed: ["person", "door"], phones: ["notify.p"], emails: ["notify.e"] } });
+const told = (type, zoneArmed, alarmOn, alarmed) => isReported(choices, type, zoneArmed, alarmOn, () => alarmed);
+assert.deepStrictEqual([told("person", true, false), told("person", true, true), told("person", true, null), told("person", false, false), told("person", false, true)], [true, false, null, true, true]);
+assert.deepStrictEqual([told("vehicle", true, false), told("animal", true, false), told("animal", true, true), told("animal", false, false), told("door", true, false)], [false, true, true, false, false]);
+assert.ok(!told("person", true, false, true) && told("person", false, false, true), "another alarm has told them");
+const other = (alarm, extra) => alarmTellsAll([{ alarm, on: true, phase: "triggered", hits: [{ matches: [{ entity_id: "x" }] }], ...extra }], "x", choices);
+const tellsBoth = { alert: { targets: ["notify.p"] }, report: { enabled: true, targets: ["notify.e"] } };
+assert.ok(other(tellsBoth) && other(tellsBoth, { phase: "pending" }));
+assert.ok(!other(tellsBoth, { phase: null }) && !other(tellsBoth, { hits: [] }) && !other({ alert: tellsBoth.alert }) && !other({ ...tellsBoth, report: { enabled: false, targets: ["notify.e"] } }));
 
 // Limits: all that are set must hold, and one that is not known does not.
 const holds = (settings, states) => limitsHold(cleanDetectionReports({ detection_reports: settings }), Object.fromEntries(Object.entries(states).map(([id, state]) => [id, { state }])));
