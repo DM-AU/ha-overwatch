@@ -31,15 +31,14 @@ function runSearch(q) {
     if (zid.includes(query) || zname.includes(query)) {
       hits.push({ type: "zone", zoneId: z.id, title: z.name || z.id, sub: `Zone` });
     }
-    for (const s of (z.sensors || [])) {
-      if (isEntityGhosted(s)) continue; // skip ghosted
+    for (const s of zoneTriggerEntities(z)) {   // without ghosted ones
       if (String(s).toLowerCase().includes(query)) {
         hits.push({ type: "entity", zoneId: z.id, title: s, sub: `Sensor in ${z.name || z.id}` });
       }
     }
     for (const c of (z.cameras || [])) {
       if (isEntityGhosted(c)) continue; // skip ghosted
-      const friendly = haStates[c]?.attributes?.friendly_name || c;
+      const friendly = cameraMerges.nameOf(c) || haStates[c]?.attributes?.friendly_name || c;
       if (String(c).toLowerCase().includes(query) || friendly.toLowerCase().includes(query)) {
         hits.push({ type: "camera", zoneId: z.id, title: friendly, sub: `Camera in ${z.name || z.id}` });
       }

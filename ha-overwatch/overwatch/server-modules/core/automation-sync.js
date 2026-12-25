@@ -6,7 +6,7 @@
 const { isDeepStrictEqual } = require("util");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
-const { homeForAutomations, editedInHA, withAway } = require("./automation-scopes");
+const { homeForAutomations, editedInHA, withAway, withCopies } = require("./automation-scopes");
 const { isUse, isLost, withSets } = require("./action-sets");
 const { rewriteSets } = require("./action-set-sync");
 
@@ -34,8 +34,10 @@ const replaceIds = (v, ids) => (typeof v === "string" ? ids.get(v) ?? v
 
 // Not buildHAAutomationSet: that drops entities HA does not have, and HA adds new and renamed ones a little later.
 function build(draft, home) {
-  const main = S.buildHAAutomation(draft, home.zones, home.groups, home.floors);
-  return [main, ...S.buildHAAutomationTurnOffSet(draft, home.zones, home.groups, main, home.floors)];
+  return withCopies(home.copies, () => {
+    const main = S.buildHAAutomation(draft, home.zones, home.groups, home.floors);
+    return [main, ...S.buildHAAutomationTurnOffSet(draft, home.zones, home.groups, main, home.floors)];
+  });
 }
 const steps = set => JSON.parse(JSON.stringify(set.map(({ variables, ...rest }) => rest)));
 

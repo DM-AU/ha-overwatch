@@ -69,9 +69,7 @@ function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()
       entityIds = _uniqList(entityIds);
       if (!entityIds.length) { never('no_matching_filtered_sources'); continue; }
       _addSourceClearSources(entityIds, toState);
-      const trig = { trigger:"state", entity_id:entityIds, to:toState };
-      if (forDur) trig.for = forDur;
-      triggers.push(trig);
+      triggers.push(...scopes.stateTriggers(entityIds, toState, forDur));
 
     } else if (t.type === 'alarm') {
       let entityIds = [];
@@ -120,9 +118,7 @@ function buildHAAutomation(auto, allZones, allGroups, allFloors = S.loadFloors()
       if (entityIds.length) {
         const toState = t.state || 'on';
         _addSourceClearSources(entityIds, toState);
-        const trig = { trigger:"state", entity_id:entityIds, to:toState };
-        if (forDur) trig.for = forDur;
-        triggers.push(trig);
+        triggers.push(...scopes.stateTriggers(entityIds, toState, forDur));
       }
     }
   }

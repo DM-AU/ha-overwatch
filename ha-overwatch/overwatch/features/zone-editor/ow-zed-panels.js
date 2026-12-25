@@ -390,6 +390,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
             <label style="flex:0 0 auto;">HA Area</label>
             ${zedAreaPickerHtml(selectedZone)}
           </div>
+          ${deviceInboxTwins(selectedZone.id).map(cameraTwinHtml).join('')}
           ${deviceInboxZoneHtml(selectedZone)}
           ${zoneDevicesHtml(selectedZone)}
         </div>`;

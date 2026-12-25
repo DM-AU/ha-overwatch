@@ -11,6 +11,7 @@
 const fs   = require("fs");
 const path = require("path");
 const S = require("./shared");
+require("./camera-merges");
 const { HA_AREA_FILTERS } = require("../../core/ow-ha-filters")(entityId => (S.serverHaStates || {})[entityId]);
 
 S.buildInbox = buildInbox;
@@ -18,6 +19,9 @@ S.deviceInbox = deviceInbox;
 S.deviceInboxCount = deviceInboxCount;
 S.changeDeviceInbox = changeDeviceInbox;
 S.editZoneLists = editZoneLists;
+S.zoneFileLists = zoneFileLists;
+S.readZoneFile = id => fs.readFileSync(_zoneFile(id), "utf8");
+S.editZoneFile = _editZoneFile;
 
 const FILE = path.join("config", "device-inbox.json");
 const LISTS = ["sensors", "cameras", "lights", "sirens"];
@@ -57,7 +61,7 @@ function buildInbox(reg, zones, doorPins, { flagged = [], ignored = [], kept = [
   const entries = new Map((reg.entities || []).map(e => [e.entity_id, e]));
   const areaOf = e => e.area_id || devices.get(e.device_id)?.area_id || null;
   const used = new Set(zones.flatMap(z => [...S.zoneEntityIds(z, doorPins)]));
-  const settled = new Set([...used, ...S.ghostedEntityIds(zones)]);
+  const settled = new Set([...used, ...S.ghostedEntityIds(zones), ...S.coveredByMerges()]);
   const ignoring = new Set(ignored), keeping = new Set(kept);
   const zonesByArea = new Map();
   for (const z of zones) if (z.ha_area_id) zonesByArea.set(z.ha_area_id, [...(zonesByArea.get(z.ha_area_id) || []), z]);
@@ -98,9 +102,10 @@ function buildInbox(reg, zones, doorPins, { flagged = [], ignored = [], kept = [
 function _ready() { return !!S.haRegistry?.loaded && Object.keys(S.serverHaStates || {}).length > 0; }
 
 function deviceInbox() {
-  if (!_ready()) return { ready: false, count: 0, waiting: [], decide: [], loose: [], ignored: [] };
+  if (!_ready()) return { ready: false, count: 0, same: [], waiting: [], decide: [], loose: [], ignored: [] };
   const box = buildInbox(S.haRegistry, S.loadZones(), S.loadPins("door_pins"), { flagged: S.loadDeviceChanges().flagged, ..._saved() });
-  return { ready: true, count: box.waiting.length + box.decide.length, ...box };
+  const same = S.cameraSuggestions();   // cameras that look like one, to merge or not (D-091)
+  return { ready: true, count: box.waiting.length + box.decide.length + same.length, same, ...box };
 }
 
 // For the number on every admin's dashboard, asked for with each health check, so kept until something changes. Ten
@@ -118,21 +123,36 @@ const SECTIONS = {
   sensors: ["sensors", "sensor_ids", "binary_sensors", "doors", "windows"], cameras: ["cameras", "camera_ids"], lights: ["lights", "light_ids"],
   sirens: ["sirens", "siren_ids"], ha_excluded_entities: ["ha_excluded_entities"],
 };
-function editZoneLists(text, { add = {}, remove = {} }) {
+const _listOf = name => Object.keys(SECTIONS).find(k => SECTIONS[k].includes(name));
+const _idOf = line => (line.match(/^\s*-\s*(?:(?:entity_id|entity|id|value):\s*)?["']?([a-z0-9_]+\.[a-z0-9_]+)["']?,?\s*(?:#.*)?$/i) || [])[1];
+function _oneLineEach(text) {   // "lights: [a, b]" becomes one line for each
   const lines = [];
-  for (const line of String(text).replace(/\s*$/, "").split(/\r?\n/)) {   // "lights: [a, b]" becomes one line for each
+  for (const line of String(text).replace(/\s*$/, "").split(/\r?\n/)) {
     const m = line.match(/^([a-z_]+):\s*\[(.*)\]\s*$/);
-    if (m && Object.values(SECTIONS).flat().includes(m[1])) lines.push(`${m[1]}:`, ...m[2].split(",").map(x => x.trim()).filter(Boolean).map(x => ` - ${x}`));
+    if (m && _listOf(m[1])) lines.push(`${m[1]}:`, ...m[2].split(",").map(x => x.trim()).filter(Boolean).map(x => ` - ${x}`));
     else lines.push(line);
   }
-  const listOf = name => Object.keys(SECTIONS).find(k => SECTIONS[k].includes(name));
-  const idOf = line => (line.match(/^\s*-\s*(?:(?:entity_id|entity|id|value):\s*)?["']?([a-z0-9_]+\.[a-z0-9_]+)["']?,?\s*(?:#.*)?$/i) || [])[1];
+  return lines;
+}
+// The lists as the file has them, with what the zone ignores still in.
+function zoneFileLists(text) {
+  const out = {};
+  let list = "";
+  for (const line of _oneLineEach(text)) {
+    const header = line.match(/^([A-Za-z0-9_]+):/), id = header ? "" : list && _idOf(line);
+    if (header) list = _listOf(header[1]) || "";
+    if (id) out[list] = [...(out[list] || []), id];
+  }
+  return out;
+}
+function editZoneLists(text, { add = {}, remove = {} }) {
+  const lines = _oneLineEach(text);
   const out = [], has = {};
   let list = "";
   for (const line of lines) {
     const header = line.match(/^([A-Za-z0-9_]+):/);
-    if (header) list = listOf(header[1]) || "";
-    const id = list && !header ? idOf(line) : "";
+    if (header) list = _listOf(header[1]) || "";
+    const id = list && !header ? _idOf(line) : "";
     if (id && (remove[list] || []).includes(id)) continue;
     if (id) (has[list] = has[list] || new Set()).add(id);
     out.push(line);
@@ -147,15 +167,19 @@ function editZoneLists(text, { add = {}, remove = {} }) {
   return out.join("\n") + "\n";
 }
 
-function _editZoneFile(zoneId, change) {
+function _zoneFile(zoneId) {
   const dir = path.join(S.DATA_DIR, "config", "zones");
   const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
   const name = index.filter(f => !f.startsWith("group_") && f.endsWith(".yaml")).map(f => path.basename(f)).find(f => {
     try { return new RegExp(`^id:\\s*["']?${zoneId.replace(/[^\w-]/g, "\\$&")}["']?\\s*$`, "m").test(fs.readFileSync(path.join(dir, f), "utf8")); } catch { return false; }
   });
   if (!name) throw new Error("That zone no longer exists");
-  const file = path.join(dir, name), text = fs.readFileSync(file, "utf8");
-  fs.writeFileSync(file + ".tmp", editZoneLists(text, change), "utf8");
+  return path.join(dir, name);
+}
+// change: { add, remove } of its lists. text: what else to do to the file.
+function _editZoneFile(zoneId, { text: also = t => t, ...change }) {
+  const file = _zoneFile(zoneId);
+  fs.writeFileSync(file + ".tmp", also(editZoneLists(fs.readFileSync(file, "utf8"), change)), "utf8");
   fs.renameSync(file + ".tmp", file);
 }
 

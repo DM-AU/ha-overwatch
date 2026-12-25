@@ -35,14 +35,23 @@ function zoneDevices(zone) {
   for (const pin of doorPins) if (doorPinZoneIds(pin).includes(zone.id)) parts.push({ id: pin.sensor_entity || '', kind: 'doors', pin });
   parts.sort((a, b) => ZDEV_ORDER.indexOf(a.kind) - ZDEV_ORDER.indexOf(b.kind) || !!_zdevStatusWords(a) - !!_zdevStatusWords(b));   // a motion sensor speaks for its device before its battery
   const rows = new Map();
+  const listed = new Set();
   for (const part of parts) {
     if (asked.has(part.id)) continue;   // "You decide" asks about it
-    const entry = entries.get(part.id), device = haDevices.get(entry?.device_id), fromArea = inArea.has(part.id);
+    const entry = entries.get(part.id), merge = cameraMerges.ofDevice(entry?.device_id);
+    if (merge) {   // one row for all copies, with each detection once (D-091)
+      part.ids = cameraMerges.sensorsOf(part.id);
+      if (listed.has(part.ids[0])) continue;
+      listed.add(part.id = part.ids[0]);
+      part.label = (merge.sensors.find(g => g.ids[0] === part.id) || cameraMerges.ofCamera(part.id)?.view)?.label;
+    }
+    const device = merge ? { id: `merge:${merge.id}`, name: merge.name } : haDevices.get(entry?.device_id);
+    const fromArea = merge ? merge.copies.some(c => haDevices.get(c.device)?.area_id === zone.ha_area_id && zone.ha_area_id) || part.ids.some(id => inArea.has(id)) : inArea.has(part.id);
     part.name = part.pin?.name || haStates[part.id]?.attributes?.friendly_name || part.id.split('.').pop() || 'Door';
     const key = `${fromArea ? 'area' : 'hand'}|${device?.id || part.id || part.pin.id}`;
     if (!rows.has(key)) {
       const area = (_haRegistry.areas || []).find(a => a.area_id === (entry?.area_id || device?.area_id));
-      rows.set(key, { key, fromArea, area: area?.name || '', device, deviceName: device?.name_by_user || device?.name || '', parts: [] });
+      rows.set(key, { key, fromArea, area: area?.name || '', device, deviceName: device?.name_by_user || device?.name || '', parts: [], ...(merge && { merge }) });
     }
     rows.get(key).parts.push(part);
   }
@@ -54,25 +63,19 @@ function zoneDevices(zone) {
 
 /* ── Where a camera comes from (D-087) ──
  * A camera can be in Home Assistant more than once, by its own integration and by a recorder's, often with one name. */
-const ZDEV_SOURCES = { unifiprotect: 'UniFi Protect', onvif: 'ONVIF', mqtt: 'MQTT', ffmpeg: 'FFmpeg', generic: 'Generic camera', tplink: 'TP-Link', synology_dsm: 'Synology', motioneye: 'motionEye', hikvisioncam: 'Hikvision', dlink: 'D-Link' };
 function _zdevPlatform(row) {
   const id = row.parts.find(p => p.kind === 'cameras')?.id;
   return (id && (_haRegistry.entities || []).find(e => e.entity_id === id)?.platform) || '';
 }
 function zoneDeviceSource(row) {
-  const platform = _zdevPlatform(row);
-  return ZDEV_SOURCES[platform] || platform.split('_').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
-}
-// What the hardware says it is: its serial number and network addresses. Fillers such as 0000 and unknown say nothing.
-function _zdevHardware(device) {
-  return [device?.serial_number, ...(device?.connections || []).filter(c => c[0] === 'mac').map(c => c[1])]
-    .map(v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')).filter(v => v.length >= 6 && /\d/.test(v) && new Set(v).size > 2);
+  if (row.merge) return [...new Set(row.merge.copies.filter(c => c.used).map(c => c.source))].join(' and ');
+  return cameraSource(_zdevPlatform(row));   // core/ow-camera-source.js
 }
 // The other rows that are the same camera. Only from another integration: the channels of one recorder can share its serial number.
 function zoneDeviceTwins(rows, row) {
-  const mine = _zdevHardware(row.device), from = _zdevPlatform(row);
+  const mine = cameraHardware(row.device), from = _zdevPlatform(row);
   if (!from || !mine.length) return [];
-  return rows.filter(r => r !== row && _zdevPlatform(r) && _zdevPlatform(r) !== from && _zdevHardware(r.device).some(v => mine.includes(v)));
+  return rows.filter(r => r !== row && _zdevPlatform(r) && _zdevPlatform(r) !== from && cameraHardware(r.device).some(v => mine.includes(v)));
 }
 
 // What a new entity is added as. A switch can work a light or a siren, so that has to be chosen.
@@ -87,6 +90,7 @@ function zoneDeviceKind(id) {
 
 // A part's name without its device's: "Driveway camera Person detected" is "Person" on the driveway camera.
 function zoneDevicePartName(row, part) {
+  if (part.label) return part.label;
   const words = part.name.split(/\s+/), device = row.deviceName.toLowerCase().split(/\s+/);
   let n = 0;
   while (n < words.length && words[n].toLowerCase() === device[n]) n++;
@@ -99,10 +103,11 @@ function zoneDevicePartName(row, part) {
 const _zdevGhosted = (zone, id) => (zone.ha_excluded_entities || []).includes(id);
 
 function _zdevPartState(part) {
-  const state = String(haStates[part.id]?.state || '').toLowerCase();
+  const id = part.kind === 'cameras' ? cameraMerges.working(part.id) : cameraMerges.speaker(part.id);
+  const state = String(haStates[id]?.state || '').toLowerCase();
   if (!part.id) return { cls: '', text: 'No sensor' };
   if (!state || state === 'unavailable') return haConnected ? { cls: 'unavailable', text: 'Fault' } : { cls: '', text: '—' };
-  const on = isEntityTriggered(part.id);
+  const on = isEntityTriggered(id);
   const status = _zdevStatusWords(part);
   if (status && ['on', 'off'].includes(state)) return { cls: 'off', text: status[on ? 0 : 1] };   // no red dot: nothing is detected
   const words = { doors: ['Open', 'Closed'], sensors: ['Detected', 'Clear'], lights: ['On', 'Off'], sirens: ['On', 'Off'] }[part.kind];
@@ -138,7 +143,7 @@ function refreshZoneDeviceStates(container) {
   boxes.forEach(box => {
     const [key, part] = box.dataset.zdevState.split('#');
     const row = rows.get(key);
-    const html = !row ? null : !part ? _zdevStateHtml(zone, row) : row.parts[part] ? _zdevPartStateHtml(zone, row.parts[part], box.dataset.brief === '1') : null;
+    const html = !row ? null : !part ? _zdevStateHtml(zone, row) : part[0] === 'c' ? cameraCopyStateHtml(row.merge?.copies[part.slice(1)]) : row.parts[part] ? _zdevPartStateHtml(zone, row.parts[part], box.dataset.brief === '1') : null;
     if (html !== null && box.innerHTML !== html) box.innerHTML = html;
   });
 }
@@ -146,7 +151,7 @@ function refreshZoneDeviceStates(container) {
 const _zdevDot = cls => cls && cls !== 'off' ? `<i class="zdev-dot ${cls}"></i>` : '';
 function _zdevStateHtml(zone, row) {
   const s = zoneDeviceState(zone, row);
-  return _zdevDot(s.cls) + escapeHtml(s.text);
+  return _zdevDot(s.cls) + escapeHtml(s.text) + (row.merge ? cameraTakeoverHtml(row.merge) : '');
 }
 // brief: on a small button, where only a detection going on now and a fault are shown.
 function _zdevPartStateHtml(zone, part, brief) {
@@ -165,7 +170,8 @@ const _zdevSwitch = (row, on, name, part = '') => `<label class="zone-toggle-swi
 
 function _zdevPin(part) {
   if (part.kind === 'doors') return part.pin.x != null && part.pin.y != null ? part.pin : null;
-  return { lights, sirens, cameras: cameraPins }[part.kind]?.find(p => p.entity_id === part.id) || null;
+  const view = id => part.kind === 'cameras' && cameraMerges.ofCamera(id)?.view.camera || id;   // placed as another copy of it
+  return { lights, sirens, cameras: cameraPins }[part.kind]?.find(p => view(p.entity_id) === part.id) || null;
 }
 function _zdevMapButton(row, i) {
   const part = row.parts[i];
@@ -178,7 +184,7 @@ function _zdevCameraHtml(zone, row, id) {
   // The stored mapping itself: getCamLowRes() answers the high-res camera when this device always uses high resolution.
   const stored = camLowResMap[id] || '', low = stored === id ? '' : stored, order = zone.camera_order?.[id];
   const off = low && localStorage.getItem('ow_cam_always_high_res') === 'true';
-  const channels = row.parts.filter(p => p.kind === 'cameras' && p.id !== id).map(p => [p.id, zoneDevicePartName(row, p)]);
+  const channels = row.merge ? cameraMergeLows(row.merge) : row.parts.filter(p => p.kind === 'cameras' && p.id !== id).map(p => [p.id, zoneDevicePartName(row, p)]);
   if (low && !channels.some(([c]) => c === low)) channels.push([low, haStates[low]?.attributes?.friendly_name || low]);
   const other = _zdevOtherLow.has(id);
   return `<div class="zdev-fields"><label ${off ? 'title="Saved, but not used on this device: Settings > Cameras has Always use high resolution on"' : ''}>Low resolution version${off ? ' (off here)' : ''}
@@ -222,9 +228,9 @@ function _zdevBodyHtml(zone, row) {
   const kinds = [...new Set(row.parts.map(p => p.kind))], ids = _zdevIds.has(row.key);
   const lines = kinds.filter(k => k !== 'sensors').map(kind => `<section>${kinds.length > 1 ? `<h6>${kind === 'cameras' ? 'Video' : ZDEV_TITLES[kind]}</h6>` : ''}${
     row.parts.map((p, i) => p.kind === kind ? _zdevLineHtml(zone, row, i) : '').join('')}</section>`).join('');
-  return `<div class="zdev-body">${lines}${_zdevSensorsHtml(zone, row)}
+  return `<div class="zdev-body">${lines}${_zdevSensorsHtml(zone, row)}${row.merge ? cameraMergeSettingsHtml(row) : row.kind === 'cameras' ? `<section>${cameraLinkHtml(row)}</section>` : ''}
     <section>${_zdevButton(row, 'ids', ids ? 'Hide entity IDs' : 'Show entity IDs', { cls: 'link' })}
-      ${ids ? row.parts.map(p => `<div class="zdev-id">${escapeHtml(p.id || 'No sensor chosen')}</div>`).join('') : ''}</section></div>`;
+      ${ids ? row.parts.flatMap(p => p.ids || [p.id]).map(id => `<div class="zdev-id">${escapeHtml(id || 'No sensor chosen')}</div>`).join('') : ''}</section></div>`;
 }
 
 function _zdevRowHtml(zone, row, known, rows) {
@@ -270,7 +276,7 @@ function _zdevSaved(zone) {
 }
 
 function _zdevUse(zone, parts, on) {
-  const ids = parts.map(p => p.id).filter(Boolean);
+  const ids = parts.flatMap(p => p.ids || p.id).filter(Boolean);
   const others = (zone.ha_excluded_entities || []).filter(id => !ids.includes(id));
   zone.ha_excluded_entities = on ? others : [...others, ...ids];
   _zdevSaved(zone);
@@ -283,8 +289,8 @@ async function _zdevRemove(zone, parts) {
     const others = doorPinZoneIds(pin).filter(id => id !== zone.id);   // a door that other zones use only leaves this one
     if (others.length) { pin.zone_ids = others; pin.zone_id = others[0]; await saveDoorPin(pin); } else await deleteDoorPin(pin.id);
   }
-  for (const part of parts.filter(p => !p.pin)) zone[part.kind] = (zone[part.kind] || []).filter(id => id !== part.id);
-  zone.ha_excluded_entities = (zone.ha_excluded_entities || []).filter(id => !parts.some(p => p.id === id));
+  for (const part of parts.filter(p => !p.pin)) zone[part.kind] = (zone[part.kind] || []).filter(id => !(part.ids || [part.id]).includes(id));
+  zone.ha_excluded_entities = (zone.ha_excluded_entities || []).filter(id => !parts.some(p => (p.ids || [p.id]).includes(id)));
   _zdevSaved(zone);
 }
 

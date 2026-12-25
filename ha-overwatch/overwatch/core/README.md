@@ -4,6 +4,8 @@ The parts of the dashboard runtime (formerly `app.js`) that are not one feature.
 
 | File | Contents |
 | --- | --- |
+| `ow-camera-merges.js` | `OW_CameraMerges(merges, stateOf)`: which copy of a merged camera to show and which sensor counts (D-091). `cameraMerges` in `ow-app-state.js` is the dashboard's. Also used by the server |
+| `ow-camera-source.js` | `cameraSource(platform)`, `cameraHardware(device)`: an integration's name, a device's serial number and MAC addresses. Also used by the server |
 | `ow-device-status.js` | `owStatusWords(state)`: the words of a sensor about the device itself, such as its battery (D-089); undefined for any other. Also used by the server |
 | `ow-ha-filters.js` | `OW_HAFilters`: which entities of an HA area a zone uses, and as what. Pure, also used by the server for the daily report |
 | `ow-app-state.js` | Config defaults and shared state: zones, search, HA states; the HTML module loader |

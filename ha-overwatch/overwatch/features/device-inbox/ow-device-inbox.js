@@ -59,8 +59,11 @@ function _drawInboxBadge() {
 
 // How many devices a zone has to sort out, for the zone list.
 function deviceInboxZoneCount(zoneId) {
-  return _inbox ? [..._inbox.waiting, ..._inbox.decide].filter(i => i.zone_id === zoneId).length : 0;
+  return _inbox ? [..._inbox.waiting, ..._inbox.decide].filter(i => i.zone_id === zoneId).length + deviceInboxTwins(zoneId).length : 0;
 }
+
+// Cameras of a zone that look like one (D-091), drawn by features/camera-merges/.
+function deviceInboxTwins(zoneId = null) { return (_inbox?.same || []).filter(s => !zoneId || s.zone_ids[0] === zoneId); }
 
 // The entities of a zone that "You decide" asks about, which its device list then leaves out.
 function deviceInboxDecides(zoneId) {
@@ -148,7 +151,8 @@ function _drawInboxPage() {
   const byZone = new Map();
   for (const i of waiting) byZone.set(i.zone_id, [...(byZone.get(i.zone_id) || []), i]);
   body.innerHTML = `
-    ${!waiting.length && !decide.length ? '<p>Nothing is waiting for you.</p>' : ''}
+    ${_inbox.same.length ? `<h3>Cameras that look like one</h3>${_inbox.same.map(cameraTwinHtml).join('')}` : ''}
+    ${!waiting.length && !decide.length && !_inbox.same.length ? '<p>Nothing is waiting for you.</p>' : ''}
     ${waiting.length ? `<h3>New devices</h3><p>These are in the Home Assistant area of a zone. Nothing here can trigger an alarm until you add it.</p>${[...byZone].map(([id, items]) =>
       `<div class="inbox-head"><h4>${escapeHtml(items[0].zone)}</h4>${items.length > 1 ? _addAll(id) : ''}</div>${items.map(_waitingRow).join('')}`).join('')}` : ''}
     ${decide.length ? `<h3>Moved or gone</h3><p>A zone still uses these.</p>${decide.map(i => _decideRow({ ...i, name: `${i.zone}: ${i.name}` })).join('')}` : ''}

@@ -217,7 +217,9 @@ function syncTileLive() {
   const maxLive = parseInt(localStorage.getItem('ow_cam_max_live') || '0', 10) || 0;
   const liveTiles = maxLive > 0 ? tiles.slice(0, maxLive) : tiles;
   const liveIds = new Set(liveTiles.map(t => t.dataset.entityId));
-  [...CW.camTileLive.keys()].forEach(id => { if (!liveIds.has(id)) stopTileLive(id); });
+  // A merged camera plays from its other copy while the chosen one is offline, and goes back after.
+  const moved = id => CW.camTileLive.get(id).entity !== CW.tileEntityFor(id) && !!window.OW.cameraMerges?.ofCamera(id);
+  [...CW.camTileLive.keys()].forEach(id => { if (!liveIds.has(id) || moved(id)) stopTileLive(id); });
   const pending = liveTiles.filter(tile => {
     const camId = tile.dataset.entityId;
     return !CW.camTileLive.has(camId) && Date.now() - (CW.camTileLiveFailed.get(camId) || 0) >= CW.CAM_TILE_LIVE_RETRY_MS;
@@ -228,8 +230,8 @@ function syncTileLive() {
     const media = tile.querySelector('.cam-tile-media');
     const img = tile.querySelector('.cam-tile-img');
     if (!media) return;
-    const entry = { handle: null, playing: false };
-    entry.handle = window.OWLive.attach(media, CW.tileEntityFor(camId), {
+    const entry = { handle: null, playing: false, entity: CW.tileEntityFor(camId) };
+    entry.handle = window.OWLive.attach(media, entry.entity, {
       lowLatency: false,
       startTimeoutMs: 30000,
       onPlaying: () => {
@@ -276,7 +278,7 @@ function startSnapshotRefresh() {
 
     if (CW.camModalOpen && CW.camModalEntityId && !CW.camModalLive) {
       const modalImg = document.getElementById('camModalImg');
-      if (modalImg) modalImg.src = CW.camSnapshotUrl(CW.camModalEntityId);
+      if (modalImg) modalImg.src = CW.camSnapshotUrl(CW.streamEntityFor(CW.camModalEntityId));
     }
   }, intervalMs);
 }
@@ -350,7 +352,8 @@ function stopModalLive() {
 }
 
 // Shows the pop-up camera in camModalMode. Live falls back to snapshots on its own.
-function updateModalMode(img, modeBtn, entityId) {
+function updateModalMode(img, modeBtn, camera) {
+  const entityId = CW.streamEntityFor(camera);
   stopModalLive();
   const showSnapshot = () => {
     CW.camModalMode = 'snapshot';

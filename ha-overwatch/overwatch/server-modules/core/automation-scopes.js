@@ -4,9 +4,13 @@
 const crypto = require("crypto");
 const S = require("./shared");
 const members = require("../../features/alarms/ow-alarm-members");
+require("./camera-merges");
 
 const LISTS = ["floor_ids", "group_ids", "zone_ids"];
 const list = v => (Array.isArray(v) ? v.filter(Boolean) : []);
+// Without the copies of a merged camera whose detections were not chosen (D-091). Never by what is offline now: an
+// automation in Home Assistant is only made again when the home changes.
+const chosenOnly = ids => ids.filter(id => !S.cameraMerges.quiet(id, false));
 const uniq = ids => [...new Set(ids.filter(Boolean))];
 const scopeOf = step => Object.fromEntries(LISTS.map(k => [k, list(step?.[k])]));
 const slug = x => S.nameSlug(x.name) || x.id;
@@ -39,7 +43,7 @@ function _sourcesOf(zone, pins = S.loadPins?.("door_pins") || [], ghosted = S.gh
   if (!S.zoneTriggerSourceIds) return { trigger_ids: list(zone.sensors), door_ids: [] };
   const linked = pins.filter(p => S.doorPinLinkedZoneIds(p).includes(String(zone.id)));
   return {
-    trigger_ids: S.zoneTriggerSourceIds(zone, pins, ghosted),
+    trigger_ids: chosenOnly(S.zoneTriggerSourceIds(zone, pins, ghosted)),
     door_ids: uniq(linked.map(_doorSensor)).filter(id => !ghosted.has(id)),
   };
 }
@@ -62,6 +66,7 @@ function homeForAutomations() {
     })),
     groups: S.loadGroups().map(g => ({ id: g.id, name: g.name || "", zone_ids: list(g.zone_ids) })),
     floors: S.loadFloors().map(f => ({ id: f.id, name: f.name || "" })),
+    ...(copiesNow().length && { copies: copiesNow() }),
   };
 }
 
@@ -78,6 +83,28 @@ const hereExpr = id => `states('${id}') in [${_notAway}]`;
 const awayTriggers = (ids, forDur) => ids.map(id => ({ trigger: "template", value_template: `{{ ${awayExpr(id)} }}`, ...(forDur ? { for: forDur } : {}) }));
 const awayCondition = id => ({ condition: "not", conditions: [{ condition: "state", entity_id: id, state: [...NOT_AWAY] }] });
 const awayTriggerWho = t => ((t.trigger || t.platform) === "template" && /^\{\{ states\('([^']+)'\) not in \['home', /.exec(t.value_template || "")?.[1]) || null;
+
+/* ── The copies of a merged camera (D-091) ──
+ * One trigger for the same detection from each copy, or the automation would run once for each: "on" when the first is on,
+ * "off" when none is on any more. */
+let _copiesWere = null;
+const copiesNow = () => S.cameraMerges.all.flatMap(m => m.sensors.map(g => g.ids).filter(ids => ids.length > 1));
+function withCopies(groups, fn) { _copiesWere = groups || []; try { return fn(); } finally { _copiesWere = null; } }
+function stateTriggers(entityIds, to, forDur) {
+  const dur = forDur ? { for: forDur } : {}, ids = uniq(entityIds);
+  const several = ["on", "off"].includes(to) ? (_copiesWere || copiesNow()).map(g => g.filter(id => ids.includes(id))).filter(g => g.length > 1) : [];
+  const rest = several.length ? ids.filter(id => !several.flat().includes(id)) : entityIds;
+  return [
+    ...(rest.length ? [{ trigger: "state", entity_id: rest, to, ...dur }] : []),
+    ...several.map(g => ({ trigger: "template", value_template: to === "on" ? `{{ ${g.map(id => `is_state('${id}', 'on')`).join(" or ")} }}`
+      : `{{ ${g.map(id => `not is_state('${id}', 'on')`).join(" and ")} and (${g.map(id => `is_state('${id}', 'off')`).join(" or ")}) }}`, ...dur })),
+  ];
+}
+// { entity_id, to } of a trigger made for copies, else null.
+function copiesTriggerOf(t) {
+  const m = (t.trigger || t.platform) === "template" && /^\{\{ (not )?is_state\('[^']+', 'on'\) (or|and) /.exec(t.value_template || "");
+  return m && !!m[1] === (m[2] === "and") ? { entity_id: uniq([...t.value_template.matchAll(/is_state\('([^']+)'/g)].map(x => x[1])), to: m[1] ? "off" : "on" } : null;
+}
 
 // Automations sent before D-079 look for not_home. Returns one with Away as it is now, or null when it has none.
 function withAway(auto) {
@@ -129,5 +156,5 @@ function editedInHA(auto, made) {
   return !same || [...has].some(id => !wants.has(id) && !/^(camera\.|(binary_sensor|switch)\.overwatch_zone_)/.test(String(id)));
 }
 
-module.exports = { hasScope, hasSelection, zonesOf, zoneSwitches, zoneSensors, armSwitches, sourcesOf, sensorIds, homeForAutomations, stamp, editedInHA,
+module.exports = { stateTriggers, copiesTriggerOf, withCopies, hasScope, hasSelection, zonesOf, zoneSwitches, zoneSensors, armSwitches, sourcesOf, sensorIds, homeForAutomations, stamp, editedInHA,
   isAway, awayExpr, hereExpr, awayTriggers, awayCondition, awayTriggerWho, withAway };

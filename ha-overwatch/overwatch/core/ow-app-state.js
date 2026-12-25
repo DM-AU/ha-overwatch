@@ -90,6 +90,25 @@ let doorPins   = [];      // Map door pins [{id, name, sensor_entity, control_en
 let camLowResMap = {};    // { "camera.high": "camera.low" } — persisted to ui.yaml
 
 
+/* ─── ONE CAMERA FROM SEVERAL INTEGRATIONS (D-091) ─── */
+let cameraMerges = OW_CameraMerges([], id => haStates[id]);   // core/ow-camera-merges.js
+let _cameraMergesText = '[]';
+// Read with the zones, which list what a merge chose.
+async function loadCameraMerges() {
+  try {
+    const r = await fetch(apiPath('ow/camera-merges') + '?v=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const { merges } = await r.json(), text = JSON.stringify(merges);
+    if (text === _cameraMergesText) return;
+    _cameraMergesText = text;
+    cameraMerges = OW_CameraMerges(merges, id => haStates[id]);
+    const low = await fetch(apiPath('ow/cam-low-res-map') + '?v=' + Date.now());   // a merge chooses these too
+    if (low.ok) { camLowResMap = await low.json(); window.setCamLowResMap?.(camLowResMap); }
+  } catch {
+    // The next change or reload reads it again.
+  }
+}
+
 /* ─── DOOR PIN HELPERS moved to modules/ow-door-pins.js ───────────────────────── */
 function getCamLowRes(highResId) {
   const forceHigh = localStorage.getItem('ow_cam_always_high_res') === 'true';

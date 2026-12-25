@@ -178,6 +178,7 @@ function startHAListener() {
       S.serverHaStates[entity_id] = new_state;
       S.noteHaStateChange(entity_id);
       zoneTriggerPush.onState(entity_id, previous, new_state.state);
+      S.noteDetectionStart(entity_id, previous, new_state);
       const inZone = !!sensorToZones[entity_id]?.length;
       if (inZone) {
         console.log(`[HA-Overwatch] state_changed: ${entity_id} → ${new_state.state} (zone sensor)`);
