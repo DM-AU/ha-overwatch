@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.05] - 2026-12-25
+### Changed
+- Zone pop-up: a camera that Home Assistant has once for each quality is listed once, by its plain name. View opens the high resolution one, or another one while that is unavailable.
+### Added
+- The camera pop-up and full screen show HD or SD in the corner, like the camera grid.
+### Fixed
+- Camera grid: a low resolution camera that is in a zone by itself says SD. It said HD.
+- Camera page (`cameras.html`): clicking a camera opens it again; the map's drag code took the click.
+
 ## [0.05.37.04] - 2026-12-25
 ### Changed
 - Zone Editor: a zone's HA Area list is sorted A to Z, and you can type in the box to search it.

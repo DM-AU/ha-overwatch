@@ -14,6 +14,8 @@ CW.isIngressBrowser = isIngressBrowser;
 CW.tileEntityFor = tileEntityFor;
 CW.friendlyName = friendlyName;
 CW.cleanCameraName = cleanCameraName;
+CW.camQuality = camQuality;
+CW.oneChannelPerCamera = oneChannelPerCamera;
 CW.camIsHidden = camIsHidden;
 CW.visibleZoneCameras = visibleZoneCameras;
 CW.getActiveCameras = getActiveCameras;
@@ -229,6 +231,45 @@ function cleanCameraName(name) {
 function friendlyName(entityId) {
   const st = window.OW.haStates[entityId];
   return cleanCameraName(st?.attributes?.friendly_name || entityId.split('.').pop().replace(/_/g, ' '));
+}
+
+const rawCameraName = id => window.OW?.haStates?.[id]?.attributes?.friendly_name || id.split('.').pop().replace(/_/g, ' ');
+
+// Which channel of its camera an entity is, by its name: 'high', 'medium', 'low', 'main', 'sub' or '' (not said).
+function cameraChannel(entityId) {
+  return (rawCameraName(entityId).match(CAM_STREAM_SUFFIX)?.[1] || '').toLowerCase();
+}
+
+// 'SD' for a camera's low-res version (chosen in the Zone Editor, or named so), else 'HD'.
+function camQuality(entityId) {
+  const chosen = Object.entries(CW.camLowResMap).some(([main, low]) => low === entityId && main !== entityId);
+  return chosen || ['low', 'sub', 'medium'].includes(cameraChannel(entityId)) ? 'SD' : 'HD';
+}
+
+/* Home Assistant can have one camera entity for each channel of a camera. Returns the ids with one
+ * per camera: its best channel that is available. Channels belong together when one is the other's
+ * low-res version, or when they have the same name apart from the channel. When in doubt both stay:
+ * a camera listed twice is better than one that is missing. */
+const CHANNEL_RANK = { high: 0, main: 1, '': 1, medium: 2, sub: 3, low: 3 };
+function oneChannelPerCamera(ids) {
+  const devices = new Map((typeof _haRegistry === 'undefined' ? [] : _haRegistry.entities || []).map(e => [e.entity_id, e.device_id]));
+  const available = id => !!window.OW.haStates[id] && window.OW.haStates[id].state !== 'unavailable';
+  const isLowOf = (low, main) => low !== main && CW.camLowResMap[main] === low;
+  const sameCamera = (a, b) => {
+    if (isLowOf(a, b) || isLowOf(b, a)) return true;
+    const da = devices.get(a), db = devices.get(b);
+    if (da && db && da !== db) return false;
+    if (friendlyName(a).toLowerCase() !== friendlyName(b).toLowerCase() || cameraChannel(a) === cameraChannel(b)) return false;
+    // "Gate Main" and "Gate" can be two cameras: without the device, only a name that says "channel" or the like will do.
+    return (da && da === db) || [a, b].every(id => !cameraChannel(id) || /(res|resolution|quality|stream|channel)\)?\s*$/i.test(rawCameraName(id)));
+  };
+  const rank = id => (available(id) ? 0 : 10) + (camQuality(id) === 'SD' ? 5 : 0) + CHANNEL_RANK[cameraChannel(id)];
+  const cameras = [];
+  for (const id of new Set(ids)) {
+    const camera = cameras.find(c => c.some(other => sameCamera(id, other)));
+    if (camera) camera.push(id); else cameras.push([id]);
+  }
+  return cameras.map(c => c.reduce((best, id) => (rank(id) < rank(best) ? id : best)));
 }
 
 function camIsHidden(entityId) { return !!window.OW?.isEntityGhosted?.(entityId); }

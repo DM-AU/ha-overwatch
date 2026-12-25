@@ -112,6 +112,7 @@ function openCameraFullscreen(entityId) {
   media.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
 
   media.className = 'cam-fs-media';
+  media.dataset.res = CW.camQuality(entityId);
   const showFsSnapshot = () => {
     window.OWLive?.setBadge(media, false);
     const img = document.createElement('img');

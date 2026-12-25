@@ -236,7 +236,7 @@
 /* Stream diagnostics line (Settings > Cameras: Show stream diagnostics) */
 .cam-diag { position: absolute; left: 6px; right: 6px; top: 30px; z-index: 3; font: 600 10px/1.3 ui-monospace, Menlo, Consolas, monospace; color: #ffd60a; background: rgba(0,0,0,0.6); padding: 2px 5px; border-radius: 4px; pointer-events: none; white-space: normal; }
 
-/* HD / SD chip inside the badge: which stream a grid tile plays */
+/* HD / SD chip inside the badge: which stream the view plays */
 .cam-live-badge.has-res { width: auto; height: 16px; padding: 0 5px; gap: 4px; border-radius: 8px; }
 .cam-res-chip { font-size: var(--text-count); font-weight: 700; letter-spacing: 0.03em; line-height: 12px; padding: 0 3px; border-radius: 3px; border: 1px solid currentColor; }
 .cam-res-chip.is-hd { color: #64b4ff; }
