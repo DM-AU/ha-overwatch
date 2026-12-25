@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.03] - 2026-12-25
+### Added
+- Detection Report emails come with the report as a PDF, like alarm incident reports. It has every detection, also when the email shows only some, and as many of the pictures as fit in the largest email you allow.
+
 ## [0.05.37.02] - 2026-12-24
 ### Removed
 - Detection Report email: the line at the bottom that said where its settings are.

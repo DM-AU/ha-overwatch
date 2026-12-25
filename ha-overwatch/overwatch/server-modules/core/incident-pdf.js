@@ -1,4 +1,5 @@
-/* HA Overwatch server: an incident report as a PDF, with the same content as the email (incident-email.js, D-054).
+/* HA Overwatch server: an incident report as a PDF, with the same content as the email (incident-email.js, D-054). A report of
+ * detections without an alarm (detection-email.js, D-076) is drawn the same way, with a heading in its own colour.
  * Drawn with pdfkit, loaded only when a report is made. The DejaVu fonts cover the letters of most languages, which the
  * fonts built into PDF do not. */
 const fs   = require("fs");
@@ -9,7 +10,7 @@ const { plain, perLine, TONES, ZONE } = require("./incident-email");
 const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
 const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40, GAP = 10;
 
-/* report: from buildIncidentEmail().report; its pictures need `file`. paper: "A4" or "LETTER".
+/* report: from buildIncidentEmail().report or detectionPdfReport(); its pictures need `file`. paper: "A4" or "LETTER".
  * Resolves to a Buffer, or with `file` writes it there: a long report with every picture need not fit in memory. */
 async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   ensureTextDecoder();
@@ -71,7 +72,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
 
   // Heading
   const titleHeight = height(report.title, "bold", 21, width), summaryHeight = richHeight(report.summary, 11, width);
-  doc.rect(0, 0, doc.page.width, titleHeight + summaryHeight + 62).fill(RED);
+  doc.rect(0, 0, doc.page.width, titleHeight + summaryHeight + 62).fill(report.colour || RED);
   y = 28;
   write(report.title, "bold", 21, "#ffffff", MARGIN, width);
   y += 6;
@@ -139,4 +140,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   return finished;
 }
 
-module.exports = { incidentPdf };
+// The paper people have there.
+const paperFor = locale => (/-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4");
+
+module.exports = { incidentPdf, paperFor };
