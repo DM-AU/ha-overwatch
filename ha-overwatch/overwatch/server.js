@@ -176,4 +176,4 @@ require("./server-modules/core/device-inbox");
 require("./server-modules/core/incident-reports");
 require("./server-modules/core/history");
 require("./server-modules/core/detection-reports");
-require("./server-modules/core/night-summary");
+require("./server-modules/core/alarm-summary");

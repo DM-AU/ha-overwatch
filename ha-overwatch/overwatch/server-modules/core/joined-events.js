@@ -79,10 +79,10 @@ S.alarmWatchers.push((rows, zoneOn) => {
     seen.set(id, e);
     if (t - at > FRESH_MS) continue;
     noteStairs(e);
-    S.nightEvent?.(e);
+    S.summaryEvent?.(e);
     if (!SHOWS.includes(e.type)) continue;
-    const night = S.nightWants?.(e.zoneId);
-    if (!night && (!wants.length || e.armed)) continue;
+    const wanted = S.summaryWants?.(e.zoneId);
+    if (!wanted && (!wants.length || e.armed)) continue;
     armed ||= new Set(S.zoneCameraIds(S.loadZones().filter(z => zoneOn(z.id) !== false).map(z => z.id)));
     // After the reports, which may take a picture of it themselves. In an Armed zone it did not set off an alarm that reports then.
     setImmediate(() => { if (!S.reportsDetection?.(e.key) && !S.recordsDetection?.(e.entity)) S.detectingCameraIds(e.zoneId, e.entity).filter(c => e.armed || !armed.has(c)).slice(0, 2).forEach(c => shoot(c, e)); });

@@ -92,7 +92,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With "Also show the other cameras in the area" on, a real report has one small picture from each other camera in the zone group, below "alarm triggered", and with it off it has none
 - [ ] The link in a test report opens Home Assistant on a phone away from home, asks for a sign-in if needed, and downloads the PDF
 - [ ] Several cameras of one area that detect the same person are one entry in the timeline, with a picture from each
-- [ ] Settings > Zones > Daily Report: "Send test email" arrives in the blue layout, a device name opens that device in Home Assistant, and zones without a Home Assistant area are listed
+- [ ] Settings > Alarm > Reports > Daily Report: "Send a test" arrives in the blue layout, a device name opens that device in Home Assistant, and zones without a Home Assistant area are listed
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
 - [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed
@@ -126,9 +126,11 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
 - [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone under "Before the alarm"
 - [ ] Go out through a door that is reported and pauses another alarm: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
-- [ ] With the overnight summary on, one email comes when its hours end, with the paths of the night; "Send one now" sends one at once
-- [ ] "Joined reports" asks nothing more about stairs between two floors that are already joined
-- [ ] "Joined reports" shows the right neighbours for a few zones, and unticking one stays after a refresh
+- [ ] Settings > Alarm > Reports: turn on the Alarm Summary, choose who gets it, "Send one now": the email has what the alarms reported since yesterday, their status and when they were armed and disarmed
+- [ ] An alarm whose other detections are "Summary only" sends no Detection Report email, still alerts phones, and is in the next summary
+- [ ] An alarm that is triggered still emails at once with "Both" or "Email at once"
+- [ ] "Joining detections" asks nothing more about stairs between two floors that are already joined
+- [ ] "Joining detections" shows the right neighbours for a few zones, and unticking one stays after a refresh
 - [ ] After Home Assistant restarts, the add-on log says "HA connection ready" within a few seconds of Home Assistant answering again
 - [ ] In that alarm a person or door set to Alarm still sets it off
 - [ ] Reports limited to night, a toggle or people home or away are only sent while that is so

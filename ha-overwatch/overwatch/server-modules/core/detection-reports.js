@@ -38,24 +38,29 @@ const file = jsonFile("detection_reports.json");
 // alarms: alarm id -> [{ at, state }], how each alarm was in the last day; outbox: emails to send [{ target, report, tries, next, since }]
 const state = { pictures: {}, notes: {}, alarms: {}, outbox: [], ...(file.load() || {}) };
 const save = () => file.save(state);
+const SUMMARY = "summary";   // stands for the Alarm Summary among those who get a report by email (alarm-summary.js, D-105)
+const takes = (id, kind) => S.summaryTakes?.(id, kind) || { now: true, summary: false };
+const forSummary = (alarm, set) => { const t = takes(alarm.id, "seen"); return [...(t.now ? set.emails : []), ...(t.summary ? [SUMMARY] : [])]; };
+// An alarm that only the summary tells about tells nobody by email now.
+const tellingNow = rows => rows.map(r => (takes(r.alarm.id, "triggered").now ? r : { ...r, alarm: { ...r.alarm, report: null } }));
 const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
 const folderToday = () => `${FOLDER}/${new Date().toISOString().slice(0, 10)}`;
 
 let _checkSoon = null;
 S.alarmWatchers.push((rows, zoneOn) => {
-  const mine = rows.map(r => ({ alarm: r.alarm, on: r.on, set: cleanDetectionReports(r.alarm) }))
-    .filter(({ set }) => (set.armed.length || set.disarmed.length || set.off.length) && (set.phones.length || set.emails.length));
+  const mine = rows.map(r => ({ alarm: r.alarm, on: r.on, set: cleanDetectionReports(r.alarm) })).map(r => ({ ...r, emails: forSummary(r.alarm, r.set) }))
+    .filter(({ set, emails }) => (set.armed.length || set.disarmed.length || set.off.length) && (set.phones.length || emails.length));
   if (!mine.length && !visits.open().length) return;
   noteAlarmStates(rows);
-  const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, on, set }) => ({
-    id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails: set.emails, gapMs: set.gap_min * 60000,
+  const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, on, set, emails }) => ({
+    id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails, gapMs: set.gap_min * 60000,
     allowed: limitsHold(set, S.serverHaStates),
     active: zonesOf(alarm).flatMap(zone => {
       const armed = zoneOn(zone.id);
       if (armed === null) return [];   // not known while Home Assistant starts: looked at again once it is
       return S.zoneDetections(zone).map(m => ({
         entity: m.entity_id, type: m.type, name: m.name || m.entity_id, zoneId: zone.id, zone: zone.name || zone.id, armed,
-        at: Date.parse(m.last_changed) || Date.now(), report: isReported(set, m.type, armed, on, () => alarmTellsAll(rows, m.entity_id, set)),
+        at: Date.parse(m.last_changed) || Date.now(), report: isReported(set, m.type, armed, on, () => alarmTellsAll(tellingNow(rows), m.entity_id, set)),
       })).filter(d => d.report !== null);
     }),
   })), S.eventJoin());
@@ -71,13 +76,15 @@ S.alarmWatchers.push((rows, zoneOn) => {
   }
   if (photographed.size > 500) photographed.clear();
   for (const p of pictures) { photographed.add(p.key); takePicture(p); }
-  for (const { targets, ...report } of emails) {
+  for (const { targets: all, ...report } of emails) {
+    const targets = all.filter(t => t !== SUMMARY);
+    if (report.part && !targets.length) continue;   // the summary waits until it is over
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
     Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(report.events) });
     Object.assign(report, pathOf(report), { changes: changesIn(report) });
     S.historyDetectionReport(report, targets);
-    queueReport(report, targets);
+    if (targets.length) queueReport(report, targets);
   }
   if (emails.length) { forgetPictures(); save(); }
   // Time alone ends a visit, and pictures are due while it goes on.

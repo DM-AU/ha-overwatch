@@ -4,7 +4,7 @@
  * While the page is open it asks the server again every 15 s. Classic script: functions are global. Names come from Home
  * Assistant, so everything goes through escapeHtml. */
 
-const _HIST_KINDS = [['', 'All'], ['alarm', 'Alarms'], ['seen', 'Detections'], ['daily', 'Daily and overnight'], ['missed', 'Not sent']];
+const _HIST_KINDS = [['', 'All'], ['alarm', 'Alarms'], ['seen', 'Detections'], ['daily', 'Daily and summary'], ['missed', 'Not sent']];
 const _HIST_ICON = {
   alarm: 'M12 2l7 4v6c0 5-3 9-7 10-4-1-7-5-7-10V6zM12 8v5M12 16.5v.01',
   seen: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
@@ -128,7 +128,7 @@ function _histLasted(e) {
   return s < 60 ? `${s} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 const _histUnique = names => [...new Set(names)];
-const _HIST_REASON = { off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there' };
+const _HIST_REASON = { summary: 'Only in the Alarm Summary', off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there' };
 // One line for the list: { text, tone }.
 function _histSent(e) {
   const missed = _histUnique(e.sent.filter(s => ['failed', 'trying'].includes(s.state)).map(s => s.name));

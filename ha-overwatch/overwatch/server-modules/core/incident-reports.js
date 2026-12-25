@@ -42,7 +42,7 @@ const settingsFile = jsonFile("incident_settings.json");
 // max_email_mb: the whole email. Gmail takes 25 MB, Outlook.com and iCloud about 20. link_url: "" to use Home Assistant's own.
 // history_months: how long the history lists them (history.js).
 const settings = { keep_days: 30, history_months: 12, max_email_mb: 20, link_url: "", ...(settingsFile.load() || {}) };
-// flips: alarm id -> its last few changes [{ on, at, by, sure }]; uses: presses on dashboards; outbox: emails to send
+// flips: alarm id -> its last changes [{ on, at, by, sure }]; uses: presses on dashboards; outbox: emails to send
 const state = { flips: {}, uses: [], outbox: [], last: null, ...(file.load() || {}) };
 const save = () => file.save(state);
 
@@ -70,13 +70,13 @@ function saveIncidentSettings(input) {
 function noteAlarmFlip(switchId, on, source) {
   const alarm = S.loadAlarms().find(a => S.alarmSwitchEntityIds(a).includes(switchId));
   if (!alarm) return;
-  state.flips[alarm.id] = [...(state.flips[alarm.id] || []), { on, at: Date.now(), ...source }].slice(-6);
+  state.flips[alarm.id] = [...(state.flips[alarm.id] || []), { on, at: Date.now(), ...source }].slice(-60);   // a day of them, for the Alarm Summary
   save();
 }
 // A press on a dashboard. HA only sees the add-on's own user behind it, so note the device, and the person when a PIN was
 // used or the dashboard is open in Home Assistant, which says who is signed in.
 function noteDashboardUse(who, person = null, at = Date.now()) {
-  state.uses = [...state.uses, { at, device: who.device?.name || null, person: person || who.user || null }].slice(-40);
+  state.uses = [...state.uses, { at, device: who.device?.name || null, person: person || who.user || null }].slice(-200);
   save();
 }
 function byText(alarmId, on, at) {
@@ -137,9 +137,10 @@ const incidents = createAlarmIncidents({
     addWalk(incident);
     addChanges(incident);
     if (!part) walks.delete(incident.id);
-    const targets = new Set(S.loadAlarms().filter(a => incident.alarms[a.id]).flatMap(a => a.report?.targets || []));
-    if (!targets.size) log("No report sent: nobody is chosen to get it");
-    S.historyIncident(incident, { part, targets: [...targets] });
+    const targets = new Set(S.loadAlarms().filter(a => incident.alarms[a.id]).filter(a => S.summaryTakes?.(a.id, "triggered").now !== false).flatMap(a => a.report?.targets || []));
+    const summary = Object.keys(incident.alarms).some(id => S.summaryTakes?.(id, "triggered").summary);
+    if (!targets.size) log(summary ? "This alarm is in the Alarm Summary only" : "No report sent: nobody is chosen to get it");
+    S.historyIncident(incident, { part, targets: [...targets], summary });
     queueReport(incident, [...targets], part);
     deleteOldPictures();
   },

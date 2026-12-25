@@ -57,7 +57,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 | `config/cam_low_res.json`, `config/cam_pinned.json` | Camera options |
 | `config/history/<month>.json`, `config/history/<month>/<id>.json` | The history of alarms and reports: a list for each month, and everything about each entry (D-092) |
 | `config/joined_events.json` | Which zones a person linked or unlinked, the longest time between zones, who gets only their own part, and how often stairs were suspected (D-094) |
-| `config/night_summary.json`, `config/night_log.json` | The overnight summary: its settings, and the night so far with unsent summaries (D-095) |
+| `config/alarm_summary.json`, `config/summary_log.json` | The Alarm Summary: its settings with the choices per alarm, and what is collected since the last one with unsent summaries (D-105). `night_summary.json` from before 0.05.37.35 is read once |
 | `config/alarm_incident_quiet.json` | Alarms going on that do not report, for the history |
 | `config/app_health.json` | What went wrong with Overwatch itself in the last two days, for the Daily Report (D-103) |
 | `config/automation_problems.json` | What went wrong in Overwatch's automations, their last runs, and which runs were read (D-077) |
@@ -150,7 +150,7 @@ Sirens on disarm (D-050) are in `core/alarm-sirens.js`. `buildAlarmTriggeredStat
 
 Joined events (D-094): `core/zone-links.js` works out which zones touch on the floor plan and `core/event-path.js` the path through them; both only calculate. `core/joined-events.js` adds a person's choices (`/ow/zone-links`, administrators) and gives `S.eventJoin()` to `detection-visits.js`, where a visit is one place and where someone goes from there, whatever alarms report it (D-101): its events name those alarms. It also keeps the last hour of every zone's detections, with pictures while an alarm with a report is on, so that `incident-reports.js` can ask `S.walkTo()` how someone got to an alarm, and `detection-reports.js` can ask `S.zonesBeside()` where someone came from and went to (D-104). `S.alarmChanges()` (`incident-reports.js`) gives both reports the alarms that a sensor in them armed or disarmed; the sensor comes from `who-changed.js`. Reports carry `path` and `plan` (zone outlines), which `core/pdf-path.js` draws. The page is `features/zone-links/`. Tests: `scripts/test-joined-events.js`.
 
-Overnight summary (D-095): during the hours that are set, `joined-events.js` hands each detection in the chosen zones to `core/night-summary.js`, which keeps the night in `config/night_log.json`, notes cameras that are offline, and sends the summary when the hours end. `core/night-email.js` groups the events and writes the email; `core/night-pdf.js` draws the PDF inside `incident-pdf.js`. Settings: `/ow/night-summary` (administrators), on the page of `features/zone-links/`. Tests: `scripts/test-night-summary.js`.
+Alarm Summary (D-105): `core/alarm-summary.js` holds the settings and sends the summary when its time comes. What alarms reported comes from the history (`S.historyAlarms()`, `S.historyDetections()`); `joined-events.js` hands it each detection in the zones that were added by hand, and it notes cameras that are offline and time that Overwatch did not run. `S.summaryTakes(alarm, kind)` tells `incident-reports.js` and `detection-reports.js` whether that alarm emails at once, is in the summary, or both. `core/summary-email.js` writes the email and the content of the PDF, which `incident-pdf.js` draws. Settings: `/ow/alarm-summary` (administrators), on the page of `features/reports/`. Tests: `scripts/test-alarm-summary.js`.
 
 History (D-092): `core/history.js` is told by `incident-reports.js`, `detection-reports.js`, `device-changes.js` and `notify-send.js` what happens and what is sent, and keeps it through `core/history-store.js`. `incident-reports.js` runs a second `createAlarmIncidents()` for the alarms that do not report, without pictures. `routes/history.js` has `GET /ow/history`, `/ow/history/entry`, `/ow/history/file` (only the pictures and PDF that the entry itself names) and `POST /ow/history/send` and `/ow/history/settings`, administrators only. The page is `features/history/ow-history.js`. Tests: `scripts/test-history.js`.
 
@@ -177,7 +177,8 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/floors/ow-floor-config.js` | Floor config panel, creating zones from HA areas |
 | `features/camera-merges/ow-camera-merge.js` | One camera from several integrations (D-091): the suggestion, the page to check it, a merged camera's settings in the Zone Editor (see its README) |
 | `features/device-inbox/ow-device-inbox.js` | Devices to sort out (D-069): the page, "You decide" in the zone editor, the number on the sidebar |
-| `features/zone-links/ow-zone-links.js` | The page "Joined reports" (D-094), administrators only (see its README) |
+| `features/zone-links/ow-zone-links.js` | The page "Joining detections" (D-094), administrators only (see its README) |
+| `features/reports/ow-reports.js` | The Reports page (D-105), administrators only: Alarm Summary, emails from each alarm, Daily Report, and the way to "Joining detections" (see its README) |
 | `features/history/ow-history.js` | The History page (D-092), administrators only (see its README) |
 | `core/ow-draggable.js` | `makeDraggable`: drag a floating panel by its title bar |
 | `modules/ow-sidebar.js` | Sidebar collapse and expand |

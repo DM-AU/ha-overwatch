@@ -81,7 +81,7 @@ const OW_AlarmReactEditor = (() => {
     </div>
     <label class="owa-field" style="margin-top:14px"><span>Minutes with nothing seen before a report is sent. The same zone within this time is one report.</span><input class="owa-input" type="number" min="1" max="60" data-dr-gap></label>
     <p class="owa-muted">Someone who walks from zone to zone gives one report with their path, also when the zones belong to different alarms. Zones that are not near each other give separate reports.</p>
-    <button type="button" class="own-test" data-dr-joined>Joined reports, set once for the whole home</button>
+    <button type="button" class="own-test" data-dr-joined>Reports, set once for the whole home</button>
     <fieldset class="owa-pick"><legend>Only send reports when</legend>
       <p class="owa-muted">Tick none to always send them. When you tick more than one, all of them must be true at the moment something is seen.</p>
       <label class="own-row"><input type="checkbox" data-dr-limit="night"><span>It is night (sunset to sunrise)</span></label>
@@ -155,7 +155,7 @@ const OW_AlarmReactEditor = (() => {
     root.addEventListener("toggle", drawMore);
     drawMore();
 
-    $("[data-dr-joined]").onclick = () => openZoneLinks();
+    $("[data-dr-joined]").onclick = () => openReports();
     $("[data-dr-test]").onclick = async e => {
       const button = e.currentTarget, say = text => { $("[data-dr-said]").textContent = text; };
       button.disabled = true;

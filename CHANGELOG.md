@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.35] - 2026-12-26
+### Added
+- Alarm Summary: one email a day about all your alarms, or the ones you choose. It shows what was triggered, what else was detected, each alarm's status and when alarms were armed and disarmed, with pictures and a PDF. It covers the last 24 hours or only the night, and is off until you turn it on (D-105).
+- You choose for each alarm whether it emails at once, is only in the summary, or both, separately for when it is triggered and for other detections. One button puts the other detections of all alarms in the summary only. Phone alerts stay as they are.
+- The page warns when someone would no longer get any email about an alarm.
+### Changed
+- Settings, Alarm has a Reports page with everything about reports that is set once for the whole home: the Alarm Summary, the emails from each alarm, the Daily Report and joining detections. The alarm editor has a link to it.
+- The Daily Report's address, time and text moved there from Settings, Zones. What you had set stays.
+- "Joined reports" is now called "Joining detections".
+- The overnight summary is part of the Alarm Summary. If you had it on, it goes on for the same hours, people and zones, and now also has what your alarms reported.
+
 ## [0.05.37.34] - 2026-12-26
 ### Added
 - Detection and Alarm Reports show when something in them armed or disarmed another alarm, and why: "Outside alarm disarmed for 15 minutes, because Side Door opened". A Detection Report also shows when its own alarms were armed or disarmed meanwhile (D-104).

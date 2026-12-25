@@ -219,6 +219,7 @@ function settingsAlarmTabHtml(c) {
   const { adminBox } = c;
   return `      <!-- ══ ALARM TAB ════════════════════════════════════════════ -->
       <div class="settings-tab-panel" data-panel="alarm">
+        ${settingsReportsHtml(c)}
         ${adminBox}
 ${settingsPinsHtml(c)}
       </div>
