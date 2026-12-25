@@ -3,7 +3,7 @@
  * (server-modules/core/joined-events.js); a person corrects them here. Every choice is saved as it is made.
  * Classic script: functions are global. Names come from people, so everything goes through escapeHtml. */
 
-let _links = null;        // what the server answered: { pairs, touching, stairs, gap_s, skip_one, people }
+let _links = null;        // what the server answered: { pairs, touching, stairs, gap_s, skip_one, ask_stairs, people }
 let _linksZone = '';      // the zone that was tapped
 let _linksFloor = '';
 let _linksSaid = '';
@@ -21,7 +21,7 @@ async function openZoneLinks(zoneId = '') {
   page.id = 'linksPage';
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-label', 'Joined reports');
-  page.innerHTML = '<div class="links-head"><div><h2 tabindex="-1">Joined reports</h2><p>When someone goes from one zone to the next, it becomes one event and one report. Which zones are next to each other was worked out from your floor plan. Tap a zone to check it.</p></div><button class="inbox-btn" data-links="close">Close</button></div><div id="linksBody"><p>Loading.</p></div>';
+  page.innerHTML = '<div class="links-head"><div><h2 tabindex="-1">Joined reports</h2><p>When someone goes from one zone to the next, it becomes one event and one report. Which zones are next to each other was worked out from your floor plan. Tap a zone to check it. This page is for the whole home, so you set it once and not for each alarm.</p></div><button class="inbox-btn" data-links="close">Close</button></div><div id="linksBody"><p>Loading.</p></div>';
   document.body.appendChild(page);
   page.addEventListener('click', _linksClick);
   page.addEventListener('change', _linksChange);
@@ -116,9 +116,11 @@ function _linksZoneHtml() {
     <label class="links-field">Add another zone, such as up the stairs<select data-links-add><option value="">Choose a zone</option>${list}</select></label></section>`;
 }
 
-const _linksStairs = () => _links.stairs.slice(0, 1).map(({ zones: [a, b], times }) => `<section class="links-ask"><h3>Do stairs join ${escapeHtml(_linksName(a))} and ${escapeHtml(_linksName(b))}?</h3>
-  <p>They are on different floors, so the plan cannot tell. In the last 7 days, someone seen in one was seen in the other within 20 seconds, ${times} times.</p>
-  <div class="links-buttons"><button class="inbox-btn go" data-links="yes">Yes, join them</button><button class="inbox-btn" data-links="no">No</button></div></section>`).join('');
+// All that wait in one list. One yes is enough for two floors: the server then asks nothing more about them.
+const _linksStairs = () => (!_links.stairs.length ? '' : `<section class="links-ask"><h3>Where are the stairs?</h3>
+  <p>The plan cannot show them. Someone was often seen in one of these zones and then in the other. This is for the whole home, and one yes is enough for two floors.</p>
+  ${_links.stairs.slice(0, 5).map(({ zones: [a, b] }, i) => `<div class="links-stair"><span>${escapeHtml(_linksName(a))} and ${escapeHtml(_linksName(b))}</span><button class="inbox-btn go" data-links="yes" data-links-stair="${i}">Yes, stairs</button><button class="inbox-btn" data-links="no" data-links-stair="${i}">No</button></div>`).join('')}
+  <button class="inbox-btn" data-links="quiet">Stop asking about stairs</button></section>`);
 
 // Nothing in a floor plan says which zones are indoors. Until a person has chosen, those that sound like outside are ticked.
 const _NIGHT_OUTSIDE = /\b(yard|garden|drive|driveway|path|street|road|gate|lawn|deck|carport|patio|porch|verandah?|pool|fence|outside|outdoor|front|back|rear|side|entrance|terrace|balcony|courtyard|shed)\b/i;
@@ -152,7 +154,8 @@ function _linksDraw() {
     <div>${_linksZoneHtml()}${_linksStairs()}
       <section><h3>When to join</h3>
         <label class="links-field">Longest time between two zones<select data-links-gap>${gaps.map(([s, t]) => `<option value="${s}" ${s === _links.gap_s ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-        <label class="links-tick"><input type="checkbox" data-links-skip ${_links.skip_one ? 'checked' : ''}><span>Allow one zone in between to be missed</span></label></section>
+        <label class="links-tick"><input type="checkbox" data-links-skip ${_links.skip_one ? 'checked' : ''}><span>Allow one zone in between to be missed</span></label>
+        ${floors.length > 1 ? `<label class="links-tick"><input type="checkbox" data-links-stairs ${_links.ask_stairs ? 'checked' : ''}><span>Ask me where the stairs are, until I have said it</span></label>` : ''}</section>
       <section><h3>Who gets what</h3><p>For an event over the zones of several alarms, when it is emailed. Phone alerts only tell people about their own alarms.</p>
         ${_links.people.map(p => `<label class="links-field">${escapeHtml(p.name)} <small>${escapeHtml(p.alarms.join(', '))}</small><select data-links-part="${escapeHtml(p.target)}"><option value="">The whole event</option><option value="own" ${p.own_part ? 'selected' : ''}>Only the part from their alarms</option></select></label>`).join('') || '<p>Nobody gets detection reports by email yet. Choose who does in the alarm editor, under "Reports without an alarm".</p>'}</section>
       ${_nightHtml()}
@@ -168,7 +171,8 @@ function _linksClick(e) {
   if (action === 'close') _linksClose();
   else if (action === 'night-test') _nightTest();
   else if (action === 'night-zones') _nightSave({ zones: _nightZones() });
-  else if (action) _linksSave({ zones: _links.stairs[0].zones, linked: action === 'yes' });
+  else if (action === 'quiet') _linksSave({ ask_stairs: false });
+  else if (action) _linksSave({ zones: _links.stairs[e.target.closest('[data-links-stair]').dataset.linksStair].zones, linked: action === 'yes' });
   else if (floor) { _linksFloor = floor; _linksDraw(); }
   else if (zone) _linksPick(zone);
 }
@@ -182,5 +186,6 @@ function _linksChange({ target: t }) {
   else if ('linksAdd' in d) { if (t.value) _linksSave({ zones: [_linksZone, t.value], linked: true }); }
   else if ('linksGap' in d) _linksSave({ gap_s: Number(t.value) });
   else if ('linksSkip' in d) _linksSave({ skip_one: t.checked });
+  else if ('linksStairs' in d) _linksSave({ ask_stairs: t.checked });
   else if ('linksPart' in d) _linksSave({ target: d.linksPart, own_part: t.value === 'own' });
 }

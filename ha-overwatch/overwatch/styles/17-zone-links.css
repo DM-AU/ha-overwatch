@@ -29,5 +29,7 @@
 #linksPage .inbox-btn:disabled { opacity: 0.6; cursor: default; }
 .links-said { position: sticky; bottom: 0; margin: 0 !important; padding: 8px 0; background: #0f1113; }
 .links-said:empty { display: none; }
+.links-stair { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.links-stair span { flex: 1 1 160px; }
 .links-ask { padding: 16px; border: 1px solid #8fc1ea; border-radius: 12px; background: #17212a; }
 @media (max-width: 899px) { #linksPage { padding: 12px; } .links-panes { grid-template-columns: minmax(0, 1fr); } }

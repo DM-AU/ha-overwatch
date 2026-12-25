@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.22] - 2026-12-25
+### Fixed
+- "Joined reports" kept asking about stairs. Several sensors going on within seconds counted as several times, and it went on asking after the stairs were known. One walk now counts once, it takes five walks on three different days before it asks, and one yes is enough for two floors. Answers already given are kept.
+### Changed
+- The questions about stairs are in one short list, with "Stop asking about stairs". The page and its button say that they are for the whole home, not for one alarm.
+
 ## [0.05.37.21] - 2026-12-25
 ### Fixed
 - A merged camera could show twice. This happened when an old, offline entry of the camera was added to the merge later: it was taken for a second view, and showed the picture of the first. It is now "Offline, not used", as when it is there from the start. Merges that have this are put right by themselves within a minute of the update.
