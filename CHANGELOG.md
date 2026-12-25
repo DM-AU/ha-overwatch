@@ -13,6 +13,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ### Changed
 - While the summary is on, the cameras of its zones take a picture when they detect a person, animal or vehicle at night, at most one in 30 seconds.
 
+## [0.05.37.19] - 2026-12-25
+### Fixed
+- Incident reports went missing while a sensor group, such as "Doors and Motion", was on in a zone that was not armed. With a door left open there, no alarm with an incident report recorded or emailed anything until the door closed. Phone alerts and sirens were not affected.
+
 ## [0.05.37.18] - 2026-12-25
 ### Added
 - One report for one walk (D-094). When someone goes from one zone to the next, also when the zones belong to different alarms, the detections become one event and one Detection Report. Its title names the zones in order, for example "Person: Carport, Driveway, Street Gate and back".
