@@ -28,8 +28,10 @@ function scopeZones(scope) {
   const members = (groups || []).find(g => g.id === id)?.zone_ids || [];
   return zones.filter(z => members.includes(z.id));
 }
-const zoneCameraIds = zones => [...new Set(zones.flatMap(CW.visibleZoneCameras))];
-const camerasOn = ids => ids.filter(CW.camSwitchedOn).length;
+// A camera here is a list of its channels in Home Assistant (CW.channelsByCamera), shown and switched as one.
+// It is on while any of them is.
+const zoneCameras = zones => CW.channelsByCamera(zones.flatMap(CW.visibleZoneCameras));
+const camerasOn = cameras => cameras.filter(channels => channels.some(CW.camSwitchedOn)).length;
 
 // Write only what changed: this runs on every camera update.
 function setHtml(el, html) {
@@ -39,31 +41,31 @@ function setHtml(el, html) {
 }
 
 function scopeButtonHtml(scope) {
-  const ids = zoneCameraIds(scopeZones(scope));
-  if (!ids.length || (scope.startsWith('zone:') && ids.length < 2)) return '';
-  const on = camerasOn(ids);
-  const state = on === 0 ? 'off' : on === ids.length ? 'on' : 'some';
-  const label = `${on} of ${ids.length} cameras on. Turn ${on === ids.length ? 'off' : 'on'} all.`;
-  return `<button type="button" class="ow-cam-all ${state}" data-cam-set="${escapeHtml(scope)}" data-on="${on === ids.length ? '' : '1'}"
-    aria-label="${label}" title="${label}" ${camTogglesLocked() ? 'disabled' : ''}>${on ? CAM_ICON : CAM_ICON_OFF}<span>${on}/${ids.length}</span></button>`;
+  const cameras = zoneCameras(scopeZones(scope)), total = cameras.length;
+  if (!total || (scope.startsWith('zone:') && total < 2)) return '';
+  const on = camerasOn(cameras);
+  const state = on === 0 ? 'off' : on === total ? 'on' : 'some';
+  const label = `${on} of ${total} cameras on. Turn ${on === total ? 'off' : 'on'} all.`;
+  return `<button type="button" class="ow-cam-all ${state}" data-cam-set="${escapeHtml(scope)}" data-on="${on === total ? '' : '1'}"
+    aria-label="${label}" title="${label}" ${camTogglesLocked() ? 'disabled' : ''}>${on ? CAM_ICON : CAM_ICON_OFF}<span>${on}/${total}</span></button>`;
 }
 
 // zone: the zone the row is listed under, whose toggle covers only that zone (#20); none for a
 // pinned camera in no zone, whose toggle is the camera's own switch.
-function cameraRowHtml(camId, activeIds, zone = null) {
-  const switchOn = camerasOn([camId]) === 1;
-  const offHere = switchOn && CW.camZoneOff(zone, camId);
+function cameraRowHtml(channels, activeIds, zone = null) {
+  const switchedOn = channels.filter(CW.camSwitchedOn), switchOn = switchedOn.length > 0;
+  const offHere = switchOn && switchedOn.every(id => CW.camZoneOff(zone, id));
   const on   = switchOn && !offHere;
-  const live = on && activeIds.has(camId);
-  const name = escapeHtml(CW.friendlyName(camId));
+  const live = on && channels.some(id => activeIds.has(id));
+  const name = escapeHtml(CW.friendlyName(channels[0]));
   const lock = camTogglesLocked() ? 'disabled' : '';
   return `
     <div class="ow-cam-row${on ? '' : ' off'}">
       ${on ? CAM_ICON : CAM_ICON_OFF}
-      <span class="ow-cam-name">${name}${CW.camPinned.has(camId) ? ' 📌' : ''}</span>
+      <span class="ow-cam-name">${name}${channels.some(id => CW.camPinned.has(id)) ? ' 📌' : ''}</span>
       <span class="ow-cam-state${live ? ' live' : ''}" ${offHere ? 'title="Off in this zone only; its other zones still show it"' : ''}>${live ? 'Showing' : on ? 'On' : offHere ? 'Off here' : 'Off'}</span>
       <label class="zone-toggle-switch" style="flex-shrink:0;${lock ? 'opacity:0.4;' : ''}">
-        <input type="checkbox" data-cam-toggle="${escapeHtml(camId)}" ${zone ? `data-cam-in-zone="${escapeHtml(zone.id)}"` : ''} aria-label="Show ${name}${zone ? ' in ' + escapeHtml(zone.name || zone.id) : ''}" ${on ? 'checked' : ''} ${lock}>
+        <input type="checkbox" data-cam-toggle="${escapeHtml(channels.join(','))}" ${zone ? `data-cam-in-zone="${escapeHtml(zone.id)}"` : ''} aria-label="Show ${name}${zone ? ' in ' + escapeHtml(zone.name || zone.id) : ''}" ${on ? 'checked' : ''} ${lock}>
         <span class="zone-toggle-track"></span>
       </label>
     </div>`;
@@ -72,7 +74,7 @@ function cameraRowHtml(camId, activeIds, zone = null) {
 function renderCameraStatusBar() {
   if (!window.OW || !CW.camPinned) return;
   const zones = window.OW.zones || [];
-  const all   = zoneCameraIds(zones);
+  const all   = zoneCameras(zones);
   const activeIds = new Set(CW.getActiveCameras().map(c => c.id));
 
   const pill = document.getElementById('statusCams');
@@ -94,21 +96,22 @@ function renderCameraStatusBar() {
   const body = document.getElementById('statusDropdownBody');
   if (!body || document.getElementById('statusDropdown').style.display === 'none') return;
   body.querySelectorAll('[data-cam-scope]').forEach(el => setHtml(el, scopeButtonHtml(el.dataset.camScope)));
-  const byName = ids => [...ids].sort((a, b) => CW.friendlyName(a).localeCompare(CW.friendlyName(b)));
+  const byName = ids => CW.channelsByCamera(ids).sort((a, b) => CW.friendlyName(a[0]).localeCompare(CW.friendlyName(b[0])));
   body.querySelectorAll('[data-cam-zone]').forEach(el => {
     const zone = zones.find(z => z.id === el.dataset.camZone);
-    setHtml(el, zone ? byName(CW.visibleZoneCameras(zone)).map(id => cameraRowHtml(id, activeIds, zone)).join('') : '');
+    setHtml(el, zone ? byName(CW.visibleZoneCameras(zone)).map(channels => cameraRowHtml(channels, activeIds, zone)).join('') : '');
   });
   // Pinned cameras that are in no zone.
-  const pinned = byName([...CW.camPinned].filter(id => !CW.camIsHidden(id) && !all.includes(id)));
+  const inZones = new Set(all.flat());
+  const pinned = byName([...CW.camPinned].filter(id => !CW.camIsHidden(id) && !inZones.has(id)));
   const pinnedEl = document.getElementById('statusDdPinned');
   if (pinnedEl) {
     setHtml(pinnedEl, pinned.length
-      ? `<div class="ow-area-title">Pinned, in no zone</div>${pinned.map(id => cameraRowHtml(id, activeIds)).join('')}` : '');
+      ? `<div class="ow-area-title">Pinned, in no zone</div>${pinned.map(channels => cameraRowHtml(channels, activeIds)).join('')}` : '');
   }
   body.onchange = e => {
-    const id = e.target.dataset?.camToggle;
-    if (id && !camTogglesLocked()) setCamera(id, e.target.checked, e.target.dataset.camInZone || null);
+    const channels = e.target.dataset?.camToggle;
+    if (channels && !camTogglesLocked()) setCamera(channels.split(','), e.target.checked, e.target.dataset.camInZone || null);
   };
   body.onclick = e => {
     const btn = e.target.closest('[data-cam-set]');
@@ -116,21 +119,21 @@ function renderCameraStatusBar() {
   };
 }
 
-function setCamera(camId, on, zoneId = null) {
+function setCamera(channels, on, zoneId = null) {
   const zone = zoneId ? (window.OW.zones || []).find(z => z.id === zoneId) : null;
   if (!zone) {
     // Not the zone's switch: turning that off turns off every camera in the zone (D-042).
-    CW.camSetEnabled('camera', camId, on);
+    channels.forEach(id => CW.camSetEnabled('camera', id, on));
     camerasChanged();
     return;
   }
   // Under a zone, the toggle covers that zone only (#20): its other zones keep showing it.
   const off = new Set(zone.cameras_off || []);
-  if (on) off.delete(camId); else off.add(camId);
+  channels.forEach(id => { if (on) off.delete(id); else off.add(id); });
   zone.cameras_off = [...off];
   if (typeof window.saveZone === 'function') window.saveZone(zone);
-  // Turning it on here also needs its own switch on, or no zone would show it.
-  if (on && !CW.camSwitchedOn(camId)) CW.camSetEnabled('camera', camId, true);
+  // Turning it on here also needs a switch of its own on, or no zone would show it.
+  if (on && !channels.some(CW.camSwitchedOn)) channels.forEach(id => CW.camSetEnabled('camera', id, true));
   renderCameraStatusBar();
   CW.renderCameraGrid();
 }

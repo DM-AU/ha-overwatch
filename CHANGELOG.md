@@ -4,11 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.08] - 2026-12-25
+## [0.05.37.09] - 2026-12-25
 ### Fixed
 - A camera or other device with "gate", "door", "dog", "car" or a similar word in its name no longer has all its sensors taken for that thing (D-085). Barking, talking, a low battery or darkness at a camera called "Front Gate" counted as a door opening and could set off an armed alarm, and movement there counted as a door instead of motion. What Home Assistant says a sensor is now comes first, then what the sensor itself is called on its device.
 - Sounds, batteries, tampering and connection sensors never set off an alarm. Smoke and gas alarms heard by a camera still do.
 - Devices to sort out: a camera's sound sensor is no longer offered as a door sensor.
+
+## [0.05.37.08] - 2026-12-25
+### Changed
+- Camera grid: a camera that Home Assistant has once for each quality has one tile, not one for each. It is the high resolution one, or its low resolution version if one is chosen in the Zone Editor. If you pin both, both stay.
+- Status bar and its list of zones: such a camera is counted and listed once, and its switch covers all its channels.
 
 ## [0.05.37.07] - 2026-12-25
 ### Fixed
