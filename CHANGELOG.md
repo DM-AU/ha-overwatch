@@ -4,13 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.28] - 2026-12-25
+## [0.05.37.29] - 2026-12-25
 ### Fixed
-- One detection report could hold things that had nothing to do with each other, such as an animal in the back yard and someone at the front door minutes later, when one alarm covers both zones. Now a report is about one place, and on from there when someone goes to a zone nearby soon after. Everything else gets its own report (D-100).
+- One detection report could hold things that had nothing to do with each other, such as an animal in the back yard and someone at the front door minutes later, when one alarm covers both zones. Now a report is about one place, and on from there when someone goes to a zone nearby soon after. Everything else gets its own report (D-101).
 ### Changed
 - Shorter subjects and PDF names: "Detection Report: Person - Multiple Zones, 8:34-8:47pm 25 Dec". Alarm reports and the overnight summary write the time in the same way.
 ### Removed
 - "(perhaps a person)" in the title when a camera reports an animal and a person together. The timeline still says that a person was detected too.
+
+## [0.05.37.28] - 2026-12-25
+### Added
+- "Also turn off when "Only run" ends" under Turn OFF, for devices in automations and lights in alarms (D-100). A light set to run only in daylight then goes off at sunset even if someone is still in the room. It is off until you tick it, so nothing changes for existing lights.
 
 ## [0.05.37.27] - 2026-12-25
 ### Added

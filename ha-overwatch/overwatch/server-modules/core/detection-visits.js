@@ -3,7 +3,7 @@
  *
  * A visit is what happens in one place until nothing is seen there for a while, and on from there when someone goes to a zone
  * next to it soon after (D-094), so one walk gives one report. Which alarms report it makes no difference: an alarm for the whole
- * home reports things that have nothing to do with each other (D-100). Phones are only told what their own alarms report. */
+ * home reports things that have nothing to do with each other (D-101). Phones are only told what their own alarms report. */
 
 const { KINDS: TYPES, triggers, strings } = require("./alarm-choices");
 

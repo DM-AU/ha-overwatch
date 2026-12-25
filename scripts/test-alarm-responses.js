@@ -101,6 +101,11 @@ server.listen(0, "127.0.0.1", async () => {
     delete require.cache[require.resolve(path.join(core, "core/alarm-responses"))]; require(path.join(core, "core/alarm-responses"));
     await S.updateAlarmResponseAutomations();
     assert.deepStrictEqual(read().filter(a => /alarm_(stops|other)/.test(a.id)).map(a => a.id).sort(), ["ow_alarm_stops_triggered_armed_response", "ow_alarm_stops_triggered_armed_response_turn_off_s"]);
+    const lightStop = () => read().find(a => a.id === "ow_alarm_stops_triggered_armed_response_turn_off_s");
+    assert.strictEqual(lightStop().triggers.length, 1);
+    await sync([light("d", "Stops", { ...atNight, off_when_limit_ends: true })]);
+    assert.deepStrictEqual(lightStop().triggers[1], { trigger: "state", entity_id: "sun.sun", to: "above_horizon", id: "limit_ended" });
+    assert.strictEqual(lightStop().actions[0].then[0].action, "light.turn_off");
     await sync([light("d", "Stops")]);
     assert.deepStrictEqual(parts().sort(), ["cleanup_response", "response"], "a light without a condition works as before");
     console.log("ok   a light with a condition goes off when the alarm turned it on, whatever the condition says by then");
