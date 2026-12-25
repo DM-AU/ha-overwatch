@@ -3,7 +3,7 @@
  * programs ignore style sheets, and blue, because red means an alarm. Names come from Home Assistant: esc() for all. */
 
 const { Z, PATH_NOTE, PATHS_NOTE, TONES, rich, plain } = require("./incident-email");
-const { KINDS, zoneWord, stateOf, labelOf, labelHtml } = require("./report-words");
+const { KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen } = require("./report-words");
 const { pathStops } = require("./event-path");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
@@ -18,11 +18,10 @@ const some = (names, max) => names.length > max ? `${names.slice(0, max).join(",
 const unique = xs => [...new Set(xs)];
 
 // "Animal in Back Yard", "Animal and Vehicle in Back Yard, Side Path and 2 more"
-const maybePerson = e => e.type === "animal" && (e.also || []).some(x => x.type === "person");
-const kindOf = (e, events) => (e.type === "animal" && events.some(maybePerson) ? "Animal (perhaps a person)" : WHAT[e.type] || "Detection");
+const kindOf = e => WHAT[e.type] || "Detection";
 // ... and of someone who went from zone to zone: "Person: Carport, Driveway, Street Gate and back"
 function headline(events, path = null) {
-  const what = es => list(unique(es.map(e => kindOf(e, events)))), living = events.filter(e => LIVING.includes(e.type)), track = path?.tracks?.length === 1 && path.tracks[0].length > 1 ? path.tracks[0].map(s => s.zone) : null;
+  const what = es => list(unique(es.map(kindOf))), living = events.filter(e => LIVING.includes(e.type)), track = path?.tracks?.length === 1 && path.tracks[0].length > 1 ? path.tracks[0].map(s => s.zone) : null;
   if (!track) return `${what(events)} in ${some(unique(events.map(e => e.zone)), 3)}`;
   const zones = unique(track), back = track.length > 2 && track[0] === track.at(-1);
   return `${what(living.length ? living : events)}: ${back ? `${zones.length > 4 ? `${zones.slice(0, 3).join(", ")} and ${zones.length - 3} more` : zones.join(", ")} and back` : some(zones, zones.length > 4 ? 3 : 4)}`;
@@ -35,7 +34,7 @@ function detectionText(events, time) {
 
 // What the report is called: "Person - Multiple Zones". What came with someone, such as a door, is in the timeline.
 function nameOf(events) {
-  const living = events.filter(e => LIVING.includes(e.type)), zones = unique(events.map(e => e.zone)), kinds = unique((living.length ? living : events).map(e => kindOf(e, events)));
+  const living = events.filter(e => LIVING.includes(e.type)), zones = unique(events.map(e => e.zone)), kinds = unique((living.length ? living : events).map(kindOf));
   return `${kinds.length > 3 ? "Several Detections" : list(kinds)} - ${zones.length > 1 ? "Multiple Zones" : zones[0]}`;
 }
 const alarmNames = report => (report.alarms?.some(a => a.name) ? report.alarms.map(a => a.name).join(", ") : report.name);
@@ -43,11 +42,11 @@ const alarmNames = report => (report.alarms?.some(a => a.name) ? report.alarms.m
 // What the email and the PDF both say at the top, and how they write a time.
 function heading(report, { timeZone, locale, test }) {
   const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(ms).replace(/\u202f/g, " "); };
-  const time = format({ hour: "numeric", minute: "2-digit", second: "2-digit" }), short = format({ hour: "numeric", minute: "2-digit" }), date = format({ day: "numeric", month: "long", year: "numeric" });
+  const time = format({ hour: "numeric", minute: "2-digit", second: "2-digit" }), short = format({ hour: "numeric", minute: "2-digit" });
   const day = format({ weekday: "long", day: "numeric", month: "long", year: "numeric" })(report.started);
-  const title = `${test ? "Test: " : ""}Detection Report: ${nameOf(report.events)}`, from = short(report.started), to = report.part ? "now" : short(report.ended);
+  const title = `${test ? "Test: " : ""}Detection Report: ${nameOf(report.events)}`;
   const status = `Reported by: ${alarmNames(report)}. ${test ? "This is only a test" : `This was not an alarm${report.part ? ". Still going on, so another report follows" : ""}`}`;
-  return { time, short, day, title, status, span: `${time(report.started)} to ${report.part ? "now" : time(report.ended)}`, subject: `${title}, ${from === to ? from : `${from} to ${to}`}, ${date(report.started)}` };
+  return { time, short, day, title, status, span: `${time(report.started)} to ${report.part ? "now" : time(report.ended)}`, subject: `${title}, ${shortWhen(report.started, report.part ? null : report.ended, { timeZone, locale })}${report.part ? " (still going on)" : ""}` };
 }
 
 /* The alarms of the report: [{ name, state, note: how it changed meanwhile, zones: where they saw something }], and in a sentence the

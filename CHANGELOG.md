@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.29] - 2026-12-25
+## [0.05.37.30] - 2026-12-25
 ### Changed
 - The whole app uses the words from `docs/DEFINITIONS.md` (D-099). Only alarms are Armed, Partial or Disarmed. Zones are On or Off, and Detecting or Clear. An alarm is triggered and no longer "goes off". Names of entities in Home Assistant stay, so your automations keep working.
 - A zone's switch is blue when the zone is on and grey when it is off. Red and green are left for alarms. The bar at the top says how many zones are on.
@@ -15,6 +15,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 - Devices: a siren is Sounding or Silent, a sensor Detecting or Clear, a door Open or Closed. A device you leave out of a zone is Ignored, before "ghosted", and one that Home Assistant can't reach is in Fault, before "unavailable".
 ### Added
 - Zone pop-up: "If a person walks in now" says which alarms would be triggered, send a report or run actions.
+
+## [0.05.37.29] - 2026-12-25
+### Fixed
+- One detection report could hold things that had nothing to do with each other, such as an animal in the back yard and someone at the front door minutes later, when one alarm covers both zones. Now a report is about one place, and on from there when someone goes to a zone nearby soon after. Everything else gets its own report (D-101).
+### Changed
+- Shorter subjects and PDF names: "Detection Report: Person - Multiple Zones, 8:34-8:47pm 25 Dec". Alarm reports and the overnight summary write the time in the same way.
+### Removed
+- "(perhaps a person)" in the title when a camera reports an animal and a person together. The timeline still says that a person was detected too.
 
 ## [0.05.37.28] - 2026-12-25
 ### Added

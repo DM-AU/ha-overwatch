@@ -3,7 +3,7 @@
  * tables with inline styles. Names come from Home Assistant and people, so everything goes through esc(). */
 
 const { pathStops } = require("./event-path");
-const { KINDS, zoneWord, labelOf, labelHtml } = require("./report-words");
+const { KINDS, zoneWord, labelOf, labelHtml, shortWhen } = require("./report-words");
 
 const DETECTED = {
   person: "Person detected", animal: "Animal detected", vehicle: "Vehicle detected", motion: "Motion detected",
@@ -79,7 +79,6 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const short = format({ hour: "numeric", minute: "2-digit" });
   const day = format({ weekday: "long", day: "numeric", month: "long" });
 
-  const brief = format({ day: "numeric", month: "long" });
   const date = format({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   const recs = Object.values(incident.alarms);
@@ -303,7 +302,7 @@ ${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch</td></tr>
 </table></body></html>`;
 
-  const subject = `${test ? "[Test] " : ""}${title}${test ? "" : `, ${short(started)} ${brief(started)}${part ? " (still active)" : ""}`}`;
+  const subject = `${test ? "[Test] " : ""}${title}${test ? "" : `, ${shortWhen(started, null, { timeZone, locale })}${part ? " (still active)" : ""}`}`;
   const report = {
     title: test ? `Test: ${title}` : title, summary, facts,
     open: incident.open?.length ? `Still open when this was sent: ${list(incident.open)}` : "",

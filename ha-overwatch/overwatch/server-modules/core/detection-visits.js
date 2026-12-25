@@ -1,9 +1,9 @@
 /* HA Overwatch server: detections that are reported without being an alarm (D-076), such as an animal in a zone. No I/O of
  * its own, so scripts/test-detection-reports.js can run it without HA. detection-reports.js feeds it and sends.
  *
- * Everything an alarm reports until it has seen nothing for a while is one visit. What another alarm reports belongs to it too
- * when it is in a zone next to the last one and follows soon (D-094), so one walk gives one report. Phones are only told what
- * their own alarms report. */
+ * A visit is what happens in one place until nothing is seen there for a while, and on from there when someone goes to a zone
+ * next to it soon after (D-094), so one walk gives one report. Which alarms report it makes no difference: an alarm for the whole
+ * home reports things that have nothing to do with each other (D-101). Phones are only told what their own alarms report. */
 
 const { KINDS: TYPES, triggers, strings } = require("./alarm-choices");
 
@@ -14,6 +14,7 @@ const MAX_STILLS = 2;            // ... for each detection
 const NO_STILLS = ["door", "window", "sound"];   // a door that stays open shows nothing new
 const KINDS_SEEN = ["person", "animal", "vehicle"];
 const JOINS = ["person", "animal", "vehicle", "motion", "door", "window"];   // what someone who walks past sets off
+const SPREADS = ["smoke", "gas"];   // several detectors of one alarm that go off belong together, wherever they are
 const MAX_EVENTS = 200;
 
 const targets = x => [...new Set(strings(x).filter(t => /^notify\.[a-z0-9_]+$/.test(t)))];
@@ -142,10 +143,16 @@ function createDetectionVisits(deps) {
       if (fresh.has(d.entity)) fresh.get(d.entity).alarms.push(a.id); else fresh.set(d.entity, { d, alarms: [a.id] });
     }
     const added = [];   // the events that are new now
-    const follows = (v, d) => JOINS.includes(d.type) && t - v.started < JOIN_FOR_MS && v.events.some(e => JOINS.includes(e.type)
-      && join.near?.(e.zoneId, d.zoneId) && d.at - (NO_STILLS.includes(e.type) ? e.at : e.until || t) <= join.gapMs);
+    // The same zone within the quiet time, or a zone near it soon after.
+    const belongs = (v, d, ids) => {
+      const own = ids.some(id => v.alarms[id] && !quietFor(v, id));
+      if (!own && t - v.started >= JOIN_FOR_MS) return false;
+      return v.events.some(e => (e.zoneId === d.zoneId && d.at - (e.until || t) < Math.max(...e.alarms.map(id => byId.get(id).gapMs)))
+        || (JOINS.includes(d.type) && JOINS.includes(e.type) && join.near?.(e.zoneId, d.zoneId) && d.at - (NO_STILLS.includes(e.type) ? e.at : e.until || t) <= join.gapMs)
+        || (own && SPREADS.includes(d.type) && SPREADS.includes(e.type)));
+    };
     for (const { d, alarms: ids } of [...fresh.values()].sort((a, b) => a.d.at - b.d.at)) {
-      const mine = visits.filter(v => ids.some(id => v.alarms[id] && !quietFor(v, id)) || follows(v, d));
+      const mine = visits.filter(v => belongs(v, d, ids));
       let v = mine[0];
       if (!v) visits.push(v = { id: `${t}-${++lastId}`, name: "", started: t, lastSeen: t, part: false, alarms: {}, tags: {}, events: [] });
       for (const other of mine.slice(1)) { mergeInto(v, other); merged.push({ id: other.id, into: v.id }); }

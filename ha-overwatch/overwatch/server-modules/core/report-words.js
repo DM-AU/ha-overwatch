@@ -1,4 +1,5 @@
-/* HA Overwatch server: the words and colours that every report uses for what was detected and for the state of alarms and zones.
+/* HA Overwatch server: the words and colours that every report uses for what was detected and for the state of alarms and zones,
+ * and the short time in its name.
  * In one place, so that they are the same everywhere and easy to change. No I/O. */
 
 // What was detected. Red and green are not used: they say detected and cleared, or that an alarm was triggered.
@@ -21,4 +22,18 @@ function labelOf(row) {
 }
 const labelHtml = ({ word, colour }) => `<span style="display:inline-block;background:${colour};color:#ffffff;border-radius:4px;padding:0 7px;font-size:13px;line-height:20px;font-weight:bold">${word}</span>`;
 
-module.exports = { KINDS, zoneWord, stateOf, labelOf, labelHtml };
+/* When it was, as short as it can be read, for subjects and file names: "8:34-8:47pm 25 Dec". The year is in the report itself.
+ * to: null when there is no end (yet). */
+function shortWhen(from, to, { timeZone, locale = "en" } = {}) {
+  const clock = new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit" }), date = new Intl.DateTimeFormat(locale, { timeZone, day: "numeric", month: "short" });
+  const parts = ms => {
+    const all = clock.formatToParts(ms), half = all.at(-1).type === "dayPeriod" ? all.pop().value.replace(/[\s.]/g, "").toLowerCase() : "";
+    return { time: all.map(p => p.value).join("").trim(), half, day: date.format(ms) };
+  };
+  const a = parts(from), b = parts(to || from), end = `${b.time}${b.half} ${b.day}`, start = `${a.time}${a.half}`;
+  if (a.day !== b.day) return `${start} ${a.day} - ${end}`;
+  if (start === b.time + b.half) return end;
+  return `${a.half === b.half ? a.time : start}-${end}`;
+}
+
+module.exports = { KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen };

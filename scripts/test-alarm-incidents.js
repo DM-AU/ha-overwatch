@@ -50,7 +50,7 @@ const kinds = i => i.events.map(e => e.kind);
   i.events.find(e => e.kind === "disarmed").by = "by <Sam> on Tablet";
   i.open = ["Side <door>"];
   const m = buildIncidentEmail(i, { timeZone: "UTC", locale: "en-AU" });
-  assert(/^Alarm Report: Night, 2:14\sam 14 March$/i.test(m.subject), m.subject);
+  assert(/^Alarm Report: Night, 2:14am 14 Mar$/.test(m.subject), m.subject);
   assert(!/went off|set off/i.test(m.text), m.text);
   assert.deepStrictEqual(m.report.facts.map(f => f[0]), ["Zone", "Triggered by", "Time", "Alarm status", "Duration", "Sirens"]);
   assert(m.html.includes("Side &#60;door&#62;") && m.html.includes("by &#60;Sam&#62;") && !m.html.includes("<Sam>"), "names are escaped");
