@@ -33,6 +33,7 @@ const KIND_NAMES = { person: "Person", vehicle: "Vehicle", animal: "Animal", mot
 
 const state = id => (S.serverHaStates || {})[id];
 const works = id => !!state(id) && state(id).state !== "unavailable";
+const streams = id => { const f = state(id)?.attributes?.supported_features; return f === undefined || (Number(f) & 2) !== 0; };   // live video, not only still pictures
 const nameOf = d => d.name_by_user || d.name || d.id;
 const words = id => `${id.split(".")[1].replace(/_/g, " ")} ${state(id)?.attributes?.friendly_name || ""}`.toLowerCase();
 const uniq = a => [...new Set(a)];
@@ -135,7 +136,7 @@ function cameraSuggestions(zones = S.loadZones()) {
     if (!at.length) continue;
     groups.push({
       key: group.map(c => c.id).sort().join("|"), merge: merges[0]?.id || "", zone_ids: at.map(z => z.id),
-      why: why.has("moments") ? "Both report the same things at the same moments, within a second of each other." : "They have the same serial number or network address.",
+      why: why.has("moments") ? "They report the same things at the same moments, within a second or so of each other." : "They have the same serial number or network address.",
       plan: draft(group, zones, merges[0]),
     });
   }
@@ -169,7 +170,8 @@ function draft(group, zones, merge, choice = {}) {
   const platforms = uniq(copies.map(c => c.platform));
   const live = platforms.filter(p => copies.some(c => c.platform === p && alive(c)));
   const inUse = p => copies.some(c => c.platform === p && c.cameras.some(id => used.has(id)));
-  const video = platforms.includes(choice.video) ? choice.video : RECORDERS.find(p => live.includes(p)) || live.find(inUse) || live[0] || platforms[0];
+  const plays = live.filter(p => copies.some(c => c.platform === p && c.cameras.some(id => works(id) && streams(id)))), good = plays.length ? plays : live;
+  const video = platforms.includes(choice.video) ? choice.video : RECORDERS.find(p => good.includes(p)) || good.find(inUse) || good[0] || platforms[0];
 
   // What each integration can show: one picture for each of its devices, or for each lens.
   const wideFirst = (a, b) => a.lens.localeCompare(b.lens);   // "wide", "zoom"
@@ -178,19 +180,26 @@ function draft(group, zones, merge, choice = {}) {
     if (own.length > 1) return own.map(c => ({ camera: best(c.cameras), lens: lens(c.name.toLowerCase()), device: c })).sort(wideFirst);
     return uniq(own[0].cameras.map(id => lens(words(id)))).map(l => ({ camera: best(own[0].cameras.filter(id => lens(words(id)) === l)), lens: l, device: own[0] })).sort(wideFirst);
   };
-  const views = shows(video), others = platforms.filter(p => p !== video).flatMap(shows);
+  // A lens that was left out, because it stays a camera of its own, is not a view here either.
+  const without = (choice.without || []).filter(id => !group.some(c => c.id === id)), out = without.map(id => cameraDevices().get(id)).filter(Boolean);
+  const lensOf = c => lens(c.name.toLowerCase()), gone = new Set(out.filter(x => !copies.some(c => c.platform === x.platform && lensOf(c) === lensOf(x))).map(lensOf));
+  const kept = list => list.some(v => !gone.has(v.lens)) ? list.filter(v => !gone.has(v.lens)) : list;
+  const views = kept(shows(video)), others = platforms.filter(p => p !== video).flatMap(p => kept(shows(p)));
   const common = group => { let n = 0; const all = group.map(v => v.device.name.split(/\s+/)); while (all.every(w => w.length > n && w[n] === all[0][n])) n++; return n; };
+  const trim = text => text.replace(/[\s,:–-]+$/, "");   // "Yard - Main" and "Yard - Zoom" are "Yard"
   const shared = views.length > 1 && new Set(views.map(v => v.device)).size > 1 ? common(views) : 0;
   const label = v => views.length < 2 ? "" : shared && v.device.name.split(/\s+/).slice(shared).join(" ") || (v.lens === "zoom" ? "Zoom" : "Main");
   const cameras = {};
   const viewFor = l => Math.max(0, views.findIndex(v => v.lens === l));
+  const leftOut = new Set(platforms.flatMap(p => { const all = shows(p), some = kept(all); return all.filter(v => !some.includes(v)).flatMap(v => v.device.cameras.filter(id => lens(words(id)) === v.lens)); }));
   for (const c of group) for (const id of c.cameras) {
+    if (leftOut.has(id)) continue;
     const own = views.findIndex(v => v.camera === id), byDevice = views.length > 1 ? views.findIndex(v => v.device === c) : -1;
     cameras[id] = own >= 0 ? own : views.length < 2 ? 0 : byDevice >= 0 && shared ? byDevice : viewFor(lens(`${words(id)} ${shared ? c.name.toLowerCase() : ""}`));
   }
   const made = views.map((v, i) => ({ camera: v.camera, label: label(v), backup: best(others.filter(o => o.lens === v.lens).map(o => o.camera)) || best(others.map(o => o.camera)) || "" }));
 
-  const lows = copies.flatMap(c => c.cameras).filter(id => !made.some(v => v.camera === id) && works(id));
+  const lows = copies.flatMap(c => c.cameras).filter(id => !made.some(v => v.camera === id) && !leftOut.has(id) && works(id));
   const lowNow = lowResFile.load() || {};
   const bestLow = i => { const mine = lows.filter(id => cameras[id] === i && isLow(id)); return mine.includes(lowNow[made[i].camera]) ? lowNow[made[i].camera] : mine.find(id => views[i].device.cameras.includes(id)) || mine[0] || ""; };
   const low = made.map((_, i) => i === 0 && choice.low !== undefined ? choice.low : bestLow(i));
@@ -213,8 +222,8 @@ function draft(group, zones, merge, choice = {}) {
   const controls = copies.flatMap(c => c.entries.filter(e => /^(light|siren)\./.test(e.entity_id) && !e.hidden_by && used.has(e.entity_id)).map(e => ({ name: ownName(e, c), source: cameraSource(c.platform) })));
   const from = platforms.includes(choice.source) ? choice.source : "both";
   return {
-    name: String(choice.name || "").trim().slice(0, 80) || merge?.name || (shared ? views[0].device.name.split(/\s+/).slice(0, shared).join(" ") : views[0].device.name),
-    views: made, cameras, video, source: from, low, sensors: groups, controls,
+    name: String(choice.name || "").trim().slice(0, 80) || merge?.name || (shared && trim(views[0].device.name.split(/\s+/).slice(0, shared).join(" ")) || views[0].device.name),
+    views: made, cameras, video, source: from, without, low, sensors: groups, controls,
     platforms: platforms.map(p => ({ id: p, name: cameraSource(p) })),
     lows: lows.map(id => { const c = copies.find(x => x.cameras.includes(id)); return { id, name: `${cameraSource(c.platform)}, ${ownName({ entity_id: id, original_name: c.entries.find(e => e.entity_id === id).original_name }, c)}` }; }),
     copies: group.map(c => ({ device: c.id, name: c.name, platform: c.platform, source: cameraSource(c.platform), camera: best(c.cameras), used: !unused.includes(c.id), offline: !alive(c) })),
@@ -222,7 +231,7 @@ function draft(group, zones, merge, choice = {}) {
 }
 
 const touchedBy = (plan, group) => new Set([
-  ...Object.keys(plan.cameras), ...plan.sensors.flatMap(g => g.ids),
+  ...group.flatMap(c => c.cameras), ...plan.sensors.flatMap(g => g.ids),
   // All of a leftover: its detections, lights and sirens would only be in fault.
   ...plan.copies.filter(c => !c.used).flatMap(c => group.find(x => x.id === c.device).entries.map(e => e.entity_id)),
 ]);
@@ -278,7 +287,8 @@ function merge(devices, choice, old) {
   const saved = { id: old?.id || `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, ...rest, sensors: sensors.map(({ on, ...g }) => g), touched: [...touched], before, lowBefore, checked: true };
   S.saveCameraMerges([...S.cameraMerges.all.filter(m => m.id !== saved.id), saved]);
   const pairs = group.flatMap((a, i) => group.slice(i + 1).map(b => pairKey(a.id, b.id)));
-  seen().apart = seen().apart.filter(p => !pairs.includes(p));
+  const left = plan.without.flatMap(x => group.map(c => pairKey(x, c.id)));   // or it would be suggested to join
+  seen().apart = uniq([...seen().apart.filter(p => !pairs.includes(p)), ...left]);
   saveSeen();
   console.log(`[HA-Overwatch] Merged ${group.length} cameras into ${saved.name}`);
 }
@@ -330,8 +340,8 @@ function changeCameraMerges({ action, devices, merge: id, choice } = {}) {
   const old = id ? S.cameraMerges.all.find(m => m.id === id) : null;
   if (id && !old) throw new Error("That merged camera no longer exists");
   const list = uniq((Array.isArray(devices) ? devices : []).map(String)), all = uniq([...(old?.copies || []).map(c => c.device), ...list]);
-  const clean = c => { const { name, video, low, source, off, unused } = c && typeof c === "object" ? c : {}; const strings = v => Array.isArray(v) ? v.map(String) : undefined;
-    return { name, video, low: low === undefined || low === "" || /^camera\.[a-z0-9_]+$/.test(low) ? low : undefined, source, off: strings(off), unused: strings(unused) }; };
+  const clean = c => { const { name, video, low, source, off, unused, without } = c && typeof c === "object" ? c : {}; const strings = v => Array.isArray(v) ? v.map(String) : undefined;
+    return { name, video, low: low === undefined || low === "" || /^camera\.[a-z0-9_]+$/.test(low) ? low : undefined, source, off: strings(off), unused: strings(unused), without: strings(without) }; };
   // With another copy, which one is a leftover is worked out again: it may be the new one, or one it replaces.
   const chosen = old && asChosen(old);
   if (chosen && all.length > old.copies.length) delete chosen.unused;
@@ -349,7 +359,7 @@ function changeCameraMerges({ action, devices, merge: id, choice } = {}) {
   S.bumpDataVersion();
   return { merges: S.cameraMerges.all };
 }
-const asChosen = old => ({ name: old.name, video: old.video, source: old.source, unused: old.copies.filter(c => !c.used).map(c => c.device) });
+const asChosen = old => ({ name: old.name, video: old.video, source: old.source, without: old.without || [], unused: old.copies.filter(c => !c.used).map(c => c.device) });
 
 /* Versions 0.05.37.15 to .20 could take a leftover that joined later for a second view, which then showed the picture of the
  * first. Merges from then are looked at once. A lens of its own has a backup of its own, and one that went offline a moment

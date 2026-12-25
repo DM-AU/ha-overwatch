@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.25] - 2026-12-25
+## [0.05.37.26] - 2026-12-25
 ### Added
 - A detection report shows the status of each alarm that reported it, how it changed meanwhile, and where that alarm detected something. Other alarms that cover the zones are named too. Each line of the timeline and each stop of the path says which alarm it concerns (D-098).
 ### Changed
@@ -12,6 +12,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 - The pictures of the path are in the timeline as well, in detection reports and alarm reports.
 - Shorter names: "Detection Report: Person - Multiple Zones, 6:56 pm to 6:57 pm, 25 December 2026". The PDFs of all reports are named the same way.
 - When a camera gives no picture, the report names the camera whose picture is used and says where it is.
+
+## [0.05.37.25] - 2026-12-25
+### Fixed
+- A merged camera showed only still pictures when its chosen source has no live video in Home Assistant, as UniFi Protect does for some cameras of other brands. Live video, and pictures taken from it, now come from the other source. The camera's settings in the Zone Editor say so.
+### Added
+- "These look like one camera": with three or more cameras, untick any that is not the same. It stays separate and is not suggested again. When a camera has two lenses, the card says that both views stay.
+### Changed
+- "These look like one camera" suggests a source with live video first.
 
 ## [0.05.37.24] - 2026-12-25
 ### Fixed

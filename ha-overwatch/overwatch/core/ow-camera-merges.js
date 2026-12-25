@@ -17,6 +17,8 @@ const OW_CameraMerges = (merges, stateOf) => {
     for (const copy of merge.copies || []) devices.set(copy.device, merge);
   }
   const works = id => { const st = stateOf(id); return !!st && String(st.state).toLowerCase() !== 'unavailable'; };
+  // Home Assistant's camera feature flag 2 is live video. Not known: assume it has it.
+  const streams = id => { const f = stateOf(id)?.attributes?.supported_features; return f === undefined || f === null || (Number(f) & 2) !== 0; };
   const isOn = id => ['on', 'detected', 'motion', 'triggered'].includes(String(stateOf(id)?.state || '').toLowerCase());
 
   // The copies of a detection that count. now: false for what does not change with a copy going offline, such as automations.
@@ -52,6 +54,11 @@ const OW_CameraMerges = (merges, stateOf) => {
       const found = cameras.get(camera);
       if (!found || works(camera)) return camera;
       return [found.view.camera, found.view.backup].find(id => id && works(id)) || camera;
+    },
+    // The same for live video. Some integrations give Home Assistant only still pictures of a camera; then a copy with video plays.
+    live(camera) {
+      const now = this.working(camera), found = cameras.get(camera);
+      return !found || streams(now) ? now : [found.view.camera, found.view.backup].find(id => id && works(id) && streams(id)) || now;
     },
     nameOf(camera) {
       const found = cameras.get(camera);

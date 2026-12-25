@@ -137,6 +137,16 @@ assert.equal(S.cameraMerges.working("camera.porch_high"), "camera.porch_clear");
 assert.deepEqual(S.backupCameraIds("f", ["camera.porch_high"])[0], { id: "camera.porch_high", same: true });
 set("camera.porch_high", "idle");
 
+// Live video comes from the copy that has it, and such a copy is suggested first.
+const features = (e, n) => { states[e] = { ...states[e], attributes: { ...states[e].attributes, supported_features: n } }; };
+features("camera.porch_high", 0); features("camera.porch_low", 0); features("camera.porch_clear", 2);
+assert.deepEqual([S.cameraMerges.live("camera.porch_high"), S.cameraMerges.working("camera.porch_high"), S.cameraMerges.live("camera.shed")], ["camera.porch_clear", "camera.porch_high", "camera.shed"]);
+assert.equal(S.changeCameraMerges({ action: "plan", devices: ["nvr", "own"] }).plan.video, "reolink");
+set("camera.porch_clear", "unavailable");
+assert.equal(S.cameraMerges.live("camera.porch_high"), "camera.porch_high", "still pictures are better than none");
+set("camera.porch_clear", "idle");
+features("camera.porch_high", 2); features("camera.porch_low", 2);
+
 // Automations start once for both, and only name what was chosen.
 const two = ["binary_sensor.porch_person", "binary_sensor.porch_own_person"];
 let made = scopes.stateTriggers([...two, "binary_sensor.shed_person"], "on", "00:00:05");
@@ -206,5 +216,20 @@ assert.equal(joined().views.length, 2, "a lens that is offline is not a leftover
 set("camera.yard_zoom", "idle");
 S.changeCameraMerges({ action: "separate", merge: m.id });
 assert.deepEqual(sorted(lists("y")), sorted(S.zoneFileLists(yard)));
+// The zoom lens is left out: it stays a camera of its own, also where the other integration has both lenses in one device.
+for (const video of ["unifiprotect", "reolink"]) {
+  S.changeCameraMerges({ action: "merge", devices: ["yard", "yardmain"], choice: { without: ["yardzoom"], video } });
+  assert.deepEqual(joined().views.map(v => [v.camera, v.backup]), [video === "reolink" ? ["camera.yard_clear_lens_0", "camera.yard_main"] : ["camera.yard_main", "camera.yard_clear_lens_0"]]);
+  assert.equal(S.cameraMerges.ofCamera("camera.yard_zoom"), undefined);
+  assert.equal(S.cameraMerges.ofCamera("camera.yard_clear_lens_1"), undefined);
+  assert.deepEqual(lists("y").cameras.length, 1);
+  assert.ok(S.coveredByMerges().includes("camera.yard_clear_lens_1") && !S.coveredByMerges().includes("camera.yard_zoom"));
+  S.changeCameraMerges({ action: "change", merge: joined().id, choice: { name: "Garden" } });
+  assert.equal(joined().views.length, 1, "still left out after a change");
+  S.changeCameraMerges({ action: "separate", merge: joined().id });
+}
+devices.find(d => d.id === "yardmain").name = "Yard - Main"; devices.find(d => d.id === "yardzoom").name = "Yard - Zoom";
+S.haRegistry = { ...S.haRegistry, entities: [...entities] };
+assert.equal(S.changeCameraMerges({ action: "plan", devices: ["yard", "yardmain", "yardzoom"] }).plan.name, "Yard");
 fs.rmSync(tmp, { recursive: true });
 console.log("Camera merge tests passed");

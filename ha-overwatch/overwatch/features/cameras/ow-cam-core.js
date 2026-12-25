@@ -210,9 +210,9 @@ function camStreamUrl(entityId) {
 /* ── Tile entity resolution ──────────────────────────────────── */
 function tileEntityFor(id) { return streamEntityFor(lowOrHighFor(id)); }
 
-/* A camera merged from several integrations (D-091): its other copy takes over while the chosen one is offline.
+/* A camera merged from several integrations (D-091): its other copy takes over while the chosen one is offline or has no live video.
  * viewOf: the camera that is shown for it, when somebody pinned another copy. */
-function streamEntityFor(id) { return window.OW?.cameraMerges?.working(id) || id; }
+function streamEntityFor(id) { return window.OW?.cameraMerges?.live(id) || id; }
 function viewOf(id) { return window.OW?.cameraMerges?.ofCamera(id)?.view.camera || id; }
 
 function lowOrHighFor(highResId) {
