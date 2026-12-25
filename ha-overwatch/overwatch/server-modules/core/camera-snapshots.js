@@ -94,6 +94,12 @@ function startSnapshotJobs() {
   while (S.snapshotQueue.length && S.snapshotActiveFetches < most) S.snapshotQueue.shift()();
 }
 
+// For the Daily Report. One that is in fault, or while Home Assistant is away, says nothing about the camera.
+function noteCamera(entity, error, forReport = false) {
+  const state = S.serverHaStates?.[entity]?.state;
+  if (S.haListenerConnected && state && state !== "unavailable") S.appHealth?.camera(entity, error, forReport);
+}
+
 // A still picture for a report or an alert, ahead of the dashboards. Two that want it from one camera at once share the request.
 const reportFetches = new Map();
 function fetchReportStill(entity, size) {
@@ -101,7 +107,7 @@ function fetchReportStill(entity, size) {
   if (!reportFetches.has(key)) {
     const askedAt = Date.now();
     S.snapshotReportFetches++;
-    reportFetches.set(key, fetchSnapshotFromHA(entity, size, { timeoutMs: REPORT_TIMEOUT_MS }).then(r => ({ ...r, askedAt })).finally(() => {
+    reportFetches.set(key, fetchSnapshotFromHA(entity, size, { timeoutMs: REPORT_TIMEOUT_MS }).then(r => { noteCamera(entity, "", true); return { ...r, askedAt }; }, e => { noteCamera(entity, e.message, true); throw e; }).finally(() => {
       reportFetches.delete(key);
       S.snapshotReportFetches--;
       startSnapshotJobs();
@@ -202,8 +208,9 @@ function fetchSnapshotFromHA(entity, size = null, from = null) {
 function refreshSnapshotSingleFlight(entity) {
   if (S.cameraSnapshotInflight.has(entity)) return S.cameraSnapshotInflight.get(entity);
   const p = fetchSnapshotFromHA(entity)
-    .then(entry => { S.cameraSnapshotCache.set(entity, entry); S.cameraBackoff.delete(entity); return entry; })
+    .then(entry => { noteCamera(entity, ""); S.cameraSnapshotCache.set(entity, entry); S.cameraBackoff.delete(entity); return entry; })
     .catch(e => {
+      noteCamera(entity, e.message);
       const status = e.statusCode || 0;
       const backoffMs = status === 429 ? CAMERA_429_BACKOFF_MS : CAMERA_ERROR_BACKOFF_MS;
       S.cameraBackoff.set(entity, { until: Date.now() + backoffMs, reason: e.message, lastStatus: status });

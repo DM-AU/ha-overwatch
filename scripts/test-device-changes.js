@@ -161,6 +161,10 @@ S.haRegistry = R; S.loadZones = () => Z; S.loadPins = () => [];
 S.mailOptions = async () => ({ timeZone: "Australia/Brisbane", locale: "en-AU" });
 S.overwatchPage = async () => "/app/x_ha_overwatch";
 S.haWebAddress = async () => ({ base: "https://ha.example", outside: true });
+let health = { off: [], away: [], notes: [], cameras: {} }, alarms = [];
+S.loadAlarms = () => alarms; S.historyMissed = () => []; S.appHealth = { since: () => health }; S.automationProblems = { list: () => [] };
+S.unloadedAutomations = async () => []; S.notifyTargetName = x => x; S.isPlainMessageTarget = () => false;
+S._haApiRequest = async (_, url) => ({ body: JSON.stringify(url === "/api/config" ? { state: "RUNNING" } : [{ domain: "notify", services: { here: {} } }]) });
 let sent, email = true;
 S.isEmailTarget = () => email;
 S.sendHaMessage = async (to, m) => { sent = m; };
@@ -204,6 +208,16 @@ S.historyDaily = x => noted.push(x);
   S.loadZones = () => [Z[1]];
   require("fs").writeFileSync(file, JSON.stringify({ ...read(), flagged: [] }));
   assert.strictEqual((await S.sendDeviceChangesEmail()).sent, false);
+
+  // Only a problem: a report, with each kind under its own heading (D-103).
+  alarms = [{ id: "y", name: "Yard <1>", trigger_filters: {}, alert: { targets: ["notify.here", "notify.gone"] } }];
+  health = { ...health, notes: [{ kind: "crash", key: "server", name: "", error: "boom", times: [Date.now(), Date.now()] }] };
+  assert.strictEqual((await S.sendDeviceChangesEmail()).sent, true);
+  assert.ok(sent.html.includes("Alarms 1, Overwatch 1") && sent.html.includes("notify.gone can&#39;t get messages") && sent.html.includes("Yard &#60;1&#62; alarm") && sent.html.includes(">2 times<"), sent.html);
+  assert.ok(sent.text.includes("Problems (2):\nAlarms:\n- notify.gone") && !sent.html.includes(">Automations<"), sent.text);
+  // A part that cannot be read is said, not hidden.
+  S.historyMissed = () => { throw new Error("broken"); };
+  await S.sendDeviceChangesEmail(); assert.ok(sent.html.includes("Problems could not be looked up"));
 
   require("fs").rmSync(tmp, { recursive: true, force: true });
   console.log("device changes tests passed");

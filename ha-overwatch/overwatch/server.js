@@ -153,6 +153,7 @@ S.getHAConfig = getHAConfig;
 /* ─── THE REST OF THE SERVER (server-modules/core/) ─────────────────── */
 // Loaded in this order; each part runs as if it followed on in this file.
 // Names used by more than one part live on S (server-modules/core/shared.js).
+require("./server-modules/core/app-health-watch");
 require("./server-modules/core/zones-pins-floors");
 require("./server-modules/core/alarm-state");
 require("./server-modules/core/ha-registry-states");

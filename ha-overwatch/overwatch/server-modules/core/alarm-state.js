@@ -178,7 +178,7 @@ S.alarmWatchers = [];
 function tellAlarmWatchers(rows, zoneOn) {
   for (const fn of S.alarmWatchers) {
     try { fn(rows, zoneOn); }
-    catch (e) { console.error("[HA-Overwatch] Alarm watcher failed:", e); }
+    catch (e) { console.error("[HA-Overwatch] Alarm watcher failed:", e); S.noteProblem?.("check", "alarms", { error: e.message }); }
   }
 }
 
@@ -356,7 +356,7 @@ let _checkTimer = null;
 
 function checkAlarmTriggers() {
   try { buildAlarmTriggeredState(); }
-  catch (e) { console.error("[HA-Overwatch] Alarm trigger check failed:", e.message); }
+  catch (e) { console.error("[HA-Overwatch] Alarm trigger check failed:", e.message); S.noteProblem?.("check", "alarms", { error: e.message }); }
 }
 
 // Every dashboard asks for this every few seconds, so an answer is shared for a moment.

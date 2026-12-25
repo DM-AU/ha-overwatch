@@ -14,13 +14,15 @@
  *   - every dashboard's event log (Devices category), via /ow/device-changes and the health check,
  *   - an optional HA notification (persistent_notification, one card replaced on each change),
  *   - the daily report, an email at a set time through an HA notify entity or action (ha-email.js), on days with changes
- *     or while something is unavailable or needs action. device-email.js writes it; what is not an email account gets
+ *     or problems (report-problems.js, D-103), or while something is unavailable or needs action. device-email.js writes it; what is not an email account gets
  *     the editable text. The subject is editable for both.
  */
 const fs   = require("fs");
 const path = require("path");
 const S = require("./shared");
 const { buildDeviceEmail } = require("./device-email");
+const { collectProblems, AREAS } = require("./report-problems");
+const pauseEditor = require("../../features/alarms/ow-alarm-pause-editor");
 const { HA_AREA_FILTERS } = require("../../core/ow-ha-filters")(entityId => (S.serverHaStates || {})[entityId]);
 
 S.deviceChangesOnRegistry = deviceChangesOnRegistry;
@@ -45,11 +47,12 @@ const DEFAULT_SETTINGS = {
   email_service: "",            // a notify entity or action; empty = no email
   email_time: "08:00",          // local time (HA's time zone)
   email_subject: "HA Overwatch: daily report for {date}",
-  email_body: "Needs action ({action_count}):\n{needs_action}\n\nIn fault now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
+  email_body: "Problems ({problem_count}):\n{problems}\n\nNeeds action ({action_count}):\n{needs_action}\n\nIn fault now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
 };
 // Earlier defaults: a saved copy of one is upgraded.
 const OLD_SUBJECTS = ["HA Overwatch: device changes for {date}"];
 const OLD_BODIES = [
+  "Needs action ({action_count}):\n{needs_action}\n\nIn fault now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
   "Needs action ({action_count}):\n{needs_action}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
   "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n",
   "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n",
@@ -377,7 +380,36 @@ function _actionText(c) {
   return c.kind === "needs_decision" ? `${c.zone}: ${c.name}: ${c.reason}. Move it, remove it or keep it.` : `${c.zone}: ${c.name} is waiting. Add it or ignore it.`;
 }
 
-function renderDeviceChangesTemplate(tpl, changes, date, unavailable = [], { actions = [], unlinked = [] } = {}) {
+/* The problems of the last day with alarms, automations and Overwatch itself (report-problems.js). One part that cannot be
+ * read must not stop the report. */
+async function reportProblems({ timeZone, locale }, today) {
+  const from = Date.now() - 86400000, reg = S.haRegistry, states = S.serverHaStates || {};
+  const attempt = async (work, instead) => { try { return await work(); } catch (e) { console.warn("[HA-Overwatch] Daily report: part of the problems could not be read:", e.message); return instead; } };
+  const clock = new Intl.DateTimeFormat(locale, { timeZone, weekday: "long", hour: "numeric", minute: "2-digit" });
+  const nameOf = id => states[id]?.attributes?.friendly_name || id;
+  // While Home Assistant is still starting, not everything is there yet: then nothing is said to be missing.
+  const running = await attempt(async () => JSON.parse((await S._haApiRequest("GET", "/api/config")).body).state === "RUNNING", false);
+  const services = running && await attempt(async () => Object.keys(JSON.parse((await S._haApiRequest("GET", "/api/services")).body).find(d => d.domain === "notify")?.services || {}), null);
+  return attempt(async () => collectProblems({
+    time: ms => clock.format(ms), nameOf, nameOfTarget: S.notifyTargetName,
+    alarms: S.loadAlarms(), missed: S.historyMissed(from, today), health: S.appHealth.since(from),
+    automations: S.automationProblems.list().filter(p => Date.parse(p.last_at) >= from),
+    unloaded: running ? await attempt(() => S.unloadedAutomations(), []) : [],
+    known: target => (services ? services.includes(target.slice("notify.".length)) || S.isPlainMessageTarget(target) : null),
+    pauseProblems: alarm => pauseEditor.problems(alarm, states),
+    broken: id => running && (!states[id] || states[id].state === "unavailable"),
+    cameraName: id => (states[id] && states[id].state !== "unavailable" ? nameOf(id) : null),
+    cameraPath: id => _entityPath(reg, id),
+  }), [{ area: "app", tone: "warn", count: 1, path: "", title: "Problems could not be looked up", text: "This report may miss problems with alarms and automations.", fix: "Look in the add-on's log in Home Assistant under Settings, Apps, HA Overwatch, Log." }]);
+}
+
+function _problemsText(problems) {
+  if (!problems.length) return "- none";
+  return Object.entries(AREAS).map(([area, title]) => [title, problems.filter(p => p.area === area)]).filter(([, own]) => own.length)
+    .map(([title, own]) => `${title}:\n${own.map(p => `- ${p.title}${p.count > 1 ? ` (${p.count} times)` : ""}. ${p.text} ${p.fix}`).join("\n")}`).join("\n\n");
+}
+
+function renderDeviceChangesTemplate(tpl, changes, date, unavailable = [], { actions = [], unlinked = [], problems = [] } = {}) {
   const list = kind => {
     const items = changes.filter(c => c.kind === kind).map(c => `- ${c.text || _describe(c)}`);
     return items.length ? items.join("\n") : "- none";
@@ -390,10 +422,12 @@ function renderDeviceChangesTemplate(tpl, changes, date, unavailable = [], { act
     unavailable: _unavailableByZone(unavailable),
     action_count: String(actions.length),
     needs_action: actions.map(c => `- ${_actionText(c)}`).join("\n") || "- none",
+    problem_count: String(problems.length),
+    problems: _problemsText(problems),
     unlinked_count: String(unlinked.length),
     unlinked_zones: unlinked.map(z => `- ${z.name}: ${z.devices} device${z.devices === 1 ? "" : "s"}`).join("\n") || "- none",
   };
-  return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all|unavailable_count|unavailable|action_count|needs_action|unlinked_count|unlinked_zones)\}/g, (_, k) => values[k]);
+  return String(tpl || "").replace(/\{(date|count|joined|new_zones|left|needs_decision|all|unavailable_count|unavailable|action_count|needs_action|problem_count|problems|unlinked_count|unlinked_zones)\}/g, (_, k) => values[k]);
 }
 S.renderDeviceChangesTemplate = renderDeviceChangesTemplate;
 S.haTimeZone = _timeZone;
@@ -406,14 +440,15 @@ async function sendDeviceChangesEmail({ test = false } = {}) {
   const st = loadDeviceChanges();
   const report = collectReport(st, S.haRegistry, S.loadZones(), S.loadPins("door_pins"), unavailableZoneDevices(), S.deviceInbox());
   const { changes, actions, unavailable } = report;
-  if (!changes.length && !unavailable.length && !actions.length && !test) return { sent: false, reason: "nothing to report" };
   const now = new Date();
   const { timeZone, locale } = await S.mailOptions();
   const date = _localParts(now, timeZone).date;
+  const problems = report.problems = await reportProblems({ timeZone, locale }, date);
+  if (!changes.length && !unavailable.length && !actions.length && !problems.length && !test) return { sent: false, reason: "nothing to report" };
   const fill = tpl => renderDeviceChangesTemplate(tpl, changes, date, unavailable, report);
   const message = { subject: (test ? "[Test] " : "") + fill(settings.email_subject), text: fill(settings.email_body) };
   if (S.isEmailTarget(settings.email_service)) message.html = buildDeviceEmail({ ...report, ...await _links(), test, now, timeZone, locale });
-  const note = error => { if (!test) S.historyDaily({ day: date, target: settings.email_service, text: message.text, error, what: `${changes.length} changed, ${unavailable.length} in fault, ${actions.length} to sort out` }); };
+  const note = error => { if (!test) S.historyDaily({ day: date, target: settings.email_service, text: message.text, error, what: `${problems.length} problem${problems.length === 1 ? "" : "s"}, ${changes.length} changed, ${unavailable.length} in fault, ${actions.length} to sort out` }); };
   try { await S.sendHaMessage(settings.email_service, message); }
   catch (e) { note(e.message); throw e; }
   note("");

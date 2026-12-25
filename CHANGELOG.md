@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.33] - 2026-12-25
+### Added
+- The Daily Report starts with Problems: what went wrong in the last day with your alarms, your automations and Overwatch itself. Each problem is listed once, with how often it happened and what you can do about it (D-103).
+  - Alarms: an alert or report that could not be sent, actions that failed, a siren that could not be silenced, someone to notify who is no longer in Home Assistant, a report that nobody gets, and a pause that cannot work.
+  - Automations: steps that really failed, and automations that Home Assistant can't use. A run that stopped at a condition is not a problem.
+  - Overwatch: errors that stopped it, time that it or Home Assistant did not run, a connection that keeps dropping, files it could not save, and cameras that often give no picture.
+- Without problems there is no such list. The report is also sent on a day with only problems.
+- `{problems}` and `{problem_count}` for the text that phones and other targets get.
+### Changed
+- In the Automation Editor's problems, an alarm's own actions are named after the alarm.
+
 ## [0.05.37.32] - 2026-12-26
 ### Fixed
 - "Pause when someone goes out" offered sensor groups as movement by their name, also when a group held only a door, so the alarm never paused. Now it looks at what is in the group: only its movement sensors count, never its doors. A group without any is no longer offered, and the editor says so when one is ticked.

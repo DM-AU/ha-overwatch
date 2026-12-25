@@ -14,6 +14,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] "Pause when someone goes out": movement at a chosen sensor and then a chosen door within a minute pauses the alarm; a sensor group with only doors in it is not offered as movement
 - [ ] A new device added to an HA area is included in alarms that select its parent, without a restart
 - [ ] Moving a device into or out of a zone's HA area shows in the event log (Devices) and in Settings > Zones > Device changes; with an email service set, Send test email arrives
+- [ ] Settings > Zones, Send test email: problems of the last day with alarms, automations and Overwatch are listed first, each once and true; without problems there is no list
 - [ ] In the Automation Editor, an Arm/Disarm action with an alarm ticked arms that alarm and its zones; an automation made before opens, saves and runs unchanged
 - [ ] Renaming an alarm updates its HA entities and generated automations, and leaves the owner's own automations untouched
 

@@ -3,6 +3,8 @@
  * incident report (incident-email.js): tables with inline styles, because mail programs ignore style sheets and most
  * layout. Names come from Home Assistant, so everything goes through esc(). */
 
+const { AREAS } = require("./report-problems");
+
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const BLUE = "#0b3d78";
 const MAX_ROWS = 120;   // Gmail cuts off an email over about 100 KB
@@ -38,7 +40,8 @@ function devicesByZone(unavailable) {
   return [...zones].sort((a, b) => cmp(a[0], b[0])).map(([zone, devices]) => ({ zone, devices: [...devices.values()].sort((a, b) => cmp(a.name, b.name)) }));
 }
 
-/* changes: since the last report, as recorded, each with an optional `path`, its page in Home Assistant. One that joined, and
+/* problems: from report-problems.js, with alarms, automations and Overwatch itself
+ * changes: since the last report, as recorded, each with an optional `path`, its page in Home Assistant. One that joined, and
  *          a new zone, has a `status` (see joinedStatus in device-changes.js)
  * actions: the devices to sort out, from device-inbox.js: kind "waiting" with `what` it is, or "needs_decision" with the reason
  * unlinked: [{ name, devices: how many }], the zones without an area in Home Assistant, of `zoneCount` zones
@@ -46,7 +49,7 @@ function devicesByZone(unavailable) {
  *              report, "" for the first time, undefined when not known
  * base: address of Home Assistant for the links, "" for none. overwatch: path of the dashboard in Home Assistant.
  * linkNote: why there are no links, or where they do not work */
-function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlinked = [], zoneCount = 0, base = "", overwatch = "", linkNote = "", test = false, now = new Date(), timeZone = "UTC", locale = "en" }) {
+function buildDeviceEmail({ problems = [], changes = [], actions = [], unavailable = [], unlinked = [], zoneCount = 0, base = "", overwatch = "", linkNote = "", test = false, now = new Date(), timeZone = "UTC", locale = "en" }) {
   const day = new Intl.DateTimeFormat(locale, { timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
   const short = iso => new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00Z`));
   const of = kind => changes.filter(c => c.kind === kind);
@@ -64,7 +67,7 @@ function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlink
   const row = (tone, name, path, detail, badge = "") => {
     if (room-- <= 0) { hidden++; return ""; }
     const { back, bar } = TONES[tone];
-    return `<tr><td bgcolor="${back}" style="${FONT}border-left:4px solid ${bar};background:${back};padding:10px 12px;font-size:16px;line-height:22px;color:#17191c">${link(name, path)}${badge ? ` <span style="font-size:13px;font-weight:bold;color:#8f1018">${esc(badge)}</span>` : ""}<div style="font-size:14px;line-height:20px;color:#454a50">${esc(detail)}</div></td></tr><tr><td style="height:3px;font-size:0;line-height:0"></td></tr>`;
+    return `<tr><td bgcolor="${back}" style="${FONT}border-left:4px solid ${bar};background:${back};padding:10px 12px;font-size:16px;line-height:22px;color:#17191c">${link(name, path)}${badge ? ` <span style="font-size:13px;font-weight:bold;color:#8f1018">${esc(badge)}</span>` : ""}<div style="font-size:14px;line-height:20px;color:#454a50">${[].concat(detail).map(esc).join("<br>")}</div></td></tr><tr><td style="height:3px;font-size:0;line-height:0"></td></tr>`;
   };
   const zoneRow = name => `<tr><td style="${FONT}padding:10px 0 6px;font-size:15px;line-height:20px;font-weight:bold;color:${BLUE}">${esc(name)}</td></tr>`;
   const section = (title, note, rows) => rows ? `<tr><td style="padding:18px 24px 6px"><h2 style="${FONT}margin:0 0 ${note ? 4 : 10}px;font-size:20px;line-height:26px;color:#17191c">${esc(title)}</h2>${note ? `<p style="${FONT}margin:0 0 10px;font-size:14px;line-height:20px;color:#454a50">${esc(note)}</p>` : ""}${table(rows)}</td></tr>` : "";
@@ -81,6 +84,10 @@ function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlink
   const zoneLine = z => room-- <= 0 ? (hidden++, "") : `<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:15px;line-height:20px;color:#17191c">${esc(z.name)}</td><td align="right" style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:14px;line-height:20px;color:#454a50;white-space:nowrap">${z.devices ? count(z.devices, "device") : "No devices"}</td></tr>`;
   // What needs doing comes first. The rows are made in that order, so that the limit cuts the least important ones.
   const body = [
+    section("Problems", "From the last day, each one once.", Object.entries(AREAS).map(([area, title]) => {
+      const rows = problems.filter(p => p.area === area).map(p => row(p.tone, p.title, p.path, [p.text, p.fix], p.count > 1 ? `${p.count} times` : "")).join("");
+      return rows && zoneRow(title) + rows;
+    }).join("")),
     section("Needs action", "Open Devices to sort out in Overwatch. A device that waits is not watched: it cannot trigger an alarm until you add it.", simple(actions, "warn", toDo)),
     section("In fault now", "", zones.map(z => {
       const rows = z.devices.map(d => row("bad", d.name, d.path, describe(d), isNew(d) ? "New" : "")).join("");
@@ -94,12 +101,13 @@ function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlink
 
   const moves = [joined.length && `${joined.length} joined`, left.length && `${left.length} left`, newZones.length && count(newZones.length, "new zone")].filter(Boolean).join(", ");
   const facts = [
+    ["Problems", Object.entries(AREAS).map(([area, title]) => [title, problems.filter(p => p.area === area).length]).filter(([, n]) => n).map(([title, n]) => `${title} ${n}`).join(", ") || "None"],
     ["Needs action", actions.length ? count(actions.length, "item") : "None"],
     ["In fault", devices.size ? `${count(devices.size, "device")} in ${count(zones.length, "zone")}${fresh ? `, ${fresh} new` : ""}` : "None"],
     ["Changes", moves || "None"],
     ["Not linked", unlinked.length ? `${unlinked.length} of ${count(zoneCount, "zone")}` : ""],
   ].filter(([, v]) => v);
-  const summary = [devices.size ? `${count(devices.size, "device")} in fault` : "", actions.length ? `${count(actions.length, "item needs", "items need")} action` : ""].filter(Boolean).join(", ") || "Everything in your zones is available and up to date";
+  const summary = [problems.length ? count(problems.length, "problem") : "", devices.size ? `${count(devices.size, "device")} in fault` : "", actions.length ? `${count(actions.length, "item needs", "items need")} action` : ""].filter(Boolean).join(", ") || "No problems, and everything in your zones is available and up to date";
   const notes = [hidden ? `${count(hidden, "line")} more not shown, to keep this email small.` : "", linkNote].filter(Boolean).join(" ");
   const title = `${test ? "Test: " : ""}Daily Report`;
 

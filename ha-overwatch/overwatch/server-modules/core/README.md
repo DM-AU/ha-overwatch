@@ -64,6 +64,8 @@
 | `history.js` | The history of alarms and reports: what goes in, one entry for the page, sending a report again (D-092) |
 | `history-store.js` | The files of the history, by month. Knows nothing of alarms |
 | `device-email.js` | The Daily Report as HTML. No I/O |
+| `report-problems.js` | The problems in the Daily Report, in words, with what to do (D-103). No I/O |
+| `app-health.js`, `app-health-watch.js` | What went wrong with Overwatch itself, counted for the last two days (D-103); the second runs it and puts `noteProblem` on `S` |
 
 The `/ow/*` routes themselves are in `../routes/`.
 
