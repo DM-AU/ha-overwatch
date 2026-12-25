@@ -59,6 +59,15 @@ function client(url, extra = {}) {
   assert.strictEqual(ha.b.reject502, 0);
   console.log("ok   reconnects after 502 on upgrade");
 
+  // 1b. A long restart does not make it wait long: while HA answers 502 it keeps trying.
+  ha.b.reject502 = 6;
+  const slow = client(ha.url, { maxBackoffMs: 60000, minBackoffMs: 20, startingBackoffMs: 40 }), t0 = Date.now();
+  slow.c.start();
+  await until(() => slow.ready === 1);
+  assert.ok(Date.now() - t0 < 700, `took ${Date.now() - t0} ms`);
+  slow.c.stop();
+  console.log("ok   short waits while HA is starting");
+
   // 2. Pongs answered: stays connected, no extra logins.
   await wait(300);
   assert.strictEqual(t.ready, 1);

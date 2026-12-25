@@ -146,4 +146,12 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
 // The paper people have there.
 const paperFor = locale => (/-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4");
 
-module.exports = { incidentPdf, paperFor };
+// "Detection report 2026-01-05 10-30 Night.pdf": sorts by time, and is not the same for two alarms.
+function reportFileName(kind, at, timeZone, name, part) {
+  const when = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const get = type => when.find(p => p.type === type).value;
+  const words = String(name || "").replace(/[^\p{L}\p{N} _-]+/gu, " ").replace(/ +/g, " ").trim().slice(0, 60).trim();
+  return `${[kind, `${get("year")}-${get("month")}-${get("day")}`, `${get("hour")}-${get("minute")}`, words, part && "so far"].filter(Boolean).join(" ")}.pdf`;
+}
+
+module.exports = { incidentPdf, paperFor, reportFileName };

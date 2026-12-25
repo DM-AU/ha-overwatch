@@ -13,7 +13,7 @@ const { jsonFile } = require("./json-file");
 const { createAlarmIncidents } = require("./alarm-incidents");
 const { buildIncidentEmail } = require("./incident-email");
 const { firstPicture } = require("./first-picture");
-const { incidentPdf, paperFor } = require("./incident-pdf");
+const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 
 const FOLDER = "incidents";
 const RETRY_MIN = [1, 5, 15, 60];          // then every hour
@@ -262,10 +262,10 @@ async function compose(incident, { part = false, test = false, plain = false } =
   const linked = () => build(link ? "link" : "no_link", link, note);
   const left = room - fs.statSync(file.file).size;
   if (left < MIN_BODY_BYTES) { log(`The report is too big to attach: ${link ? "sent with a link" : "there is no link to it yet"}`); return linked(); }
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(incident.triggeredAt || incident.started));
+  const recs = Object.values(incident.alarms), names = (recs.some(r => r.triggered) ? recs.filter(r => r.triggered) : recs).map(r => r.name).join(" ");
   return {
     ...build(!test ? "attached" : link ? "test" : "test_no_link", test ? link : "", test ? note : "", Math.min(MAX_BODY_BYTES, left)),
-    files: [{ media_id: file.media_id, content_type: "application/pdf", filename: `Incident report ${day}.pdf` }],
+    files: [{ media_id: file.media_id, content_type: "application/pdf", filename: reportFileName("Incident report", incident.triggeredAt || incident.started, timeZone, names, part) }],
     simpler: () => (link ? build("link", link, note) : build("failed")),
   };
 }

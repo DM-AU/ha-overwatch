@@ -5,7 +5,7 @@ const path = require("path");
 const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
 const { cleanDetectionReports, limitsHold, createDetectionVisits, PART_MS } = require(path.join(core, "detection-visits"));
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require(path.join(core, "detection-email"));
-const { incidentPdf } = require(path.join(core, "incident-pdf"));
+const { incidentPdf, reportFileName } = require(path.join(core, "incident-pdf"));
 const { createDetectionPictures } = require(path.join(core, "detection-pictures"));
 const MIN = 60000;
 
@@ -76,8 +76,22 @@ sensors.dog.on = null; clock += 5 * MIN; assert.strictEqual(run().emails.length,
 reset(); turn("dog", true); run(); let shots = 0, parts = [];
 const start = clock;
 for (let i = 0; i < 40; i++) { clock += 30000; r = run(); shots += r.raw.pictures.length; parts.push(...r.raw.emails.map(e => [e.part, clock - start])); }
-assert.deepStrictEqual([shots, parts], [5, [[true, PART_MS]]]);
+assert.deepStrictEqual([shots, parts], [2, [[true, PART_MS]]]);
 turn("dog", false); run(); clock += 5 * MIN; assert.deepStrictEqual(run().emails, [["notify.e", false, "dog"]]);
+
+// The report's times are those of the detections, not of when they were noticed. A door that stays open is not photographed again.
+reset(); turn("dog", true); const seenAt = clock; clock += 8000; r = run();
+assert.deepStrictEqual([r.raw.pictures[0].first, r.raw.pictures[0].at, r.raw.pictures[0].alarms], [true, seenAt, ["a"]]);
+clock += 1000; turn("dog", false); const goneAt = clock; clock += 5000; run(); clock += 5 * MIN; r = run();
+assert.deepStrictEqual([r.raw.emails[0].started, r.raw.emails[0].ended], [seenAt, goneAt]);
+const withDoor = () => { const a = alarm("a"); a.active.forEach(d => { d.report = true; }); return a; };
+reset(); turn("door", true); assert.strictEqual(run(withDoor()).pictures, "door"); clock += 3 * MIN; assert.strictEqual(run(withDoor()).pictures, "");
+
+// A camera that reports an animal and a person at once: the person is named, also when only animals are reported.
+const both = () => { const a = alarm("a"); a.active.forEach(d => { if (d.entity === "car") Object.assign(d, { type: "person", report: false }); }); return a; };
+reset(); turn("car", true); clock += 5000; turn("dog", true); r = run(both());
+assert.deepStrictEqual(r.raw.alerts[0].events[0].also, [{ type: "person", name: "car", at: clock - 5000 }]);
+assert.strictEqual(detectionText(r.raw.alerts[0].events, "x").title, "Animal (perhaps a person) in yard");
 
 // Two alarms for one zone tell each person once; someone only one of them tells is still told.
 reset(); turn("dog", true);
@@ -88,23 +102,43 @@ reset(); turn("dog", true); assert.deepStrictEqual(run(alarm("a", { phones: ["no
 assert.deepStrictEqual(run(alarm("a", { phones: [], emails: [] })).emails, []); assert.strictEqual(visits.open().length, 0, "turned off: no more reports");
 
 // The words. Names are never HTML.
-const events = [{ key: "1", type: "animal", name: "Yard <cam>", zone: "Back & Yard", armed: false, at: clock, until: clock + 40000 }, { key: "2", type: "animal", name: "Path", zone: "Path", armed: true, at: clock + 50000, until: null }];
+const events = [{ key: "1", type: "animal", name: "Yard <cam>", zoneId: "y", zone: "Back & Yard", armed: false, at: clock, until: clock + 40000 }, { key: "2", type: "animal", name: "Path", zoneId: "p", zone: "Path", armed: true, at: clock + 50000, until: null }];
 assert.deepStrictEqual(detectionText([events[1], events[0]], "9:14 PM"), { title: "Animal in Path and Back & Yard", message: "Animal in Path (Armed) at 9:14 PM. Path. This is not an alarm." });
-const pic = (n, bytes) => ({ name: `c${n}`, at: clock + n, bytes, media_id: `m${n}`, content_type: "image/jpeg" });
-const report = { name: "Night", events, started: clock, ended: clock + 60000, part: false, pictures: { 1: [pic(1, 10), pic(2, 10)], 2: [pic(3, 10)] } };
+const pic = (n, bytes) => ({ name: `c${n}`, at: clock + n * 15000, bytes, media_id: `m${n}`, content_type: "image/jpeg" });
+const report = { name: "Night", events, started: clock, ended: clock + 60000, part: false, pictures: { 1: [pic(1, 10), pic(2, 10)], 2: [pic(4, 10)] } };
 const mail = buildDetectionEmail(report, { maxBytes: 20 });
-assert.strictEqual(mail.subject, "Detection Report: Animal in Back & Yard and Path");
-assert.deepStrictEqual(mail.pictures.map(p => p.media_id), ["m1", "m3"], "the first of each detection when not all fit");
-assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("No alarm was triggered.") && mail.html.includes("1 more picture not shown"));
+assert.strictEqual(mail.subject, "Detection Report: Animal in Back & Yard and Path (Night)");
+assert.deepStrictEqual(mail.pictures.map(p => p.media_id), ["m1", "m4"], "the first of each detection when not all fit");
+assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("Reported by Night, not an alarm.") && mail.html.includes("1 more picture not shown"));
 assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(Disarmed)") && !/undefined|NaN/.test(mail.html + mail.text));
 assert.ok(buildDetectionEmail({ ...report, part: true, ended: null }).text.includes("Still going on"));
 
-// One large picture for each detection: the first sharp one. The others are small, in order.
-const mixed = { ...report, pictures: { 1: [{ ...pic(1, 10), small: true }, pic(3, 10), pic(2, 10)], 2: [{ ...pic(4, 10), small: true }] } };
+// One large picture for each detection, the sharp one of those of the same moment, and one later one of each camera.
+const cam = (p, name, at) => ({ ...p, name, at: clock + at });
+const mixed = { ...report, pictures: { 1: [{ ...cam(pic(1, 10), "c1", 1000), small: true }, cam(pic(3, 10), "c1", 30000), cam(pic(2, 10), "c1", 4000), cam(pic(5, 10), "c1", 45000)], 2: [{ ...cam(pic(4, 10), "c4", 51000), small: true }] } };
 const widths = [...buildDetectionEmail(mixed).html.matchAll(/alt="(c\d)" width="(\d+)"/g)].map(m => `${m[1]}:${m[2]}`);
-assert.deepStrictEqual(widths, ["c2:584", "c1:290", "c3:290", "c4:584"]);
+assert.deepStrictEqual(widths, ["c1:584", "c1:290", "c4:584"]);
 assert.deepStrictEqual(buildDetectionEmail(mixed, { maxBytes: 20 }).pictures.map(p => p.media_id), ["m2", "m4"], "the large one of each detection when not all fit");
-assert.ok(detectionPdfReport(mixed).rows.every(r => r.large) && /, c2$/.test(detectionPdfReport(mixed).rows[0].pictures[0].caption));
+assert.ok(detectionPdfReport(mixed).rows.every(r => r.large) && /, c1$/.test(detectionPdfReport(mixed).rows[0].pictures[0].caption));
+
+// Lines and pictures in the order of time: a door that stays open, someone who leaves and comes back, another camera nearby.
+const S1 = 1000, ev = (key, type, zoneId, at, until, more) => ({ key, type, name: `${zoneId} ${type}`, zoneId, zone: zoneId, armed: false, at: clock + at * S1, until: clock + until * S1, ...more });
+const shot = (id, name, at, more) => ({ media_id: id, name, at: clock + at * S1, bytes: 10, content_type: "image/jpeg", ...more });
+const trip = { name: "House", started: clock, ended: clock + 153 * S1, part: false, notes: {},
+  events: [ev("d", "door", "Garage", 0, 150), ev("p1", "person", "Garage", 5, 24), ev("a", "animal", "Drive", 14, 19, { also: [{ type: "person", name: "Drive person", at: clock + 9 * S1 }] }), ev("p2", "person", "Garage", 123, 153)],
+  pictures: { d: [shot("1", "G", 1, { small: true }), shot("2", "G", 3), shot("3", "G", 62), shot("4", "G", 121)], p1: [shot("2", "G", 3), shot("5", "G", 20)], a: [shot("6", "D", 15), shot("7", "F", 15, { around: true }), shot("8", "G", 16, { around: true })], p2: [shot("4", "G", 121), shot("9", "G", 130)] } };
+const lines = detectionPdfReport(trip).rows.map(r => [r.head.replace(/[\u0001\u0002]/g, ""), r.pictures.length]);
+assert.deepStrictEqual(lines, [["Door opened in Garage (Disarmed)", 1], ["Person detected in Garage (Disarmed)", 1], ["Animal detected in Drive (Disarmed)", 2], ["Camera picture of Garage", 1], ["Person detected in Garage (Disarmed)", 1]]);
+const tripMail = buildDetectionEmail(trip);
+assert.deepStrictEqual(tripMail.pictures.map(p => p.media_id).sort(), ["2", "3", "5", "6", "7", "9"], "a camera that has its own picture is not shown as nearby");
+assert.ok(tripMail.subject.includes("Animal (perhaps a person)") && /Also detected here, but not set to be reported: Person at .* \(Drive person\)/.test(tripMail.text));
+const many = { ...trip, events: Array.from({ length: 30 }, (_, i) => ev(`m${i}`, "animal", `z${i}`, i * 60, i * 60 + 5)), pictures: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`m${i}`, [shot(`m${i}`, `c${i}`, i * 60 + 1)]])) };
+assert.deepStrictEqual([buildDetectionEmail(many).pictures.length, detectionPdfReport(many).count, detectionPdfReport(many).rows.length], [10, 20, 30]);
+
+// File names.
+const at = Date.UTC(2026, 0, 5, 9, 30);
+assert.strictEqual(reportFileName("Detection report", at, "Europe/Paris", "Garden: Path/Gate?"), "Detection report 2026-01-05 10-30 Garden Path Gate.pdf");
+assert.strictEqual(reportFileName("Detection report", at, "UTC", "", true), "Detection report 2026-01-05 09-30 so far.pdf");
 
 // Why a detection has no picture of its own.
 const noted = { ...report, pictures: { 1: [pic(1, 10)], 2: [pic(1, 10)] }, notes: { 1: "", 2: "" } };
@@ -138,6 +172,18 @@ async function pictureTests() {
   r = await run({ own: { still: slow(1), video: slow(4) }, far: { still: good(3) } }, ["a"], { backups: [other[1]] });
   assert.deepStrictEqual([r.got.a, r.notes, r.removed], [[1, 4], {}, [3]], "its own picture came after all");
   assert.strictEqual((await run({ own: { still: fail("snapshot timeout"), video: () => new Promise(() => {}) } }, ["a"])).notes.a, "own gave no picture: it did not answer in time.");
+
+  // The other cameras nearby take one each, when it starts; one that has just taken a picture is not asked again.
+  const near = {}, asked = [];
+  const shooter = createDetectionPictures({ gapMs: 30, videoMs: 5, log() {}, camerasOf: (z, s) => [s], backupsOf: () => [], aroundOf: (z, seen) => ["a", "b", "c"].filter(c => !seen.includes(c)), detecting: () => true,
+    still: async c => { asked.push(c); return { n: c }; }, video: fail("x", 404), offline: () => false, nameOf: c => c, remove() {}, note() {}, add: (k, p, backup, around) => { (near[k] ||= []).push(`${p.n}${around ? "+" : ""}`); } });
+  await shooter.take({ key: "1", entity: "a", zoneId: "z", at: Date.now(), first: true });
+  await shooter.take({ key: "2", entity: "b", zoneId: "z", at: Date.now(), first: true });
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepStrictEqual([near[1].sort(), near[2].sort(), asked.sort().join("")], [["a", "b+", "c+"], ["a+", "b", "c+"], "abbc"]);
+  await shooter.take({ key: "3", entity: "b", zoneId: "z", at: Date.now() + 2000, first: true });
+  await new Promise(r => setTimeout(r, 120));
+  assert.strictEqual(near[3].filter(x => x === "b").length, 2, "a shared picture from before it started: another one follows");
   assert.ok(/no camera/.test((await run({}, ["a"], { cameras: [] })).notes.a));
 }
 
