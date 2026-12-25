@@ -568,7 +568,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaAskPin').onchange = e => { draft.ask_pin = e.target.checked; };
     panel.querySelector('#owaZonesArm').onchange = e => { draft.zones_arm = e.target.checked; };
     wireTiming();
-    OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft);
+    OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft, haStates());
     OW_AlarmAlertEditor.wire(panel.querySelector('[data-part=alert]'), draft, () => resolveAlarmZones(draft).map(z => z.id));
     OW_AlarmReportEditor.wire(panel.querySelector('[data-part=report]'), draft);
     const tree = panel.querySelector('#owaTree');

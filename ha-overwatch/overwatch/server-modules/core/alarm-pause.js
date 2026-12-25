@@ -9,9 +9,12 @@ const MAX_MINUTES = 24 * 60;
 /* deps: listAlarms() -> [{ id, on, pause: { minutes, doors, motion, not_while: [alarm id] } }]
  *       isActive(state) -> bool: open for a door, motion for a sensor
  *       isBusy(id) -> bool: the alarm is Arming, Pending or Triggered
- *       pauseFor(id, minutes, doorEntityId), getState(entityId) -> state or undefined, now() */
+ *       pauseFor(id, minutes, doorEntityId), getState(entityId) -> state or undefined, now()
+ *       movementIn(entityId) -> [entityId]: the movement sensors in a sensor group, or the sensor itself
+ *       notPaused(id, doorEntityId): a chosen door opened on an alarm that is on, but nobody was seen inside */
 function createAlarmPause(deps) {
   const now = deps.now || Date.now;
+  const movementIn = deps.movementIn || (id => [id]);
   const lastSeen = new Map(); // inside sensor -> when its detection ended
   const known = state => !!state && !["unavailable", "unknown"].includes(state);
 
@@ -24,7 +27,8 @@ function createAlarmPause(deps) {
     for (const alarm of deps.listAlarms()) {
       const p = alarm.pause;
       const minutes = Math.min(Number(p?.minutes) || 0, MAX_MINUTES);
-      if (!(minutes > 0) || !(p.doors || []).includes(entityId) || !seenInside(p.motion || [])) continue;
+      if (!(minutes > 0) || !(p.doors || []).includes(entityId)) continue;
+      if (!seenInside(p.motion || [])) { if (alarm.on) deps.notPaused?.(alarm.id, entityId); continue; }
       if (deps.isBusy(alarm.id)) continue;
       const others = p.not_while || [];
       if (others.length && deps.listAlarms().some(a => a.id !== alarm.id && others.includes(a.id) && a.on)) continue;
@@ -32,7 +36,7 @@ function createAlarmPause(deps) {
     }
   }
 
-  const seenInside = sensors => sensors.some(id => {
+  const seenInside = sensors => sensors.flatMap(movementIn).some(id => {
     const state = deps.getState(id);
     return (known(state) && deps.isActive(state)) || now() - (lastSeen.get(id) ?? -Infinity) <= SEEN_WITHIN_MS;
   });

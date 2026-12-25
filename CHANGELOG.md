@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.32] - 2026-12-26
+### Fixed
+- "Pause when someone goes out" offered sensor groups as movement by their name, also when a group held only a door, so the alarm never paused. Now it looks at what is in the group: only its movement sensors count, never its doors. A group without any is no longer offered, and the editor says so when one is ticked.
+### Added
+- The log says when a chosen door opened and the alarm did not pause because nobody was seen inside.
+
 ## [0.05.37.31] - 2026-12-25
 ### Added
 - Alarm editor, Zones: "Arm this alarm when all its zones are turned on". It is ticked, as it always worked. Untick it to have the zones on while the alarm is Disarmed, so that the "Disarmed, zone on" reports and actions can be used, also for an alarm with one zone (D-102).

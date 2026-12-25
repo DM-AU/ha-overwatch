@@ -27,4 +27,20 @@ assert.deepStrictEqual(ids("oddGroup"), ["oddGroup"]);
 states.person.state = states.door.state = "off";
 assert.deepStrictEqual(ids("g"), ["g"]);
 assert.deepStrictEqual(groups.activeIn("g"), ["g"]);
+
+// Movement in a group: never its doors, also in a group inside it (the pause of an alarm, D-047).
+{
+  const st = (cls, members) => ({ state: "off", attributes: { device_class: cls, entity_id: members } });
+  const s = { door: st("door"), hall: st("motion"), odd: st(), doors: st(undefined, ["door"]), both: st("motion", ["door", "hall"]),
+    nested: st(undefined, ["doors", "both"]), unknown: st("motion", ["odd"]), loop: st(undefined, ["loop", "hall"]) };
+  Object.entries(s).forEach(([id, x]) => { x.attributes.friendly_name = { doors: "Hall - Doors and Motion" }[id] || id; if (!x.attributes.entity_id) delete x.attributes.entity_id; });
+  const g = createSensorGroups({ states: () => s, isOn: x => x === "on", typeOf: (id, x) => x?.attributes.device_class || null });
+  const want = { door: ["door"], hall: ["hall"], doors: [], both: ["hall"], nested: ["hall"], unknown: ["unknown"], loop: ["hall"] };
+  for (const [id, sensors] of Object.entries(want)) assert.deepStrictEqual(g.movementIn(id), sensors, id);
+  const editor = require("../ha-overwatch/overwatch/features/alarms/ow-alarm-pause-editor.js");
+  assert.deepStrictEqual(Object.keys(s).filter(id => editor.isMovement(s, id)), ["hall", "both", "nested", "unknown", "loop"]);
+  assert.deepStrictEqual(Object.keys(s).filter(id => editor.isDoor(s, id)), ["door", "doors"]);
+  assert.deepStrictEqual(editor.problems({ pause: { minutes: 15, motion: ["hall", "doors", "both", "gone"] } }, s).map(x => x.entity_id), ["doors"]);
+  assert.strictEqual(editor.summary({ pause: { minutes: 15, doors: ["door"], motion: ["hall", "doors"] } }, s), "15 min, but Hall - Doors and Motion has no movement sensor in it");
+}
 console.log("sensor groups ok");
