@@ -43,6 +43,16 @@ h = home(); h.on = false; h.set("hall", "on").set("door", "on"); assert.strictEq
 // Not while a chosen other alarm is on.
 h = home({ not_while: ["whole"] }); h.whole = true; assert.strictEqual(h.set("hall", "on").set("door", "on").on, true);
 h.whole = false; assert.strictEqual(h.set("door", "off").set("door", "on").on, false);
+// A door that opens with nobody seen inside is reported, so that the log can say why.
+{
+  const said = [];
+  const p = createAlarmPause({ listAlarms: () => [{ id: "front", on: true, pause: { minutes: 10, doors: ["door"], motion: ["group"] } }],
+    isActive: s => s === "on", isBusy: () => false, getState: () => "off", movementIn: id => id === "group" ? ["hall"] : [id],
+    pauseFor: () => said.push("paused"), notPaused: (id, door) => said.push(`${id} ${door}`) });
+  p.onState("group", "off", "on"); p.onState("group", "on", "off"); p.onState("door", "off", "on");   // the door itself turned the group on
+  p.onState("hall", "off", "on"); p.onState("hall", "on", "off"); p.onState("door", "off", "on");
+  assert.deepStrictEqual(said, ["front door", "paused"]);
+}
 // HA restarting, or devices coming back online, is nobody going out.
 h = home(); h.states.hall = "unavailable"; h.set("hall", "off").set("door", "unavailable").set("door", "on"); assert.strictEqual(h.on, true);
 h = home(); h.states.door = undefined; h.set("hall", "on").set("door", "on"); assert.strictEqual(h.on, true);

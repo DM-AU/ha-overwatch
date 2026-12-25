@@ -187,6 +187,7 @@ const entityName = id => S.serverHaStates[id]?.attributes?.friendly_name || id;
 
 // A sensor group in a zone counts as the sensors in it that are on (sensor-groups.js).
 const sensorGroups = createSensorGroups({ states: () => S.serverHaStates, isOn: state => S.isTriggeredStateValue(state), typeOf: classifyAlarmTriggerType });
+S.movementSensorsIn = sensorGroups.movementIn;
 
 // Open doors and windows only: someone moving in a zone while it is armed still sets it off.
 function isOpenDoor(entityId) {

@@ -275,6 +275,8 @@ function startHAListener() {
       return !!(a && (a.triggered_armed || a.pending_ends_at || a.arming_ends_at));
     },
     getState: id => S.serverHaStates[id]?.state,
+    movementIn: S.movementSensorsIn,
+    notPaused: (id, door) => console.log(`[HA-Overwatch] ${door} opened: alarm ${id} does not pause, no chosen movement sensor saw anyone in the last minute`),
     pauseFor: (id, minutes, door) => {
       const name = S.serverHaStates[door]?.attributes?.friendly_name || door;
       console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} pauses for ${minutes} min`);
