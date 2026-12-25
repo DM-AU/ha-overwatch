@@ -163,7 +163,8 @@ const shooter = createDetectionPictures({
   log,
   camerasOf: S.detectingCameraIds, aroundOf: camerasAround, detecting: id => S.isDetecting(id), backupsOf: S.backupCameraIds, nameOf: S.cameraName, remove: S.deleteCameraPicture,
   offline: id => ["unavailable", undefined].includes(S.serverHaStates[id]?.state),
-  still: camera => S.recentWalkShot(camera) || S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE, true),
+  still: camera => S.recentWalkShot(camera) || S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE),
+  low: camera => S.saveLowPicture(camera, folderToday()),
   video: camera => S.saveStreamPicture(camera, folderToday()),
   add(key, p, backup, around) {
     state.pictures[key] = [...(state.pictures[key] || []), { ...keep(p), ...(around && { around: true, zoneIds: zonesWith(p.entity_id) }) }];

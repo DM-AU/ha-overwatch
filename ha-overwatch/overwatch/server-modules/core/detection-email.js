@@ -134,7 +134,7 @@ function pathWords(report, stops) {
 const AGAIN_MS = 3000;   // a sensor (not a door) that was off for less than this: "detected again", without a line for the gap
 const isDoor = e => ["door", "window"].includes(e.type);
 const word = e => KINDS[e.type]?.word || "Something";
-/* What the timeline says: one row for each thing that happened, with its own time (D-097), also for a sensor that cleared:
+/* What the timeline says: one row for each thing that happened, with its own time (D-098), also for a sensor that cleared:
  * [{ at, time, kind, tone, head, devices, pictures }]. */
 function rowsOf(report, lines, time) {
   const again = new Set(), gap = new Set();

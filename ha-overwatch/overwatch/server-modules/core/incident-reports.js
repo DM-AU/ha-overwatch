@@ -105,7 +105,7 @@ const incidents = createAlarmIncidents({
         if (event?.entity) S.walkPictureOf(event.entity, event.at, picture);
         return picture;
       };
-      const take = () => S.saveCameraPicture(camera, folder, PICTURE_SIZE, !!cause);
+      const take = () => S.saveCameraPicture(camera, folder, PICTURE_SIZE);
       // One it took a moment ago for another report, and a new one as soon as the camera allows it.
       const earlier = !held && S.recentWalkShot(camera);
       if (earlier) setTimeout(() => take().then(add).catch(e => log(`No second picture from ${camera}: ${e.message}`)), CAMERA_REST_MS).unref?.();
@@ -113,9 +113,9 @@ const incidents = createAlarmIncidents({
       const sharp = () => S.saveStreamPicture(camera, folder);
       // A held picture may come from the live video, which then runs already.
       if (held) { (smallCameras.has(camera) ? sharp().catch(now) : now()).then(add).catch(e => log(`No picture for the report from ${camera}: ${e.message}`)); continue; }
-      firstPicture({ now, sharp, add, log: text => log(`${text} (${camera})`) }).then(got => {
+      firstPicture({ now, sharp, low: () => S.saveLowPicture(camera, folder), drop: S.deleteCameraPicture, add, log: text => log(`${text} (${camera})`) }).then(got => {
         if (!got.length) incidents.addPicture(incidentId, eventId, null, camera);
-        if (got.some(p => p.small)) smallCameras.add(camera);
+        if (got.some(p => p.small && !p.low)) smallCameras.add(camera);
       });
     }
   },

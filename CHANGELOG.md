@@ -4,14 +4,20 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.24] - 2026-12-25
+## [0.05.37.25] - 2026-12-25
 ### Added
-- A detection report shows the status of each alarm that reported it, how it changed meanwhile, and where that alarm detected something. Other alarms that cover the zones are named too. Each line of the timeline and each stop of the path says which alarm it concerns (D-097).
+- A detection report shows the status of each alarm that reported it, how it changed meanwhile, and where that alarm detected something. Other alarms that cover the zones are named too. Each line of the timeline and each stop of the path says which alarm it concerns (D-098).
 ### Changed
 - The timeline of a detection report has a line for each thing that happens, with its own time, also when a sensor clears. What was detected is a coloured label, detected is red and cleared is green. Alarm reports use the same labels, and say "cleared" instead of "no longer detected".
 - The pictures of the path are in the timeline as well, in detection reports and alarm reports.
 - Shorter names: "Detection Report: Person - Multiple Zones, 6:56 pm to 6:57 pm, 25 December 2026". The PDFs of all reports are named the same way.
 - When a camera gives no picture, the report names the camera whose picture is used and says where it is.
+
+## [0.05.37.24] - 2026-12-25
+### Fixed
+- Alarm and detection reports: far fewer "it did not answer in time" (D-097). Busy cameras got 6 seconds to answer and were then asked again from the start, which made them busier. They now get 12 seconds, longer than Home Assistant itself waits, and one that is late is not asked again.
+- When a camera has not answered after 2.5 seconds, the report also asks for a picture from its small stream, or that of the other copy of a merged camera. That is used only when no better one comes. Another camera in the zone is only asked when this one does not come either.
+- While pictures for a report are being taken, dashboards load at most two snapshots at once instead of six, and two reports that want the same camera share one request.
 
 ## [0.05.37.23] - 2026-12-25
 ### Fixed
