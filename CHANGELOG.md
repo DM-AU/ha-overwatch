@@ -4,10 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.07] - 2026-12-25
+## [0.05.37.08] - 2026-12-25
 ### Changed
 - Camera grid: a camera that Home Assistant has once for each quality has one tile, not one for each. It is the high resolution one, or its low resolution version if one is chosen in the Zone Editor. If you pin both, both stay.
 - Status bar and its list of zones: such a camera is counted and listed once, and its switch covers all its channels.
+
+## [0.05.37.07] - 2026-12-25
+### Fixed
+- Zone Editor: the number of devices to sort out also shows on a zone's group and in the list of floors, and a line above the zones names the other floors that have some. Before, a closed group or another floor hid it, so the sidebar showed a number while no zone seemed to have one.
+- The number on the sidebar sits beside the middle of the "Devices to sort out" button. It was in the corner next to the Zone Editor button, and looked like it belonged to that.
 
 ## [0.05.37.06] - 2026-12-25
 ### Changed
