@@ -8,6 +8,7 @@ const { ensureTextDecoder } = require("./text-decoder");
 const { pathDrawing } = require("./pdf-path");
 const { drawNight } = require("./night-pdf");
 const { plain, perLine, TONES, ZONE } = require("./incident-email");
+const { labelOf } = require("./report-words");
 
 const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
 const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40, GAP = 10;
@@ -49,6 +50,14 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
       if (i) doc.text(plain(part), opts); else doc.text(plain(part), x, top, opts);
     });
     y = top + richHeight(text, size, w);
+  }
+
+  // A word on its colour, such as what was detected. Returns how wide it is.
+  function label({ word, colour }, x, top) {
+    const w = doc.font("bold").fontSize(8.5).widthOfString(word) + 12;
+    doc.roundedRect(x, top, w, 14, 3).fill(colour);
+    doc.fillColor("#ffffff").text(word, x + 6, top + 2.5, { lineBreak: false });
+    return w;
   }
 
   // One that cannot be read is left out. The same picture may be shown twice, but is in the file once.
@@ -95,6 +104,28 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     writeRich(value, "text", 11, INK, MARGIN + 110, width - 110);
     y += 6;
   }
+  if (report.alarms?.rows.length) {
+    const cols = [[0, width * 0.38], [width * 0.4, width * 0.22], [width * 0.64, width * 0.36]];
+    y += 8;
+    room(60);
+    write("Alarms", "bold", 14, INK, MARGIN, width);
+    y += 6;
+    ["Alarm", "Status", "Detected in"].forEach((t, i) => doc.font("text").fontSize(8.5).fillColor(SOFT).text(t, MARGIN + cols[i][0], y, { width: cols[i][1], lineBreak: false }));
+    y += 14;
+    for (const a of report.alarms.rows) {
+      const h = Math.max(height(a.name, "bold", 10.5, cols[0][1]), 15 + (a.note ? height(`Then ${a.note}`, "text", 8.5, cols[1][1]) + 2 : 0), height(a.zones || " ", "text", 10, cols[2][1])) + 10, top = y;
+      room(h);
+      const at = y === top ? top : y;
+      doc.moveTo(MARGIN, at).lineTo(MARGIN + width, at).lineWidth(0.7).strokeColor(LINE).stroke();
+      y = at + 5; write(a.name, "bold", 10.5, INK, MARGIN, cols[0][1]);
+      label(a.state, MARGIN + cols[1][0], at + 5);
+      if (a.note) { y = at + 22; write(`Then ${a.note}`, "text", 8.5, SOFT, MARGIN + cols[1][0], cols[1][1]); }
+      y = at + 5; write(a.zones, "text", 10, INK, MARGIN + cols[2][0], cols[2][1]);
+      y = at + h;
+    }
+    if (report.alarms.others) { room(26); y += 2; write(report.alarms.others, "text", 9, DARK, MARGIN, width); }
+    y += 4;
+  }
   const main = report.main && open(report.main);
   if (main) { y += 10; picture(main, MARGIN, report.stops?.length ? width * 0.65 : width); }   // so that the path fits below it
 
@@ -134,7 +165,8 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     const captions = row.small ? CAPTION + 11 : CAPTION;   // a name may need two lines there
     const tallest = i => Math.max(...lines[i].map(p => pictureSize(p.image, wide(i))[1]));
     const tone = TONES[row.tone] || {}, font = row.tone === "alarm" || (row.tone === "good" && !row.devices) ? "bold" : "text";
-    const words = richHeight(row.head, 10.5, w) + (row.devices ? height(row.devices, "text", 9, w) + 2 : 0) + 14;
+    const kind = labelOf(row), text = kind ? kind.rest : row.head, beside = kind ? doc.font("bold").fontSize(8.5).widthOfString(kind.word) + 18 : 0;   // the label is part of the line
+    const words = richHeight(text, 10.5, w - beside) + (row.devices ? height(row.devices, "text", 9, w) + 2 : 0) + 14;
     const first = lines.length ? tallest(0) : 0;
     room(words + (first ? 6 + first * shrink(first, words + 6) + captions - 1 : 0));   // keep words and first picture together
     if (tone.back) doc.rect(MARGIN, y, width, words).fill(tone.back);
@@ -142,7 +174,8 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.7).strokeColor(LINE).stroke();
     y += 7;
     doc.font("text").fontSize(9.5).fillColor(DARK).text(row.time, MARGIN + 10, y + 1, { width: TIME_WIDTH - 10, height: 14, lineBreak: false });
-    writeRich(row.head, font, 10.5, INK, x, w);
+    if (kind) label(kind, x, y - 0.5);
+    writeRich(text, font, 10.5, INK, x + beside, w - beside);
     if (row.devices) { y += 2; write(row.devices, "text", 9, DARK, x, w); }
     y += 7;
     if (lines.length) y += 6;
@@ -169,12 +202,15 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
 // The paper people have there.
 const paperFor = locale => (/-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4");
 
-// "Detection report 2026-01-05 10-30 Night.pdf": sorts by time, and is not the same for two alarms.
-function reportFileName(kind, at, timeZone, name, part) {
-  const when = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
-  const get = type => when.find(p => p.type === type).value;
-  const words = String(name || "").replace(/[^\p{L}\p{N} _-]+/gu, " ").replace(/ +/g, " ").trim().slice(0, 60).trim();
-  return `${[kind, `${get("year")}-${get("month")}-${get("day")}`, `${get("hour")}-${get("minute")}`, words, part && "so far"].filter(Boolean).join(" ")}.pdf`;
+/* "Detection Report - Person - Multiple Zones - 6.56 pm to 6.57 pm 25 Dec 2026.pdf". what: what it is about, `to`: when it ended, or
+ * null. The times keep the names of two reports apart. */
+function reportFileName(kind, what, from, to, { timeZone, locale = "en", part = false } = {}) {
+  const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(ms); };
+  const time = format({ hour: "numeric", minute: "2-digit" }), date = format({ day: "numeric", month: "short", year: "numeric" });
+  const start = time(from), end = to && !part ? time(to) : start, days = to && !part && date(to) !== date(from);
+  const when = days ? `${start} ${date(from)} to ${end} ${date(to)}` : `${end === start ? start : `${start} to ${end}`} ${date(from)}`;
+  const clean = (text, max) => String(text || "").replace(/[^\p{L}\p{N} _.()-]+/gu, " ").replace(/ +/g, " ").trim().slice(0, max).trim();
+  return `${[kind, clean(what, 60), clean(when.replace(/:/g, ".").replace(/\//g, "-").replace(/\u202f/g, " "), 80), part && "so far"].filter(Boolean).join(" - ")}.pdf`;
 }
 
 module.exports = { incidentPdf, paperFor, reportFileName };

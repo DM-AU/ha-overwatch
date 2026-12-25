@@ -108,7 +108,7 @@ async function compose(night, id) {
     await incidentPdf(content, { paper: paperFor(options.locale), file });
     if (id) S.historyPdf(id, file);
     if (fs.statSync(file).size > room - build(null).bytes) throw new Error("it is too big to email");
-    pdf = { pictures: content.count, file: { media_id, content_type: "application/pdf", filename: reportFileName("Overnight summary", night.to, options.timeZone, "") } };
+    pdf = { pictures: content.count, file: { media_id, content_type: "application/pdf", filename: reportFileName("Overnight Summary", "", night.from, night.to, options) } };
   } catch (e) { console.error("[HA-Overwatch] The PDF of the overnight summary could not be made:", e); }
   const bare = { ...night, groups: night.groups.map(g => ({ ...g, events: g.events.map(e => ({ ...e, pictures: [] })) })) };
   return [...(pdf ? [{ ...build(pdf), files: [pdf.file] }] : []), build("failed"), buildNightEmail(bare, { ...options, pdf: "failed" })];

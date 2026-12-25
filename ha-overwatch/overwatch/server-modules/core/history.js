@@ -191,6 +191,7 @@ function pdfOf(e) {
   return files.find(there) || null;
 }
 const recipients = e => [...new Set(e.sent.filter(s => s.channel === "report").map(s => s.target))];
+const once = pictures => [...new Map(pictures.map(p => [p.file, p])).values()];   // the path's are in the timeline as well
 const without = files => p => !files.has(p.file);
 const withoutPictures = (night, files) => ({ ...night, groups: night.groups.map(g => ({ ...g, events: g.events.map(x => ({ ...x, pictures: x.pictures.filter(without(files)) })) })) });
 const canSend = (e, d, gone) => ["alarm", "seen", "night"].includes(e.kind) && !!d && !isGoing(e) && !gone && recipients(e).length > 0;
@@ -205,10 +206,11 @@ async function entry(id) {
   if (d?.type === "incident") {
     const incident = { ...d.incident, pictures: d.incident.pictures.filter(without(missing)) };
     const r = buildIncidentEmail(incident, { ...options, part: isGoing(e), pdf: "plain" }).report;
-    report = { ...r, pictures: [...(r.main ? [r.main] : []), ...(r.stops || []).map(s => s.picture).filter(Boolean), ...r.rows.flatMap(x => x.pictures).filter(p => p.file !== r.main?.file)] };
+    report = { ...r, pictures: once([...r.rows.flatMap(x => x.pictures), ...(r.stops || []).map(s => s.picture).filter(Boolean), ...(r.main ? [r.main] : [])]) };
   } else if (d?.type === "detection") {
     const r = detectionPdfReport({ ...d.report, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(missing))])), notes: gone ? null : d.report.notes }, options);
-    report = { ...r, pictures: [...(r.stops || []).map(s => s.picture).filter(Boolean), ...r.rows.flatMap(x => x.pictures)] };
+    report = { ...r, pictures: once(r.rows.flatMap(x => x.pictures)),
+      facts: [...r.alarms.rows.map(a => [a.name, `${a.state.word}${a.note ? `, then ${a.note}` : ""}. Detected in ${a.zones}`]), ...r.facts] };
   }
   else if (d?.type === "night") {
     const c = nightContent(withoutPictures(d.night, missing), options);

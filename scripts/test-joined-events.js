@@ -131,17 +131,17 @@ Date.now = () => realNow() + shift;
   S.saveZoneLinks({ ask_stairs: false }); climb("gate", "loft", 5, 12 * HOUR); S.saveZoneLinks({ ask_stairs: true }); assert.deepStrictEqual(asked(), [], "nothing is collected while it may not ask");
   Date.now = realNow;
 
-  // The report: the path in the title, one picture for each stop at the top, no picture twice.
+  // The report: the path in the title, one picture for each stop at the top, and in the timeline as well.
   const events = [ev("carport", 0, 20), ev("drive", 15, 30), ev("gate", 60, 80), ev("drive", 100, 110), ev("carport", 115, 130)], pic = (id, at, more) => ({ media_id: id, file: `/${id}`, name: "Cam", at: at * S1, bytes: 10, content_type: "image/jpeg", ...more });
   const { path: way, plan } = S.eventPath(events, 200 * S1);
   const report = { id: "1", name: "Yard and Street", alarms: [{ id: "a" }, { id: "b" }], events, started: 0, ended: 130 * S1, part: false, notes: {}, path: way, plan,
     pictures: { [events[0].key]: [pic("a1", 1, { small: true }), pic("a2", 3)], [events[1].key]: [pic("b1", 16)], [events[2].key]: [pic("c1", 61)], [events[4].key]: [pic("e1", 116), pic("e2", 128)] } };
   const mail = buildDetectionEmail(report);
-  assert.strictEqual(mail.subject, "Detection Report: Person: Carport, Drive, Gate and back (Yard and Street)");
-  assert.ok(mail.text.includes("Path: Carport, Drive, Gate, Drive and Carport") && mail.text.includes("does not prove it") && /Its picture is number 2 above/.test(mail.text) && /No picture was received/.test(mail.text));
-  assert.ok(mail.pictures.every(p => mail.html.split(`cid:${p.cid}`).length === 2) && mail.html.indexOf(">Timeline<") > mail.html.indexOf("5. Carport"));
+  assert.strictEqual(mail.subject, "Detection Report: Person - Multiple Zones, 12:00 AM to 12:02 AM, January 1, 1970");
+  assert.ok(mail.text.includes("Path: Carport, Drive, Gate, Drive and Carport") && mail.text.includes("does not prove it") && !/number 2 above/.test(mail.text) && /No picture was received/.test(mail.text));
+  assert.ok(mail.pictures.filter(p => mail.html.split(`cid:${p.cid}`).length === 3).length === 4 && mail.html.indexOf(">Timeline<") > mail.html.indexOf("5. Carport"));
   const pdf = detectionPdfReport(report);
-  assert.deepStrictEqual([pdf.stops.map(s => s.picture?.media_id || null), pdf.rows.flatMap(r => r.pictures.map(p => p.file)), pdf.facts[0][0]], [["a2", "b1", "c1", null, "e1"], ["/e2"], "Alarms"]);
+  assert.deepStrictEqual([pdf.stops.map(s => s.picture?.media_id || null), pdf.rows.flatMap(r => r.pictures.map(p => p.file)), pdf.facts[0][0]], [["a2", "b1", "c1", null, "e1"], ["/a2", "/b1", "/c1", "/e1", "/e2"], "Alarm"]);
   const both = [ev("carport", 0, 60), ev("gate", 10, 40), ev("drive", 65, 70)], two = { ...report, events: both, ...S.eventPath(both, 200 * S1) };
   assert.ok(/Path: Probably two people\. One: .*\. Another: /.test(buildDetectionEmail(two).text), buildDetectionEmail(two).text);
   const one = { ...report, events: events.slice(0, 1), ...S.eventPath(events.slice(0, 1)) };
@@ -154,7 +154,7 @@ Date.now = () => realNow() + shift;
     pictures: [{ ...pic("m", 61), event: 1 }, { ...pic("w1", 1), event: "w1" }, { ...pic("w2", 16), event: "w2" }] };
   const alarm = buildIncidentEmail(incident);
   assert.ok(alarm.html.includes("Before the alarm") && alarm.text.includes("Path: Carport and Drive, then Gate, where it was triggered") && alarm.text.includes("Person detected in Carport (Disarmed)"));
-  assert.ok(alarm.pictures.filter(p => p.media_id !== "m").every(p => alarm.html.split(`cid:${p.cid}`).length === 2) && !/undefined|NaN/.test(alarm.html));
+  assert.ok(alarm.pictures.filter(p => p.media_id !== "m").every(p => alarm.html.split(`cid:${p.cid}`).length === 3) && !/undefined|NaN/.test(alarm.html));
   assert.ok(!/Path|Before the alarm/.test(buildIncidentEmail({ ...incident, walk: null, aside: [] }).html));
   for (const r of [pdf, alarm.report, detectionPdfReport(two)]) assert.strictEqual((await incidentPdf(r)).subarray(0, 5).toString(), "%PDF-");
   console.log("Joined event tests passed");

@@ -3,6 +3,7 @@
  * tables with inline styles. Names come from Home Assistant and people, so everything goes through esc(). */
 
 const { pathStops } = require("./event-path");
+const { KINDS, zoneWord, labelOf, labelHtml } = require("./report-words");
 
 const DETECTED = {
   person: "Person detected", animal: "Animal detected", vehicle: "Vehicle detected", motion: "Motion detected",
@@ -39,8 +40,8 @@ const rich = (s, colour = ZONE) => esc(s).replace(/\u0001/g, `<b style="color:${
 /* What a line is, as a colour behind it and a bar in front of it. The words say it too, for a print without colours.
  * "alarm": triggered; "bad" and "good" in an armed zone; "bad_soft" and "good_soft" in another; "seen": no alarm (detection-email.js). */
 const TONES = {
-  alarm: { back: "#f7cfd1", bar: "#b3141d" }, bad: { back: "#fbe3e4", bar: "#d9666c" }, bad_soft: { back: "#fef6f6" },
-  good: { back: "#dff2e4", bar: "#2e7d46" }, good_soft: { back: "#f4fbf6" },
+  alarm: { back: "#f7cfd1", bar: "#b3141d" }, bad: { back: "#fbe3e4", bar: "#d9666c" }, bad_soft: { back: "#fef6f6", bar: "#eeb4b7" },
+  good: { back: "#dff2e4", bar: "#2e7d46" }, good_soft: { back: "#f4fbf6", bar: "#a5d3b2" },
   seen: { back: "#eaf1f8", bar: ZONE },
 };
 
@@ -135,7 +136,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const says = (l, status) => {
     const e = l.of[0], zones = ` in ${list(l.zones.map(Z))} (${status})`;
     if (isDoor(e)) return `${e.type === "window" ? "Window" : "Door"} ${{ on: "opened", off: "closed" }[l.how]}${zones}`;
-    return `${word(e)} ${{ on: "detected", again: "detected again", off: "no longer detected" }[l.how]}${zones}`;
+    return `${word(e)} ${{ on: "detected", again: "detected again", off: "cleared" }[l.how]}${zones}`;
   };
   const lead = Math.max(0, ...recs.map(r => r.leadMs ?? 60000));
   const seen = [];   // { at, how, e, soft, ids }
@@ -187,9 +188,9 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const all = lines.sort((a, b) => a.at - b.at || ORDER(a) - ORDER(b)).map(l => {
     if (l.of) l.zones = zonesIn(l.of);
     return {
-      at: l.at, soft: l.soft, ids: l.ids, small: !!l.around,
+      at: l.at, kind: l.of && KINDS[l.of[0].type] ? l.of[0].type : "", soft: l.soft, ids: l.ids, small: !!l.around,
       tone: l.of ? `${l.how === "off" ? "good" : "bad"}${l.soft ? "_soft" : ""}` : ALARM_TONE[l.kind] || "",
-      head: l.head || (l.of ? says(l, l.soft && l.of[0].disarmed ? "Disarmed" : "Armed") : ALARM[l.kind](unique(l.names)) + (l.why ? ` - ${l.why}` : "")),
+      head: l.head || (l.of ? says(l, zoneWord(!(l.soft && l.of[0].disarmed))) : ALARM[l.kind](unique(l.names)) + (l.why ? ` - ${l.why}` : "")),
       devices: l.of ? unique(l.of.map(device)).join("\n") : "",
     };
   });
@@ -206,13 +207,12 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   };
   const main = pictures.reduce((best, p) => (!best || score(p) < score(best) ? p : best), null);
 
-  // The way to the alarm: a picture of each stop before it, which then needs no place in the timeline.
+  // The way to the alarm: a picture of each stop before it, which the timeline has as well.
   const stops = pathStops(incident.walk?.path).map((s, i) => {
     const ids = (incident.aside || []).filter(o => s.keys.includes(o.walk)).map(o => o.id), own = pictures.filter(p => p !== main && ids.includes(p.event));
     const picture = i < incident.walk.alarm && (own.find(p => !p.small) || own[0]);
     return { ...s, time: clock(s.at), alarm: i === incident.walk.alarm, before: i < incident.walk.alarm, picture: picture ? { ...picture, caption: `${s.n}. ${s.zone}, ${clock(picture.at)}` } : null };
   });
-  const atStop = new Set(stops.map(s => s.picture?.cid).filter(Boolean));
   if (stops.length) facts.push(["Path", `${list(stops.filter(s => s.before).map(s => Z(s.zone)))}, then ${Z(stops[incident.walk.alarm].zone)}, where it was triggered`]);
 
   const dropped = n => ({ tone: "", devices: "", head: `${n} more not shown`, ids: [] });
@@ -223,7 +223,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const zoneOfEvent = id => String([...events, ...(incident.aside || [])].find(e => e.id === id)?.zone || "").split(", ")[0];
   const shownAt = new Map();
   for (const p of pictures) {
-    if ((test && p === main) || atStop.has(p.cid)) continue;
+    if (test && p === main) continue;
     let r = all.find(r => r.ids.includes(p.event) && (r.small || (p.at >= r.at - 500 && p.at - r.at <= OWN_MS)));
     if (!r) {
       const zone = zoneOfEvent(p.event);
@@ -286,9 +286,9 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const selected = r => (r.pictures || []).filter(p => chosen.has(p.cid));
   // Colours are attributes too: some mail programs drop a background that is only a style.
   const lineOf = r => {
-    const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, bold = r.tone === "alarm" || (r.tone === "good" && !r.devices);
+    const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, label = labelOf(r), bold = r.tone === "alarm" || (r.tone === "good" && !r.devices);
     const cell = `border-top:1px solid #e3e5e8;background:${back};`;
-    return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar === "#ffffff" ? back : bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${bold ? `<b>${rich(r.head)}</b>` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${selected(r).length ? `<tr><td colspan="2" style="padding:10px 0 0"></td></tr>${grid(selected(r), r.small)}` : ""}`;
+    return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar === "#ffffff" ? back : bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${bold ? `<b>${rich(r.head)}</b>` : label ? `${labelHtml(label)} ${rich(label.rest)}` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${selected(r).length ? `<tr><td colspan="2" style="padding:10px 0 0"></td></tr>${grid(selected(r), r.small)}` : ""}`;
   };
   const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
@@ -314,4 +314,4 @@ ${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:
   return { subject, text, html, pictures: shown, report };
 }
 
-module.exports = { PATH_NOTE, PATHS_NOTE, Z, buildIncidentEmail, incidentHeadline, plain, perLine, TONES, ZONE };
+module.exports = { PATH_NOTE, PATHS_NOTE, Z, buildIncidentEmail, incidentHeadline, plain, rich, perLine, TONES, ZONE };

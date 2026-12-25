@@ -268,8 +268,8 @@ const kinds = i => i.events.map(e => e.kind);
     "2:14:09 Person detected again in Garage (Disarmed) | Garage Person", "2:14:18 Door closed in Garage (Disarmed) | Garage door", "2:14:20 Door opened in Garage (Disarmed) | Garage door",
     "2:14:22 Night alarm cleared - no person detected", "2:14:26 Person detected again in Garage (Disarmed) | Garage Person",
     "2:14:42 Person detected in Room (Armed) | Room Person", "2:14:42 Night alarm triggered", "2:14:54 Door closed in Garage (Disarmed) | Garage door",
-    "2:15:01 Person no longer detected in Garage (Disarmed) | Garage Person", "2:15:02 Night alarm cleared - no person detected",
-    "2:15:30 Person detected in Garage (Disarmed) | Garage Person", "2:15:40 Person no longer detected in Garage (Disarmed) | Garage Person",
+    "2:15:01 Person cleared in Garage (Disarmed) | Garage Person", "2:15:02 Night alarm cleared - no person detected",
+    "2:15:30 Person detected in Garage (Disarmed) | Garage Person", "2:15:40 Person cleared in Garage (Disarmed) | Garage Person",
   ]);
   assert.deepStrictEqual([1, 3, 4, 6, 8].map(k => mail.report.rows[k].tone), ["bad_soft", "bad", "alarm", "good_soft", "good"]);
   assert(h.asked[0].cause && h.asked[0].since === T0 && !h.asked.find(a => a.cams[0] === "camera.Garage").cause);

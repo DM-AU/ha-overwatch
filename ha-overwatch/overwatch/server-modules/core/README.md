@@ -13,6 +13,7 @@
 | `alarm-sirens.js` | Stops an alarm's sirens when it is disarmed (D-050). No I/O; `alarm-state.js` feeds it |
 | `alarm-arming.js` | What is not watched yet after arming: leaving delays, open doors (D-045). No I/O; `alarm-state.js` uses it, `ha-listener.js` reports changes |
 | `alarm-incidents.js` | Records an incident from the first detection until every alarm in it is over (D-054). No I/O; `incident-reports.js` feeds it |
+| `report-words.js` | The words and colours of every report for what was detected and for the state of alarms and zones (D-098). No I/O |
 | `incident-email.js` | An incident as subject, text and HTML. No I/O |
 | `first-picture.js` | The picture of a detection: tried again when it fails, and from the live video too when it is slow or small |
 | `incident-pdf.js` | The same content as a PDF, drawn with `pdfkit`. Also draws the detection report's |

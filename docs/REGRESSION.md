@@ -117,6 +117,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm with Animal set to Report: an animal notifies the chosen phones once, with a picture, in an Armed and in a Disarmed zone; the alarm does not show as Triggered and no siren sounds; the email comes once nothing has been seen for the chosen minutes
 - [ ] With an alarm Disarmed and one of its zones Armed by hand, a person there is reported when Person is Alarm while Armed and Report while Disarmed; the alarm does not go off
 - [ ] That email, and "Send a test report" there, has a PDF attached that opens and shows the detections with their pictures; its name has the time and the alarm, and the subject names the alarm
+- [ ] A detection report shows the right status for each alarm, and a green line when each sensor clears
 - [ ] In a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
 - [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone under "Before the alarm"
