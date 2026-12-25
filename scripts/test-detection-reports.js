@@ -94,6 +94,13 @@ assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>
 assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(Disarmed)") && !/undefined|NaN/.test(mail.html + mail.text));
 assert.ok(buildDetectionEmail({ ...report, part: true, ended: null }).text.includes("Still going on"));
 
+// One large picture for each detection: the first sharp one. The others are small, in order.
+const mixed = { ...report, pictures: { 1: [{ ...pic(1, 10), small: true }, pic(3, 10), pic(2, 10)], 2: [{ ...pic(4, 10), small: true }] } };
+const widths = [...buildDetectionEmail(mixed).html.matchAll(/alt="(c\d)" width="(\d+)"/g)].map(m => `${m[1]}:${m[2]}`);
+assert.deepStrictEqual(widths, ["c2:584", "c1:290", "c3:290", "c4:584"]);
+assert.deepStrictEqual(buildDetectionEmail(mixed, { maxBytes: 20 }).pictures.map(p => p.media_id), ["m2", "m4"], "the large one of each detection when not all fit");
+assert.ok(detectionPdfReport(mixed).rows.every(r => r.large) && /, c2$/.test(detectionPdfReport(mixed).rows[0].pictures[0].caption));
+
 // The PDF has every detection, and every picture that fits. The email says what it has more.
 const forPdf = detectionPdfReport(report);
 assert.deepStrictEqual(forPdf.rows.map(r => r.pictures.length), [2, 1]);

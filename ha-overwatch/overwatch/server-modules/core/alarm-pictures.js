@@ -65,10 +65,11 @@ async function saveCameraPicture(entity, folder, size = SIZE, first = false) {
 }
 
 /* A sharp picture from the camera's live video, for cameras that only give small pictures. The integration takes it
- * (integration/ha_overwatch/still.py). It is from a few seconds later, and longer when the video still has to start. */
+ * (integration/ha_overwatch/still.py) and refuses when it cannot be sure that it is undamaged (D-084). It is from a few seconds
+ * later, and longer when the video still has to start. */
 async function saveStreamPicture(entity, folder) {
-  const { buf, contentType } = await S.fetchSnapshotFromHA(entity, null, { path: `/api/ha_overwatch/still/${entity}`, timeoutMs: 20000 });
-  return savePicture(entity, folder, Date.now(), buf, contentType);
+  const { buf, contentType, ageMs } = await S.fetchSnapshotFromHA(entity, null, { path: `/api/ha_overwatch/still/${entity}`, timeoutMs: 25000 });
+  return savePicture(entity, folder, Date.now() - ageMs, buf, contentType);
 }
 
 async function savePicture(entity, folder, at, buf, contentType) {

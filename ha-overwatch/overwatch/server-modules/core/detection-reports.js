@@ -89,17 +89,16 @@ function takePicture({ key, entity, zoneId }) {
   for (const camera of S.detectingCameraIds(zoneId, entity).slice(0, 3)) {
     if (Date.now() - cameraAt.get(camera) < CAMERA_GAP_MS) continue;
     cameraAt.set(camera, Date.now());
-    const now = () => S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE);
+    const now = () => S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE, true);
     const sharp = () => S.saveStreamPicture(camera, folderToday());
     const add = p => {
       if (p.small) smallCameras.add(camera);
-      state.pictures[key] = [...(state.pictures[key] || []), { name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, file: p.file, content_type: p.content_type }];
+      state.pictures[key] = [...(state.pictures[key] || []), { name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, file: p.file, content_type: p.content_type, ...(p.small && { small: true }) }];
       save();
       return p;
     };
-    // A camera that only gives small stills gives a sharp one from its live video.
-    if (smallCameras.has(camera)) sharp().catch(now).then(add).catch(e => log(`No picture for the detection report from ${camera}: ${e.message}`));
-    else firstPicture({ now, sharp, add, log: text => log(`${text} (${camera})`) });
+    // A camera that only gives small stills is asked for one from its live video at once.
+    firstPicture({ now, sharp, add, log: text => log(`${text} (${camera})`), slowMs: smallCameras.has(camera) ? 0 : 1000 });
   }
 }
 function forgetPictures() {

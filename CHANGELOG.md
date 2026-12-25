@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.05] - 2026-12-25
+## [0.05.37.06] - 2026-12-25
 ### Changed
 - Zone pop-up: a camera that Home Assistant has once for each quality is listed once, by its plain name. View opens the high resolution one, or another one while that is unavailable.
 ### Added
@@ -12,6 +12,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - Camera grid: a low resolution camera that is in a zone by itself says SD. It said HD.
 - Camera page (`cameras.html`): clicking a camera opens it again; the map's drag code took the click.
+
+## [0.05.37.05] - 2026-12-25
+### Fixed
+- Pictures in alarm and detection reports that were partly smeared or solid green (D-084). They came from the camera's live video when part of it was lost on the way, which Home Assistant does not notice. A picture from live video is now used only when a second one confirms it. If none is good, the report has the camera's own still picture.
+- Phone alerts: a partly green picture is skipped in the live pictures after opening an alert.
+- A report picture from live video has the time it was taken, not the time it arrived.
+### Changed
+- Detection Reports, email and PDF: every detection has one picture as wide as the page, the first sharp one. Further pictures of it are small, below it.
+- Detection Reports: pictures are asked for before those of dashboards, and the live video sooner, so they are closer to the moment of the detection.
+- Restart Home Assistant once after this update: the check runs there.
 
 ## [0.05.37.04] - 2026-12-25
 ### Changed
