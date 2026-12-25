@@ -164,7 +164,7 @@ function fetchSnapshotFromHA(entity, size = null, from = null) {
         if (status < 200 || status >= 300) { const e = new Error(`snapshot upstream ${status}`); e.statusCode = status; reject(e); return; }
         const buf = Buffer.concat(chunks);
         if (!buf.length) { reject(new Error("empty snapshot")); return; }
-        resolve({ buf, contentType: haRes.headers["content-type"] || "image/jpeg", fetchedAt: Date.now() });
+        resolve({ buf, contentType: haRes.headers["content-type"] || "image/jpeg", fetchedAt: Date.now(), ageMs: Number(haRes.headers["x-overwatch-picture-age-ms"]) || 0 });
       });
     });
     haReq.setTimeout(from?.timeoutMs || 6000, () => haReq.destroy(new Error("snapshot timeout")));

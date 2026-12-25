@@ -32,10 +32,16 @@ function heading(report, { timeZone, locale, test }) {
   return { time, day, title, status, span: `${time(report.started)} to ${report.part ? "now" : time(report.ended)}` };
 }
 
-// The pictures that fit: { files, chosen: event key -> its pictures, total, bytes }. The first picture of every detection comes
-// before the later ones, when they do not all fit.
+// The large picture of a detection first: the earliest sharp one, nearest to the moment it was detected. Then the others in order.
+function largeFirst(pictures) {
+  const inOrder = [...pictures].sort((a, b) => a.at - b.at), large = inOrder.find(p => !p.small) || inOrder[0];
+  return large ? [large, ...inOrder.filter(p => p !== large)] : [];
+}
+
+// The pictures that fit: { files, chosen: event key -> its pictures, the large one first, total, bytes }. The large picture of
+// every detection comes before the others, when they do not all fit.
 function choosePictures(report, maxBytes, max = Infinity) {
-  const all = report.events.flatMap(e => (report.pictures?.[e.key] || []).map((p, i) => ({ p, i, key: e.key })));
+  const all = report.events.flatMap(e => largeFirst(report.pictures?.[e.key] || []).map((p, i) => ({ p, i, key: e.key })));
   const chosen = new Map(), files = [];
   let bytes = 0;
   for (const { p, key } of all.sort((a, b) => a.i - b.i)) {
@@ -43,12 +49,12 @@ function choosePictures(report, maxBytes, max = Infinity) {
     bytes += p.bytes;
     const cid = `picture${files.length + 1}@overwatch`;
     files.push({ media_id: p.media_id, content_type: p.content_type, cid });
-    chosen.set(key, [...(chosen.get(key) || []), { ...p, cid }].sort((a, b) => a.at - b.at));
+    chosen.set(key, [...(chosen.get(key) || []), { ...p, cid }]);
   }
   return { files, chosen, total: all.length, bytes };
 }
 
-/* report: { name: the alarm's, events: the oldest first, started, ended, part, pictures: { event key: [{ name, at, bytes, media_id, file, content_type }] } }
+/* report: { name: the alarm's, events: the oldest first, started, ended, part, pictures: { event key: [{ name, at, bytes, media_id, file, content_type, small }] } }
  * pdf: { pictures: how many it has } when a PDF goes with it, "failed" when it could not be made
  * Returns { subject, text, html, pictures: [{ media_id, content_type, cid }], bytes: of the pictures }. */
 function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity, pdf = null } = {}) {
@@ -63,9 +69,10 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
     (left || more) && pdf && (pdf.pictures >= total ? "The attached PDF has everything." : (left || pdf.pictures > files.length) && "The attached PDF has more."),
     pdf === "failed" && "The PDF copy of this report could not be attached. The reason is in the add-on's log.",
   ].filter(Boolean).join(" ");
-  const picture = (p, alone) => `<td valign="top"${alone ? ' colspan="2"' : ' width="50%"'} style="${FONT}padding:4px;font-size:13px;line-height:18px;color:#454a50"><img src="cid:${p.cid}" alt="${esc(p.name)}" width="${alone ? 584 : 290}" style="display:block;width:100%;height:auto;border:0">${esc(time(p.at))}, ${esc(p.name)}</td>`;
-  const pictureRows = ps => ps.reduce((rows, p, i) => (i % 2 ? rows.at(-1).push(p) : rows.push([p]), rows), [])
-    .map(r => `<tr>${r.map(p => picture(p, r.length < 2)).join("")}</tr>`).join("");
+  const picture = (p, large) => `<td valign="top"${large ? ' colspan="2"' : ' width="50%"'} style="${FONT}padding:4px;font-size:13px;line-height:18px;color:#454a50"><img src="cid:${p.cid}" alt="${esc(p.name)}" width="${large ? 584 : 290}" style="display:block;width:100%;height:auto;border:0">${esc(time(p.at))}, ${esc(p.name)}</td>`;
+  // One as wide as the email, the others two beside each other below it.
+  const pictureRows = ([large, ...rest]) => `<tr>${picture(large, true)}</tr>${rest.reduce((rows, p, i) => (i % 2 ? rows.at(-1).push(p) : rows.push([p]), rows), [])
+    .map(r => `<tr>${r.map(p => picture(p, false)).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}`;
   const row = e => {
     const until = e.until ? `, until ${time(e.until)}` : "", ps = chosen.get(e.key) || [];
     return `<tr><td bgcolor="#eaf1f8" style="${FONT}border-left:4px solid ${BLUE};background:#eaf1f8;padding:10px 12px;font-size:16px;line-height:22px;color:#17191c"><b>${esc(time(e.at))}</b> ${EVENT[e.type] || "Detection"} in <b style="color:${BLUE}">${esc(e.zone)}</b> (${stateWord(e)})<br><span style="font-size:14px;line-height:20px;color:#454a50">${esc(e.name)}${esc(until)}</span></td></tr>${
@@ -94,6 +101,7 @@ function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = fa
     rows: report.events.map(e => ({
       time: time(e.at), tone: "seen", head: `${EVENT[e.type] || "Detection"} in ${Z(e.zone)} (${stateWord(e)})`,
       devices: `${e.name}${e.until ? `, until ${time(e.until)}` : ""}`,
+      large: true,   // its first picture
       pictures: (chosen.get(e.key) || []).map(p => ({ file: p.file, caption: `${time(p.at)}, ${p.name}` })),
     })),
   };

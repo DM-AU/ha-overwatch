@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.05] - 2026-12-25
+### Fixed
+- Pictures in alarm and detection reports that were partly smeared or solid green (D-084). They came from the camera's live video when part of it was lost on the way, which Home Assistant does not notice. A picture from live video is now used only when a second one confirms it. If none is good, the report has the camera's own still picture.
+- Phone alerts: a partly green picture is skipped in the live pictures after opening an alert.
+- A report picture from live video has the time it was taken, not the time it arrived.
+### Changed
+- Detection Reports, email and PDF: every detection has one picture as wide as the page, the first sharp one. Further pictures of it are small, below it.
+- Detection Reports: pictures are asked for before those of dashboards, and the live video sooner, so they are closer to the moment of the detection.
+- Restart Home Assistant once after this update: the check runs there.
+
 ## [0.05.37.04] - 2026-12-25
 ### Changed
 - Zone Editor: a zone's HA Area list is sorted A to Z, and you can type in the box to search it.
