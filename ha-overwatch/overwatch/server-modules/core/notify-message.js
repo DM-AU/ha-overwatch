@@ -4,7 +4,7 @@
 const MAX_BUTTONS = 3;                     // Android shows three; an iPhone would take more
 const BUTTON_MS = 30 * 60 * 1000;          // a button on an older notification does nothing
 const BUTTONS = ["disarm_zone", "pause", "disarm_alarm", "silence"];
-const REASONS = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas" };
+const REASONS = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas", sound: "Sound" };
 
 // Settings as saved with an alarm (`alert`) or an automation's notify action (`phone`), made safe to use.
 function cleanOptions(o) {

@@ -45,6 +45,7 @@
 /* "What it reacts to" and "Reports without an alarm" (features/alarms/ow-alarm-react-editor.js) */
 .owr-row { display: grid; grid-template-columns: 110px 270px 1fr; gap: 10px; align-items: center; padding: 4px 0; }
 .owr-row > b { font-size: var(--text-main); }
+.owr-row > b > small { display: block; font-size: var(--text-note); font-weight: normal; color: #a9adb2; }
 .owr-head { font-size: var(--text-small); font-weight: 700; }
 .owr-head .armed { color: #ff8a82; }
 .owr-head .disarmed { color: #5fdc78; }

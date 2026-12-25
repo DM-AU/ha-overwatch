@@ -3,7 +3,8 @@
  * who gets those reports, and when. It edits draft.trigger_filters (what sets the alarm off) and draft.detection_reports,
  * described in server-modules/core/detection-visits.js. Classic script; loaded before modules/ow-alarms.js, which calls it. */
 const OW_AlarmReactEditor = (() => {
-  const TYPES = { person: "Person", animal: "Animal", vehicle: "Vehicle", motion: "Motion", door: "Door", window: "Window", smoke: "Smoke", gas: "Gas / CO" };
+  const TYPES = { person: "Person", animal: "Animal", vehicle: "Vehicle", motion: "Motion", door: "Door", window: "Window", smoke: "Smoke", gas: "Gas / CO", sound: "Sound" };
+  const HINTS = { sound: "Talking, barking, crying, glass breaking" };
   const CHOICES = { alarm: "Alarm", report: "Report", none: "Nothing" };
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const isPhone = t => t.startsWith("notify.mobile_app_");
@@ -24,8 +25,9 @@ const OW_AlarmReactEditor = (() => {
 
   function summary(draft) {
     const all = Object.keys(TYPES), alarm = all.filter(t => choice(draft, t, "armed") === "alarm"), report = reported(draft);
+    const ignored = all.filter(t => !alarm.includes(t));
     return [
-      alarm.length === all.length ? "Alarm: anything detected" : alarm.length ? `Alarm: ${namesOf(alarm)}` : "Nothing sets this alarm off",
+      !ignored.length ? "Alarm: anything detected" : ignored.join() === "sound" ? "Alarm: anything detected except sounds" : alarm.length ? `Alarm: ${namesOf(alarm)}` : "Nothing sets this alarm off",
       report.length && `Report: ${namesOf(report)}`,
     ].filter(Boolean).join(". ");
   }
@@ -48,7 +50,7 @@ const OW_AlarmReactEditor = (() => {
     const group = (type, when, options) => `<div class="owr-choice"><span class="owr-when">While ${when === "armed" ? "Armed" : "Disarmed"}</span><div class="owr-seg" role="group" aria-label="${esc(TYPES[type])} while the zone is ${when === "armed" ? "Armed" : "Disarmed"}">${
       options.map(o => `<button type="button" data-react-type="${type}" data-react-when="${when}" value="${o}" class="${o}" aria-pressed="${choice(draft, type, when) === o}">${CHOICES[o]}</button>`).join("")}</div></div>`;
     return `<div class="owr-row owr-head" aria-hidden="true"><span></span><span class="armed">While the zone is Armed</span><span class="disarmed">While the zone is Disarmed</span></div>`
-      + Object.keys(TYPES).map(t => `<div class="owr-row"><b>${TYPES[t]}</b>${group(t, "armed", ["alarm", "report", "none"])}${group(t, "disarmed", ["report", "none"])}</div>`).join("");
+      + Object.keys(TYPES).map(t => `<div class="owr-row"><b>${TYPES[t]}${HINTS[t] ? `<small>${HINTS[t]}</small>` : ""}</b>${group(t, "armed", ["alarm", "report", "none"])}${group(t, "disarmed", ["report", "none"])}</div>`).join("");
   }
 
   const reportsHtml = () => `

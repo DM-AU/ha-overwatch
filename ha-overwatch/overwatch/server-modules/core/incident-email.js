@@ -4,7 +4,7 @@
 
 const DETECTED = {
   person: "Person detected", animal: "Animal detected", vehicle: "Vehicle detected", motion: "Motion detected",
-  door: "Door opened", window: "Window opened", smoke: "Smoke detected", gas: "Gas detected",
+  door: "Door opened", window: "Window opened", smoke: "Smoke detected", gas: "Gas detected", sound: "Sound detected",
 };
 const OWN_MS = 5000;         // a picture taken this soon after something stands below its line
 const TOGETHER_MS = 3000, ALL_MS = 10000;    // cameras in one area that detect the same thing this soon after each other are one line

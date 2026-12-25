@@ -30,6 +30,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] A zone-triggered light automation turns its lights on within about a second of the sensor, every time
 - [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone
 - [ ] With its zone armed, opening a real gate or door sets off the alarm as a door; talking or barking at a camera named after that gate does not, and a person there is reported as a person
+- [ ] In the alarm editor, "What it reacts to" has Sound on Nothing; on Report, talking near a camera in one of the alarm's zones sends a report and does not set the alarm off
 - [ ] Cameras and zone clear after cooldown, on every zone
 - [ ] An unavailable door or light shows as Fault, not as closed or off
 - [ ] A disarmed zone with an active sensor, and group-flash zones, fade out when they clear
