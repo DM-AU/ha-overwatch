@@ -21,6 +21,10 @@
 | `detection-visits.js` | Detections reported without an alarm (D-076): the settings, their limits, what is one visit and who has been told. No I/O |
 | `detection-email.js` | Such a report as a phone message, an email and the content of its PDF. No I/O |
 | `detection-reports.js` | Joins the two to zones, cameras and HA: pictures, sending and retrying, the test report |
+| `zone-links.js` | Which zones someone can walk between: those that touch on the floor plan, and a person's corrections (D-094). No I/O |
+| `event-path.js` | The path of an event through the zones, and whether it was probably two people (D-094). No I/O |
+| `joined-events.js` | Joins the two to what a person chose, remembers what every zone detected lately and the way to an alarm, suggests stairs |
+| `pdf-path.js` | Draws the path on the floor plan for `incident-pdf.js` |
 | `who-changed.js` | Who or what turned an alarm or zone switch (D-065). No I/O; `ha-listener.js` feeds it, `incident-reports.js` uses it |
 | `ha-email.js` | Sends a message to an HA notify entity or action, with HTML and pictures for SMTP (D-055) |
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |

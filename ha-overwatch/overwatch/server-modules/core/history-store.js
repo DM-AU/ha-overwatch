@@ -43,6 +43,15 @@ function createHistoryStore({ dir, log = console.error }) {
     replace(listFile(month), list);
     return list[id];
   }
+  function remove(id) {
+    if (!get(id)) return;
+    const month = monthOf(id), list = read(month);
+    delete list[id];
+    lists.clear();
+    lists.set(month, list);
+    replace(listFile(month), list);
+    fs.rmSync(detailFile(id), { force: true });
+  }
   const detail = id => (ID.test(id) ? parse(detailFile(id)) : null);
 
   /* Newest first. fits(entry): which ones; before: only older than this. after: only
@@ -67,7 +76,7 @@ function createHistoryStore({ dir, log = console.error }) {
     }
   }
 
-  return { get, put, detail, find, forgetBefore, exists: () => fs.existsSync(dir) };
+  return { get, put, remove, detail, find, forgetBefore, exists: () => fs.existsSync(dir) };
 }
 
 module.exports = { createHistoryStore };

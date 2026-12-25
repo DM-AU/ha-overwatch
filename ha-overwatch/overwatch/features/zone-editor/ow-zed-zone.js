@@ -54,6 +54,7 @@ function zedBindZone(selectedZone) {
       setZoneHidden(selectedZone.id, !selectedZone.hidden); renderZonesEditor();
     });
 
+    document.getElementById("zoneLinksBtn")?.addEventListener("click", () => openZoneLinks(selectedZone.id));
     document.getElementById("zoneFloorSelect")?.addEventListener("change", e => {
       selectedZone.floor_id = e.target.value;
       saveZone(selectedZone);

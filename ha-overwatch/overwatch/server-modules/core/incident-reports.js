@@ -102,7 +102,7 @@ const incidents = createAlarmIncidents({
         incidents.addPicture(incidentId, eventId, picture);
         return picture;
       };
-      const now = () => S.saveCameraPicture(camera, folder, PICTURE_SIZE, !!cause);
+      const now = () => (!held && S.recentWalkShot(camera)) || S.saveCameraPicture(camera, folder, PICTURE_SIZE, !!cause);
       const sharp = () => S.saveStreamPicture(camera, folder);
       // A held picture may come from the live video, which then runs already.
       if (held) { (smallCameras.has(camera) ? sharp().catch(now) : now()).then(add).catch(e => log(`No picture for the report from ${camera}: ${e.message}`)); continue; }
@@ -118,6 +118,8 @@ const incidents = createAlarmIncidents({
   discard: id => S.deleteAlarmPictures(FOLDER, name => name === id),
   finish(incident, part) {
     complete(incident);
+    addWalk(incident);
+    if (!part) walks.delete(incident.id);
     const targets = new Set(S.loadAlarms().filter(a => incident.alarms[a.id]).flatMap(a => a.report?.targets || []));
     if (!targets.size) log("No report sent: nobody is chosen to get it");
     S.historyIncident(incident, { part, targets: [...targets] });
@@ -146,7 +148,33 @@ function openIncident(id, quiet) {
   if (!found) return null;
   const copy = JSON.parse(JSON.stringify(found));
   complete(copy);
+  if (!quiet) addWalk(copy);
   return copy;
+}
+
+/* ── The way to it (D-094) ── */
+const walks = new Map();   // incident id -> the way to it, as it was when the alarm went off
+// Looked at when it goes off, so that its pictures are kept, and again for the report, because it goes on.
+function walkOf(incident) {
+  const wanted = S.loadAlarms().some(a => incident.alarms[a.id]?.triggered && a.report?.disarmed_zones !== false);
+  const first = incident.events.filter(e => e.kind === "detected").sort((a, b) => a.at - b.at)[0];
+  const walk = (wanted && first && S.walkTo(first.entity, first.at)) || walks.get(incident.id) || null;
+  walks.set(incident.id, walk);
+  return walk;
+}
+// Adds what was seen on the way to what the alarm's other zones detected, with one picture each.
+function addWalk(incident) {
+  const walk = walkOf(incident);
+  if (!walk) return;
+  incident.walk = { path: walk.path, plan: walk.plan, alarm: walk.alarm };
+  incident.aside ||= [];
+  walk.before.forEach((e, i) => {
+    let aside = incident.aside.find(o => o.entity === e.entity && Math.abs(o.at - e.at) < 1000);
+    if (!aside) incident.aside.push(aside = { id: `w${i + 1}`, entity: e.entity, type: e.type, name: e.name, zoneId: e.zoneId, zone: e.zone, disarmed: !e.armed, at: e.at, until: e.until, on: !e.until });
+    aside.walk = e.key;
+    const picture = e.pictures.find(p => !p.small) || e.pictures[0];
+    if (picture && !incident.pictures.some(p => p.event === aside.id || p.file === picture.file)) incident.pictures.push({ ...picture, event: aside.id });
+  });
 }
 function queueReport(incident, targets, part = false) {
   state.outbox = state.outbox.filter(x => !(x.incident.id === incident.id && x.part === part && targets.includes(x.target)));
@@ -198,6 +226,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   };
   incidents.update(mine.map(asSeen(false)));
   quietIncidents.update(quiet.map(asSeen(true)));
+  for (const i of incidents.open()) if (i.triggeredAt && !walks.has(i.id)) walkOf(i);
   S.historyOpenIncidents(incidents.open());
   S.historyOpenIncidents(quietIncidents.open(), true);
 });
