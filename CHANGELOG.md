@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.12] - 2026-12-25
+### Changed
+- Zone Editor: a device that only reports on itself, such as whether it is connected or its battery is low, is under "Device status" and no longer under "Motion and other sensors". It says "Connected" or "Battery OK" in place of "Detected" or "Clear", without a red dot. Alarms already ignored these sensors (D-088).
+
 ## [0.05.37.11] - 2026-12-25
 ### Added
 - Zone Editor: each camera in a zone's device list says where it comes from, such as UniFi Protect or Reolink. If Home Assistant has the same camera from more than one integration, its rows say "Same camera as" and the other one (D-087).

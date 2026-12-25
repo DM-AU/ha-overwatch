@@ -57,4 +57,17 @@ const zero = cam('camera.zero', 'onvif', { serial_number: '00000000' }), bySeria
 const all = [own, nvr, nvr2, other, zero, bySerial, lamp], twins = r => ctx.zoneDeviceTwins(all, r).map(t => t.parts[0].id).join(' ');
 assert.deepEqual([own, nvr, other, zero, lamp].map(ctx.zoneDeviceSource), ['Reolink', 'UniFi Protect', 'My Cam', 'ONVIF', '']);
 assert.deepEqual([twins(own), twins(nvr), twins(other), twins(zero), twins(lamp)], ['camera.nvr camera.nvr2 camera.serial', 'camera.own', '', '', ''], 'same hardware from another integration; never by filler numbers or within one integration');
+// Sensors about the device itself stand apart from motion (D-088), and are exactly the ones an alarm never goes off on.
+const { detectionKind, ABOUT_ITSELF } = require('../ha-overwatch/overwatch/server-modules/core/detection-kind');
+assert.deepEqual(Object.keys(vm.runInContext('ZDEV_STATUS_WORDS', ctx)).sort(), [...ABOUT_ITSELF].sort());
+for (const c of ABOUT_ITSELF) assert.equal(detectionKind('binary_sensor.motion_speaker', st('on', 'Motion speaker', c), undefined), null, `${c} is not a detection, whatever its name`);
+Object.assign(ctx.haStates, { 'binary_sensor.sub': st('on', 'Speaker Connected', 'connectivity'), 'binary_sensor.pir': st('on', 'Hall motion', 'motion'), 'binary_sensor.pir_batt': st('on', 'Hall battery', 'battery') });
+ctx._haRegistry.entities.push({ entity_id: 'binary_sensor.pir', device_id: 'pir' }, { entity_id: 'binary_sensor.pir_batt', device_id: 'pir' });
+ctx._haRegistry.devices.push({ id: 'pir', name: 'Hall sensor' });
+const hall = { id: 'h', sensors: ['binary_sensor.sub', 'binary_sensor.pir_batt', 'binary_sensor.pir'] }, list = ctx.zoneDevices(hall);
+assert.deepEqual(list.map(r => [r.kind, ctx.zoneDeviceState(hall, r).text, ctx.zoneDeviceState(hall, r).cls]), [['sensors', 'Motion detected', 'on'], ['status', 'Connected', 'off']], 'a motion sensor with a battery sensor is a motion sensor');
+ctx.haStates['binary_sensor.pir'].state = 'off';
+assert.equal(ctx.zoneDeviceState(hall, list[0]).text, 'Clear', 'the battery does not speak for a motion sensor');
+ctx.haStates['binary_sensor.sub'].state = 'unavailable';
+assert.equal(ctx.zoneDeviceState(hall, list[1]).text, 'Fault');
 console.log('Zone device list tests passed');

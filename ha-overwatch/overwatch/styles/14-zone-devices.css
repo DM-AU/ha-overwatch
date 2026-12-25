@@ -19,6 +19,7 @@
 .zdev-tile.doors { background: #40300f; color: #ffd67a; }
 .zdev-tile.sensors { background: #362650; color: #d3b8ff; }
 .zdev-tile.lights { background: #3b3a12; color: #f5ee8e; }
+.zdev-tile.status { background: #2b3238; color: #c4c8cc; }
 .zdev-tile.sirens { background: #4a1f1f; color: #ffb3ad; }
 .zdev-name { flex: 1 1 100px; min-width: 0; }
 .zdev-name b, .zdev-name > span { display: block; overflow-wrap: anywhere; }
