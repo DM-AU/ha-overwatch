@@ -79,6 +79,18 @@ function generated() {
   assert.deepStrictEqual(trigger({ floor_ids: ["down"], ...quiet }).entity_id, ["binary_sensor.den_motion", "binary_sensor.den_contact"], "a door still counts with another type unticked");
   assert.deepStrictEqual(trigger({ type: "sensor", group_ids: ["yard"] }).entity_id, ["binary_sensor.gate_motion", "binary_sensor.drive_motion", "binary_sensor.drive_animal"]);
   assert.deepStrictEqual(trigger({ type: "door", floor_ids: ["down"] }).entity_id, ["binary_sensor.den_contact"]);
+
+  // A sensor about the device itself (D-089): the zone does not light by it, a trigger on the zone leaves it out, one that names it keeps it.
+  const link = "binary_sensor.speaker_connected", is = (id, state, device_class) => { S.serverHaStates[id] = { state, attributes: { device_class } }; };
+  home.zones[0].sensors.push(link);
+  is(link, "on", "connectivity"); is("binary_sensor.gate_motion", "off", "motion");
+  const lights = () => S.zoneTriggerSourceIds(home.zones[0], home.pins);
+  assert.deepStrictEqual(lights(), ["binary_sensor.gate_motion"]);
+  assert.deepStrictEqual(trigger({ type: "sensor", zone_ids: ["gate"] }).entity_id, ["binary_sensor.gate_motion"]);
+  assert.deepStrictEqual(trigger({ type: "sensor", device_ids: [link] }).entity_id, [link]);
+  is(link, "on", "motion");
+  assert.deepStrictEqual(lights(), ["binary_sensor.gate_motion", link], "the device class decides, not the name");
+  home.zones[0].sensors.pop(); delete S.serverHaStates[link]; delete S.serverHaStates["binary_sensor.gate_motion"];
   assert.deepStrictEqual(set({ conditions: [{ id: "c", type: "zone_arm", state: "disarmed", floor_ids: ["up"] }] })[0].conditions.map(c => [c.entity_id, c.state]), zoneSw("gate", "drive").map(e => [e, "off"]));
   assert.strictEqual(set({ conditions: [{ id: "c", type: "zone_arm", state: "disarmed", zone_ids: ["gone"] }] })[0].conditions[0].value_template, NEVER);
   console.log("ok   triggers and conditions follow the zones of what is ticked");

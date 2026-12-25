@@ -12,13 +12,7 @@ const ZDEV_DOOR_CLASSES = new Set(['door', 'window', 'garage_door', 'opening', '
 const ZDEV_KIND_NAMES = { sensors: 'Sensor', cameras: 'Camera', lights: 'Light', sirens: 'Siren', doors: 'Door or window' };
 const ZDEV_TITLES = { cameras: 'Cameras', doors: 'Doors and windows', sensors: 'Motion and other sensors', lights: 'Lights', sirens: 'Sirens', status: 'Device status' };
 const ZDEV_ROWS = [...ZDEV_ORDER, 'status'];   // the headings. status: a device with nothing but sensors about itself (D-088)
-// Sensors about the device itself, not about anything they see, with their words for on and off. An alarm never goes off on
-// one: the same classes as ABOUT_ITSELF in server-modules/core/detection-kind.js, which the test compares.
-const ZDEV_STATUS_WORDS = {
-  battery: ['Battery low', 'Battery OK'], battery_charging: ['Charging', 'Not charging'], connectivity: ['Connected', 'Not connected'], light: ['Light', 'Dark'], plug: ['Plugged in', 'Unplugged'],
-  power: ['Power on', 'No power'], problem: ['Problem', 'OK'], running: ['Running', 'Not running'], tamper: ['Tampered with', 'OK'], update: ['Update available', 'Up to date'],
-};
-const _zdevStatusWords = part => part.kind === 'sensors' ? ZDEV_STATUS_WORDS[String(haStates[part.id]?.attributes?.device_class || '').toLowerCase()] : undefined;
+const _zdevStatusWords = part => part.kind === 'sensors' ? owStatusWords(haStates[part.id]) : undefined;   // core/ow-device-status.js
 const ZDEV_ICONS = {   // paths in a 24 x 24 box
   cameras: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', doors: 'M6 21V3h12v18M3 21h18M14 12h.01', lights: 'M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0z',
   sensors: 'M12 12h.01M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8', sirens: 'M7 17v-5a5 5 0 0 1 10 0v5M4 21h16v-4H4zM12 3V2M4.5 6l-1-1M19.5 6l1-1',
@@ -255,7 +249,7 @@ function zoneDevicesHtml(zone) {
   // A few devices added by hand need no headings: their icons say what they are.
   const section = (title, note, list) => `<h4>${escapeHtml(title)}</h4><p>${note}</p>${ZDEV_ROWS.map(kind => {
     const mine = list.filter(r => r.kind === kind);
-    return mine.length ? `${list === hand && list.length < 5 && kind !== 'status' ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${kind === 'status' ? '<p>About the device itself. An alarm never goes off on these, but the zone lights up while one is on.</p>' : ''}${mine.map(r => _zdevRowHtml(zone, r, known, rows)).join('')}` : '';
+    return mine.length ? `${list === hand && list.length < 5 && kind !== 'status' ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${kind === 'status' ? '<p>About the device itself. These never light the zone or set off an alarm.</p>' : ''}${mine.map(r => _zdevRowHtml(zone, r, known, rows)).join('')}` : '';
   }).join('')}`;
   return `<div id="zoneDevices">
     ${zone.ha_area_id && known ? section(`From the ${areaName} area`, area.length ? 'Turn off the ones this zone should ignore. Tap a device to see its parts.' : 'Nothing yet. New devices show under "You decide" first.', area) : ''}

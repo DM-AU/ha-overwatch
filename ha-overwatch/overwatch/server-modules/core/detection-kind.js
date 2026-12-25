@@ -4,6 +4,7 @@
  * "Front Gate Speaking detected", so words that come from the device's name, or from where it hangs, prove nothing.
  * No I/O, so scripts/test-detection-kind.js can run it without HA. */
 const { isDoorName, NOT_A_DOOR } = require("../../core/ow-ha-filters");
+const { ABOUT_ITSELF } = require("../../core/ow-device-status");   // a battery, a connection: nothing it sees
 
 const plain = text => String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const BY_CLASS = {
@@ -11,8 +12,6 @@ const BY_CLASS = {
   door: "door", garage_door: "door", garage: "door", gate: "door", opening: "door",
 };
 const MOVEMENT = ["motion", "occupancy", "presence"];
-// About the device itself, not about anything it sees. The Zone Editor shows these as "Device status" (ZDEV_STATUS_WORDS).
-const ABOUT_ITSELF = ["battery", "battery_charging", "connectivity", "light", "plug", "power", "problem", "running", "tamper", "update"];
 
 const KINDS = {
   person: "person|people|human|humans|face|faces",
@@ -74,4 +73,4 @@ function detectionKind(entityId, st, entry, loaded = true) {
   return ["smoke", "gas", "motion"].includes(device) ? device : null;
 }
 
-module.exports = { detectionKind, ABOUT_ITSELF };
+module.exports = { detectionKind };

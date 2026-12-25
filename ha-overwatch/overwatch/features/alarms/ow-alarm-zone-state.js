@@ -385,6 +385,11 @@ function zoneLitReason(zone) {
   return null;
 }
 
+// The sensors that light the zone: not the ones about the device itself, such as its battery or connection (D-089).
+function zoneDetectingEntities(zone) {
+  return zoneTriggerEntities(zone).filter(e => !owStatusWords(haStates[e]));
+}
+
 function zoneTriggerEntities(zone) {
   if (!zone) return [];
   // Door pins are evaluated via isDoorTriggered() (sensor OR optional control).
@@ -428,7 +433,7 @@ function zoneFaultEntity(zone) {
 
 function zoneActiveTriggerEntity(zone) {
   if (!zone) return '';
-  const s = (zone.sensors || []).filter(e => !isEntityGhosted(e)).find(isEntityTriggered);
+  const s = zoneDetectingEntities(zone).find(isEntityTriggered);
   if (s) return s;
   const dp = doorPins
     .filter(p => doorPinZoneIds(p).includes(zone.id))
@@ -440,7 +445,7 @@ function zoneActiveTriggerEntity(zone) {
 // Settings > Display "Zone flash for doors and windows" may leave the zone itself clear. Its state is unchanged.
 function zoneOnlyDoorsActive(zone) {
   if (!zone) return false;
-  const sensors = (zone.sensors || []).filter(e => !isEntityGhosted(e)).filter(isEntityTriggered);
+  const sensors = zoneDetectingEntities(zone).filter(isEntityTriggered);
   const pins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id)).filter(p => isDoorTriggeredForZone(p));
   if (!sensors.length && !pins.length) return false;
   return sensors.every(e => { const t = detectEntityType(e); return t === 'door' || t === 'window'; });
@@ -458,7 +463,7 @@ function getZoneState(zone) {
   const sensors = (zone.sensors || []).filter(e => !isEntityGhosted(e));
   const zoneDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id));
   if (!sensors.length && !zoneDoorPins.length) return "normal";
-  const anyTriggered = sensors.some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggeredForZone);
+  const anyTriggered = zoneDetectingEntities(zone).some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggeredForZone);
   // Fault covers sensors and linked door/window pins (see zoneFaultEntities).
   const anyUnavailable = !!zoneFaultEntity(zone);
   if (anyTriggered)   return "triggered";

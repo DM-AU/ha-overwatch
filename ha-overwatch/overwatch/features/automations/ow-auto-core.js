@@ -146,7 +146,7 @@ function zoneTriggered(zone) {
   const st = haStates()[`binary_sensor.overwatch_zone_${slug}_triggered`];
   if (st) return st.state === 'on';
   // Fallback: check sensors directly
-  return (zone.sensors||[]).some(id => haStates()[id]?.state === 'on');
+  return (zone.sensors||[]).some(id => haStates()[id]?.state === 'on' && !owStatusWords(haStates()[id]));
 }
 function zoneArmed(zone) {
   const slug = nameSlug(zone.name) || zone.id;
