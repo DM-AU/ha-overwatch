@@ -21,6 +21,13 @@ done < <(find "$APP_DIR" -name '*.js' -not -path '*/node_modules/*')
 
 echo "== HA integration checks"
 bash scripts/check-integration.sh
+PICTURE_PYTHON=python3
+if ! python3 -c 'import PIL' 2>/dev/null; then   # Home Assistant has Pillow, a build machine may not
+  PICTURE_VENV="$(mktemp -d)"
+  python3 -m venv "$PICTURE_VENV" && "$PICTURE_VENV/bin/pip" install -q pillow
+  PICTURE_PYTHON="$PICTURE_VENV/bin/python"
+fi
+"$PICTURE_PYTHON" scripts/test-picture-check.py
 
 echo "== HA connection tests"
 node scripts/test-ha-connection.js

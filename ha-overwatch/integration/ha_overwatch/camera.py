@@ -20,6 +20,7 @@ from homeassistant.helpers import entity_platform, entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
+from .picture_check import look
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "overwatch_alert_camera_"   # followed by the entity id of the camera it shows
@@ -155,8 +156,11 @@ class LivePictures:
             return None
         # Home Assistant stops a video that nobody plays after half a minute, and does not count this as playing.
         stream.add_provider("hls").idle_timer.awake()
-        picture = await stream.async_get_image(wait_for_next_keyframe=True)
-        if not picture:
+        for _ in range(3):
+            picture = await stream.async_get_image(wait_for_next_keyframe=True)
+            if await self._hass.async_add_executor_job(look, picture):   # else partly green (D-084)
+                break
+        else:
             return None
         return await self._hass.async_add_executor_job(scale_jpeg_camera_image, Image("image/jpeg", picture), 960, 540)
 

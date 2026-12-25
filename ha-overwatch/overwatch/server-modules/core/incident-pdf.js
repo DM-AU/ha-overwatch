@@ -104,12 +104,15 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
   for (const row of report.rows) {
     const pictures = row.pictures.map(open).filter(Boolean);
-    const across = perLine(many ? 3 : pictures.length, row.small), cw = (width - GAP * (across - 1)) / across;
+    // Those that stand beside each other. With row.large the first is as wide as the page, and the others are small.
+    const across = row.large ? 2 : perLine(many ? 3 : pictures.length, row.small), lines = row.large && pictures.length ? [pictures.splice(0, 1)] : [];
+    for (let i = 0; i < pictures.length; i += across) lines.push(pictures.slice(i, i + across));
+    const wide = i => (row.large && !i ? width : (width - GAP * (across - 1)) / across);
     const captions = row.small ? CAPTION + 11 : CAPTION;   // a name may need two lines there
-    const tallest = some => Math.max(...some.map(p => pictureSize(p.image, cw)[1]));
+    const tallest = i => Math.max(...lines[i].map(p => pictureSize(p.image, wide(i))[1]));
     const tone = TONES[row.tone] || {}, font = row.tone === "alarm" || (row.tone === "good" && !row.devices) ? "bold" : "text";
     const words = richHeight(row.head, 10.5, w) + (row.devices ? height(row.devices, "text", 9, w) + 2 : 0) + 14;
-    const first = pictures.length ? tallest(pictures.slice(0, across)) : 0;
+    const first = lines.length ? tallest(0) : 0;
     room(words + (first ? 6 + first * shrink(first, words + 6) + captions - 1 : 0));   // keep words and first picture together
     if (tone.back) doc.rect(MARGIN, y, width, words).fill(tone.back);
     if (tone.bar) doc.rect(MARGIN, y, 4, words).fill(tone.bar);
@@ -119,9 +122,9 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     writeRich(row.head, font, 10.5, INK, x, w);
     if (row.devices) { y += 2; write(row.devices, "text", 9, DARK, x, w); }
     y += 7;
-    if (pictures.length) y += 6;
-    for (let i = 0; i < pictures.length; i += across) {
-      const some = pictures.slice(i, i + across), h = tallest(some), scale = shrink(h);
+    if (lines.length) y += 6;
+    for (const [i, some] of lines.entries()) {
+      const h = tallest(i), cw = wide(i), scale = shrink(h);
       room(h * scale + captions - 1);
       const top = y, ends = some.map((p, k) => { y = top; picture(p, MARGIN + k * (cw + GAP), cw, scale); return y; });
       y = Math.max(...ends);
