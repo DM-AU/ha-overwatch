@@ -170,6 +170,26 @@ assert.match(file("f"), /camera_order: "camera.porch_clear=2,camera.shed=1"/);
 assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmp, "config", "cam_low_res.json"))), { "camera.shed": "camera.x" });
 assert.deepEqual([S.cameraMerges.all, S.cameraSuggestions()], [[], []], "and it is not suggested again at once");
 
+// The leftover joins later: it is still a leftover, and not a second view of the camera.
+const joined = () => S.cameraMerges.all[0], unusedOf = m => m.copies.filter(c => !c.used).map(c => c.device);
+S.changeCameraMerges({ action: "merge", devices: ["nvr", "own"] });
+assert.equal(S.changeCameraMerges({ action: "plan", merge: joined().id, devices: ["old"] }).plan.views.length, 1);
+S.changeCameraMerges({ action: "change", merge: joined().id, devices: ["old"] });
+assert.deepEqual([joined().views.map(v => v.camera), unusedOf(joined()), lists("f").cameras], [["camera.porch_high"], ["old"], ["camera.porch_high", "camera.shed"]]);
+// 0.05.37.15 to .20 made it a second view, shown with the picture of the first. That is put right, once it is surely offline.
+S.changeCameraMerges({ action: "change", merge: joined().id, choice: { unused: [] } });
+const asBefore = () => S.saveCameraMerges(S.cameraMerges.all.map(({ checked, ...m }) => m));
+asBefore();
+assert.deepEqual([joined().views.length, lists("f").cameras.length], [2, 3]);
+set("camera.porch_old", "unavailable");
+S.repairCameraMerges();
+assert.equal(joined().views.length, 2, "offline for a moment only, as after a restart of Home Assistant");
+set("camera.porch_old", "unavailable", T0);
+S.repairCameraMerges();
+assert.deepEqual([joined().views.map(v => v.camera), unusedOf(joined()), lists("f").cameras], [["camera.porch_high"], ["old"], ["camera.porch_high", "camera.shed"]]);
+S.changeCameraMerges({ action: "separate", merge: joined().id });
+assert.deepEqual(sorted(lists("f")), sorted(S.zoneFileLists(front)));
+
 // Two lenses: one device of its own integration, two of the recorder. Both views stay.
 S.changeCameraMerges({ action: "merge", devices: ["yard", "yardmain", "yardzoom"] });
 const m = S.cameraMerges.all[0];
@@ -179,6 +199,11 @@ assert.equal(S.cameraMerges.nameOf("camera.yard_zoom"), "Yard Zoom");
 assert.throws(() => S.changeCameraMerges({ action: "merge", devices: ["yard", "shed"] }), /already part/);
 S.changeCameraMerges({ action: "change", merge: m.id, choice: { video: "reolink" } });
 assert.deepEqual(S.cameraMerges.all[0].views.map(v => `${v.label}=${v.camera}/${v.backup}`), ["Main=camera.yard_clear_lens_0/camera.yard_main", "Zoom=camera.yard_clear_lens_1/camera.yard_zoom"]);
+asBefore();
+set("camera.yard_zoom", "unavailable", T0);
+S.repairCameraMerges();
+assert.equal(joined().views.length, 2, "a lens that is offline is not a leftover");
+set("camera.yard_zoom", "idle");
 S.changeCameraMerges({ action: "separate", merge: m.id });
 assert.deepEqual(sorted(lists("y")), sorted(S.zoneFileLists(yard)));
 fs.rmSync(tmp, { recursive: true });
