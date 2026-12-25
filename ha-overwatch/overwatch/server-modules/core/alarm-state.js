@@ -10,6 +10,7 @@ const { createAlarmArming } = require("./alarm-arming");
 const { createSensorGroups } = require("./sensor-groups");
 const { createAlarmSirens } = require("./alarm-sirens");
 const { jsonFile } = require("./json-file");
+const { detectionKind } = require("./detection-kind");
 
 S.buildAlarmEffectiveState = buildAlarmEffectiveState;
 S.normaliseAlarmTriggerFilters = normaliseAlarmTriggerFilters;
@@ -86,22 +87,15 @@ function normaliseAlarmTriggerFilters(filters) {
   return out;
 }
 
+// Home Assistant's entity list by id, made again when the list is.
+let _entries = { list: null, byId: new Map() };
+function registryEntry(entityId) {
+  const list = S.haRegistry?.entities;
+  if (_entries.list !== list) _entries = { list, byId: new Map((list || []).map(e => [e.entity_id, e])) };
+  return _entries.byId.get(entityId);
+}
 function classifyAlarmTriggerType(entityId, st) {
-  const id = String(entityId || "").toLowerCase();
-  const friendly = String(st?.attributes?.friendly_name || "").toLowerCase();
-  const dc = String(st?.attributes?.device_class || "").toLowerCase();
-  const combined = `${id} ${friendly}`;
-  const has = pattern => pattern.test(combined);
-  if (id.startsWith("person.")) return "person";
-  if (dc === "smoke" || has(/(^|[._\s-])smoke([._\s-]|$)/)) return "smoke";
-  if (["gas", "carbon_monoxide", "co"].includes(dc) || has(/carbon[._\s-]*monoxide|(^|[._\s-])co([._\s-]|$)|(^|[._\s-])gas([._\s-]|$)/)) return "gas";
-  if (has(/(^|[._\s-])(person|people|human|humans|face|faces)([._\s-]|$)/)) return "person";
-  if (has(/(^|[._\s-])(animal|animals|pet|pets|dog|dogs|cat|cats|bird|birds)([._\s-]|$)/)) return "animal";
-  if (has(/(^|[._\s-])(vehicle|vehicles|car|cars|truck|trucks|van|vans|ute|utes|bus|buses|motorbike|motorcycle|bike)([._\s-]|$)/)) return "vehicle";
-  if (["door", "garage_door", "gate", "opening"].includes(dc) || has(/(^|[._\s-])(door|garage_door|garage door|gate|opening)([._\s-]|$)/)) return "door";
-  if (dc === "window" || has(/(^|[._\s-])window([._\s-]|$)/)) return "window";
-  if (["motion", "occupancy", "presence"].includes(dc) || has(/(^|[._\s-])(motion|occupancy|presence|any_presence|any presence)([._\s-]|$)/)) return "motion";
-  return null;
+  return detectionKind(entityId, st, registryEntry(entityId), !!S.haRegistry?.loaded);
 }
 
 function zoneAlarmTriggerMatches(zone, allowedTypes) {
