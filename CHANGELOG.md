@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.13] - 2026-12-25
+### Changed
+- A sensor that only reports on its own device, such as whether it is connected, its battery or a problem, no longer lights its zone or starts automations and cameras through that zone (D-089). Alarms already ignored these sensors. An automation that names such a sensor itself still works, and the zone still shows Fault when the sensor is unavailable.
+- Zone pop-up: these sensors say "Connected", "Battery OK" or the like, no longer "Detected" in red.
+
 ## [0.05.37.12] - 2026-12-25
 ### Changed
 - Zone Editor: a device that only reports on itself, such as whether it is connected or its battery is low, is under "Device status" and no longer under "Motion and other sensors". It says "Connected" or "Battery OK" in place of "Detected" or "Clear", without a red dot. Alarms already ignored these sensors (D-088).

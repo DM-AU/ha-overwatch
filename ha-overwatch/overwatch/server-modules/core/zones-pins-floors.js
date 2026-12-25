@@ -4,6 +4,7 @@
 const fs      = require("fs");
 const path    = require("path");
 const S = require("./shared");
+const { owStatusWords } = require("../../core/ow-device-status");
 const groupFloors = require("../../features/pickers/ow-group-floors");
 
 S.loadZones = loadZones;
@@ -264,8 +265,9 @@ function ghostedEntityIds(zones) {
   return out;
 }
 
+// What lights a zone: its sensors, except those about the device itself (D-089), and its doors.
 function zoneTriggerSourceIds(zone, doorPins = loadPins("door_pins"), ghosted = null) {
-  const out = new Set((zone?.sensors || []).map(String).filter(Boolean));
+  const out = new Set((zone?.sensors || []).map(String).filter(id => id && !owStatusWords(S.serverHaStates?.[id])));
   for (const pin of (Array.isArray(doorPins) ? doorPins : [])) {
     if (!doorPinLinkedZoneIds(pin).includes(String(zone?.id || ""))) continue;
     doorPinTriggerEntityIds(pin).forEach(entityId => out.add(entityId));

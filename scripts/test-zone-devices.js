@@ -17,6 +17,7 @@ const ctx = {
   doorPins: [{ id: 'd1', name: 'Back door', sensor_entity: 'binary_sensor.back', zone_ids: ['k'] }, { id: 'd2', name: 'Other', sensor_entity: 'binary_sensor.other', zone_ids: ['y'] }],
 };
 vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(path.dirname(file), '../../core/ow-device-status.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(file, 'utf8'), ctx);
 const zone = { id: 'k', ha_area_id: 'kit', sensors: ['binary_sensor.person', 'binary_sensor.lost'], cameras: ['camera.bench'], lights: ['light.shed'] };
 const row = name => ctx.zoneDevices(zone).find(r => r.name === name);
@@ -58,8 +59,8 @@ const all = [own, nvr, nvr2, other, zero, bySerial, lamp], twins = r => ctx.zone
 assert.deepEqual([own, nvr, other, zero, lamp].map(ctx.zoneDeviceSource), ['Reolink', 'UniFi Protect', 'My Cam', 'ONVIF', '']);
 assert.deepEqual([twins(own), twins(nvr), twins(other), twins(zero), twins(lamp)], ['camera.nvr camera.nvr2 camera.serial', 'camera.own', '', '', ''], 'same hardware from another integration; never by filler numbers or within one integration');
 // Sensors about the device itself stand apart from motion (D-088), and are exactly the ones an alarm never goes off on.
-const { detectionKind, ABOUT_ITSELF } = require('../ha-overwatch/overwatch/server-modules/core/detection-kind');
-assert.deepEqual(Object.keys(vm.runInContext('ZDEV_STATUS_WORDS', ctx)).sort(), [...ABOUT_ITSELF].sort());
+const { detectionKind } = require('../ha-overwatch/overwatch/server-modules/core/detection-kind'), { ABOUT_ITSELF } = require('../ha-overwatch/overwatch/core/ow-device-status');
+assert.ok(ABOUT_ITSELF.includes('connectivity') && !ABOUT_ITSELF.includes('motion'));
 for (const c of ABOUT_ITSELF) assert.equal(detectionKind('binary_sensor.motion_speaker', st('on', 'Motion speaker', c), undefined), null, `${c} is not a detection, whatever its name`);
 Object.assign(ctx.haStates, { 'binary_sensor.sub': st('on', 'Speaker Connected', 'connectivity'), 'binary_sensor.pir': st('on', 'Hall motion', 'motion'), 'binary_sensor.pir_batt': st('on', 'Hall battery', 'battery') });
 ctx._haRegistry.entities.push({ entity_id: 'binary_sensor.pir', device_id: 'pir' }, { entity_id: 'binary_sensor.pir_batt', device_id: 'pir' });
