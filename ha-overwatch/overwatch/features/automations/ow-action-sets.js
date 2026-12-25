@@ -93,7 +93,7 @@ function editUse(use, done) {
 }
 
 // What a use decides, or an action's own settings, is not part of a step.
-const CONTROLS = ['trigger_for', 'condition_mode', 'time_after', 'time_before', 'condition_entity', 'condition_state', 'trigger_filters', 'clear_mode', 'clear_for', 'clear_match', 'clear_conditions', 'maintain_state', 'maintain_interval', 'maintain_on'];
+const CONTROLS = ['trigger_for', 'condition_mode', 'time_after', 'time_before', 'condition_entity', 'condition_state', 'trigger_filters', 'clear_mode', 'clear_for', 'clear_match', 'clear_conditions', 'maintain_state', 'off_when_limit_ends', 'maintain_interval', 'maintain_on'];
 const asStep = a => Object.fromEntries(Object.entries(copy(a)).filter(([k]) => !CONTROLS.includes(k)));
 /* One start and one end for actions that are to become a set, taken from them, or a text that says why it cannot be.
  * ends: the ways to end that a use has. */

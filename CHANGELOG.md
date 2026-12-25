@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.28] - 2026-12-25
+### Added
+- "Also turn off when "Only run" ends" under Turn OFF, for devices in automations and lights in alarms (D-100). A light set to run only in daylight then goes off at sunset even if someone is still in the room. It is off until you tick it, so nothing changes for existing lights.
+
 ## [0.05.37.27] - 2026-12-25
 ### Added
 - The alarm editor has a third set of choices for each kind of detection. Beside "Armed, zone on" there is now "Disarmed, zone on" and "Zone off", so a zone you turned off can stay quiet while a Disarmed alarm still reports (D-099).

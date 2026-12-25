@@ -158,6 +158,22 @@ async function goesOff() {
   assert.deepStrictEqual(off([light, timed])[1].actions, [{ delay: "00:02:00" }, last], "unless a new detection restarts that one");
   assert(!JSON.stringify(set({ id: "auto_off", triggers: trig, actions: [light, timed] })[0].actions).includes("turn_off"));
 
+  // "Also turn off when Only run ends" (D-100): an extra start that counts only while it is waiting to turn off.
+  const limited = x => off({ ...light, off_when_limit_ends: true, ...x })[0];
+  const day = { condition_mode: "entity", condition_entity: "binary_sensor.day" };
+  const ends = { night: [{ }, { trigger: "state", entity_id: "sun.sun", to: "above_horizon" }], on: [day, { trigger: "state", entity_id: "binary_sensor.day", to: "off" }],
+    off: [{ ...day, condition_state: "off" }, { trigger: "state", entity_id: "binary_sensor.day", to: "on" }], time: [{ condition_mode: "time", time_after: "08:00", time_before: "18:00" }, { trigger: "time", at: "18:00" }] };
+  for (const [name, [x, trigger]] of Object.entries(ends)) {
+    const a = limited(x), plain = off({ ...light, ...x })[0];
+    assert.deepStrictEqual(a.triggers, [...plain.triggers, { ...trigger, id: "limit_ended" }], name);
+    assert.deepStrictEqual(a.actions.slice(1), plain.actions);
+    assert.deepStrictEqual(a.actions[0].then, [last, { stop: "Only run ended" }]);
+    assert(JSON.stringify(a.conditions).includes("this.attributes.current"));
+    assert.deepStrictEqual(plain.conditions, []);
+  }
+  assert.strictEqual(limited({ condition_mode: "always" }).triggers.length, 1, "without a limit the tick does nothing");
+  assert.strictEqual(limited({ clear_mode: "after_delay" }).triggers.length, 2, "a fixed time ends early too");
+
   const made = JSON.parse(JSON.stringify(set({ id: "auto_night", name: "Night", triggers: trig, actions: [light] })));
   made.forEach(a => delete a.variables.ow_built);
   made[1].actions = [{ wait_template: "x", continue_on_timeout: false }, { delay: "00:02:00" }, { condition: "template", value_template: "x" }, last];

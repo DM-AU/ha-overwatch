@@ -66,7 +66,7 @@ function alarmResponseAction(action, fallbackType = "light") {
   const targets  = _cleanList(a.targets);
   const type = String(a.type || a.kind || fallbackType || "light");
   const enabled = !!a.enabled || !!a.auto_zones || entities.length > 0 || targets.length > 0 || !!a.title || !!a.message || (a.clear_mode && a.clear_mode !== "none");
-  return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || ""), condition_state:a.condition_state === "off" ? "off" : "on" };
+  return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || ""), condition_state:a.condition_state === "off" ? "off" : "on", off_when_limit_ends:a.off_when_limit_ends === true };
 }
 function _legacyResponseActions(raw) { const out = []; const add = (key, type) => { if (!raw?.[key]) return; const a = alarmResponseAction({ id:type, ...raw[key] }, type); if (a.enabled) out.push(a); }; add("notify", "notify"); add("sirens", "siren"); add("lights", "light"); add("scripts", "script"); add("automations", "automation"); return out; }
 function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses && typeof alarm.responses === "object") ? alarm.responses : {}; const raw = (responses[scope] && typeof responses[scope] === "object") ? responses[scope] : {}; const actions = Array.isArray(raw.actions) ? raw.actions.flatMap((a, i) => sets.isUse(a) ? _setResponseActions(a) : [alarmResponseAction({ id:`action${i}`, ...a }, a?.type || "light")]) : _legacyResponseActions(raw); return { actions }; }
@@ -133,13 +133,13 @@ function buildAlarmLightTurnOffs(alarm, scope) {
     const off = _cleanupSequenceForResponseAction(alarm, a), wait = _durationForHA(a.clear_for);
     if (!off.length || !start[a.clear_mode]) return null;
     const { over, first } = start[a.clear_mode], entity_id = off.flatMap(c => c.target.entity_id);
-    return {
+    return _offWhenLimitEnds({
       ..._alarmTurnOffNames(alarm, scope, a), description:"Created by HA-Overwatch", mode:"restart",
       triggers:[_actionLifecycleEventTrigger({ id:alarmResponseAutomationId(alarm, scope) }, a)], conditions:[],
       actions:[...first, { wait_template:`{{ ${over} }}` },
         ...(wait ? [{ wait_template:`{{ not (${over}) }}`, timeout:wait, continue_on_timeout:true }, _waitUntilStaysClear(over, { target:{ entity_id } }, wait)] : []),
         ...off.map(_withContinueOnError)],
-    };
+    }, a, off);
   }).filter(Boolean);
 }
 function _setTurnOffCalls(type, ids, alarm) {
@@ -686,7 +686,7 @@ function _actionLifecycleEventTrigger(auto,a){return{trigger:'event',event_type:
 function _actionLifecycleEventAction(auto,a){return{event:'ha_overwatch_action_started',event_data:{..._actionLifecycleEventData(auto,a),ow_name:String(auto?.name||''),action_type:String(a?.type||''),clear_mode:String(a?.clear_mode||'none')}};}
 // A fixed time runs in its own automation too when a new detection restarts the main one: the restart would cancel it, and
 // not start it again when "Only run" no longer holds.
-function _delayNeedsOwnAutomation(a, auto) { return String(a?.clear_mode || 'none') === 'after_delay' && !!auto && _automationRunMode(auto) === 'restart'; }
+function _delayNeedsOwnAutomation(a, auto) { return String(a?.clear_mode || 'none') === 'after_delay' && !!auto && (_automationRunMode(auto) === 'restart' || !!_limitEnd(a)); }
 function _actionNeedsLifecycleEvent(a,actionObj,auto=null){const clearMode=String(a?.clear_mode||'none');return!!_turnOffActionFor(actionObj)&&(clearMode==='source_clears'||clearMode==='conditions'||_delayNeedsOwnAutomation(a,auto));}
 function _actionTriggerFilters(a){return S.normaliseAlarmTriggerFilters(a?.trigger_filters||a?.filters||null);}
 function _actionAllTriggerFiltersEnabled(a){const f=_actionTriggerFilters(a);return S.ALARM_TRIGGER_FILTER_KEYS.every(k=>f[k]===true);}
@@ -773,6 +773,28 @@ function _turnOffSequenceForAction(a, actionObj, sourceClearSources = []) {
     sequence.push(_waitUntilStaysClear(clear, offAction, clearFor));
   }
   return [...sequence, offAction];
+}
+/* "Also turn off when Only run ends" (D-100). The end of the limit, as a trigger and as a condition, or null without the tick or
+ * a limit. A sensor that is unavailable has not ended anything. */
+function _limitEnd(a) {
+  if (a?.off_when_limit_ends !== true || a.set_step) return null;
+  const state = (entity_id, to) => ({ trigger:{ trigger:'state', entity_id, to }, condition:{ condition:'state', entity_id, state:to } });
+  const mode = a.condition_mode;
+  if (mode === 'night') return state('sun.sun', 'above_horizon');
+  if (mode === 'entity' && a.condition_entity) return state(a.condition_entity, a.condition_state === 'off' ? 'on' : 'off');
+  if (mode === 'time' && a.time_before) return { trigger:{ trigger:'time', at:a.time_before }, condition:{ condition:'not', conditions:_automationActionConditions(a) } };
+  return null;
+}
+/* Adds that to the automation that turns an action off. It is running for as long as the action has the devices on, so the end
+ * of the limit counts only then: a light the action never turned on is left alone. Its mode is "restart", so the end stops the
+ * waiting and "Keep forcing ON" as well. The check comes first in every run, for a limit that ended during the start delay. */
+function _offWhenLimitEnds(made, a, off) {
+  const end = _limitEnd(a);
+  if (!end) return made;
+  return { ...made, triggers:[...made.triggers, { ...end.trigger, id:'limit_ended' }],
+    conditions:[{ condition:'or', conditions:[{ condition:'not', conditions:[{ condition:'trigger', id:'limit_ended' }] },
+      { condition:'and', conditions:[{ condition:'template', value_template:"{{ this.attributes.current | int(0) > 0 }}" }, end.condition] }] }],
+    actions:[{ if:[end.condition], then:[...off.map(_withContinueOnError), { stop:'Only run ended' }] }, ...made.actions] };
 }
 // Made before D-081: it gave up when triggered at the moment the time was over, and the device stayed on.
 function givesUpTurningOff(auto) {
@@ -904,7 +926,7 @@ function _turnOffAutomationForAction(auto, action, actionObj, sourceClearSources
   if (!_actionNeedsLifecycleEvent(action, actionObj, auto)) return null;
   if (!scopedSources.length && action.clear_mode !== 'after_delay') return null;
   const id = _automationActionTurnOffId(auto, action);
-  return scopes.stamp({ id, alias:`HA-Overwatch — ${auto.name} - Turn OFF - ${action.id}`, description:'Created by HA-Overwatch', variables:{ ow_id:id, ow_name:`${auto.name} - Turn OFF - ${action.id}`, ow_draft:auto, ow_cleanup:true, ow_child_type:'turn_off', ow_parent_automation_id:auto.id, ow_action_id:action.id }, mode:'restart', triggers:[_actionLifecycleEventTrigger(auto, action)], conditions:[], actions:_turnOffSequenceForAction(action, actionObj, scopedSources) });
+  return scopes.stamp(_offWhenLimitEnds({ id, alias:`HA-Overwatch — ${auto.name} - Turn OFF - ${action.id}`, description:'Created by HA-Overwatch', variables:{ ow_id:id, ow_name:`${auto.name} - Turn OFF - ${action.id}`, ow_draft:auto, ow_cleanup:true, ow_child_type:'turn_off', ow_parent_automation_id:auto.id, ow_action_id:action.id }, mode:'restart', triggers:[_actionLifecycleEventTrigger(auto, action)], conditions:[], actions:_turnOffSequenceForAction(action, actionObj, scopedSources) }, action, [_turnOffActionFor(actionObj)]));
 }
 function buildHAAutomationTurnOffSet(auto, allZones, allGroups, main, allFloors = S.loadFloors()) {
   const sourceClearSources = _sourceClearSourcesFromTriggers(main.triggers || []);
