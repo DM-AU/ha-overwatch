@@ -3,9 +3,14 @@
 .merge-card h4 { margin: 0 0 2px; font-size: var(--text-main); }
 .merge-card p, .merge-page p, .merge-settings p { margin: 0 0 8px; font-size: var(--text-note); line-height: 1.4; color: #c4c8cc; }
 .merge-pictures { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
-.merge-pictures figure { flex: 1 1 140px; min-width: 0; margin: 0; }
+.merge-pictures label { flex: 1 1 140px; min-width: 0; }
 .merge-pictures img { display: block; width: 100%; height: 100px; object-fit: contain; border-radius: 8px; background: #0b0d0f; }
-.merge-pictures figcaption { margin-top: 4px; font-size: var(--text-note); color: #c4c8cc; overflow-wrap: anywhere; }
+.merge-tick { cursor: pointer; }
+.merge-tick.off img { opacity: 0.35; }
+.merge-tick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #2f7fc4; }
+.merge-caption, .merge-tick-row { display: flex; align-items: flex-start; gap: 9px; min-height: 44px; margin-top: 6px; font-size: var(--text-note); color: #c4c8cc; }
+.merge-caption > span, .merge-tick-row > span { min-width: 0; overflow-wrap: anywhere; }
+.merge-tick-row { align-items: center; margin-top: 0; }
 .merge-pictures b { display: block; color: #fff; }
 .merge-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .merge-btn { min-height: 44px; padding: 0 14px; border-radius: 9px; border: 1px solid #4a4e53; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }

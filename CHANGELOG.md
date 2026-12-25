@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.24] - 2026-12-25
+### Fixed
+- A merged camera showed only still pictures when its chosen source has no live video in Home Assistant, as UniFi Protect does for some cameras of other brands. Live video, and pictures taken from it, now come from the other source. The camera's settings in the Zone Editor say so.
+### Added
+- "These look like one camera": with three or more cameras, untick any that is not the same. It stays separate and is not suggested again. When a camera has two lenses, the card says that both views stay.
+### Changed
+- "These look like one camera" suggests a source with live video first.
+
 ## [0.05.37.23] - 2026-12-25
 ### Fixed
 - A detection could be missed without a word when its zone was Armed but its alarm was Disarmed. What is set to Alarm while Armed could not set the alarm off, and "Report" while Disarmed did not count because the zone was Armed. It is now reported (D-096). When another alarm goes off for the same detection and already tells the same people, there is no report as well.

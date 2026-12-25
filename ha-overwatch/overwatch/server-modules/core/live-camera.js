@@ -20,7 +20,7 @@ const streams = id => (Number(attrs(id).supported_features) & STREAMS) !== 0;
 /* { entity, slow }: slow is null, "large" when only the full-size camera is there, or "no video" when it has no live video, so
  * the phone gets one picture after another. The camera chosen in the Zone Editor, else the smaller one of the same device. */
 function liveCamera(main) {
-  main = S.cameraMerges.working(main);
+  main = S.cameraMerges.live(main);
   const mapped = (lowResMap.load() || {})[main];
   const low = [mapped, smallerSibling(main)].find(id => id && usable(id));
   if (low) return { entity: low, slow: streams(low) ? null : "no video" };

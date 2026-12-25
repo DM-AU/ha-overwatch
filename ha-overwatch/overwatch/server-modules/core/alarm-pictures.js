@@ -86,7 +86,7 @@ async function saveCameraPicture(entity, folder, size = SIZE, first = false) {
  * (integration/ha_overwatch/still.py) and refuses when it cannot be sure that it is undamaged (D-084). It is from a few seconds
  * later, and longer when the video still has to start. */
 async function saveStreamPicture(entity, folder) {
-  const { buf, contentType, ageMs } = await S.fetchSnapshotFromHA(S.cameraMerges.working(entity), null, { path: `/api/ha_overwatch/still/${S.cameraMerges.working(entity)}`, timeoutMs: 25000 });
+  const { buf, contentType, ageMs } = await S.fetchSnapshotFromHA(S.cameraMerges.live(entity), null, { path: `/api/ha_overwatch/still/${S.cameraMerges.live(entity)}`, timeoutMs: 25000 });
   return savePicture(entity, folder, Date.now() - ageMs, buf, contentType);
 }
 
