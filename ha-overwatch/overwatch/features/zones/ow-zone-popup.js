@@ -252,7 +252,7 @@ function renderZonePopupContent() {
   if (!zone) { closeZonePopup(); return; }
 
   const showThumbs = localStorage.getItem('ow_zone_popup_thumbs') === 'true';
-  const sensors_   = (zone.sensors || []).filter(e => !isEntityGhosted(e));
+  const sensors_   = [...new Set((zone.sensors || []).filter(e => !isEntityGhosted(e)).map(e => cameraMerges.lead(e)))];
   const doors_     = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id) && (p.sensor_entity || p.control_entity) && !isEntityGhosted(p.sensor_entity) && !isEntityGhosted(p.control_entity));
   const lights_    = (zone.lights  || []).filter(e => !isEntityGhosted(e));
   const sirens_    = (zone.sirens  || []).filter(e => !isEntityGhosted(e));
@@ -287,7 +287,7 @@ function renderZonePopupContent() {
 
   const sensorHtml = section('Sensors', sensors_.map(e => `
       <div class="zp-row" data-sensor-id="${escapeHtml(e)}">
-        ${name(e, owDeviceName(e), _zpLastSeenCell(e, isEntityTriggered(e)))}${state(_zpSensorView(e))}
+        ${name(e, owDeviceName(e), _zpLastSeenCell(e, isEntityTriggered(cameraMerges.speaker(e))))}${state(_zpSensorView(cameraMerges.speaker(e)))}
       </div>`));
 
   const doorHtml = section('Doors and windows', doors_.map(pin => {
@@ -310,7 +310,7 @@ function renderZonePopupContent() {
   const cameraNames = cameras_.map(camWall.friendlyName);
   const cameraName = (e, i) => cameraNames.filter(n => n === cameraNames[i]).length > 1 ? owDeviceName(e) : cameraNames[i];
   const cameraHtml = section('Cameras', cameras_.map((e, i) => {
-    const resolvedId = getCamLowRes(e);
+    const resolvedId = cameraMerges.working(getCamLowRes(e));
     const path = `ow/snap-cache/${encodeURIComponent(resolvedId)}`;
     const thumbUrl = `${window.OW?.apiPath ? window.OW.apiPath(path) : path}?t=${Date.now()}`;
     return `
@@ -443,7 +443,7 @@ function renderZonePopupContent() {
     _zonePopupTimer = setInterval(() => {
       popup.querySelectorAll('img[data-cam]').forEach(img => {
         const e    = img.dataset.cam;
-        const res  = getCamLowRes(e);
+        const res  = cameraMerges.working(getCamLowRes(e));
         const base = (window.OW && window.OW.apiPath)
           ? window.OW.apiPath(`ow/snap-cache/${encodeURIComponent(res)}`)
           : `ow/snap-cache/${encodeURIComponent(res)}`;
@@ -470,7 +470,7 @@ function refreshZonePopupIfOpen() {
   // Sensor dots + state text
   popup.querySelectorAll('[data-sensor-id]').forEach(row => {
     const e = row.dataset.sensorId;
-    const v = _zpSensorView(e);
+    const v = _zpSensorView(cameraMerges.speaker(e));
     const text = row.querySelector('.zp-state');
     if (text) { text.textContent = v.text; text.style.color = v.color; }
   });

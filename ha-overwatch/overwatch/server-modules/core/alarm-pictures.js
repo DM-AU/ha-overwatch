@@ -8,6 +8,7 @@ const fs     = require("fs");
 const path   = require("path");
 const crypto = require("crypto");
 const S = require("./shared");
+require("./camera-merges");
 
 const MEDIA_DIR = process.env.OW_MEDIA_DIR || "/media";
 const FOLDER = "ha-overwatch";
@@ -43,7 +44,11 @@ function zoneCameraIds(zoneIds) {
 function detectingCameraIds(zoneId, sensorId) {
   const cameras = zoneCameraIds([zoneId]), entities = S.haRegistry.entities || [];
   const deviceOf = id => entities.find(e => e.entity_id === id)?.device_id;
-  const device = deviceOf(sensorId);
+  const device = deviceOf(sensorId), merge = device && S.cameraMerges.ofDevice(device);
+  if (merge) {   // a merged camera: the picture chosen for it, whichever copy saw something. All of them for one with two lenses
+    const shown = merge.views.map(v => v.camera).filter(id => cameras.includes(id));
+    if (shown.length) return shown;
+  }
   const own = device && cameras.find(id => deviceOf(id) === device);   // one: the others are streams of the same picture
   return own ? [own] : cameras;
 }
@@ -51,7 +56,7 @@ function detectingCameraIds(zoneId, sensorId) {
 // The cameras of these zones apart from `seen`, one for each device: the others are streams of the same picture.
 function otherCameraIds(zoneIds, seen) {
   const entities = S.haRegistry.entities || [];
-  const deviceOf = id => entities.find(e => e.entity_id === id)?.device_id || id;
+  const deviceOf = id => S.cameraMerges.ofCamera(id)?.view.camera || entities.find(e => e.entity_id === id)?.device_id || id;
   const had = new Set(seen.map(deviceOf));
   return zoneCameraIds(zoneIds).filter(id => !had.has(deviceOf(id)) && had.add(deviceOf(id)));
 }
@@ -61,7 +66,9 @@ function backupCameraIds(zoneId, cameras) {
   const deviceOf = id => (S.haRegistry.entities || []).find(e => e.entity_id === id)?.device_id || id;
   const mine = new Set(cameras.map(deviceOf));
   const same = zoneCameraIds([zoneId]).filter(id => !cameras.includes(id) && mine.has(deviceOf(id))).slice(0, 1);
-  return [...same.map(id => ({ id, same: true })), ...otherCameraIds([zoneId], cameras).map(id => ({ id, same: false }))];
+  // The other copy of a merged camera shows the same, also when no zone lists it.
+  const copies = cameras.flatMap(id => { const m = S.cameraMerges.ofCamera(id); return m ? [m.view.backup, m.view.camera].filter(c => c && c !== S.cameraMerges.working(id)) : []; });
+  return [...new Set([...copies, ...same])].map(id => ({ id, same: true })).concat( ...otherCameraIds([zoneId], cameras).map(id => ({ id, same: false })));
 }
 
 // Takes a picture now and saves it in `folder`, such as "incidents/abc". Resolves to
@@ -70,7 +77,7 @@ function backupCameraIds(zoneId, cameras) {
 async function saveCameraPicture(entity, folder, size = SIZE, first = false) {
   if (!fs.existsSync(MEDIA_DIR)) throw new Error("Home Assistant's media folder is not available");
   const at = Date.now();
-  const { buf, contentType } = await S.fetchSnapshotFromHA(entity, size, first ? {} : null);
+  const { buf, contentType } = await S.fetchSnapshotFromHA(S.cameraMerges.working(entity), size, first ? {} : null);
   return savePicture(entity, folder, at, buf, contentType);
 }
 
@@ -78,7 +85,7 @@ async function saveCameraPicture(entity, folder, size = SIZE, first = false) {
  * (integration/ha_overwatch/still.py) and refuses when it cannot be sure that it is undamaged (D-084). It is from a few seconds
  * later, and longer when the video still has to start. */
 async function saveStreamPicture(entity, folder) {
-  const { buf, contentType, ageMs } = await S.fetchSnapshotFromHA(entity, null, { path: `/api/ha_overwatch/still/${entity}`, timeoutMs: 25000 });
+  const { buf, contentType, ageMs } = await S.fetchSnapshotFromHA(S.cameraMerges.working(entity), null, { path: `/api/ha_overwatch/still/${S.cameraMerges.working(entity)}`, timeoutMs: 25000 });
   return savePicture(entity, folder, Date.now() - ageMs, buf, contentType);
 }
 
@@ -92,6 +99,8 @@ async function savePicture(entity, folder, at, buf, contentType) {
 
 // The camera's own name, without the stream's: "Porch", not "Porch High resolution channel".
 function cameraName(entity) {
+  const merged = S.cameraMerges.nameOf(entity);
+  if (merged) return merged;
   const friendly = S.serverHaStates[entity]?.attributes?.friendly_name || entity;
   const id = (S.haRegistry.entities || []).find(e => e.entity_id === entity)?.device_id;
   const device = id && (S.haRegistry.devices || []).find(d => d.id === id), name = device && (device.name_by_user || device.name);

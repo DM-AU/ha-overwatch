@@ -149,6 +149,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Clean refresh: sidebar closed, correct floor shown, layout right on the wall tablet
 - [ ] Editing a zone: other zones not clickable, no linked entities removed when aligning
 - [ ] With two floors shown, the Zone Editor floor list switches between both floors' zones
+- [ ] A merged camera is one row, one tile and one camera in a report; with its first source offline it shows the other's picture; "Separate again" brings both rows back
 - [ ] A long device list in the Zone Editor stays where it was scrolled for a minute while sensors change, with nothing tapped and after tapping a device, and its states still change
 - [ ] Dragging over a zone pans the map (live and editor, one or two floors); a tap opens or selects it; Edit Zone drag still moves the zone
 - [ ] Saved settings persist after an add-on restart

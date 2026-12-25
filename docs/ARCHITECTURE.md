@@ -160,6 +160,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-floors.js` | Floor CRUD, active floor, multi-panel layouts |
 | `features/settings/*.js` | Settings panel: opening and building it, one markup function per tab, event wiring (see its README) |
 | `features/floors/ow-floor-config.js` | Floor config panel, creating zones from HA areas |
+| `features/camera-merges/ow-camera-merge.js` | One camera from several integrations (D-091): the suggestion, the page to check it, a merged camera's settings in the Zone Editor (see its README) |
 | `features/device-inbox/ow-device-inbox.js` | Devices to sort out (D-069): the page, "You decide" in the zone editor, the number on the sidebar |
 | `core/ow-draggable.js` | `makeDraggable`: drag a floating panel by its title bar |
 | `modules/ow-sidebar.js` | Sidebar collapse and expand |
@@ -171,6 +172,8 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, and the device list of a zone (`ow-zed-devices.js`, D-070, D-080; tests: `scripts/test-zone-devices.js`) (see its README) |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green dot live, camera icon snapshot, `OWLive.setBadge`); fallback reasons logged once, no pop-up; per-device Live/Snapshot preference |
+| `core/ow-camera-merges.js` | What a merged camera means for one entity: which copy to show, which sensor counts (D-091). Dashboard and server |
+| `core/ow-camera-source.js` | An integration's name, and a device's serial number and MAC addresses. Dashboard and server |
 | `core/ow-device-status.js` | Which sensors are about the device itself (battery, connection), which neither light a zone nor set off an alarm, and their words (D-089). Dashboard and server |
 | `core/ow-ha-filters.js` | Which entities of an HA area a zone can use, and as what. Only the server uses it, for the devices to sort out and the Daily Report |
 | `core/ow-app-state.js`, `core/ow-app-config.js` | Dashboard runtime, formerly `app.js`, part 1: shared state, config loading, zoom and pan, polling |
@@ -192,6 +195,8 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 Changes made by one browser are picked up by others through `/ow/health`'s `dataVersion`, which bumps on every data write.
 
 HA registry changes (new floors and areas, devices moved into an area) are picked up without a restart. The server's HA listener subscribes to `floor_registry_updated`, `area_registry_updated`, `device_registry_updated` and `entity_registry_updated`, refetches the registry once per burst (3 s debounce, 15 s at most), and swaps the new lists in only when all four have arrived. Each completed refresh bumps `haRegistryRevision` in `/ow/health`. When a dashboard sees it change, `onHARegistryChanged()` in `core/ow-app-state.js` re-reads the registry and creates zones for new areas on HA-linked floors. It adds no devices.
+
+Merged cameras (D-091): `config/camera_merges.json` holds the merges, each with its views, copies, detection groups and the zones' lines from before; `config/camera_twins.json` holds how often two cameras detected together and which pairs are not the same. `server-modules/core/camera-merges.js` finds, makes, changes and undoes them, told of each detection by `ha-listener.js`. `GET /ow/camera-merges` is for every dashboard, without the undo data; `POST` is for admins (`action`: `plan`, `merge`, `change`, `separate`, `apart`). The chosen camera's id stays the camera's identity everywhere; only the stream or snapshot is taken from another copy (`working`). The first sensor of a detection group stands for the group (`lead`), `speaker` is the copy whose state to go by, and `quiet` says that a copy does not count now. Automations get one template trigger for all copies of a detection (`stateTriggers` in `automation-scopes.js`). Test: `scripts/test-camera-merges.js`.
 
 Devices to sort out (D-069): `server-modules/core/device-inbox.js` works out which devices are in the area of a zone but neither used nor ghosted anywhere (waiting), which ones a zone still uses though HA moved or removed them, and which are in no zone. `GET /ow/device-inbox` returns them and `POST /ow/device-inbox` adds, ghosts, moves, removes, keeps or ignores them (admins only); it edits only the entity lists of the zone file. Ignored and kept devices are in `config/device-inbox.json`. `/ow/health` gives admins `devicesToSortOut`, the number shown on the sidebar. The dashboard side is `features/device-inbox/`. Tests: `scripts/test-device-inbox.js`.
 

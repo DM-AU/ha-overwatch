@@ -109,11 +109,8 @@ const incidents = createAlarmIncidents({
     }
   },
   deletePicture: S.deleteCameraPicture,
-  changedAt: id => Date.parse(S.serverHaStates[id]?.last_changed) || null,
-  isDetecting(id) {
-    const st = S.serverHaStates[id];
-    return !st || ["unavailable", "unknown"].includes(st.state) ? null : S.isTriggeredStateValue(st.state);
-  },
+  changedAt: id => S.detectionChangedAt(id),
+  isDetecting: id => S.isDetecting(id),
   discard: id => S.deleteAlarmPictures(FOLDER, name => name === id),
   finish(incident, part) {
     incident.asOf = Date.now();

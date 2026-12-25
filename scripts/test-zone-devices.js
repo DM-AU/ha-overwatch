@@ -16,8 +16,10 @@ const ctx = {
   haStates: { 'camera.bench': st('idle', 'Bench'), 'binary_sensor.person': st('off', 'Bench person', 'occupancy'), 'binary_sensor.back': st('on', 'Contact', 'door'), 'light.shed': st('on', 'Shed lamp') },
   doorPins: [{ id: 'd1', name: 'Back door', sensor_entity: 'binary_sensor.back', zone_ids: ['k'] }, { id: 'd2', name: 'Other', sensor_entity: 'binary_sensor.other', zone_ids: ['y'] }],
 };
+ctx.cameraMerges = require(path.join(path.dirname(file), '../../core/ow-camera-merges.js'))([], id => ctx.haStates[id]);
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(path.dirname(file), '../../core/ow-device-status.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(path.dirname(file), '../../core/ow-camera-source.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(file, 'utf8'), ctx);
 const zone = { id: 'k', ha_area_id: 'kit', sensors: ['binary_sensor.person', 'binary_sensor.lost'], cameras: ['camera.bench'], lights: ['light.shed'] };
 const row = name => ctx.zoneDevices(zone).find(r => r.name === name);

@@ -11,6 +11,7 @@ const { createSensorGroups } = require("./sensor-groups");
 const { createAlarmSirens } = require("./alarm-sirens");
 const { jsonFile } = require("./json-file");
 const { detectionKind } = require("./detection-kind");
+require("./camera-merges");
 
 S.buildAlarmEffectiveState = buildAlarmEffectiveState;
 S.normaliseAlarmTriggerFilters = normaliseAlarmTriggerFilters;
@@ -21,8 +22,11 @@ S.scheduleAlarmTriggerCheck = scheduleAlarmTriggerCheck;
 S.noteAlarmCommand = noteAlarmCommand;
 S.noteZoneFlip = noteZoneFlip;
 S.alarmArmCheck = alarmArmCheck;
-S.withMembers = zone => sensorGroups.withMembers(zone);
-S.zoneDetections = zone => sensorGroups.withMembers({ matches: zoneAlarmTriggerMatches(zone) }).matches;   // everything it detects now
+S.withMembers = withMembers;
+S.registryEntry = registryEntry;
+S.isDetecting = isDetecting;
+S.detectionChangedAt = id => S.cameraMerges.changedAt(id);
+S.zoneDetections = zone => withMembers({ matches: zoneAlarmTriggerMatches(zone) }).matches;   // everything it detects now
 S.loadGroups = loadGroups;
 
 function zoneIsArmed(zone) {
@@ -120,7 +124,29 @@ function zoneAlarmTriggerMatches(zone, allowedTypes) {
       last_updated: st?.last_updated || null,
     });
   }
-  return matches;
+  return oncePerCamera(matches);
+}
+
+// A detection that several copies of one camera report is one, under the first copy's id (D-091).
+function oncePerCamera(matches) {
+  const found = new Map();
+  for (const m of matches) {
+    if (S.cameraMerges.quiet(m.entity_id)) continue;
+    const id = S.cameraMerges.lead(m.entity_id), had = found.get(id);
+    if (had && (Date.parse(had.last_changed) || 0) <= (Date.parse(m.last_changed) || 0)) continue;
+    found.set(id, id === m.entity_id ? m : { ...m, entity_id: id, name: S.serverHaStates[id]?.attributes?.friendly_name || m.name });
+  }
+  return [...found.values()];
+}
+function withMembers(zone, unwatched) {
+  const inside = sensorGroups.withMembers(zone, unwatched);
+  return { ...inside, matches: oncePerCamera(inside.matches) };
+}
+
+// true or false, or null when it is not known. For a merged camera, whether any copy that counts detects it.
+function isDetecting(id) {
+  const st = S.serverHaStates[S.cameraMerges.speaker(id)];
+  return !st || ["unavailable", "unknown"].includes(st.state) ? null : S.isTriggeredStateValue(st.state);
 }
 
 // Entry delays, triggered-for times and notices (alarm-triggers.js, D-044).
@@ -193,7 +219,8 @@ function alarmArmCheck(alarmId) {
   const zones = S.loadZones(), groups = loadGroups();
   const hidden = new Set(zones.flatMap(z => (z.ha_excluded_entities || []).map(String)));
   const started = Object.keys(S.serverHaStates).length > 0;
-  return S.alarmSelectedZones(alarm, zones, groups, S.loadFloors()).flatMap(zone => (zone.sensors || []).filter(id => !hidden.has(id)).flatMap(id => {
+  const once = zone => [...new Set((zone.sensors || []).filter(id => !hidden.has(id)).map(id => S.cameraMerges.speaker(id)))];
+  return S.alarmSelectedZones(alarm, zones, groups, S.loadFloors()).flatMap(zone => once(zone).flatMap(id => {
     const offline = started && (!S.serverHaStates[id] || S.serverHaStates[id].state === "unavailable");
     const area = groups.find(g => (g.zone_ids || []).includes(zone.id))?.name || null;
     return (offline ? [id] : sensorGroups.activeIn(id).filter(isOpenDoor))
@@ -263,7 +290,7 @@ function buildAlarmTriggeredState() {
       // A zone whose switch HA has not reported counts as it always did: while something is detected.
       const known = knownOn(S.alarmSwitchEntityIds(alarm));
       const inHits = triggered_zones.filter(z => z.armed && zoneOn(z.zone_raw_id) === true);
-      const hits = inHits.map(z => sensorGroups.withMembers(z, alarmArming.openIn(z.zone_raw_id)));
+      const hits = inHits.map(z => withMembers(z, alarmArming.openIn(z.zone_raw_id)));
       const held = alarmTriggers.update({
         id: alarm.id,
         on: known,

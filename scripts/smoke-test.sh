@@ -59,6 +59,7 @@ echo "== Device changes tests"
 node scripts/test-device-changes.js
 node scripts/test-device-inbox.js
 node scripts/test-zone-devices.js
+node scripts/test-camera-merges.js
 
 echo "== Camera layout tests"
 node scripts/test-cam-layout.js
@@ -128,6 +129,7 @@ check /ow/zone-files/index.json
 check /ow/device-changes
 check /ow/device-changes/settings
 check /ow/device-inbox
+check /ow/camera-merges
 
 echo "== Idle connections outlive the integration's 5 s poll"
 curl -s -D - -o /dev/null "http://localhost:$PORT/ow/health" | grep -qi '^keep-alive: timeout=65' || { echo "FAIL keep-alive timeout is not 65 s"; exit 1; }
@@ -197,6 +199,8 @@ expect 403 POST /ow/device-changes/settings -b "$JAR" -H 'Content-Type: applicat
 expect 403 POST /ow/device-changes/test-email -b "$JAR"
 expect 403 GET /ow/device-inbox -b "$JAR"
 expect 403 POST /ow/device-inbox -b "$JAR"
+expect 200 GET /ow/camera-merges -b "$JAR"
+expect 403 POST /ow/camera-merges -b "$JAR"
 expect 403 POST /ow/save-config -b "$JAR" -H 'Content-Type: application/json' -d '{"filename":"config/x.txt","content":"x"}'
 if ! curl -s -b "$JAR" "$BASE/" | grep -q 'id="floorplanImage"'; then echo "FAIL paired / did not show the dashboard"; exit 1; fi
 echo "ok   paired / shows the dashboard"

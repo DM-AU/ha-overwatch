@@ -12,6 +12,8 @@ CW.waitForOW = waitForOW;
 CW.camSnapshotUrl = camSnapshotUrl;
 CW.isIngressBrowser = isIngressBrowser;
 CW.tileEntityFor = tileEntityFor;
+CW.streamEntityFor = streamEntityFor;
+CW.viewOf = viewOf;
 CW.friendlyName = friendlyName;
 CW.cleanCameraName = cleanCameraName;
 CW.camQuality = camQuality;
@@ -206,7 +208,14 @@ function camStreamUrl(entityId) {
 }
 
 /* ── Tile entity resolution ──────────────────────────────────── */
-function tileEntityFor(highResId) {
+function tileEntityFor(id) { return streamEntityFor(lowOrHighFor(id)); }
+
+/* A camera merged from several integrations (D-091): its other copy takes over while the chosen one is offline.
+ * viewOf: the camera that is shown for it, when somebody pinned another copy. */
+function streamEntityFor(id) { return window.OW?.cameraMerges?.working(id) || id; }
+function viewOf(id) { return window.OW?.cameraMerges?.ofCamera(id)?.view.camera || id; }
+
+function lowOrHighFor(highResId) {
   // Per-client choice: ow_cam_always_high_res=true forces high-res on this browser only.
   // Otherwise this browser uses camLowResMap for low-res tile entities.
   if (localStorage.getItem('ow_cam_always_high_res') === 'true') return highResId;
@@ -230,6 +239,8 @@ function cleanCameraName(name) {
   return cleaned || String(name || '');
 }
 function friendlyName(entityId) {
+  const merged = window.OW.cameraMerges?.nameOf(entityId);
+  if (merged) return merged;
   const st = window.OW.haStates[entityId];
   return cleanCameraName(st?.attributes?.friendly_name || entityId.split('.').pop().replace(/_/g, ' '));
 }
@@ -337,6 +348,7 @@ function getActiveCameras() {
   const isFirstFloor  = !activeFloorId || allFloors.length === 0 || allFloors[0]?.id === activeFloorId;
 
   const cameraSet = new Map();
+  CW.camPinned.forEach(id => { if (viewOf(id) !== id) { CW.camPinned.delete(id); CW.camPinned.add(viewOf(id)); } });
 
   zones.forEach(zone => {
     // Floor filter — skip zones not on active floor

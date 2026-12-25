@@ -499,6 +499,8 @@ function subscribeHAEntities() {
     const zSwitchId = `switch.overwatch_zone_${zoneSlug(zone)}`;
     haSubscribedEntities.add(zSwitchId);
   }
+  // Every copy of a merged camera, to know which one works (D-091)
+  for (const m of cameraMerges.all) Object.keys(m.cameras).forEach(id => haSubscribedEntities.add(id));
   // Master arm switch
   haSubscribedEntities.add('switch.overwatch_zone_master');
 

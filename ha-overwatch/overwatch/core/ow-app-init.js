@@ -371,6 +371,7 @@ await loadZones();
     zoneTriggerEntities,
     zoneActiveTriggerEntity,
     isEntityGhosted,
+    get cameraMerges()  { return cameraMerges; },
     preserveEntitiesOnHAAreaAssignment,
     getZoneState,
     apiPath,

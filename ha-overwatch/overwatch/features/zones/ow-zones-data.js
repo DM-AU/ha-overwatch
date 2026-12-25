@@ -159,6 +159,7 @@ function parseZoneYaml(text) {
 }
 
 async function loadZones() {
+  await loadCameraMerges();
   try {
     const idxRes = await fetch(ZONES_DIR + "index.json?v=" + Date.now());
     if (!idxRes.ok) throw new Error("no index");

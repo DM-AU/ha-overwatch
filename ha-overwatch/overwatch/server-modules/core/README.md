@@ -50,6 +50,7 @@
 | `action-sets.js` | Action sets (D-082): storing them, replacing a use by the set's steps, and the automations that turn off what they turned on |
 | `action-set-sync.js` | Where action sets are used, and carrying a saved or deleted set over to those alarms and automations |
 | `device-changes.js` | Devices that joined or left zones after HA registry changes, the optional HA notification and the Daily Report (D-035, D-067) |
+| `camera-merges.js` | One camera from several integrations (D-091): finding them, merging, changing, separating |
 | `device-inbox.js` | Devices to sort out: what waits to be added or ghosted, moved or is gone, and doing what is chosen (D-069) |
 | `device-email.js` | The Daily Report as HTML. No I/O |
 

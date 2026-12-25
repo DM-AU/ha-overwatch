@@ -23,14 +23,10 @@ const log = text => console.log(`[HA-Overwatch] ${text}`);
 
 S.testDetectionReport = testDetectionReport;
 
-function isDetecting(id) {
-  const st = S.serverHaStates[id];
-  return !st || ["unavailable", "unknown"].includes(st.state) ? null : S.isTriggeredStateValue(st.state);
-}
 const visits = createDetectionVisits({
   ...jsonFile("detection_visits.json"),
-  isDetecting,
-  changedAt: id => Date.parse(S.serverHaStates[id]?.last_changed) || null,
+  isDetecting: id => S.isDetecting(id),
+  changedAt: id => S.detectionChangedAt(id),
 });
 
 const file = jsonFile("detection_reports.json");

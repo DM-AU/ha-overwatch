@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.15] - 2026-12-25
+### Added
+- One camera from several integrations (D-091). When the same camera is in Home Assistant more than once, for example through UniFi Protect and Reolink, Overwatch says "These look like one camera" in the Zone Editor and on "Devices to sort out", with both pictures. "Merge into one" opens a page with the best options already chosen; nothing is merged until you confirm. "Not the same camera" is remembered.
+- Overwatch finds them by serial number or network address, or because both report the same things within a second or so of each other, again and again. It compares detections as they come in, which puts no load on the cameras. You can also choose the other copy by hand in the Zone Editor.
+- A merged camera is one device in the Zone Editor, the camera grid, pop-ups, alarms and reports. If the source of its picture goes offline, the other one takes over until it is back, and the Zone Editor says so. A detection that both report counts once in alarms, reports and generated automations.
+- Its name, picture source, low resolution version and detection source can be changed later. "Separate again" puts the zone's cameras and sensors back as they were.
+
 ## [0.05.37.14] - 2026-12-25
 ### Fixed
 - Detection Reports: a detection no longer comes without a picture or a word about it (D-090). When its camera gives no picture within 4 seconds, another stream of that camera or another camera in the zone is asked too, and used if the camera gives none at all. The report says so, and why, also when there is no picture at all.

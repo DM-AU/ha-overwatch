@@ -162,9 +162,10 @@ function zoneCameras(...sets) {
 }
 function camerasOf(zones) {
   const entities = S.haRegistry.entities || [];
-  const deviceOf = id => entities.find(e => e.entity_id === id)?.device_id;
-  const seenBy = new Set(zones.flatMap(z => z.matches.map(m => deviceOf(m.entity_id))).filter(Boolean));
-  const usable = S.zoneCameraIds(zones.map(z => z.zone_raw_id)).filter(id => S.serverHaStates[id]?.state !== "unavailable");
+  const deviceOf = id => S.cameraMerges.ofCamera(id)?.view.camera || entities.find(e => e.entity_id === id)?.device_id;
+  const merged = id => S.cameraMerges.ofDevice(entities.find(e => e.entity_id === id)?.device_id)?.views.map(v => v.camera);
+  const seenBy = new Set(zones.flatMap(z => z.matches.flatMap(m => merged(m.entity_id) || deviceOf(m.entity_id))).filter(Boolean));
+  const usable = S.zoneCameraIds(zones.map(z => z.zone_raw_id)).filter(id => S.serverHaStates[S.cameraMerges.working(id)]?.state !== "unavailable");
   return [...usable.filter(id => seenBy.has(deviceOf(id))), ...usable.filter(id => !seenBy.has(deviceOf(id)))];
 }
 

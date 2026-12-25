@@ -6,6 +6,7 @@ const path    = require("path");
 const S = require("./shared");
 const { owStatusWords } = require("../../core/ow-device-status");
 const groupFloors = require("../../features/pickers/ow-group-floors");
+require("./camera-merges");
 
 S.loadZones = loadZones;
 S.loadPins = loadPins;
@@ -291,7 +292,7 @@ function buildTriggeredSnapshot() {
     const slug = S.nameSlug(zone.name) || zone.id;
     out[slug] = zoneTriggerSourceIds(zone, doorPins, ghosted).some(entityId => {
       const st = S.serverHaStates[entityId];
-      return st ? isTriggeredStateValue(st.state) : false;
+      return st ? isTriggeredStateValue(st.state) && !S.cameraMerges.quiet(entityId) : false;
     });
   }
   return out;
@@ -317,7 +318,7 @@ function buildTriggeredDetailSnapshot() {
         entity_id: entityId,
         source: linkedDoorIds.has(entityId) && !zoneSensorIds.has(entityId) ? "linked_door_pin" : "zone_sensor",
         state: st ? st.state : "unknown",
-        triggered: st ? isTriggeredStateValue(st.state) : false,
+        triggered: st ? isTriggeredStateValue(st.state) && !S.cameraMerges.quiet(entityId) : false,
         last_changed: st ? st.last_changed : null,
         last_updated: st ? st.last_updated : null,
       };

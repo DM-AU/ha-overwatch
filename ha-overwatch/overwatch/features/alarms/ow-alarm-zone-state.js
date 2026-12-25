@@ -394,7 +394,8 @@ function zoneTriggerEntities(zone) {
   if (!zone) return [];
   // Door pins are evaluated via isDoorTriggered() (sensor OR optional control).
   // This returns zone-linked sensor entities only.
-  return (zone.sensors || []).filter(e => !isEntityGhosted(e));
+  // A detection that several copies of one camera report is there once, as the copy to go by (D-091).
+  return [...new Set((zone.sensors || []).filter(e => !isEntityGhosted(e)).map(e => cameraMerges.speaker(e)))];
 }
 
 // Fault (D-012): an entity that is missing from HA or reports "unavailable".
@@ -460,7 +461,7 @@ function getZoneState(zone) {
   // Read enabled state — from localStorage (device mode) or HA switch entities (server mode)
   if (!zoneIsArmed(zone)) return "disabled";
   if (!haConnected) return "normal";
-  const sensors = (zone.sensors || []).filter(e => !isEntityGhosted(e));
+  const sensors = zoneTriggerEntities(zone);
   const zoneDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id));
   if (!sensors.length && !zoneDoorPins.length) return "normal";
   const anyTriggered = zoneDetectingEntities(zone).some(isEntityTriggered) || zoneDoorPins.some(isDoorTriggeredForZone);

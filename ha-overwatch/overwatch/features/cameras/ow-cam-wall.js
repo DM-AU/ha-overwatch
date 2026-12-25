@@ -116,18 +116,18 @@ function openCameraFullscreen(entityId) {
   const showFsSnapshot = () => {
     window.OWLive?.setBadge(media, false);
     const img = document.createElement('img');
-    img.src = CW.camSnapshotUrl(entityId); // always high-res in fullscreen
+    img.src = CW.camSnapshotUrl(CW.streamEntityFor(entityId)); // always high-res in fullscreen
     img.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
     // Refresh snapshot at configured interval
     const intervalMs = Math.max((CW.isIngressBrowser() ? 60 : 30) * 1000, (parseInt(localStorage.getItem('ow_snap_interval') || window.OW?.uiConfig?.cam_snapshot_interval || 30) || 30) * 1000);
     const timer = setInterval(() => {
       if (!document.body.contains(overlay)) { clearInterval(timer); return; }
-      img.src = CW.camSnapshotUrl(entityId); // backend cache handles freshness
+      img.src = CW.camSnapshotUrl(CW.streamEntityFor(entityId)); // backend cache handles freshness
     }, intervalMs);
     media.appendChild(img);
   };
   if (isLive) {
-    fsLive = window.OWLive.attach(media, entityId, {
+    fsLive = window.OWLive.attach(media, CW.streamEntityFor(entityId), {
       onFallback: () => { fsLive = null; if (document.body.contains(overlay)) showFsSnapshot(); },
     });
   } else {
