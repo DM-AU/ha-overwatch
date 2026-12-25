@@ -20,6 +20,8 @@ const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "web
 S.zoneCameraIds = zoneCameraIds;
 S.detectingCameraIds = detectingCameraIds;
 S.otherCameraIds = otherCameraIds;
+S.backupCameraIds = backupCameraIds;
+S.cameraName = cameraName;
 S.saveCameraPicture = saveCameraPicture;
 S.saveStreamPicture = saveStreamPicture;
 S.deleteCameraPicture = p => fs.promises.unlink(p.file).catch(() => {});
@@ -52,6 +54,14 @@ function otherCameraIds(zoneIds, seen) {
   const deviceOf = id => entities.find(e => e.entity_id === id)?.device_id || id;
   const had = new Set(seen.map(deviceOf));
   return zoneCameraIds(zoneIds).filter(id => !had.has(deviceOf(id)) && had.add(deviceOf(id)));
+}
+
+// Where else a picture can come from when these cameras of a zone give none, best first: { id, same: another stream of one of them }.
+function backupCameraIds(zoneId, cameras) {
+  const deviceOf = id => (S.haRegistry.entities || []).find(e => e.entity_id === id)?.device_id || id;
+  const mine = new Set(cameras.map(deviceOf));
+  const same = zoneCameraIds([zoneId]).filter(id => !cameras.includes(id) && mine.has(deviceOf(id))).slice(0, 1);
+  return [...same.map(id => ({ id, same: true })), ...otherCameraIds([zoneId], cameras).map(id => ({ id, same: false }))];
 }
 
 // Takes a picture now and saves it in `folder`, such as "incidents/abc". Resolves to

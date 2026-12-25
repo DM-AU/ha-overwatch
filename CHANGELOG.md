@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.14] - 2026-12-25
+### Fixed
+- Detection Reports: a detection no longer comes without a picture or a word about it (D-090). When its camera gives no picture within 4 seconds, another stream of that camera or another camera in the zone is asked too, and used if the camera gives none at all. The report says so, and why, also when there is no picture at all.
+- Two detections of one camera within 8 seconds: the second had no picture. It now shares the first one's.
+- A picture that is cut off while it arrives counts as failed at once. It was waited for forever.
+
 ## [0.05.37.13] - 2026-12-25
 ### Changed
 - A sensor that only reports on its own device, such as whether it is connected, its battery or a problem, no longer lights its zone or starts automations and cameras through that zone (D-089). Alarms already ignored these sensors. An automation that names such a sensor itself still works, and the zone still shows Fault when the sensor is unavailable.

@@ -159,6 +159,7 @@ function fetchSnapshotFromHA(entity, size = null, from = null) {
         if (total > S.SNAPSHOT_MAX_BYTES) { haReq.destroy(new Error("snapshot too large")); return; }
         chunks.push(c);
       });
+      haRes.on("error", reject);   // cut off halfway: the request itself no longer says so
       haRes.on("end", () => {
         if (status === 429) { const e = new Error("snapshot 429"); e.statusCode = 429; reject(e); return; }
         if (status < 200 || status >= 300) { const e = new Error(`snapshot upstream ${status}`); e.statusCode = status; reject(e); return; }

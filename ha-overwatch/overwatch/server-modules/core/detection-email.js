@@ -38,10 +38,20 @@ function largeFirst(pictures) {
   return large ? [large, ...inOrder.filter(p => p !== large)] : [];
 }
 
+// What stands below a detection without a picture of its own.
+function pictureNote(report, e, chosen, time) {
+  if (!report.notes) return "";
+  const all = report.pictures?.[e.key] || [], shown = chosen.get(e.key) || [];
+  if (report.notes[e.key]) return report.notes[e.key];
+  if (!all.length) return "No picture was received.";
+  const other = !shown.length && report.events.find(x => (chosen.get(x.key) || []).some(p => all.some(a => a.media_id === p.media_id)));
+  return other ? `The picture is with the detection at ${time(other.at)}.` : "";
+}
+
 // The pictures that fit: { files, chosen: event key -> its pictures, the large one first, total, bytes }. The large picture of
-// every detection comes before the others, when they do not all fit.
+// every detection comes before the others, when they do not all fit. One that belongs to several detections is shown once.
 function choosePictures(report, maxBytes, max = Infinity) {
-  const all = report.events.flatMap(e => largeFirst(report.pictures?.[e.key] || []).map((p, i) => ({ p, i, key: e.key })));
+  const had = new Set(), all = report.events.flatMap(e => largeFirst(report.pictures?.[e.key] || []).filter(p => !had.has(p.media_id) && had.add(p.media_id)).map((p, i) => ({ p, i, key: e.key })));
   const chosen = new Map(), files = [];
   let bytes = 0;
   for (const { p, key } of all.sort((a, b) => a.i - b.i)) {
@@ -54,7 +64,8 @@ function choosePictures(report, maxBytes, max = Infinity) {
   return { files, chosen, total: all.length, bytes };
 }
 
-/* report: { name: the alarm's, events: the oldest first, started, ended, part, pictures: { event key: [{ name, at, bytes, media_id, file, content_type, small }] } }
+/* report: { name: the alarm's, events: the oldest first, started, ended, part, pictures: { event key: [{ name, at, bytes, media_id, file, content_type, small }] },
+ *           notes: { event key: why it has no picture of its own, or "" } }
  * pdf: { pictures: how many it has } when a PDF goes with it, "failed" when it could not be made
  * Returns { subject, text, html, pictures: [{ media_id, content_type, cid }], bytes: of the pictures }. */
 function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity, pdf = null } = {}) {
@@ -74,8 +85,8 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
   const pictureRows = ([large, ...rest]) => `<tr>${picture(large, true)}</tr>${rest.reduce((rows, p, i) => (i % 2 ? rows.at(-1).push(p) : rows.push([p]), rows), [])
     .map(r => `<tr>${r.map(p => picture(p, false)).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}`;
   const row = e => {
-    const until = e.until ? `, until ${time(e.until)}` : "", ps = chosen.get(e.key) || [];
-    return `<tr><td bgcolor="#eaf1f8" style="${FONT}border-left:4px solid ${BLUE};background:#eaf1f8;padding:10px 12px;font-size:16px;line-height:22px;color:#17191c"><b>${esc(time(e.at))}</b> ${EVENT[e.type] || "Detection"} in <b style="color:${BLUE}">${esc(e.zone)}</b> (${stateWord(e)})<br><span style="font-size:14px;line-height:20px;color:#454a50">${esc(e.name)}${esc(until)}</span></td></tr>${
+    const until = e.until ? `, until ${time(e.until)}` : "", ps = chosen.get(e.key) || [], note = pictureNote(report, e, chosen, time);
+    return `<tr><td bgcolor="#eaf1f8" style="${FONT}border-left:4px solid ${BLUE};background:#eaf1f8;padding:10px 12px;font-size:16px;line-height:22px;color:#17191c"><b>${esc(time(e.at))}</b> ${EVENT[e.type] || "Detection"} in <b style="color:${BLUE}">${esc(e.zone)}</b> (${stateWord(e)})<br><span style="font-size:14px;line-height:20px;color:#454a50">${esc(e.name)}${esc(until)}${note ? `<br>${esc(note)}` : ""}</span></td></tr>${
       ps.length ? `<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${pictureRows(ps)}</table></td></tr>` : ""}<tr><td style="height:8px;line-height:8px">&nbsp;</td></tr>`;
   };
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
@@ -86,7 +97,7 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
 ${notes ? `<tr><td style="${FONT}padding:4px 24px 10px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
-  const text = [title, `${status}.`, `${day}, ${span}`, "", ...shown.map(e => `${time(e.at)} ${EVENT[e.type] || "Detection"} in ${e.zone} (${stateWord(e)}). ${e.name}${e.until ? `, until ${time(e.until)}` : ""}`), notes].join("\n").trim();
+  const text = [title, `${status}.`, `${day}, ${span}`, "", ...shown.map(e => `${time(e.at)} ${EVENT[e.type] || "Detection"} in ${e.zone} (${stateWord(e)}). ${e.name}${e.until ? `, until ${time(e.until)}` : ""}${pictureNote(report, e, chosen, time) ? `. ${pictureNote(report, e, chosen, time)}` : ""}`), notes].join("\n").trim();
   return { subject: title, text, html, pictures: files, bytes };
 }
 
@@ -100,7 +111,7 @@ function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = fa
     facts: [["Date", day], ["Time", span], ...(total > files.length ? [["Pictures", `${files.length} of ${total}, to keep this file small enough to email`]] : [])],
     rows: report.events.map(e => ({
       time: time(e.at), tone: "seen", head: `${EVENT[e.type] || "Detection"} in ${Z(e.zone)} (${stateWord(e)})`,
-      devices: `${e.name}${e.until ? `, until ${time(e.until)}` : ""}`,
+      devices: [`${e.name}${e.until ? `, until ${time(e.until)}` : ""}`, pictureNote(report, e, chosen, time)].filter(Boolean).join("\n"),
       large: true,   // its first picture
       pictures: (chosen.get(e.key) || []).map(p => ({ file: p.file, caption: `${time(p.at)}, ${p.name}` })),
     })),

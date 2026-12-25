@@ -6,6 +6,7 @@ const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-mod
 const { cleanDetectionReports, limitsHold, createDetectionVisits, PART_MS } = require(path.join(core, "detection-visits"));
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require(path.join(core, "detection-email"));
 const { incidentPdf } = require(path.join(core, "incident-pdf"));
+const { createDetectionPictures } = require(path.join(core, "detection-pictures"));
 const MIN = 60000;
 
 // Settings: nothing for alarms from before; what sets the alarm off is not reported too.
@@ -105,6 +106,41 @@ assert.deepStrictEqual(widths, ["c2:584", "c1:290", "c3:290", "c4:584"]);
 assert.deepStrictEqual(buildDetectionEmail(mixed, { maxBytes: 20 }).pictures.map(p => p.media_id), ["m2", "m4"], "the large one of each detection when not all fit");
 assert.ok(detectionPdfReport(mixed).rows.every(r => r.large) && /, c2$/.test(detectionPdfReport(mixed).rows[0].pictures[0].caption));
 
+// Why a detection has no picture of its own.
+const noted = { ...report, pictures: { 1: [pic(1, 10)], 2: [pic(1, 10)] }, notes: { 1: "", 2: "" } };
+assert.ok(buildDetectionEmail(noted).pictures.length === 1 && /The picture is with the detection at/.test(buildDetectionEmail(noted).text), "shown once");
+const without = { ...noted, pictures: {}, notes: { 1: "Yard <gave> no picture.", 2: "" } };
+assert.ok(buildDetectionEmail(without).html.includes("Yard &#60;gave&#62; no picture.") && buildDetectionEmail(without).text.includes("No picture was received."));
+assert.ok(detectionPdfReport(without).rows[0].devices.endsWith("no picture.") && !/picture/i.test(buildDetectionEmail({ ...without, notes: null }).text));
+
+// Pictures: every detection gets one, or a note.
+async function pictureTests() {
+  const fail = (message, statusCode) => () => Promise.reject(Object.assign(new Error(message), { statusCode }));
+  const run = async (cams, wants, { backups = [], cameras = ["own"], offline = [] } = {}) => {
+    const got = {}, notes = {}, removed = [], asked = [];
+    const ask = kind => id => { asked.push(`${kind}:${id}`); return (cams[id]?.[kind] || fail("snapshot upstream 404", 404))(); };
+    const shooter = createDetectionPictures({ backupMs: 15, giveUpMs: 200, videoMs: 5, againMs: 2, log() {}, camerasOf: () => cameras, backupsOf: () => backups, still: ask("still"), video: ask("video"),
+      offline: id => offline.includes(id), nameOf: id => id, remove: p => removed.push(p.n), add: (k, p) => { (got[k] ||= []).push(p.n); }, note: (k, t) => { notes[k] = t; } });
+    await Promise.all(wants.map(key => shooter.take({ key, entity: "s", zoneId: "z" })));
+    return { got, notes, removed, asked };
+  };
+  const good = n => async () => ({ n }), slow = n => () => new Promise(r => setTimeout(() => r({ n }), 40));
+  const other = [{ id: "sub", same: true }, { id: "far", same: false }];
+  let r = await run({ own: { still: good(1) } }, ["a", "b"], { backups: other });
+  assert.deepStrictEqual([r.got, r.notes, r.asked], [{ a: [1], b: [1] }, {}, ["still:own"]], "two at once share one picture");
+  r = await run({ own: { still: fail("snapshot timeout"), video: fail("x", 502) }, sub: { still: good(2) }, far: { still: good(3) } }, ["a"], { backups: other });
+  assert.deepStrictEqual([r.got, r.notes, r.removed], [{ a: [2] }, {}, [3]], "another stream of the same camera first");
+  r = await run({ own: { still: fail("snapshot timeout") }, far: { still: good(3) } }, ["a"], { backups: other });
+  assert.deepStrictEqual([r.got, r.notes], [{ a: [3] }, { a: "own gave no picture: it did not answer in time. The picture is from another camera in the zone." }]);
+  r = await run({ own: { still: fail("x"), video: fail("x", 502) } }, ["a"]);
+  assert.deepStrictEqual([r.got, r.notes], [{}, { a: "own gave no picture: its video was damaged." }]);
+  assert.strictEqual((await run({}, ["a"], { offline: ["own"] })).notes.a, "own gave no picture: it is offline.");
+  r = await run({ own: { still: slow(1), video: slow(4) }, far: { still: good(3) } }, ["a"], { backups: [other[1]] });
+  assert.deepStrictEqual([r.got.a, r.notes, r.removed], [[1, 4], {}, [3]], "its own picture came after all");
+  assert.strictEqual((await run({ own: { still: fail("snapshot timeout"), video: () => new Promise(() => {}) } }, ["a"])).notes.a, "own gave no picture: it did not answer in time.");
+  assert.ok(/no camera/.test((await run({}, ["a"], { cameras: [] })).notes.a));
+}
+
 // The PDF has every detection, and every picture that fits. The email says what it has more.
 const forPdf = detectionPdfReport(report);
 assert.deepStrictEqual(forPdf.rows.map(r => r.pictures.length), [2, 1]);
@@ -114,7 +150,7 @@ assert.deepStrictEqual([lessPdf.count, lessPdf.rows.map(r => r.pictures.length),
 assert.ok(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 3 } }).text.includes("The attached PDF has everything."));
 assert.ok(!/PDF/.test(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 2 } }).html), "no more in the PDF: nothing to say");
 assert.ok(!/PDF/.test(buildDetectionEmail(report, { pdf: { pictures: 3 } }).html) && /PDF copy .* could not/.test(buildDetectionEmail(report, { pdf: "failed" }).text));
-incidentPdf(forPdf).then(pdf => {
+pictureTests().then(() => incidentPdf(forPdf)).then(pdf => {
   assert.strictEqual(pdf.subarray(0, 5).toString(), "%PDF-", "pictures that cannot be read are left out");
   console.log("Detection report tests passed");
 }).catch(e => { console.error(e); process.exit(1); });
