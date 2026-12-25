@@ -1,33 +1,52 @@
-/* HA Overwatch: two sections of the alarm editor (D-076). "What it reacts to": for each kind of detection, whether it sets the
- * alarm off, is only reported, or does nothing, while its zone is Armed and while it is Disarmed. "Reports without an alarm":
- * who gets those reports, and when. It edits draft.trigger_filters (what sets the alarm off) and draft.detection_reports,
- * described in server-modules/core/detection-visits.js. Classic script; loaded before modules/ow-alarms.js, which calls it. */
+/* HA Overwatch: two sections of the alarm editor (D-076, D-099). "What it reacts to": what each kind of detection does while the
+ * alarm is Armed and the zone on, while the alarm is Disarmed and the zone on, and while the zone is off. "Reports when not
+ * triggered": who gets those reports, and when. It edits draft.trigger_filters (what triggers the alarm),
+ * draft.detection_actions and draft.detection_reports, described in server-modules/core/alarm-choices.js and detection-visits.js. Classic script; loaded before modules/ow-alarms.js, which calls it. */
 const OW_AlarmReactEditor = (() => {
   const TYPES = { person: "Person", animal: "Animal", vehicle: "Vehicle", motion: "Motion", door: "Door", window: "Window", smoke: "Smoke", gas: "Gas / CO", sound: "Sound" };
   const HINTS = { sound: "Talking, barking, crying, glass breaking" };
-  const CHOICES = { alarm: "Alarm", report: "Report", none: "Nothing" };
+  const CHOICES = { trigger: "Trigger", report: "Report", none: "Nothing", actions: "Actions" };
+  // Armed: one of three. Otherwise each button is on or off by itself.
+  const WHEN = { armed: ["Armed, zone on", "pick one", ["trigger", "report", "none"]], disarmed: ["Disarmed, zone on", "one, both or neither", ["report", "actions"]], off: ["Zone off", "one, both or neither", ["report", "actions"]] };
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const isPhone = t => t.startsWith("notify.mobile_app_");
   let names = {};   // target id -> name, once loaded
 
   const reports = draft => (draft.detection_reports ||= {});
   const kinds = (draft, when) => draft.detection_reports?.[when] || [];
-  function choice(draft, type, when) {
-    if (when === "armed" && draft.trigger_filters[type]) return "alarm";
-    return kinds(draft, when).includes(type) ? "report" : "none";
+  // An alarm that is new here runs its actions for whatever triggers it.
+  function actions(draft) {
+    const own = () => Object.keys(TYPES).filter(t => draft.trigger_filters[t]);
+    return (draft.detection_actions ||= { disarmed: own(), off: own() });
   }
+  // Without `off` the server takes the choices for ones from before 0.05.37.27.
+  function prepare(draft) { reports(draft).off ||= []; actions(draft); }
+  const triggers = (draft, type) => draft.trigger_filters[type] === true;
+  function isChosen(draft, type, when, value) {
+    if (value === "trigger") return triggers(draft, type);
+    if (value === "actions") return (actions(draft)[when] || []).includes(type);
+    const reported = !(when === "armed" && triggers(draft, type)) && kinds(draft, when).includes(type);
+    return value === "report" ? reported : !reported && !triggers(draft, type);
+  }
+  const put = (list, type, on) => [...(list || []).filter(t => t !== type), ...(on ? [type] : [])];
   function choose(draft, type, when, value) {
-    if (when === "armed") draft.trigger_filters[type] = value === "alarm";
-    reports(draft)[when] = [...kinds(draft, when).filter(t => t !== type), ...(value === "report" ? [type] : [])];
+    if (when === "armed") {
+      actions(draft);   // before what triggers the alarm changes
+      draft.trigger_filters[type] = value === "trigger";
+      reports(draft).armed = put(kinds(draft, "armed"), type, value === "report");
+    } else {
+      const lists = value === "actions" ? actions(draft) : reports(draft);
+      lists[when] = put(lists[when], type, !isChosen(draft, type, when, value));
+    }
   }
   const namesOf = types => types.map(t => TYPES[t]).join(", ");
-  const reported = draft => Object.keys(TYPES).filter(t => ["armed", "disarmed"].some(when => choice(draft, t, when) === "report"));
+  const reported = draft => Object.keys(TYPES).filter(t => Object.keys(WHEN).some(when => isChosen(draft, t, when, "report")));
 
   function summary(draft) {
-    const all = Object.keys(TYPES), alarm = all.filter(t => choice(draft, t, "armed") === "alarm"), report = reported(draft);
-    const ignored = all.filter(t => !alarm.includes(t));
+    const all = Object.keys(TYPES), trigger = all.filter(t => triggers(draft, t)), report = reported(draft);
+    const ignored = all.filter(t => !trigger.includes(t));
     return [
-      !ignored.length ? "Alarm: anything detected" : ignored.join() === "sound" ? "Alarm: anything detected except sounds" : alarm.length ? `Alarm: ${namesOf(alarm)}` : "Nothing sets this alarm off",
+      !ignored.length ? "Trigger: anything detected" : ignored.join() === "sound" ? "Trigger: anything detected except sounds" : trigger.length ? `Trigger: ${namesOf(trigger)}` : "Nothing triggers this alarm",
       report.length && `Report: ${namesOf(report)}`,
     ].filter(Boolean).join(". ");
   }
@@ -41,20 +60,20 @@ const OW_AlarmReactEditor = (() => {
   const nameOf = id => names[id] || id.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 
   const html = () => `
-    <p class="owa-muted">Alarm sets off the alarm. Report only tells the people you choose under "Reports without an alarm", and leaves the alarm alone. Each zone goes by its own state, so in a Partial alarm its Disarmed zones follow the second choice. While the alarm itself is Disarmed it cannot go off, so what is set to Alarm follows the second choice in every zone, also in one that is Armed.</p>
+    <p class="owa-muted">Report tells the people you choose under "Reports when not triggered". Actions runs the list for that column under "Actions". Automations can start from any detection, whatever you choose here.</p>
     <div data-react></div>
-    <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Alarm, so this alarm never goes off.</p>
-    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Reports without an alarm".</p>`;
+    <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Trigger, so this alarm is never triggered.</p>
+    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Reports when not triggered".</p>`;
 
   function rowsHtml(draft) {
-    const group = (type, when, options) => `<div class="owr-choice"><span class="owr-when">While ${when === "armed" ? "Armed" : "Disarmed"}</span><div class="owr-seg" role="group" aria-label="${esc(TYPES[type])} while the zone is ${when === "armed" ? "Armed" : "Disarmed"}">${
-      options.map(o => `<button type="button" data-react-type="${type}" data-react-when="${when}" value="${o}" class="${o}" aria-pressed="${choice(draft, type, when) === o}">${CHOICES[o]}</button>`).join("")}</div></div>`;
-    return `<div class="owr-row owr-head" aria-hidden="true"><span></span><span class="armed">While the zone is Armed</span><span class="disarmed">While the zone is Disarmed</span></div>`
-      + Object.keys(TYPES).map(t => `<div class="owr-row"><b>${TYPES[t]}${HINTS[t] ? `<small>${HINTS[t]}</small>` : ""}</b>${group(t, "armed", ["alarm", "report", "none"])}${group(t, "disarmed", ["report", "none"])}</div>`).join("");
+    const group = (type, when) => `<div class="owr-choice"><span class="owr-when">${WHEN[when][0]}</span><div class="owr-seg" role="group" aria-label="${esc(TYPES[type])}: ${WHEN[when][0]}">${
+      WHEN[when][2].map(o => `<button type="button" data-react-type="${type}" data-react-when="${when}" value="${o}" class="${o}" aria-pressed="${isChosen(draft, type, when, o)}">${CHOICES[o]}</button>`).join("")}</div></div>`;
+    return `<div class="owr-row owr-head" aria-hidden="true"><span></span>${Object.values(WHEN).map(([title, how]) => `<span>${title}<small>${how}</small></span>`).join("")}</div>`
+      + Object.keys(TYPES).map(t => `<div class="owr-row"><b>${TYPES[t]}${HINTS[t] ? `<small>${HINTS[t]}</small>` : ""}</b>${Object.keys(WHEN).map(when => group(t, when)).join("")}</div>`).join("");
   }
 
   const reportsHtml = () => `
-    <p class="owa-muted">What is set to Report above goes here, with a camera picture. The alarm does not show as Triggered, no sirens or lights turn on, and a phone on silent stays silent. A phone is told at once. The email comes when the visit is over, or after 15 minutes if it is still going on.</p>
+    <p class="owa-muted">What is set to Report above goes here, with a camera picture. The alarm is not triggered, and a phone on silent stays silent. A phone is told at once. The email comes when the visit is over, or after 15 minutes if it is still going on.</p>
     <div class="owr-two">
       <fieldset class="owa-pick"><legend>Notify</legend><div class="owa-tree" data-dr-list="phones"><div class="owa-muted">Loading…</div></div></fieldset>
       <fieldset class="owa-pick"><legend>Email</legend><div class="owa-tree" data-dr-list="emails"><div class="owa-muted">Loading…</div></div></fieldset>
@@ -97,7 +116,7 @@ const OW_AlarmReactEditor = (() => {
       const b = e.target.closest("[data-react-type]");
       if (!b) return;
       choose(draft, b.dataset.reactType, b.dataset.reactWhen, b.value);
-      for (const x of b.parentElement.children) x.setAttribute("aria-pressed", x === b);
+      for (const x of b.parentElement.children) x.setAttribute("aria-pressed", isChosen(draft, x.dataset.reactType, x.dataset.reactWhen, x.value));
       notes();
     };
 
@@ -173,5 +192,5 @@ const OW_AlarmReactEditor = (() => {
     changed();
   }
 
-  return { html, reportsHtml, wire, summary, reportsSummary };
+  return { prepare, html, reportsHtml, wire, summary, reportsSummary };
 })();

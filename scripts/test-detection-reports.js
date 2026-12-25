@@ -4,6 +4,7 @@ const assert = require("assert");
 const path = require("path");
 const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
 const { cleanDetectionReports, isReported, alarmTellsAll, limitsHold, createDetectionVisits, PART_MS } = require(path.join(core, "detection-visits"));
+const { withChoices } = require(path.join(core, "alarm-choices"));
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require(path.join(core, "detection-email"));
 const { plain } = require(path.join(core, "incident-email"));
 const { incidentPdf, reportFileName } = require(path.join(core, "incident-pdf"));
@@ -21,11 +22,16 @@ assert.deepStrictEqual([set.armed, set.disarmed, set.phones, set.gap_min, set.pe
 const sounds = trigger_filters => cleanDetectionReports({ trigger_filters, detection_reports: { armed: ["sound"] } }).armed;
 assert.deepStrictEqual([sounds({}), sounds({ sound: false }), sounds({ sound: true })], [["sound"], ["sound"], []]);
 
-// An Armed zone of a Disarmed alarm (D-096): what cannot set the alarm off follows the choice for Disarmed.
-const choices = cleanDetectionReports({ trigger_filters: { person: true, vehicle: true, animal: false, door: false }, detection_reports: { armed: ["animal"], disarmed: ["person", "door"], phones: ["notify.p"], emails: ["notify.e"] } });
+// An alarm saved before there were three choices (D-099) reports exactly what it did (D-096).
+const before = withChoices({ trigger_filters: { person: true, vehicle: true, animal: false, door: false }, detection_reports: { armed: ["animal"], disarmed: ["person", "door"], phones: ["notify.p"], emails: ["notify.e"] } });
+const choices = cleanDetectionReports(before);
 const told = (type, zoneArmed, alarmOn, alarmed) => isReported(choices, type, zoneArmed, alarmOn, () => alarmed);
 assert.deepStrictEqual([told("person", true, false), told("person", true, true), told("person", true, null), told("person", false, false), told("person", false, true)], [true, false, null, true, true]);
 assert.deepStrictEqual([told("vehicle", true, false), told("animal", true, false), told("animal", true, true), told("animal", false, false), told("door", true, false)], [false, true, true, false, false]);
+assert.deepStrictEqual(before.detection_actions, { disarmed: ["person", "motion", "window", "vehicle", "smoke", "gas"], off: ["person", "motion", "window", "vehicle", "smoke", "gas"] });
+assert.deepStrictEqual(withChoices(before), before, "once");
+const three = cleanDetectionReports({ trigger_filters: { person: true, animal: false }, detection_reports: { armed: ["animal"], disarmed: ["person"], off: ["animal"] } });
+assert.deepStrictEqual(["person", "animal"].map(t => [[true, true], [true, false], [false, true], [false, false], [true, null]].map(([zone, alarm]) => isReported(three, t, zone, alarm))), [[false, true, false, false, null], [true, false, true, true, null]]);
 assert.ok(!told("person", true, false, true) && told("person", false, false, true), "another alarm has told them");
 const other = (alarm, extra) => alarmTellsAll([{ alarm, on: true, phase: "triggered", hits: [{ matches: [{ entity_id: "x" }] }], ...extra }], "x", choices);
 const tellsBoth = { alert: { targets: ["notify.p"] }, report: { enabled: true, targets: ["notify.e"] } };

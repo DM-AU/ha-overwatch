@@ -68,7 +68,7 @@ assert.deepStrictEqual(pathStops({ tracks: [[{ zoneId: "a" }]] }), [], "one zone
   run(1000, "carport", true); run(1005, "carport", false); r = run(1006, "gate", true); assert.strictEqual(visits.open().length, 2, "three zones away");
   const [first, second] = visits.open().map(v => v.id);
   r = run(1015, "drive", true); assert.deepStrictEqual([r.merged, visits.open().length], [[{ id: second, into: first }], 1]);
-  // One alarm can cover zones that have nothing to do with each other: each place its own report (D-099).
+  // One alarm can cover zones that have nothing to do with each other: each place its own report (D-100).
   r = run(1100, "shed", true); assert.strictEqual(visits.open().length, 2, "a shed that is not next to anything");
   run(1101, "drive", false); run(1101, "gate", false); run(1102, "shed", false);
   run(1300, "drive", true); assert.strictEqual(visits.open().length, 2, "back in the same zone within the quiet time");

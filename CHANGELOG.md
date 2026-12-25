@@ -4,13 +4,23 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.27] - 2026-12-25
+## [0.05.37.28] - 2026-12-25
 ### Fixed
-- One detection report could hold things that had nothing to do with each other, such as an animal in the back yard and someone at the front door minutes later, when one alarm covers both zones. Now a report is about one place, and on from there when someone goes to a zone nearby soon after. Everything else gets its own report (D-099).
+- One detection report could hold things that had nothing to do with each other, such as an animal in the back yard and someone at the front door minutes later, when one alarm covers both zones. Now a report is about one place, and on from there when someone goes to a zone nearby soon after. Everything else gets its own report (D-100).
 ### Changed
 - Shorter subjects and PDF names: "Detection Report: Person - Multiple Zones, 8:34-8:47pm 25 Dec". Alarm reports and the overnight summary write the time in the same way.
 ### Removed
 - "(perhaps a person)" in the title when a camera reports an animal and a person together. The timeline still says that a person was detected too.
+
+## [0.05.37.27] - 2026-12-25
+### Added
+- The alarm editor has a third set of choices for each kind of detection. Beside "Armed, zone on" there is now "Disarmed, zone on" and "Zone off", so a zone you turned off can stay quiet while a Disarmed alarm still reports (D-099).
+- "Actions" can be chosen beside "Report" for "Disarmed, zone on" and for "Zone off", and each has its own list of actions. Before, one list ran for both, and only for kinds of detection that trigger the alarm.
+- A page with what every word in the app means: `docs/DEFINITIONS.md`.
+### Changed
+- In the alarm editor, an alarm is "triggered" and no longer "goes off", the red choice is "Trigger" instead of "Alarm", and zones are on or off. The rest of the app follows in the next updates.
+- Your alarms keep working as they did. Their old choices are shown in the new columns.
+- "Either way" is called "Always" and is shown only for alarms that use it.
 
 ## [0.05.37.26] - 2026-12-25
 ### Added

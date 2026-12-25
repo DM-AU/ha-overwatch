@@ -1,6 +1,6 @@
 # HA Overwatch: rules for every AI session
 
-HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, device and camera dashboard for wall tablets. A general-purpose add-on anyone can install in their own Home Assistant; keep anything specific to one home or person out of the repo (D-024). Read this file first, then `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` before changing code.
+HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, device and camera dashboard for wall tablets. A general-purpose add-on anyone can install in their own Home Assistant; keep anything specific to one home or person out of the repo (D-024). Read this file first, then `docs/DEFINITIONS.md`, `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` before changing code.
 
 ## Source of truth
 
@@ -25,18 +25,23 @@ HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, d
 
 Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for each merged change to the add-on, and the middle segments when a roadmap phase completes. Version numbers are a record, not a promise.
 
-## Terminology (locked, see D-012 and D-039)
+## Terminology (locked, see D-099)
 
-- Alarm states: **Disarmed, Arming** (exit delay), **Armed, Partial** (on, but some of its zones are Disarmed), **Pending** (entry delay), **Triggered**.
-- Zone states: **Armed, Disarmed**.
+`docs/DEFINITIONS.md` has every word and its meaning. Use those words in the app, messages, docs and replies.
+
+- Alarm states: **Disarmed, Arming** (exit delay), **Armed, Partial** (Armed, but some of its zones are off), **Pending** (entry delay), **Triggered**.
+- Zones: **On, Off**. A zone that sees something is **Detecting**, otherwise **Clear**.
 - **Fault**: a device or zone that is unavailable or erroring.
-- Do not use enabled/disabled or active/inactive for alarms.
+- An alarm is triggered; never write that it is "set off" or "goes off".
+- Disarmed and Off do not mean that nothing happens: a detection can still send a report, run the alarm's actions for that case, and start automations.
+- Do not use enabled/disabled or active/inactive for alarms, zones or devices.
+- The app is moving to these words in steps. Entity ids, attributes and stored values keep their names.
 
 ## Invariants: never break these
 
 - Zones are the truth (D-038). Arming or disarming an alarm arms or disarms every zone in it, including zones shared with other alarms and zones changed by hand. Every alarm then works out from its own zones whether it is Armed, Partial or Disarmed.
 - A Disarmed alarm turns on only when it is armed, or when all its zones become armed. An alarm turns off when it is disarmed or its last zone is.
-- A Disarmed alarm never holds back another alarm's zones. Each alarm decides from its own state and the zone's whether a trigger counts as armed or disarmed.
+- A Disarmed alarm never holds back another alarm's zones. Each alarm decides from its own state and the zone's which of three choices counts for a detection: Armed with the zone on, Disarmed with the zone on, or zone off (D-099).
 - Never change alarms or zones on missing information: Home Assistant restarting must leave every switch as it was.
 - The Away alarm covers every zone and its membership is not user-editable.
 - Selecting a floor, group or zone in an alarm or automation stores the scope, so devices added later are included.
