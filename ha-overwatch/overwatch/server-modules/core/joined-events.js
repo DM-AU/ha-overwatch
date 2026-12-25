@@ -19,15 +19,17 @@ const SAME_CAMERA_MS = 30000;
 const UNUSED_MS = 30 * 60000;
 const PICTURE_SIZE = { width: 1920, height: 1080 };
 const MAX_FOLDER_BYTES = 512 * 1024 ** 2;
-const STAIRS_MS = 20000, STAIRS_TIMES = 5, STAIRS_FOR_MS = 7 * 86400000;   // when stairs are suggested
+const STAIRS_MS = 20000, STAIRS_TIMES = 5, STAIRS_DAYS = 3, STAIRS_FOR_MS = 7 * 86400000;   // when stairs are suggested
+const ONE_WALK_MS = 10 * 60000;                      // several sensors going on within this time are one walk
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 
 const file = jsonFile("joined_events.json");
 /* joined, apart, declined: pairs of zone ids (pairKey) that a person linked, unlinked, or said are not stairs
  * gap_s: the longest time between two zones; skip_one: a zone in between may have missed someone
  * own_part: who gets only what their own alarms report, not the whole event
+ * ask_stairs: whether stairs may be suggested
  * stairs: pair -> when someone was seen in one and then the other, on different floors */
-const settings = { joined: [], apart: [], declined: [], gap_s: 60, skip_one: true, own_part: [], stairs: {}, ...(file.load() || {}) };
+const settings = { joined: [], apart: [], declined: [], gap_s: 60, skip_one: true, own_part: [], ask_stairs: true, stairs: {}, ...(file.load() || {}) };
 const save = () => { known = null; file.save(settings); };
 
 let known = null;   // the links, until a zone or a choice changes
@@ -140,8 +142,21 @@ function walkTo(entity, at) {
 }
 
 /* ── Stairs: zones on different floors where someone is seen in one and then in the other ── */
+// Which floors a person already joined: one way between two floors is enough, so nobody is asked about those again.
+function joinedFloors() {
+  const floors = S.loadFloors(), zones = new Map(S.loadZones().map(z => [z.id, z]));
+  const between = key => { const ends = key.split("|").map(id => zones.get(id)); return ends.every(Boolean) ? pairKey(...ends.map(z => floorOf(z, floors))) : ""; };
+  const known = new Set(settings.joined.map(between));
+  return key => known.has(between(key));
+}
+// How many walks these times are, and on how many days.
+function walks(times) {
+  const apart = [];
+  for (const at of [...times].sort((a, b) => a - b)) if (at > Date.now() - STAIRS_FOR_MS && !(at - apart.at(-1) < ONE_WALK_MS)) apart.push(at);
+  return { times: apart.length, days: new Set(apart.map(at => new Date(at).toDateString())).size };
+}
 function noteStairs(e) {
-  if (!["person", "motion", "door"].includes(e.type)) return;
+  if (!settings.ask_stairs || !["person", "motion", "door"].includes(e.type)) return;
   const floors = S.loadFloors();
   if (floors.length < 2) return;
   const zones = S.loadZones(), floor = id => floorOf(zones.find(z => z.id === id) || {}, floors);
@@ -149,7 +164,7 @@ function noteStairs(e) {
     .sort((a, b) => b.at - a.at)[0];   // only the newest: the others were passed earlier
   if (!last || e.at - last.at > 5 * 60000 || floor(last.zoneId) === floor(e.zoneId) || links().steps(last.zoneId, e.zoneId) <= 2) return;
   const key = pairKey(last.zoneId, e.zoneId);
-  if (settings.declined.includes(key)) return;
+  if (settings.declined.includes(key) || joinedFloors()(key) || e.at - (settings.stairs[key] || []).at(-1) < ONE_WALK_MS) return;
   settings.stairs[key] = [...(settings.stairs[key] || []), e.at].filter(at => at > Date.now() - STAIRS_FOR_MS).slice(-20);
   for (const [k, times] of Object.entries(settings.stairs)) if (!times.some(at => at > Date.now() - STAIRS_FOR_MS)) delete settings.stairs[k];
   save();
@@ -157,18 +172,18 @@ function noteStairs(e) {
 
 /* ── Settings ── */
 function zoneLinkSettings() {
-  const { pairs } = links(), key = pairs.map(p => pairKey(...p)), ids = new Set(S.loadZones().map(z => z.id));
+  const { pairs } = links(), known = joinedFloors(), key = pairs.map(p => pairKey(...p)), ids = new Set(S.loadZones().map(z => z.id));
   const people = new Map();
   for (const a of S.loadAlarms()) for (const target of a.detection_reports?.emails || []) people.set(target, [...(people.get(target) || []), a.name || a.id]);
   const nameOf = target => S.serverHaStates[target]?.attributes?.friendly_name || target.replace(/^notify\./, "").replace(/_/g, " ");
   return {
-    pairs, touching: [...touching(S.loadZones(), S.loadFloors())].map(k => k.split("|")), gap_s: settings.gap_s, skip_one: settings.skip_one,
-    stairs: Object.entries(settings.stairs).filter(([k, at]) => !key.includes(k) && !settings.declined.includes(k) && k.split("|").every(id => ids.has(id)) && at.filter(x => x > Date.now() - STAIRS_FOR_MS).length >= STAIRS_TIMES)
-      .sort((a, b) => b[1].length - a[1].length).map(([k, at]) => ({ zones: k.split("|"), times: at.length })),
+    pairs, touching: [...touching(S.loadZones(), S.loadFloors())].map(k => k.split("|")), gap_s: settings.gap_s, skip_one: settings.skip_one, ask_stairs: settings.ask_stairs,
+    stairs: !settings.ask_stairs ? [] : Object.entries(settings.stairs).filter(([k]) => !key.includes(k) && !known(k) && !settings.declined.includes(k) && k.split("|").every(id => ids.has(id)))
+      .map(([k, at]) => ({ zones: k.split("|"), ...walks(at) })).filter(s => s.times >= STAIRS_TIMES && s.days >= STAIRS_DAYS).sort((a, b) => b.times - a.times),
     people: [...people].map(([target, alarms]) => ({ target, name: nameOf(target), alarms, own_part: settings.own_part.includes(target) })),
   };
 }
-// input: any of { zones: [id, id], linked: true | false }, { gap_s }, { skip_one }, { target, own_part }
+// input: any of { zones: [id, id], linked: true | false }, { gap_s }, { skip_one }, { ask_stairs }, { target, own_part }
 function saveZoneLinks(input = {}) {
   const bad = text => { throw Object.assign(new Error(text), { status: 400 }); };
   if (input.zones !== undefined) {
@@ -189,6 +204,10 @@ function saveZoneLinks(input = {}) {
     settings.gap_s = s;
   }
   if (input.skip_one !== undefined) settings.skip_one = input.skip_one === true;
+  if (input.ask_stairs !== undefined) {
+    settings.ask_stairs = input.ask_stairs === true;
+    if (!settings.ask_stairs) settings.stairs = {};
+  }
   if (input.target !== undefined) {
     const target = String(input.target);
     settings.own_part = settings.own_part.filter(t => t !== target);

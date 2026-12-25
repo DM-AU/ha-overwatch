@@ -120,6 +120,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
 - [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone under "Before the alarm"
 - [ ] With the overnight summary on, one email comes when its hours end, with the paths of the night; "Send one now" sends one at once
+- [ ] "Joined reports" asks nothing more about stairs between two floors that are already joined
 - [ ] "Joined reports" shows the right neighbours for a few zones, and unticking one stays after a refresh
 - [ ] After Home Assistant restarts, the add-on log says "HA connection ready" within a few seconds of Home Assistant answering again
 - [ ] In that alarm a person or door set to Alarm still sets it off

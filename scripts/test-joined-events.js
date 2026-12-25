@@ -117,11 +117,18 @@ Date.now = () => realNow() + shift;
   const set = S.saveZoneLinks({ gap_s: 90, skip_one: false, target: "notify.sam_mail", own_part: true });
   assert.deepStrictEqual([set.gap_s, set.skip_one, set.people, S.getsOwnPart("notify.sam_mail"), S.eventJoin().near("carport", "front")], [90, false, [{ target: "notify.sam_mail", name: "sam mail", alarms: ["Yard", "Street"], own_part: true }], true, false]);
   S.saveZoneLinks({ zones: ["loft", "carport"], linked: false, gap_s: 60, skip_one: true });
-  // Stairs are suggested after five times, never linked, and not again after a no.
+  // Stairs are suggested after five walks on three days, never linked, and not again after a no.
   S.saveZoneLinks({ zones: ["loft", "shed"], linked: true }); S.saveZoneLinks({ zones: ["loft", "shed"], linked: false });
-  const climb = (from, to) => { for (let i = 0; i < 5; i++) { shift += 600000; active = { [from]: Date.now() }; look(); shift += 10000; active = { [to]: Date.now() }; look(); shift += 5000; active = {}; look(); } };
-  climb("drive", "loft"); assert.deepStrictEqual([S.zoneLinkSettings().stairs, has("drive|loft")], [[{ zones: ["drive", "loft"], times: 5 }], false]);
-  S.saveZoneLinks({ zones: ["drive", "loft"], linked: false }); climb("shed", "loft"); climb("drive", "loft"); assert.deepStrictEqual(S.zoneLinkSettings().stairs, [], "said no");
+  const HOUR = 3600000, climb = (from, to, times = 5, every = 14 * HOUR) => { for (let i = 0; i < times; i++) { shift += every; active = { [from]: Date.now() }; look(); shift += 10000; active = { [to]: Date.now() }; look(); shift += 5000; active = {}; look(); } };
+  const asked = () => S.zoneLinkSettings().stairs.map(s => s.zones.join("|"));
+  climb("drive", "loft", 8, 20000); assert.deepStrictEqual(asked(), [], "sensors that go on again and again are one walk");
+  climb("drive", "loft", 6, HOUR); assert.deepStrictEqual(asked(), [], "one busy day proves nothing");
+  climb("drive", "loft", 3, 24 * HOUR); assert.deepStrictEqual([asked(), has("drive|loft")], [["drive|loft"], false]);
+  S.saveZoneLinks({ zones: ["drive", "loft"], linked: false }); climb("shed", "loft"); climb("drive", "loft"); assert.deepStrictEqual(asked(), [], "said no");
+  climb("front", "loft"); climb("gate", "loft", 5, 12 * HOUR); assert.ok(asked().includes("gate|loft"));
+  S.saveZoneLinks({ zones: ["carport", "loft"], linked: true }); climb("gate", "loft", 5, 12 * HOUR); assert.deepStrictEqual(asked(), [], "one way between two floors is enough");
+  S.saveZoneLinks({ zones: ["carport", "loft"], linked: false }); climb("gate", "loft", 5, 12 * HOUR); assert.deepStrictEqual(asked(), ["gate|loft"], "and asked again when it is taken away");
+  S.saveZoneLinks({ ask_stairs: false }); climb("gate", "loft", 5, 12 * HOUR); S.saveZoneLinks({ ask_stairs: true }); assert.deepStrictEqual(asked(), [], "nothing is collected while it may not ask");
   Date.now = realNow;
 
   // The report: the path in the title, one picture for each stop at the top, no picture twice.
