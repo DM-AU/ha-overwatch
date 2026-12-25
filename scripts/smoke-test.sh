@@ -73,6 +73,7 @@ node scripts/test-door-log.js
 
 echo "== HA area filter tests"
 node scripts/test-ha-filters.js
+node scripts/test-detection-kind.js
 node scripts/test-zone-colours.js
 node scripts/test-pin-merge.js
 node scripts/test-one-light.js

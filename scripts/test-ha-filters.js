@@ -8,6 +8,8 @@ const cases=[
  ['binary_sensor.front_gate_baby_cry_detected','Front Gate Baby cry detected','', 'sensors'],
  ['binary_sensor.front_gate_glass_break_detected','Front Gate Glass break detected','sound','sensors'],
  ['binary_sensor.front_gate_is_dark','Front Gate Is dark','', 'none'],
+ ['binary_sensor.front_gate_talking','Front Gate Talking','', 'none'],
+ ['binary_sensor.front_gate_chatter','Front Gate Chatter','', 'none'],
  ['binary_sensor.front_gate','Front Gate','', 'doors'],
  ['binary_sensor.front_gate_contact','Front Gate Contact','', 'doors'],
  ['binary_sensor.garage_door','Garage Door','garage_door','doors'],

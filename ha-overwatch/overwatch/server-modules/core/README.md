@@ -33,6 +33,7 @@
 | `camera-snapshots.js` | Camera snapshot cache and queue, live stream setup, the `automations.yaml` block splitter |
 | `alarm-alerts.js` | When an alarm that goes off is worth an instant alert, and to whom (D-053). No I/O |
 | `sensor-groups.js` | Which sensors in a Home Assistant sensor group are on, for alerts, reports and doors open when a zone is armed. No I/O |
+| `detection-kind.js` | What a sensor detects: person, animal, vehicle, motion, door, window, smoke, gas or nothing an alarm acts on (D-085). No I/O |
 | `notify-message.js` | What a phone notification says, its options for the phone apps, and its buttons. No I/O |
 | `notify-send.js` | Sends notifications: alarm alerts, the picture that follows, "Send test", replies to buttons |
 | `live-camera.js` | The camera a phone plays live: the low-res one when there is one, started as the notification goes out, and the camera that shows an alert's picture first (D-064) |
