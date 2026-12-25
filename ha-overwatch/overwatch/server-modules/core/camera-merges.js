@@ -21,6 +21,7 @@ S.cameraSuggestions = cameraSuggestions;
 S.changeCameraMerges = changeCameraMerges;
 S.noteDetectionStart = noteDetectionStart;
 S.coveredByMerges = coveredByMerges;
+S.repairCameraMerges = repairCameraMerges;
 
 const LISTS = ["sensors", "cameras", "lights", "sirens"];
 const seenFile = jsonFile("camera_twins.json");       // how often two cameras detected something together
@@ -274,7 +275,7 @@ function merge(devices, choice, old) {
   lowResFile.save(lows);
 
   const { low, lows: _, controls, platforms, sensors, ...rest } = plan;
-  const saved = { id: old?.id || `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, ...rest, sensors: sensors.map(({ on, ...g }) => g), touched: [...touched], before, lowBefore };
+  const saved = { id: old?.id || `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, ...rest, sensors: sensors.map(({ on, ...g }) => g), touched: [...touched], before, lowBefore, checked: true };
   S.saveCameraMerges([...S.cameraMerges.all.filter(m => m.id !== saved.id), saved]);
   const pairs = group.flatMap((a, i) => group.slice(i + 1).map(b => pairKey(a.id, b.id)));
   seen().apart = seen().apart.filter(p => !pairs.includes(p));
@@ -331,14 +332,17 @@ function changeCameraMerges({ action, devices, merge: id, choice } = {}) {
   const list = uniq((Array.isArray(devices) ? devices : []).map(String)), all = uniq([...(old?.copies || []).map(c => c.device), ...list]);
   const clean = c => { const { name, video, low, source, off, unused } = c && typeof c === "object" ? c : {}; const strings = v => Array.isArray(v) ? v.map(String) : undefined;
     return { name, video, low: low === undefined || low === "" || /^camera\.[a-z0-9_]+$/.test(low) ? low : undefined, source, off: strings(off), unused: strings(unused) }; };
+  // With another copy, which one is a leftover is worked out again: it may be the new one, or one it replaces.
+  const chosen = old && asChosen(old);
+  if (chosen && all.length > old.copies.length) delete chosen.unused;
   const set = c => Object.fromEntries(Object.entries(clean(c)).filter(([, v]) => v !== undefined));
   if (action === "plan") {
     const group = all.map(d => cameraDevices().get(d));
     if (group.length < 2 || group.some(c => !c)) throw new Error("Choose a camera to merge with");
-    return { plan: draft(group, S.loadZones(), old, { ...(old ? asChosen(old) : {}), ...set(choice) }) };
+    return { plan: draft(group, S.loadZones(), old, { ...chosen, ...set(choice) }) };
   }
   if (action === "merge") merge(list, set(choice), null);
-  else if (action === "change" && old) merge(all.filter(d => list.includes(d) || cameraDevices().has(d)), { ...asChosen(old), ...set(choice) }, old);
+  else if (action === "change" && old) merge(all.filter(d => list.includes(d) || cameraDevices().has(d)), { ...chosen, ...set(choice) }, old);
   else if (action === "separate" && old) separate(old);
   else if (action === "apart" && list.length > 1) keepApart(list);
   else throw new Error("Unknown action");
@@ -347,8 +351,26 @@ function changeCameraMerges({ action, devices, merge: id, choice } = {}) {
 }
 const asChosen = old => ({ name: old.name, video: old.video, source: old.source, unused: old.copies.filter(c => !c.used).map(c => c.device) });
 
+/* Versions 0.05.37.15 to .20 could take a leftover that joined later for a second view, which then showed the picture of the
+ * first. Merges from then are looked at once. A lens of its own has a backup of its own, and one that went offline a moment
+ * ago may only be starting. */
+function repairCameraMerges() {
+  if (!S.haRegistry?.loaded || !Object.keys(S.serverHaStates || {}).length) return;
+  for (const m of S.cameraMerges.all.filter(x => !x.checked)) {
+    const dead = m.copies.filter(c => c.used && state(c.camera)?.state === "unavailable");
+    if (dead.some(c => Date.now() - Date.parse(state(c.camera).last_changed) < 600000)) continue;
+    const viewOf = c => m.views.find(v => v.camera === c.camera);
+    const leftovers = dead.filter(c => viewOf(c)?.backup && m.copies.some(o => o.used && o.platform === c.platform && works(o.camera) && viewOf(o)?.backup === viewOf(c).backup));
+    try {
+      if (leftovers.length) changeCameraMerges({ action: "change", merge: m.id, choice: { unused: [...asChosen(m).unused, ...leftovers.map(c => c.device)] } });
+    } catch (e) { console.warn(`[HA-Overwatch] Could not put ${m.name} right: ${e.message}`); }
+    S.saveCameraMerges(S.cameraMerges.all.map(x => x.id === m.id ? { ...x, checked: true } : x));
+  }
+}
+
 // The entities that a merge has dealt with, so that none of them waits to be sorted out: what it took out of the zones, and
 // the spare cameras.
 function coveredByMerges() { return S.cameraMerges.all.flatMap(m => m.touched || []); }
 
+if (!process.env.OW_NO_TIMERS) setInterval(repairCameraMerges, 30000).unref?.();
 if (!process.env.OW_NO_TIMERS) setInterval(() => { if (_seenDirty) saveSeen(); }, 600000).unref?.();

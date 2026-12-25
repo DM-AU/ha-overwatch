@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.21] - 2026-12-25
+### Fixed
+- A merged camera could show twice. This happened when an old, offline entry of the camera was added to the merge later: it was taken for a second view, and showed the picture of the first. It is now "Offline, not used", as when it is there from the start. Merges that have this are put right by themselves within a minute of the update.
+
 ## [0.05.37.20] - 2026-12-25
 ### Added
 - Overnight summary (D-095): one email each morning about the night, with a PDF. It says how many events there were and when, which zones saw nothing, and shows each path as a strip of pictures. The same path taken more than once is shown once, with its times.
