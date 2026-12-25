@@ -59,6 +59,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] The status bar opens an overlay over the whole page, in map, split and camera view, and on a phone; only the bar, ✕ or Escape closes it, not a tap on a name or an empty part
 - [ ] In the overlay, tapping an alarm's name lists its zones, and switching a zone there changes the alarm's state
 - [ ] Turning off one camera in the overlay leaves the other cameras in its zone on; the camera button on an area switches all of its cameras
+- [ ] A camera with a high and a low resolution channel in a zone has one tile, one row in the overlay and counts once in the status bar; its switch in the overlay stops both channels; pinning both keeps two tiles
 - [ ] A camera in two zones, turned off under one zone in the overlay, says "Off here" there, is not shown when that zone triggers, and still shows when the other zone triggers
 - [ ] Status overlay, clock button on an Armed alarm: a plus button disarms it, a second press adds time, and it arms again when the countdown ends
 - [ ] The same on a Disarmed alarm arms it at the end; Stop puts either alarm back as it was; arming the alarm by hand ends its timer
