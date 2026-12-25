@@ -256,7 +256,8 @@ function renderZonePopupContent() {
   const doors_     = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id) && (p.sensor_entity || p.control_entity) && !isEntityGhosted(p.sensor_entity) && !isEntityGhosted(p.control_entity));
   const lights_    = (zone.lights  || []).filter(e => !isEntityGhosted(e));
   const sirens_    = (zone.sirens  || []).filter(e => !isEntityGhosted(e));
-  const cameras_   = (zone.cameras || []).filter(e => !isEntityGhosted(e));
+  const camWall    = window.OW_CamInternal;   // features/cameras/
+  const cameras_   = camWall.oneChannelPerCamera((zone.cameras || []).filter(e => !isEntityGhosted(e)));
 
   // ── Arm/Disarm row ────────────────────────────────────────
   const showArmDisarm = canArmDisarm();
@@ -305,14 +306,17 @@ function renderZonePopupContent() {
   const lightHtml = section('Lights', lights_.map(e => switchRow(e, 'zp-light-toggle')), 'zp-all-lights', lights_);
   const sirenHtml = section('Sirens', sirens_.map(e => switchRow(e, 'zp-siren-toggle')), 'zp-all-sirens', sirens_);
 
-  const cameraHtml = section('Cameras', cameras_.map(e => {
+  // The plain name, or the full one where two cameras would look the same.
+  const cameraNames = cameras_.map(camWall.friendlyName);
+  const cameraName = (e, i) => cameraNames.filter(n => n === cameraNames[i]).length > 1 ? owDeviceName(e) : cameraNames[i];
+  const cameraHtml = section('Cameras', cameras_.map((e, i) => {
     const resolvedId = getCamLowRes(e);
     const path = `ow/snap-cache/${encodeURIComponent(resolvedId)}`;
     const thumbUrl = `${window.OW?.apiPath ? window.OW.apiPath(path) : path}?t=${Date.now()}`;
     return `
       ${showThumbs ? `<img class="zp-thumb" data-cam="${escapeHtml(e)}" data-resolved-cam="${escapeHtml(resolvedId)}" src="${thumbUrl}" alt="" onerror="this.style.display='none'">` : ''}
       <div class="zp-row">
-        ${name(e, owDeviceName(e), '')}<button type="button" class="zp-btn zp-cam-view" data-entity="${escapeHtml(e)}">View</button>
+        ${name(e, cameraName(e, i), '')}<button type="button" class="zp-btn zp-cam-view" data-entity="${escapeHtml(e)}">View</button>
       </div>`;
   }));
 
