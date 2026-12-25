@@ -33,7 +33,7 @@ const OW_AlarmPauseEditor = (() => {
     const sensors = (classes, words, chosen) => candidates(states, classes, words, chosen).map(id => ({ id, name: nameOf(states, id) }));
     const doors = p.doors || [], motion = p.motion || [], notWhile = p.not_while || [];
     return `
-      <p class="owa-muted">When one of these doors opens within a minute of movement inside, the alarm is disarmed for this long, then arms again. Someone coming from outside does not pause it, and neither does a door that opens while the alarm is going off.</p>
+      <p class="owa-muted">When one of these doors opens within a minute of movement inside, the alarm is disarmed for this long, then arms again. Someone coming from outside does not pause it, and neither does a door that opens while the alarm is triggered.</p>
       <label class="owa-field"><span>Minutes, 0 is off</span><input id="owaPauseMinutes" class="owa-input" type="number" min="0" max="1440" placeholder="0" value="${Number(p.minutes) || ""}"></label>
       ${pickList("doors", "Doors people go out by", sensors(DOOR, /door|gate/i, doors), doors, "No door sensors found in Home Assistant.")}
       ${pickList("motion", "Movement sensors inside, near those doors", sensors(MOTION, /motion|occupancy|presence|person/i, motion), motion, "No movement sensors found in Home Assistant.")}

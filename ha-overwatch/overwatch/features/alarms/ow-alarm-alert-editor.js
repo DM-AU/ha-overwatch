@@ -4,10 +4,10 @@
 const OW_AlarmAlertEditor = (() => {
   // An alarm may also have its own Notify action, which would tell people twice.
   const hasNotifyAction = draft => ["triggered_armed", "shared"].some(s => (draft.responses?.[s]?.actions || []).some(a => a.type === "notify" && a.targets?.length || a.type === "set" && OW_ActionSets.steps(a).some(s => s.type === "notify")));
-  const TWICE = 'This alarm also has a Notify action under "What happens when it goes off", so the same people may be told twice. Remove that one if you no longer need it.';
+  const TWICE = 'This alarm also has a Notify action under "Actions", so the same people may be told twice. Remove that one if you no longer need it.';
 
   const html = () => `
-    <p class="owa-muted">Tells people the moment this alarm goes off: what was detected, where and when. Choose who to notify; with nobody chosen, no alert is sent.</p>
+    <p class="owa-muted">Tells people the moment this alarm is triggered: what was detected, where and when. Choose who to notify; with nobody chosen, no alert is sent.</p>
     <p class="owa-muted own-warn" id="owaAlertTwice" hidden>${TWICE}</p>
     <div id="owaAlert"></div>`;
 

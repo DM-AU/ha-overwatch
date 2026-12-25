@@ -112,6 +112,22 @@ server.listen(0, "127.0.0.1", async () => {
     write(before);
     console.log("ok   an action can depend on a toggle being on or off");
 
+    // Its own list for a zone that is off (D-099). An alarm that was not saved since has one list, as before.
+    const lists = async responses => {
+      await sync([{ ...alarm("z", "Lists"), responses }]);
+      return read().filter(x => x.id.startsWith("ow_alarm_lists")).map(x => [x.id.replace("ow_alarm_lists_", ""), x.triggers[0]]);
+    };
+    const on = id => ({ actions: [{ id, type: "light", enabled: true, entities: ["light.x"], clear_mode: "when_alarm_clears", clear_for: "00:01:00" }] });
+    const sensor = "binary_sensor.overwatch_alarm_lists_triggered_disarmed";
+    assert.deepStrictEqual((await lists({ triggered_disarmed: on("a") }))[0], ["triggered_disarmed_response", { trigger: "state", entity_id: sensor, to: "on", id: "response_a_0" }]);
+    const split = await lists({ triggered_disarmed: on("a"), zone_off: on("b") });
+    assert.deepStrictEqual(split.map(x => x[0]), ["triggered_disarmed_response", "triggered_disarmed_cleanup_response", "zone_off_response", "zone_off_cleanup_response"]);
+    assert.ok(split.every(([, t]) => t.trigger === "template" && t.value_template.includes(sensor)) && split[0][1].value_template.includes("'disarmed'") && split[2][1].value_template.includes("'off'"));
+    assert.deepStrictEqual([split[2][1].for, split[3][1].for], [undefined, "00:01:00"]);
+    assert.deepStrictEqual(await lists({ triggered_disarmed: on("a"), zone_off: { actions: [] } }).then(x => x.map(y => y[0])), ["triggered_disarmed_response", "triggered_disarmed_cleanup_response"]);
+    write(before);
+    console.log("ok   Disarmed and a zone that is off each start their own list");
+
     const many = Array.from({ length: 10 }, (_, i) => alarm(`p${i}`, `Plain ${i}`));
     let r = await sync([...many, alarm("f", "Front", "Hello")]);
     assert(r.ok && r.pushed.length === 1 && r.stale_deleted.length === 1, JSON.stringify(r));

@@ -8,6 +8,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ### Added
 - "Also turn off when "Only run" ends" under Turn OFF, for devices in automations and lights in alarms (D-100). A light set to run only in daylight then goes off at sunset even if someone is still in the room. It is off until you tick it, so nothing changes for existing lights.
 
+## [0.05.37.27] - 2026-12-25
+### Added
+- The alarm editor has a third set of choices for each kind of detection. Beside "Armed, zone on" there is now "Disarmed, zone on" and "Zone off", so a zone you turned off can stay quiet while a Disarmed alarm still reports (D-099).
+- "Actions" can be chosen beside "Report" for "Disarmed, zone on" and for "Zone off", and each has its own list of actions. Before, one list ran for both, and only for kinds of detection that trigger the alarm.
+- A page with what every word in the app means: `docs/DEFINITIONS.md`.
+### Changed
+- In the alarm editor, an alarm is "triggered" and no longer "goes off", the red choice is "Trigger" instead of "Alarm", and zones are on or off. The rest of the app follows in the next updates.
+- Your alarms keep working as they did. Their old choices are shown in the new columns.
+- "Either way" is called "Always" and is shown only for alarms that use it.
+
 ## [0.05.37.26] - 2026-12-25
 ### Added
 - A detection report shows the status of each alarm that reported it, how it changed meanwhile, and where that alarm detected something. Other alarms that cover the zones are named too. Each line of the timeline and each stop of the path says which alarm it concerns (D-098).

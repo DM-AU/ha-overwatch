@@ -8,7 +8,7 @@
 | `ow-alarm-pause-editor.js` | The "Pause when someone goes out" section of the alarm editor (D-047) |
 | `ow-alarm-alert-editor.js` | The "Instant alerts" section of the alarm editor (D-053), around the shared settings in `features/notifications/` |
 | `ow-alarm-report-editor.js` | The "Incident report by email" section of the alarm editor (D-054) |
-| `ow-alarm-react-editor.js` | "What it reacts to" (Alarm, Report or Nothing for each kind of detection) and "Reports without an alarm" in the alarm editor (D-076) |
+| `ow-alarm-react-editor.js` | "What it reacts to" (what each kind of detection does in each of three cases, D-099) and "Reports when not triggered" in the alarm editor (D-076) |
 | `ow-alarm-set-steps.js` | An alarm's own actions as the steps of an action set (D-082). Pure, tested by `scripts/test-alarm-set-steps.js`. Using a set in an alarm is in `modules/ow-alarms.js` |
 | `ow-alarm-pin.js` | `owArmByPerson()` and `owDisarmByPerson()`, which every arm and disarm by hand goes through (D-065), and the PIN keypad (D-048) |
 | `ow-arm-check.js` | Arming an alarm by hand: lists what is open or offline, with Arm anyway, Wait or Cancel (D-045). Used by the overlay and the Alarm Manager |

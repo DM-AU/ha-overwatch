@@ -6,6 +6,7 @@ const path    = require("path");
 const S = require("./shared");
 const { owStatusWords } = require("../../core/ow-device-status");
 const groupFloors = require("../../features/pickers/ow-group-floors");
+const { withChoices } = require("./alarm-choices");
 require("./camera-merges");
 
 S.loadZones = loadZones;
@@ -216,9 +217,9 @@ function loadAlarms() {
     const txt = fs.readFileSync(ALARMS_FILE(), "utf8");
     const data = JSON.parse(txt);
     const alarms = Array.isArray(data) ? data : (data.alarms || []);
-    return alarms.length ? alarms : defaultAlarms();
+    return (alarms.length ? alarms : defaultAlarms()).map(withChoices);
   } catch {
-    return defaultAlarms();
+    return defaultAlarms().map(withChoices);
   }
 }
 function saveAlarms(alarms) {

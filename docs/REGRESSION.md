@@ -115,7 +115,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Ticking "Last triggered" on that card fades it out, clears it on every other card and Overwatch dashboard, and it comes back at the next trigger; before Home Assistant is restarted after the update that added it, it asks for the restart
 - [ ] On that card the plus buttons, the infinity button (stay Disarmed with no timer) and Stop are on one line, also on a phone
 - [ ] An alarm with Animal set to Report: an animal notifies the chosen phones once, with a picture, in an Armed and in a Disarmed zone; the alarm does not show as Triggered and no siren sounds; the email comes once nothing has been seen for the chosen minutes
-- [ ] With an alarm Disarmed and one of its zones Armed by hand, a person there is reported when Person is Alarm while Armed and Report while Disarmed; the alarm does not go off
+- [ ] With an alarm Disarmed and one of its zones Armed by hand, a person there is reported when Person is Trigger under "Armed, zone on" and Report under "Disarmed, zone on"; the alarm is not triggered. With that zone off and Report not chosen under "Zone off", nothing is sent
 - [ ] That email, and "Send a test report" there, has a PDF attached that opens and shows the detections with their pictures; its name has the time and the alarm, and the subject names the alarm
 - [ ] A detection report shows the right status for each alarm, and a green line when each sensor clears
 - [ ] In a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
@@ -168,3 +168,5 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Saved settings persist after an add-on restart
 - [ ] A dashboard on port 8099 plays its live camera tiles as smoothly as the Home Assistant side panel, and zones still light when a door opens
 - [ ] With stream diagnostics on, "buf" stays above zero on live tiles; a tile that buffers recovers on its own
+- [ ] Alarm editor, "What it reacts to": an alarm made before 0.05.37.27 shows its old choices, and works as before without being saved again
+- [ ] An alarm with a light under "Disarmed, zone on" and another under "Zone off", with Person set to Actions in both: with the alarm Disarmed, a person turns on the first when the zone is on and the second when it is off, and each goes out as set. Restarting the add-on turns neither off
