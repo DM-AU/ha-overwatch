@@ -45,6 +45,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Zone Editor: typing slowly in a camera's Low res box or a device search box for 30 s keeps focus and every character, also right after saving a zone
 - [ ] Zone Editor, HA Area: the list is A to Z and typing narrows it; picking an area, or None, saves it; leaving the box without picking changes nothing
 - [ ] Zone Editor: a camera's row names its integration, and a camera that two integrations have says "Same camera as" on both rows
+- [ ] Zone Editor: a device with only a connection, battery or similar sensor is under "Device status" and says "Connected" or the like; a motion sensor stays under "Motion and other sensors"
 - [ ] Zone Editor: a zone lists each device once. Its switch ignores the device and brings it back, and a door or motion sensor that is on still triggers the zone; a detection of a camera can be ignored by itself with its button
 - [ ] Zone Editor: a light, siren, camera and door can each be placed on the map from the list; Remove on a door that two zones use leaves it in the other
 - [ ] Zone Editor, a camera's row opened: a low-res camera picked for a camera stays chosen after the editor redraws, and grid tiles then use it (unless "Always use high resolution" is on for that device)

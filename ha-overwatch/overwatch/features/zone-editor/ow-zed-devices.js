@@ -10,10 +10,19 @@ const ZDEV_LISTS = ['sensors', 'cameras', 'lights', 'sirens'];
 const ZDEV_ORDER = ['cameras', 'doors', 'sensors', 'lights', 'sirens'];   // of the rows, and of the parts in a row: the first part says what the device is
 const ZDEV_DOOR_CLASSES = new Set(['door', 'window', 'garage_door', 'opening', 'gate', 'lock', 'awning', 'blind', 'curtain', 'damper', 'shutter', 'shade']);
 const ZDEV_KIND_NAMES = { sensors: 'Sensor', cameras: 'Camera', lights: 'Light', sirens: 'Siren', doors: 'Door or window' };
-const ZDEV_TITLES = { cameras: 'Cameras', doors: 'Doors and windows', sensors: 'Motion and other sensors', lights: 'Lights', sirens: 'Sirens' };
+const ZDEV_TITLES = { cameras: 'Cameras', doors: 'Doors and windows', sensors: 'Motion and other sensors', lights: 'Lights', sirens: 'Sirens', status: 'Device status' };
+const ZDEV_ROWS = [...ZDEV_ORDER, 'status'];   // the headings. status: a device with nothing but sensors about itself (D-088)
+// Sensors about the device itself, not about anything they see, with their words for on and off. An alarm never goes off on
+// one: the same classes as ABOUT_ITSELF in server-modules/core/detection-kind.js, which the test compares.
+const ZDEV_STATUS_WORDS = {
+  battery: ['Battery low', 'Battery OK'], battery_charging: ['Charging', 'Not charging'], connectivity: ['Connected', 'Not connected'], light: ['Light', 'Dark'], plug: ['Plugged in', 'Unplugged'],
+  power: ['Power on', 'No power'], problem: ['Problem', 'OK'], running: ['Running', 'Not running'], tamper: ['Tampered with', 'OK'], update: ['Update available', 'Up to date'],
+};
+const _zdevStatusWords = part => part.kind === 'sensors' ? ZDEV_STATUS_WORDS[String(haStates[part.id]?.attributes?.device_class || '').toLowerCase()] : undefined;
 const ZDEV_ICONS = {   // paths in a 24 x 24 box
   cameras: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', doors: 'M6 21V3h12v18M3 21h18M14 12h.01', lights: 'M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0z',
   sensors: 'M12 12h.01M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8', sirens: 'M7 17v-5a5 5 0 0 1 10 0v5M4 21h16v-4H4zM12 3V2M4.5 6l-1-1M19.5 6l1-1',
+  status: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01',
   pin: 'M12 22s7-7.2 7-12.5a7 7 0 0 0-14 0C5 14.8 12 22 12 22zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5', used: 'M5 12.5l4.5 4.5L19 7.5', off: 'M6 6l12 12M18 6L6 18', open: 'M6 9l6 6 6-6', closed: 'M9 6l6 6-6 6',
 };
 const _zdevOpen = new Set();   // rows with their parts shown, kept through a redraw
@@ -30,7 +39,7 @@ function zoneDevices(zone) {
   const asked = deviceInboxDecides(zone.id);
   const parts = ZDEV_LISTS.flatMap(kind => (zone[kind] || []).map(id => ({ id, kind })));
   for (const pin of doorPins) if (doorPinZoneIds(pin).includes(zone.id)) parts.push({ id: pin.sensor_entity || '', kind: 'doors', pin });
-  parts.sort((a, b) => ZDEV_ORDER.indexOf(a.kind) - ZDEV_ORDER.indexOf(b.kind));
+  parts.sort((a, b) => ZDEV_ORDER.indexOf(a.kind) - ZDEV_ORDER.indexOf(b.kind) || !!_zdevStatusWords(a) - !!_zdevStatusWords(b));   // a motion sensor speaks for its device before its battery
   const rows = new Map();
   for (const part of parts) {
     if (asked.has(part.id)) continue;   // "You decide" asks about it
@@ -43,9 +52,9 @@ function zoneDevices(zone) {
     }
     rows.get(key).parts.push(part);
   }
-  const rank = row => ZDEV_ORDER.indexOf(row.kind);
+  const rank = row => ZDEV_ROWS.indexOf(row.kind);
   return [...rows.values()]
-    .map(row => ({ ...row, kind: row.parts[0].kind, name: (row.parts.length === 1 && row.parts[0].pin?.name) || row.deviceName || row.parts[0].name }))
+    .map(row => ({ ...row, kind: row.parts.every(_zdevStatusWords) ? 'status' : row.parts[0].kind, name: (row.parts.length === 1 && row.parts[0].pin?.name) || row.deviceName || row.parts[0].name }))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
@@ -100,6 +109,8 @@ function _zdevPartState(part) {
   if (!part.id) return { cls: '', text: 'No sensor' };
   if (!state || state === 'unavailable') return haConnected ? { cls: 'unavailable', text: 'Fault' } : { cls: '', text: '—' };
   const on = isEntityTriggered(part.id);
+  const status = _zdevStatusWords(part);
+  if (status && ['on', 'off'].includes(state)) return { cls: 'off', text: status[on ? 0 : 1] };   // no red dot: nothing is detected
   const words = { doors: ['Open', 'Closed'], sensors: ['Detected', 'Clear'], lights: ['On', 'Off'], sirens: ['On', 'Off'] }[part.kind];
   const known = words && (on || ['off', 'closed', 'closing', 'locked', 'clear'].includes(state));
   return { cls: on ? (part.kind === 'lights' ? 'lit' : 'on') : 'off', text: known ? words[on ? 0 : 1] : state.charAt(0).toUpperCase() + state.slice(1) };
@@ -242,9 +253,9 @@ function zoneDevicesHtml(zone) {
   const rows = zoneDevices(zone), area = rows.filter(r => r.fromArea), hand = rows.filter(r => !r.fromArea);
   const areaName = (_haRegistry.areas || []).find(a => a.area_id === zone.ha_area_id)?.name || zone.ha_area_id;
   // A few devices added by hand need no headings: their icons say what they are.
-  const section = (title, note, list) => `<h4>${escapeHtml(title)}</h4><p>${note}</p>${ZDEV_ORDER.map(kind => {
+  const section = (title, note, list) => `<h4>${escapeHtml(title)}</h4><p>${note}</p>${ZDEV_ROWS.map(kind => {
     const mine = list.filter(r => r.kind === kind);
-    return mine.length ? `${list === hand && list.length < 5 ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${mine.map(r => _zdevRowHtml(zone, r, known, rows)).join('')}` : '';
+    return mine.length ? `${list === hand && list.length < 5 && kind !== 'status' ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${kind === 'status' ? '<p>About the device itself. An alarm never goes off on these, but the zone lights up while one is on.</p>' : ''}${mine.map(r => _zdevRowHtml(zone, r, known, rows)).join('')}` : '';
   }).join('')}`;
   return `<div id="zoneDevices">
     ${zone.ha_area_id && known ? section(`From the ${areaName} area`, area.length ? 'Turn off the ones this zone should ignore. Tap a device to see its parts.' : 'Nothing yet. New devices show under "You decide" first.', area) : ''}

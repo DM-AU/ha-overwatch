@@ -11,7 +11,7 @@ const BY_CLASS = {
   door: "door", garage_door: "door", garage: "door", gate: "door", opening: "door",
 };
 const MOVEMENT = ["motion", "occupancy", "presence"];
-// About the device itself, not about anything it sees.
+// About the device itself, not about anything it sees. The Zone Editor shows these as "Device status" (ZDEV_STATUS_WORDS).
 const ABOUT_ITSELF = ["battery", "battery_charging", "connectivity", "light", "plug", "power", "problem", "running", "tamper", "update"];
 
 const KINDS = {
@@ -74,4 +74,4 @@ function detectionKind(entityId, st, entry, loaded = true) {
   return ["smoke", "gas", "motion"].includes(device) ? device : null;
 }
 
-module.exports = { detectionKind };
+module.exports = { detectionKind, ABOUT_ITSELF };

@@ -166,6 +166,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-087 A camera says where it comes from** (2026-12-25; builds on D-080). Home Assistant can have one camera several times, from its own integration and from a recorder's, often under one name, and the rows could not be told apart. A camera's row starts with its integration. Rows are called the same camera only when a serial number or network address matches and the integrations differ, because the channels of one recorder can share its serial number. A camera that a bridge gives a new identity is not recognised, and nothing is merged or ignored by itself: only the owner knows which one to keep.
 
+**D-088 Sensors about a device itself are not detections** (2026-12-25, the owner: a subwoofer's "Connected" sensor stood under motion). The Zone Editor lists a device with nothing but such sensors (connectivity, battery, power, problem, update and the like, by device class) under "Device status", with words that fit. They are the classes that `core/detection-kind.js` gives no kind, so an alarm never goes off on them; a test keeps the two lists the same. As D-085 says, a zone still lights up on every sensor it uses, these included, and the list says so.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.
