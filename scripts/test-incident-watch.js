@@ -21,7 +21,7 @@ Object.assign(S, {
   isDetecting: id => states[id]?.state === "on", detectionChangedAt: id => Date.parse(states[id]?.last_changed) || null,
   loadZones: () => zones, loadGroups: () => [], loadFloors: () => [], loadAlarms: () => [alarm], alarmSelectedZones: () => zones,
   alarmSirenPlan: () => [], alarmArmCheck: () => [], detectingCameraIds: () => [], otherCameraIds: () => [], zoneCameraIds: () => [],
-  _haApiRequest: async () => ({ status: 200, body: "{}" }), historyIncident() {}, historyOpenIncidents: list => seen.push(...list),
+  walkTo: () => null, _haApiRequest: async () => ({ status: 200, body: "{}" }), historyIncident() {}, historyOpenIncidents: list => seen.push(...list),
 });
 require(path.join(core, "incident-reports"));
 

@@ -97,7 +97,7 @@ assert.strictEqual(detectionText(r.raw.alerts[0].events, "x").title, "Animal (pe
 reset(); turn("dog", true);
 r = run(alarm("a"), alarm("b", { phones: ["notify.p", "notify.q"], emails: [] }));
 assert.deepStrictEqual(r.alerts, [["notify.p", false, "dog"], ["notify.q", false, "dog"]]);
-assert.strictEqual(new Set(r.raw.alerts.map(a => a.tag)).size, 2, "one alarm's message never replaces another's");
+assert.deepStrictEqual([new Set(r.raw.alerts.map(a => a.tag)).size, r.raw.alerts.map(a => a.name)], [1, ["a and b", "b"]], "one event, and each phone hears of its own alarms");
 reset(); turn("dog", true); assert.deepStrictEqual(run(alarm("a", { phones: ["notify.p", "notify.q"] })).alerts, [["notify.p,notify.q", false, "dog"]], "one message for two people");
 assert.deepStrictEqual(run(alarm("a", { phones: [], emails: [] })).emails, []); assert.strictEqual(visits.open().length, 0, "turned off: no more reports");
 

@@ -117,6 +117,9 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm with Animal set to Report: an animal notifies the chosen phones once, with a picture, in an Armed and in a Disarmed zone; the alarm does not show as Triggered and no siren sounds; the email comes once nothing has been seen for the chosen minutes
 - [ ] That email, and "Send a test report" there, has a PDF attached that opens and shows the detections with their pictures; its name has the time and the alarm, and the subject names the alarm
 - [ ] In a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
+- [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
+- [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone under "Before the alarm"
+- [ ] "Joined reports" shows the right neighbours for a few zones, and unticking one stays after a refresh
 - [ ] After Home Assistant restarts, the add-on log says "HA connection ready" within a few seconds of Home Assistant answering again
 - [ ] In that alarm a person or door set to Alarm still sets it off
 - [ ] Reports limited to night, a toggle or people home or away are only sent while that is so

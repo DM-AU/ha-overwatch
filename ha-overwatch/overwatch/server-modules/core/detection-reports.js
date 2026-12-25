@@ -7,7 +7,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
-const { cleanDetectionReports, limitsHold, createDetectionVisits } = require("./detection-visits");
+const { cleanDetectionReports, limitsHold, createDetectionVisits, listNames } = require("./detection-visits");
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require("./detection-email");
 const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 const { createDetectionPictures } = require("./detection-pictures");
@@ -24,6 +24,8 @@ const log = text => console.log(`[HA-Overwatch] ${text}`);
 S.testDetectionReport = testDetectionReport;
 S.queueDetectionReport = queueReport;
 S.openDetectionReport = openReport;
+const photographed = new Set();   // the detections that pictures were asked for
+S.reportsDetection = key => photographed.has(key);
 
 const visits = createDetectionVisits({
   ...jsonFile("detection_visits.json"),
@@ -43,7 +45,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.map(r => ({ alarm: r.alarm, set: cleanDetectionReports(r.alarm) }))
     .filter(({ set }) => (set.armed.length || set.disarmed.length) && (set.phones.length || set.emails.length));
   if (!mine.length && !visits.open().length) return;
-  const { alerts, emails, over, pictures } = visits.update(mine.map(({ alarm, set }) => ({
+  const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, set }) => ({
     id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails: set.emails, gapMs: set.gap_min * 60000,
     allowed: limitsHold(set, S.serverHaStates),
     active: zonesOf(alarm).flatMap(zone => {
@@ -54,22 +56,23 @@ S.alarmWatchers.push((rows, zoneOn) => {
         at: Date.parse(m.last_changed) || Date.now(), report: (armed ? set.armed : set.disarmed).includes(m.type),
       }));
     }),
-  })));
+  })), S.eventJoin());
   S.historyVisits(visits.open(), over);
+  S.historyJoined(merged);
   for (const a of alerts) {
     S.sendPhoneMessage({
       alarms: [], tag: `report-${a.tag}`, quiet: a.quiet, text: time => detectionText(a.events, time),
       zones: byZone(a.events), fresh: byZone(a.events.slice(0, 1)),
       options: { targets: a.targets, critical: false, picture: true, buttons: [], minutes: 30 },
-    }).then(r => { for (const x of r.results) S.historySent(`seen-${a.tag}`, { target: x.target, channel: "alert", state: x.ok ? "sent" : "failed", error: x.error }); })
+    }).then(r => { for (const x of r.results) S.historySent(`seen-${a.id}`, { target: x.target, channel: "alert", state: x.ok ? "sent" : "failed", error: x.error }); })
       .catch(e => console.error("[HA-Overwatch] Detection report to a phone failed:", e));
   }
-  pictures.forEach(takePicture);
+  if (photographed.size > 500) photographed.clear();
+  for (const p of pictures) { photographed.add(p.key); takePicture(p); }
   for (const { targets, ...report } of emails) {
-    // A picture taken for another alarm's report too: only from zones that this alarm covers.
-    const alarm = mine.find(m => m.alarm.id === report.alarm)?.alarm, covered = new Set(alarm ? zonesOf(alarm).map(z => z.id) : []);
-    report.pictures = Object.fromEntries(report.events.map(e => [e.key, (state.pictures[e.key] || []).filter(p => !p.around || p.zoneIds.some(id => covered.has(id)))]));
+    report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
+    Object.assign(report, S.eventPath(report.events));
     S.historyDetectionReport(report, targets);
     queueReport(report, targets);
   }
@@ -88,14 +91,30 @@ const byZone = events => [...new Set(events.map(e => e.zoneId))].map(id => {
 
 function queueReport(report, targets) {
   state.outbox = state.outbox.filter(x => !(x.report.id === report.id && !!x.report.part === !!report.part && targets.includes(x.target)));
-  for (const target of targets) state.outbox.push({ target, report, tries: 0, next: 0, since: Date.now() });
+  const parts = new Map();   // who gets the same is sent the same report, which is then made once
+  for (const target of targets) {
+    const part = ownPart(report, target), key = part === report ? "" : part.alarms.map(a => a.id).join();
+    if (!parts.has(key)) parts.set(key, part);
+    state.outbox.push({ target, report: parts.get(key), tries: 0, next: 0, since: Date.now() });
+  }
   save();
   setImmediate(sendWaiting);   // after the others of this moment
 }
+// The whole event, or for someone who chose so only what their own alarms report (D-094).
+function ownPart(report, target) {
+  if (!report.alarms || !S.getsOwnPart(target)) return report;   // no alarms: from before 0.05.37.18
+  const alarms = report.alarms.filter(a => a.emails.includes(target)), mine = report.events.filter(e => e.alarms.some(id => alarms.some(a => a.id === id)));
+  if (!mine.length || alarms.length === report.alarms.length) return report;
+  // Pictures from other cameras nearby: only from zones that these alarms cover.
+  const covered = new Set(S.loadAlarms().filter(a => alarms.some(x => x.id === a.id)).flatMap(zonesOf).map(z => z.id));
+  const pictures = Object.fromEntries(mine.map(e => [e.key, (report.pictures[e.key] || []).filter(p => !p.around || p.zoneIds?.some(id => covered.has(id)))]));
+  const ended = report.part ? null : Math.max(...mine.map(e => e.until || report.ended));
+  return { ...report, alarms, name: listNames(alarms.map(a => a.name)), events: mine, pictures, started: Math.min(...mine.map(e => e.at)), ended, ...S.eventPath(mine) };
+}
 // A visit that is still going on, as a report so far, or null.
 function openReport(id) {
-  const all = visits.open().filter(v => v.id === id), v = all.find(v => v.kind === "emails") || all[0];
-  return v ? { id, name: v.name, events: v.events, started: v.started, ended: null, part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null } : null;
+  const v = visits.open().find(v => v.id === id);
+  return v ? { id, name: v.name, events: v.events, started: v.started, ended: null, part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...S.eventPath(v.events) } : null;
 }
 
 /* ── Pictures ── */
@@ -113,11 +132,11 @@ const shooter = createDetectionPictures({
   log,
   camerasOf: S.detectingCameraIds, aroundOf: camerasAround, detecting: id => S.isDetecting(id), backupsOf: S.backupCameraIds, nameOf: S.cameraName, remove: S.deleteCameraPicture,
   offline: id => ["unavailable", undefined].includes(S.serverHaStates[id]?.state),
-  still: camera => S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE, true),
+  still: camera => S.recentWalkShot(camera) || S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE, true),
   video: camera => S.saveStreamPicture(camera, folderToday()),
   add(key, p, backup, around) {
     state.pictures[key] = [...(state.pictures[key] || []), { ...keep(p), ...(around && { around: true, zoneIds: zonesWith(p.entity_id) }) }];
-    if (!backup && !around) delete state.notes[key];
+    if (!backup && !around) { delete state.notes[key]; S.walkPicture(key, keep(p)); }
     save();
   },
   note(key, text) { if (state.pictures[key]?.some(p => !p.around)) return; state.notes[key] = text; save(); },   // an earlier round may have had one

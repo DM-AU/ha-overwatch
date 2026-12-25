@@ -5,6 +5,7 @@
 const fs   = require("fs");
 const path = require("path");
 const { ensureTextDecoder } = require("./text-decoder");
+const { pathDrawing } = require("./pdf-path");
 const { plain, perLine, TONES, ZONE } = require("./incident-email");
 
 const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
@@ -94,7 +95,28 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     y += 6;
   }
   const main = report.main && open(report.main);
-  if (main) { y += 10; picture(main, MARGIN, width); }
+  if (main) { y += 10; picture(main, MARGIN, report.stops?.length ? width * 0.65 : width); }   // so that the path fits below it
+
+  // The path: on the floor plan, and a picture of each stop, two beside each other.
+  if (report.stops?.length) {
+    const path = pathDrawing(doc, report, width), some = report.stops.map(s => s.picture && open(s.picture)).filter(Boolean), cw = (width - GAP) / 2;
+    y += 10;
+    if (report.plan?.length) {
+      room(path.height + 24);
+      write(report.two ? "Path of probably two people" : "Path", "bold", 14, INK, MARGIN, width);
+      y += 8;
+      path.draw(MARGIN, y);
+      y += path.height + 8;
+    }
+    for (let i = 0; i < some.length; i += 2) {
+      const two = some.slice(i, i + 2), h = Math.max(...two.map(p => pictureSize(p.image, cw)[1])), title = !i && report.stops.some(s => s.alarm);
+      room(h + CAPTION + (title ? 24 : 0));
+      if (title) { write("Before the alarm", "bold", 14, INK, MARGIN, width); y += 8; }
+      const top = y, ends = two.map((p, k) => { y = top; picture(p, MARGIN + k * (cw + GAP), cw); return y; });
+      y = Math.max(...ends);
+    }
+    if (report.note) { room(30); write(report.note, "text", 8.5, SOFT, MARGIN, width); }
+  }
 
   y += 14;
   room(90);
@@ -104,8 +126,8 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
   for (const row of report.rows) {
     const pictures = row.pictures.map(open).filter(Boolean);
-    // Those that stand beside each other. With row.large the first is as wide as the page, and the others are small.
-    const across = row.large ? 2 : perLine(many ? 3 : pictures.length, row.small), lines = row.large && pictures.length ? [pictures.splice(0, 1)] : [];
+    // Those that stand beside each other. With row.large the first is as wide as the page, and the others are small, as all are with row.half.
+    const across = row.large || row.half ? 2 : perLine(many ? 3 : pictures.length, row.small), lines = row.large && pictures.length ? [pictures.splice(0, 1)] : [];
     for (let i = 0; i < pictures.length; i += across) lines.push(pictures.slice(i, i + across));
     const wide = i => (row.large && !i ? width : (width - GAP * (across - 1)) / across);
     const captions = row.small ? CAPTION + 11 : CAPTION;   // a name may need two lines there

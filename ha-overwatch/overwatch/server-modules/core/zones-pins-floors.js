@@ -115,6 +115,10 @@ function parseZoneYaml(text) {
     }
     if (line === "points:") { section = "points"; continue; }
 
+    if (section === "points") {
+      const point = line.match(/^-\s*\[\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\]/);
+      if (point) { (z.points ||= []).push({ x: Number(point[1]), y: Number(point[2]) }); continue; }
+    }
     if (line.startsWith("- ") && section && section !== "points") {
       const item = line.slice(2).trim();
       // Support object list items used by some zone writers:
@@ -140,6 +144,7 @@ function parseZoneYaml(text) {
     const val = cleanScalar(header[2]);
     if      (key === "id")       z.id       = val;
     else if (key === "name")     z.name     = val;
+    else if (key === "hidden")   z.hidden   = val.toLowerCase() === "true";
     else if (key === "enabled")  z.enabled  = val.toLowerCase() !== "false";
     else if (key === "floor_id") z.floor_id = val;
     else if (key === "ha_area_id") z.ha_area_id = val;

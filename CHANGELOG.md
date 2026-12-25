@@ -4,9 +4,19 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.18] - 2026-12-25
+## [0.05.37.19] - 2026-12-25
 ### Fixed
 - Incident reports went missing while a sensor group, such as "Doors and Motion", was on in a zone that was not armed. With a door left open there, no alarm with an incident report recorded or emailed anything until the door closed. Phone alerts and sirens were not affected.
+
+## [0.05.37.18] - 2026-12-25
+### Added
+- One report for one walk (D-094). When someone goes from one zone to the next, also when the zones belong to different alarms, the detections become one event and one Detection Report. Its title names the zones in order, for example "Person: Carport, Driveway, Street Gate and back".
+- Such a report starts with the path: numbered stops with one picture each, and in the PDF the path on your floor plan. Everything else is in the timeline below it. A report about one zone looks as before.
+- When people are seen in two places at once that nobody could be in at the same time, the report says "Probably two people" and shows two paths. A path is a guess from times and from which zones are next to each other, and the report says so.
+- Incident Reports show how someone got to the alarm: the zones they came through in the ten minutes before, of any alarm, on the floor plan and with a picture of each. This goes with "Include this alarm's disarmed zones". For these pictures, a camera in a Disarmed zone takes one when it detects a person, animal or vehicle while an alarm with a report is on; unused ones are deleted after half an hour. The phone alert still comes at once.
+- "Joined reports", a page for administrators. Zones that touch on the floor plan count as next to each other; tap a zone to correct that. Overwatch suggests stairs when someone is often seen on one floor and then the other, and joins them only when you say yes. You also set the longest time between two zones, and for each person whether they get the whole event or only the part from their own alarms. Open it from "Reports without an alarm" in the alarm editor, or from a zone in the Zone Editor.
+### Changed
+- A phone gets one updating notification for an event over several of its alarms, instead of one for each alarm.
 
 ## [0.05.37.17] - 2026-12-25
 ### Added

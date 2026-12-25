@@ -2,6 +2,8 @@
  * Pure, tested by scripts/test-alarm-incidents.js. Mail programs ignore style sheets and most layout, so the HTML is
  * tables with inline styles. Names come from Home Assistant and people, so everything goes through esc(). */
 
+const { pathStops } = require("./event-path");
+
 const DETECTED = {
   person: "Person detected", animal: "Animal detected", vehicle: "Vehicle detected", motion: "Motion detected",
   door: "Door opened", window: "Window opened", smoke: "Smoke detected", gas: "Gas detected", sound: "Sound detected",
@@ -20,6 +22,8 @@ const NOTES = {
   test: "A report that is too big to email has a link like this one instead of the PDF. It opens Home Assistant, which asks you to sign in.",
   link: "The full report, with every picture, is too big to email. The link opens Home Assistant, which asks you to sign in.",
 };
+const PATH_NOTE = "The path is worked out from the times and from which zones are next to each other. That suggests one person, but does not prove it.";
+const PATHS_NOTE = "The paths are worked out from the times and from which zones are next to each other. Two people is a guess, because someone was seen in two places at once.";
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -139,7 +143,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   for (const e of detections) if (!became.some(o => o.entity === e.entity && Math.abs(o.at - e.at) < 1000)) seen.push({ at: e.at, how: "on", e, ids: [e.id] });
   for (const e of events) if (e.kind === "stopped") seen.push({ at: e.at, how: "off", e, ids: [e.id] });
   for (const o of incident.aside || []) {
-    if (o.at >= incident.started - lead) seen.push({ at: o.at, how: "on", e: o, soft: !o.became, ids: [o.id] });   // one that began long before only ends here
+    if (o.walk || o.at >= incident.started - lead) seen.push({ at: o.at, how: "on", e: o, soft: !o.became, ids: [o.id] });   // one that began long before only ends here, unless it was on the way to the alarm
     if (o.until && !o.became) seen.push({ at: o.until, how: "off", e: o, soft: true, ids: [o.id] });
   }
   seen.sort((a, b) => a.at - b.at);
@@ -202,6 +206,15 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   };
   const main = pictures.reduce((best, p) => (!best || score(p) < score(best) ? p : best), null);
 
+  // The way to the alarm: a picture of each stop before it, which then needs no place in the timeline.
+  const stops = pathStops(incident.walk?.path).map((s, i) => {
+    const ids = (incident.aside || []).filter(o => s.keys.includes(o.walk)).map(o => o.id), own = pictures.filter(p => p !== main && ids.includes(p.event));
+    const picture = i < incident.walk.alarm && (own.find(p => !p.small) || own[0]);
+    return { ...s, time: clock(s.at), alarm: i === incident.walk.alarm, before: i < incident.walk.alarm, picture: picture ? { ...picture, caption: `${s.n}. ${s.zone}, ${clock(picture.at)}` } : null };
+  });
+  const atStop = new Set(stops.map(s => s.picture?.cid).filter(Boolean));
+  if (stops.length) facts.push(["Path", `${list(stops.filter(s => s.before).map(s => Z(s.zone)))}, then ${Z(stops[incident.walk.alarm].zone)}, where it was triggered`]);
+
   const dropped = n => ({ tone: "", devices: "", head: `${n} more not shown`, ids: [] });
   if (incident.dropped) all.push(dropped(incident.dropped));
   const caption = p => `${p.name}, ${clock(p.at)}`;
@@ -210,7 +223,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const zoneOfEvent = id => String([...events, ...(incident.aside || [])].find(e => e.id === id)?.zone || "").split(", ")[0];
   const shownAt = new Map();
   for (const p of pictures) {
-    if (test && p === main) continue;
+    if ((test && p === main) || atStop.has(p.cid)) continue;
     let r = all.find(r => r.ids.includes(p.event) && (r.small || (p.at >= r.at - 500 && p.at - r.at <= OWN_MS)));
     if (!r) {
       const zone = zoneOfEvent(p.event);
@@ -239,7 +252,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   })).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const chosen = new Set();
   let bytes = 0;
-  for (const p of [main, ...ranked]) {
+  for (const p of [main, ...stops.map(s => s.picture), ...ranked]) {
     if (!p || chosen.size >= MAX_PICTURES || bytes + (p.bytes || 0) > maxBytes) continue;
     bytes += p.bytes || 0;
     chosen.add(p.cid);
@@ -247,6 +260,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const shown = pictures.filter(p => chosen.has(p.cid));
   const some = pdf !== "plain" && shown.length < pictures.length ? `This email shows ${shown.length} of ${pictures.length} pictures.` : "";
   const notes = [
+    stops.length && PATH_NOTE,
     some && `${some}${["attached", "test", "test_no_link"].includes(pdf) ? " The attached PDF has them all." : ""}`,
     pdf === "plain" && !link ? "" : NOTES[pdf],
     linkNote,
@@ -261,14 +275,14 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
 
   const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(p.caption || caption(p))}</p>`;
   // As wide as the email, or two beside each other when there are more than two. Those of other cameras are small.
-  const grid = (pics, small) => {
-    const across = perLine(pics.length, small);
+  const grid = (pics, small, across = perLine(pics.length, small)) => {
     const cells = pics.map(p => `<td valign="top" width="${100 / across}%" style="padding:0 ${across > 1 ? "6px" : "0"} 14px 0">${picture(p)}</td>`);
     while (cells.length % across) cells.push(`<td width="${100 / across}%"></td>`);
     const lines = [];
     for (let i = 0; i < cells.length; i += across) lines.push(`<tr>${cells.slice(i, i + across).join("")}</tr>`);
     return `<tr><td colspan="2">${table(lines.join(""))}</td></tr>`;
   };
+  const before = stops.filter(s => s.picture && chosen.has(s.picture.cid)).map(s => s.picture);
   const selected = r => (r.pictures || []).filter(p => chosen.has(p.cid));
   // Colours are attributes too: some mail programs drop a background that is only a style.
   const lineOf = r => {
@@ -284,6 +298,7 @@ ${incident.open?.length ? `<tr><td style="${FONT}background:#fff3d1;padding:14px
 ${facts.length ? `<tr><td style="padding:18px 24px 10px">${table(facts.map(([k, v]) => `<tr><td valign="top" style="${FONT}width:104px;padding:5px 0;font-size:14px;line-height:22px;color:#555b61">${esc(k)}</td><td style="${FONT}padding:5px 0;font-size:16px;line-height:22px;color:#17191c">${rich(v)}</td></tr>`).join(""))}</td></tr>` : ""}
 ${notes ? `<tr><td style="${FONT}padding:6px 24px 14px;font-size:14px;line-height:21px;color:#454a50">${link ? `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:#b3141d;color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open the full report</a><br>` : ""}${esc(notes)}</td></tr>` : ""}
 ${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
+${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">Before the alarm</h2>${table(grid(before, false, 2))}</td></tr>` : ""}
 <tr><td style="padding:20px 24px 24px"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">Timeline</h2>${table(rows.map(lineOf).join("\n"))}</td></tr>
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch</td></tr>
 </table></body></html>`;
@@ -293,9 +308,10 @@ ${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture
     title: test ? `Test: ${title}` : title, summary, facts,
     open: incident.open?.length ? `Still open when this was sent: ${list(incident.open)}` : "",
     main: main && { ...main, caption: caption(main) },
+    ...(stops.length && { stops, plan: incident.walk.plan, note: PATH_NOTE }),
     rows: all,
   };
   return { subject, text, html, pictures: shown, report };
 }
 
-module.exports = { Z, buildIncidentEmail, incidentHeadline, plain, perLine, TONES, ZONE };
+module.exports = { PATH_NOTE, PATHS_NOTE, Z, buildIncidentEmail, incidentHeadline, plain, perLine, TONES, ZONE };
