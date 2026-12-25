@@ -8,7 +8,7 @@ const { ensureTextDecoder } = require("./text-decoder");
 const { pathDrawing } = require("./pdf-path");
 const { drawNight } = require("./night-pdf");
 const { plain, perLine, TONES, ZONE } = require("./incident-email");
-const { labelOf } = require("./report-words");
+const { labelOf, shortWhen } = require("./report-words");
 
 const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
 const MARGIN = 48, TIME_WIDTH = 84, FOOTER = 40, GAP = 10;
@@ -202,15 +202,11 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
 // The paper people have there.
 const paperFor = locale => (/-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4");
 
-/* "Detection Report - Person - Multiple Zones - 6.56 pm to 6.57 pm 25 Dec 2026.pdf". what: what it is about, `to`: when it ended, or
+/* "Detection Report - Person - Multiple Zones - 6.56-6.57pm 25 Dec.pdf". what: what it is about, `to`: when it ended, or
  * null. The times keep the names of two reports apart. */
 function reportFileName(kind, what, from, to, { timeZone, locale = "en", part = false } = {}) {
-  const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(ms); };
-  const time = format({ hour: "numeric", minute: "2-digit" }), date = format({ day: "numeric", month: "short", year: "numeric" });
-  const start = time(from), end = to && !part ? time(to) : start, days = to && !part && date(to) !== date(from);
-  const when = days ? `${start} ${date(from)} to ${end} ${date(to)}` : `${end === start ? start : `${start} to ${end}`} ${date(from)}`;
   const clean = (text, max) => String(text || "").replace(/[^\p{L}\p{N} _.()-]+/gu, " ").replace(/ +/g, " ").trim().slice(0, max).trim();
-  return `${[kind, clean(what, 60), clean(when.replace(/:/g, ".").replace(/\//g, "-").replace(/\u202f/g, " "), 80), part && "so far"].filter(Boolean).join(" - ")}.pdf`;
+  return `${[kind, clean(what, 60), clean(shortWhen(from, part ? null : to, { timeZone, locale }).replace(/:/g, "."), 80), part && "so far"].filter(Boolean).join(" - ")}.pdf`;
 }
 
 module.exports = { incidentPdf, paperFor, reportFileName };

@@ -68,8 +68,16 @@ assert.deepStrictEqual(pathStops({ tracks: [[{ zoneId: "a" }]] }), [], "one zone
   run(1000, "carport", true); run(1005, "carport", false); r = run(1006, "gate", true); assert.strictEqual(visits.open().length, 2, "three zones away");
   const [first, second] = visits.open().map(v => v.id);
   r = run(1015, "drive", true); assert.deepStrictEqual([r.merged, visits.open().length], [[{ id: second, into: first }], 1]);
-  // A shed that is not next to anything, but of the same alarm: as before, within its quiet time.
-  r = run(1100, "shed", true); assert.strictEqual(visits.open().length, 1);
+  // One alarm can cover zones that have nothing to do with each other: each place its own report (D-099).
+  r = run(1100, "shed", true); assert.strictEqual(visits.open().length, 2, "a shed that is not next to anything");
+  run(1101, "drive", false); run(1101, "gate", false); run(1102, "shed", false);
+  run(1300, "drive", true); assert.strictEqual(visits.open().length, 2, "back in the same zone within the quiet time");
+  run(1301, "drive", false);
+  r = run(1402, "shed", false); assert.deepStrictEqual(r.emails.map(e => e.events.map(x => x.zoneId)), [["shed"]], "it does not wait for the others");
+  run(1601, null); assert.strictEqual(visits.open().length, 0);
+  // Backyard at 0:00, front door two minutes later, both by an alarm for the whole home.
+  run(2000, "shed", true); run(2010, "shed", false); run(2120, "carport", true); run(2126, "carport", false);
+  assert.deepStrictEqual(visits.open().map(v => v.events.map(e => e.zoneId).join()), ["shed", "carport"]);
 }
 
 // The server's own part of it, with what is around it replaced.
@@ -137,7 +145,7 @@ Date.now = () => realNow() + shift;
   const report = { id: "1", name: "Yard and Street", alarms: [{ id: "a" }, { id: "b" }], events, started: 0, ended: 130 * S1, part: false, notes: {}, path: way, plan,
     pictures: { [events[0].key]: [pic("a1", 1, { small: true }), pic("a2", 3)], [events[1].key]: [pic("b1", 16)], [events[2].key]: [pic("c1", 61)], [events[4].key]: [pic("e1", 116), pic("e2", 128)] } };
   const mail = buildDetectionEmail(report);
-  assert.strictEqual(mail.subject, "Detection Report: Person - Multiple Zones, 12:00 AM to 12:02 AM, January 1, 1970");
+  assert.strictEqual(mail.subject, "Detection Report: Person - Multiple Zones, 12:00-12:02am Jan 1");
   assert.ok(mail.text.includes("Path: Carport, Drive, Gate, Drive and Carport") && mail.text.includes("does not prove it") && !/number 2 above/.test(mail.text) && /No picture was received/.test(mail.text));
   assert.ok(mail.pictures.filter(p => mail.html.split(`cid:${p.cid}`).length === 3).length === 4 && mail.html.indexOf(">Timeline<") > mail.html.indexOf("5. Carport"));
   const pdf = detectionPdfReport(report);

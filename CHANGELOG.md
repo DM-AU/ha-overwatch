@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.27] - 2026-12-25
+### Fixed
+- One detection report could hold things that had nothing to do with each other, such as an animal in the back yard and someone at the front door minutes later, when one alarm covers both zones. Now a report is about one place, and on from there when someone goes to a zone nearby soon after. Everything else gets its own report (D-099).
+### Changed
+- Shorter subjects and PDF names: "Detection Report: Person - Multiple Zones, 8:34-8:47pm 25 Dec". Alarm reports and the overnight summary write the time in the same way.
+### Removed
+- "(perhaps a person)" in the title when a camera reports an animal and a person together. The timeline still says that a person was detected too.
+
 ## [0.05.37.26] - 2026-12-25
 ### Added
 - A detection report shows the status of each alarm that reported it, how it changed meanwhile, and where that alarm detected something. Other alarms that cover the zones are named too. Each line of the timeline and each stop of the path says which alarm it concerns (D-098).
