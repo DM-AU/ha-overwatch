@@ -16,6 +16,7 @@ CW.friendlyName = friendlyName;
 CW.cleanCameraName = cleanCameraName;
 CW.camQuality = camQuality;
 CW.oneChannelPerCamera = oneChannelPerCamera;
+CW.channelsByCamera = channelsByCamera;
 CW.camIsHidden = camIsHidden;
 CW.visibleZoneCameras = visibleZoneCameras;
 CW.getActiveCameras = getActiveCameras;
@@ -246,30 +247,57 @@ function camQuality(entityId) {
   return chosen || ['low', 'sub', 'medium'].includes(cameraChannel(entityId)) ? 'SD' : 'HD';
 }
 
-/* Home Assistant can have one camera entity for each channel of a camera. Returns the ids with one
- * per camera: its best channel that is available. Channels belong together when one is the other's
- * low-res version, or when they have the same name apart from the channel. When in doubt both stay:
- * a camera listed twice is better than one that is missing. */
+/* Home Assistant can have one camera entity for each channel of a camera. channelsByCamera(ids) returns
+ * a list for each camera with its channels among the ids, the one to show first: the best that is
+ * available. Channels belong together when one is the other's low-res version, or when they have the
+ * same name apart from the channel. When in doubt they stay apart: a camera listed twice is better
+ * than one that is missing. This runs on every camera update, so names are worked out once per id. */
 const CHANNEL_RANK = { high: 0, main: 1, '': 1, medium: 2, sub: 3, low: 3 };
-function oneChannelPerCamera(ids) {
-  const devices = new Map((typeof _haRegistry === 'undefined' ? [] : _haRegistry.entities || []).map(e => [e.entity_id, e.device_id]));
-  const available = id => !!window.OW.haStates[id] && window.OW.haStates[id].state !== 'unavailable';
-  const isLowOf = (low, main) => low !== main && CW.camLowResMap[main] === low;
-  const sameCamera = (a, b) => {
-    if (isLowOf(a, b) || isLowOf(b, a)) return true;
-    const da = devices.get(a), db = devices.get(b);
-    if (da && db && da !== db) return false;
-    if (friendlyName(a).toLowerCase() !== friendlyName(b).toLowerCase() || cameraChannel(a) === cameraChannel(b)) return false;
-    // "Gate Main" and "Gate" can be two cameras: without the device, only a name that says "channel" or the like will do.
-    return (da && da === db) || [a, b].every(id => !cameraChannel(id) || /(res|resolution|quality|stream|channel)\)?\s*$/i.test(rawCameraName(id)));
-  };
-  const rank = id => (available(id) ? 0 : 10) + (camQuality(id) === 'SD' ? 5 : 0) + CHANNEL_RANK[cameraChannel(id)];
+let camDeviceIds = new Map(), camDeviceSource = null;   // camera -> device id, redone when the registry is read again
+function cameraDeviceId(id) {
+  const entities = typeof _haRegistry === 'undefined' ? null : _haRegistry.entities;
+  if (entities !== camDeviceSource) {
+    camDeviceSource = entities;
+    camDeviceIds = new Map((entities || []).filter(e => e.entity_id.startsWith('camera.')).map(e => [e.entity_id, e.device_id]));
+  }
+  return camDeviceIds.get(id);
+}
+function sameCamera(a, b) {
+  if (a.lowRes === b.id || b.lowRes === a.id) return true;
+  if (a.device && b.device && a.device !== b.device) return false;
+  if (a.name !== b.name || a.channel === b.channel) return false;
+  // "Gate Main" and "Gate" can be two cameras: without the device, only a name that says "channel" or the like will do.
+  return (!!a.device && a.device === b.device) || (a.clear && b.clear);
+}
+function channelsByCamera(ids) {
   const cameras = [];
   for (const id of new Set(ids)) {
-    const camera = cameras.find(c => c.some(other => sameCamera(id, other)));
-    if (camera) camera.push(id); else cameras.push([id]);
+    const channel = cameraChannel(id), state = window.OW.haStates[id]?.state;
+    const cam = {
+      id, channel, name: friendlyName(id).toLowerCase(), device: cameraDeviceId(id), lowRes: CW.camLowResMap[id],
+      clear: !channel || /(res|resolution|quality|stream|channel)\)?\s*$/i.test(rawCameraName(id)),
+      rank: (state && state !== 'unavailable' ? 0 : 10) + (camQuality(id) === 'SD' ? 5 : 0) + CHANNEL_RANK[channel],
+    };
+    const camera = cameras.find(c => c.some(other => sameCamera(cam, other)));
+    if (camera) camera.push(cam); else cameras.push([cam]);
   }
-  return cameras.map(c => c.reduce((best, id) => (rank(id) < rank(best) ? id : best)));
+  return cameras.map(c => c.sort((a, b) => a.rank - b.rank).map(cam => cam.id));
+}
+function oneChannelPerCamera(ids) { return channelsByCamera(ids).map(c => c[0]); }
+
+// The grid shows a camera once, whichever of its channels triggered. Channels that somebody pinned all stay.
+function oneTilePerCamera(cameraSet) {
+  const shown = new Map();
+  channelsByCamera([...cameraSet.keys()]).forEach(channels => {
+    const pinned = channels.filter(id => cameraSet.get(id).pinned);
+    const seen = channels.map(id => cameraSet.get(id));
+    const cause = seen.find(m => m.triggered) || seen.find(m => m.fromZone);
+    (pinned.length ? pinned : channels.slice(0, 1)).forEach(id => {
+      const meta = cameraSet.get(id);
+      shown.set(id, cause && !meta.triggered ? { ...cause, ...(meta.pinned && { pinned: true }) } : meta);
+    });
+  });
+  return shown;
 }
 
 function camIsHidden(entityId) { return !!window.OW?.isEntityGhosted?.(entityId); }
@@ -361,7 +389,7 @@ function getActiveCameras() {
   });
 
   // Sort (#109, D-052): pinned first, then by this device's Camera order setting.
-  let list = [...cameraSet.entries()].map(([id, meta]) => ({ id, ...meta }));
+  let list = [...oneTilePerCamera(cameraSet).entries()].map(([id, meta]) => ({ id, ...meta }));
   list = orderCameras(list, {
     mode: camOrderMode(), zones, groups: OW.groups || [], floors: allFloors, pinned: [...CW.camPinned],
   });

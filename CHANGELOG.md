@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.07] - 2026-12-25
+### Changed
+- Camera grid: a camera that Home Assistant has once for each quality has one tile, not one for each. It is the high resolution one, or its low resolution version if one is chosen in the Zone Editor. If you pin both, both stay.
+- Status bar and its list of zones: such a camera is counted and listed once, and its switch covers all its channels.
+
 ## [0.05.37.06] - 2026-12-25
 ### Changed
 - Zone pop-up: a camera that Home Assistant has once for each quality is listed once, by its plain name. View opens the high resolution one, or another one while that is unavailable.
