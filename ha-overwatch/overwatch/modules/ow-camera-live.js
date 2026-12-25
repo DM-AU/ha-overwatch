@@ -103,7 +103,7 @@
       b.className = 'cam-live-badge';
       container.appendChild(b);
     }
-    const res = container.dataset.res || '';   // 'HD' or 'SD' on grid tiles (set by the camera grid)
+    const res = container.dataset.res || '';   // 'HD' or 'SD', set by the camera wall
     if (b.dataset.live === String(!!live) && b.dataset.res === res) return;
     b.dataset.live = String(!!live);
     b.dataset.res = res;

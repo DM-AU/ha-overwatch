@@ -274,7 +274,7 @@ function bindPan() {
       if (isCreatingZone) return;
       if (e.target.closest(".zones-editor")) return;
     }
-    if (e.target.closest(".search-panel, .settings-panel, .log-panel, .sidebar, .zoom-controls, .status-bar, .expand-btn")) return;
+    if (e.target.closest(".search-panel, .settings-panel, .log-panel, .sidebar, .zoom-controls, .status-bar, .expand-btn, .cam-main, .cam-modal")) return;
     dragging = true;
     startX = e.clientX - zoom.x;
     startY = e.clientY - zoom.y;

@@ -74,7 +74,7 @@ function renderCameraGrid() {
       img.alt = '';
       attachFailureHandler(img, cam.id);
       media.appendChild(img);
-      media.dataset.res = tileEntity !== cam.id ? 'SD' : 'HD';
+      media.dataset.res = CW.camQuality(tileEntity);
       window.OWLive?.setBadge(media, false);
 
       if (cam.pinned) {
@@ -103,14 +103,13 @@ function renderCameraGrid() {
 }
 
 /* Camera name, plus a small note saying which stream the tile shows: "low res"
- * (the camera's mapped low-res entity) or "high res" (the camera itself).
+ * or "high res" (CW.camQuality).
  * Touches the DOM only when the text changes. */
 function setTileLabel(label, camId, tileEntity) {
   const name = CW.friendlyName(camId);
-  const low = tileEntity && tileEntity !== camId;
+  const chip = CW.camQuality(tileEntity), low = chip === 'SD';
   // HD / SD chip in the corner badge, shown even with names hidden.
   const media = label.parentElement?.querySelector('.cam-tile-media');
-  const chip = low ? 'SD' : 'HD';
   if (media && media.dataset.res !== chip) {
     media.dataset.res = chip;
     const badge = media.querySelector('.cam-live-badge');
@@ -360,6 +359,7 @@ function updateModalMode(img, modeBtn, entityId) {
     window.OWLive?.setBadge(img?.closest('.cam-modal-content'), false);
   };
   const content = img?.closest('.cam-modal-content');
+  if (content) content.dataset.res = CW.camQuality(entityId);
   if (CW.camModalMode !== 'live' || !window.OWLive || !content) { showSnapshot(); return; }
 
   // Keep the snapshot visible until the first video frame arrives.
