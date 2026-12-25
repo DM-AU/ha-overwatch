@@ -2,19 +2,38 @@
  * zone, a group or a pin. Each function returns an HTML string. See README.md in this folder. */
 
 /* ── Left panel: zone list with group headers ── */
+// The zones the list shows for a floor. A zone without a floor is on the first one.
+function zedFloorZones(floorId) {
+  const firstFloor = !floorId || floors.length === 0 || floors[0]?.id === floorId;
+  return floors.length > 1
+    ? zones.filter(z => z.floor_id === floorId || (!z.floor_id && firstFloor))
+    : zones;
+}
+// The devices to sort out in some zones. Shown on a zone, and on its group and floor, which can hide the zone.
+function zedInboxCount(someZones) {
+  return someZones.reduce((n, z) => n + deviceInboxZoneCount(z.id), 0);
+}
+function zedInboxCountHtml(someZones) {
+  const n = zedInboxCount(someZones);
+  return n ? `<span class="inbox-zone-count" title="Devices to sort out">${n}</span>` : '';
+}
+
+// The closed list of floors shows only the current one, so what waits on the others is said above the zones.
+function zedOtherFloorsInbox() {
+  if (floors.length < 2) return '';
+  const others = floors.filter(f => f.id !== (activeFloorId || floors[0].id)).map(f => [f.name, zedInboxCount(zedFloorZones(f.id))]).filter(([, n]) => n);
+  return others.length ? `<div class="inbox-other-floors">Also to sort out: ${others.map(([name, n]) => `${escapeHtml(name)} (${n})`).join(', ')}</div>` : '';
+}
+
 function zedZoneListHtml() {
   // Only show zones on the active floor
-  const curFloorId = activeFloorId;
-  const firstFloor = !curFloorId || floors.length === 0 || floors[0]?.id === curFloorId;
-  const floorZones = floors.length > 1
-    ? zones.filter(z => z.floor_id === curFloorId || (!z.floor_id && firstFloor))
-    : zones;
+  const floorZones = zedFloorZones(activeFloorId);
 
   const sortedGroups = [...groups].sort((a, b) => (a.name||"").localeCompare(b.name||""));
   const groupedZoneIds = new Set(groups.flatMap(g => g.zone_ids || []));
   const ungroupedZones = floorZones.filter(z => !groupedZoneIds.has(z.id))
     .sort((a, b) => (a.name||a.id).localeCompare(b.name||b.id));
-  let html = zedSwitchClashBanner();
+  let html = zedSwitchClashBanner() + zedOtherFloorsInbox();
 
   sortedGroups.forEach(g => {
     // Skip groups with no members on current floor
@@ -33,6 +52,7 @@ function zedZoneListHtml() {
         <div class="zed-group-header ${gSel ? 'selected' : ''}" data-group-id="${g.id}" data-storage-key="${storageKey}">
           <div class="zone-list-dot${gFlash ? ' flashing' : ''}" style="background:${gColour};opacity:${gOpacity};width:6px;height:6px;flex-shrink:0;"></div>
           <span style="flex:1;font-size:var(--text-note);font-weight:600;color:#999;">${escapeHtml(g.name || g.id)}</span>
+          ${zedInboxCountHtml(floorZones.filter(z => (g.zone_ids || []).includes(z.id)))}
           <span class="zed-chevron" style="font-size:var(--text-note);color:#a9adb2;transition:transform 0.2s;display:inline-block;transform:rotate(${collapsed ? '-90' : '0'}deg);">▾</span>
         </div>
         <div class="zed-group-members" data-group-id="${g.id}" style="${collapsed ? 'display:none;' : ''}">`;
@@ -65,7 +85,7 @@ function zedZoneItemHtml(z, indented) {
   return `<div class="zones-list-item ${sel ? 'selected' : ''}" data-zone-id="${z.id}" style="${indented ? 'padding-left:20px;' : ''}">
       <div class="zone-list-dot" style="background:${dotColour};opacity:${isOff ? 0.4 : 1};"></div>
       <span style="flex:1;opacity:${isOff ? 0.5 : 1};font-size:var(--text-small);">${escapeHtml(z.name || z.id)}</span>
-      ${deviceInboxZoneCount(z.id) ? `<span class="inbox-zone-count" title="Devices to sort out">${deviceInboxZoneCount(z.id)}</span>` : ''}
+      ${zedInboxCountHtml([z])}
       ${z.hidden ? `<span style="font-size:var(--text-note);color:#a9adb2;">hidden</span>` : state === "triggered" ? `<span style="font-size:var(--text-note);color:#ff3b30;">⚠</span>` : `<span style="font-size:var(--text-note);color:#a9adb2;">${(z.points||[]).length}pt</span>`}
     </div>`;
 }

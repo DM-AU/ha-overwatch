@@ -125,7 +125,7 @@ function renderZonesEditor(force = false) {
           ${floors.length > 1 ? (
             '<div style="padding:4px 8px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;gap:4px;">'
             + '<select id="editorFloorSelect" style="flex:1;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#fff;font-size:var(--text-small);">'
-            + floors.map(f => '<option value="' + f.id + '"' + (f.id === activeFloorId ? ' selected' : '') + '>' + escapeHtml(f.name) + '</option>').join('')
+            + floors.map(f => '<option value="' + f.id + '"' + (f.id === activeFloorId ? ' selected' : '') + '>' + escapeHtml(f.name) + (zedInboxCount(zedFloorZones(f.id)) ? ` (${zedInboxCount(zedFloorZones(f.id))} to sort out)` : '') + '</option>').join('')
             + '</select>'
             + (!IS_DIRECT_MODE ? '<button id="floorConfigZedBtn" title="Configure floor" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#888;font-size:var(--text-small);cursor:pointer;flex-shrink:0;">⚙</button>' : '')
             + '</div>'
