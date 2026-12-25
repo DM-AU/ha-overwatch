@@ -139,7 +139,7 @@ function alarmsBetween(from, to) {
   return safely(() => store.find({ after: from, before: to, limit: 50, fits: e => e.kind === "alarm" }).entries.reverse().map(e => {
     const incident = detailOf(e)?.incident, first = incident?.events.filter(x => x.kind === "detected").sort((a, b) => a.at - b.at)[0], disarmed = incident?.events.filter(x => x.kind === "disarmed").at(-1);
     const way = incident?.walk ? incident.walk.path.tracks[0].slice(0, incident.walk.alarm).map(s => s.zone) : [];
-    return { at: e.at, title: /alarms?$/i.test(e.title) ? e.title : `${e.title} alarm`, what: e.what || "It is not known what set it off", way: [...new Set(way)], entity: first?.entity || "", seen: first?.at || 0, disarmed: disarmed?.at || null, by: disarmed?.by || "", reported: e.sent.some(s => s.channel === "report" && s.state === "sent") };
+    return { at: e.at, title: /alarms?$/i.test(e.title) ? e.title : `${e.title} alarm`, what: e.what || "It is not known what triggered it", way: [...new Set(way)], entity: first?.entity || "", seen: first?.at || 0, disarmed: disarmed?.at || null, by: disarmed?.by || "", reported: e.sent.some(s => s.channel === "report" && s.state === "sent") };
   })) || [];
 }
 

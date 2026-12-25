@@ -4,7 +4,7 @@
  *
  * Scope:
  * - Frontend-only.
- * - Adds display sorting by Name, Status, Armed Zones, Disarmed Zones.
+ * - Adds display sorting by Name, Status, zones on, zones off.
  * - Retains effective alarm state preview and corrected security colours.
  * - Red = Armed, Amber = Partial, Green = Disarmed.
  * - Adds response profile configuration using Automation Editor-style grouped selectors.
@@ -366,8 +366,8 @@ document.head.appendChild(s);
 
   function sortLabel() {
     if (sortMode === 'name') return sortReverse ? 'Name Z-A' : 'Name A-Z';
-    if (sortMode === 'active') return sortReverse ? 'Most Armed Zones' : 'Fewest Armed Zones';
-    if (sortMode === 'suppressed') return sortReverse ? 'Most Disarmed Zones' : 'Fewest Disarmed Zones';
+    if (sortMode === 'active') return sortReverse ? 'Most zones on' : 'Fewest zones on';
+    if (sortMode === 'suppressed') return sortReverse ? 'Most zones off' : 'Fewest zones off';
     return sortReverse ? 'Armed → Disarmed' : 'Disarmed → Armed';
   }
 
@@ -388,8 +388,8 @@ document.head.appendChild(s);
             <select id="owaSortMode" class="owa-select" title="Sort alarms">
               <option value="status" ${sortMode === 'status' ? 'selected' : ''}>Status</option>
               <option value="name" ${sortMode === 'name' ? 'selected' : ''}>Name</option>
-              <option value="active" ${sortMode === 'active' ? 'selected' : ''}>Armed Zones</option>
-              <option value="suppressed" ${sortMode === 'suppressed' ? 'selected' : ''}>Disarmed Zones</option>
+              <option value="active" ${sortMode === 'active' ? 'selected' : ''}>Zones on</option>
+              <option value="suppressed" ${sortMode === 'suppressed' ? 'selected' : ''}>Zones off</option>
             </select>
             <button id="owaSortReverse" class="owa-btn" title="Reverse sort order">${sortReverse ? '↓' : '↑'} ${esc(sortLabel())}</button>
           </div>
@@ -420,7 +420,7 @@ document.head.appendChild(s);
     const total = eff.selectedZoneIds.length;
     const off = eff.suppressions.map(s => s.label);
     const detail = off.length
-      ? `${eff.activeZoneIds.length} of ${plural(total, 'zone')} armed. Not armed: ${off.slice(0, 3).join(', ')}${off.length > 3 ? ` and ${off.length - 3} more` : ''}`
+      ? `${plural(off.length, 'zone')} off: ${off.slice(0, 3).join(', ')}${off.length > 3 ? ` and ${off.length - 3} more` : ''}`
       : plural(total, 'zone');
     const id = esc(a.id), name = esc(a.name);
     return `<div class="owa-card" data-edit="${id}">
@@ -547,7 +547,7 @@ document.head.appendChild(s);
         ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
         ${sectionHtml('pin', 'PIN', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
           <p class="owa-muted">Also for turning off its zones while the alarm is Armed, and for "disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
-        ${sectionHtml('alert', 'Instant alerts', OW_AlarmAlertEditor.html())}
+        ${sectionHtml('alert', 'Alerts', OW_AlarmAlertEditor.html())}
         ${sectionHtml('actions', 'Actions', responseProfileHtml())}
         ${sectionHtml('report', 'Report when triggered', OW_AlarmReportEditor.html(draft))}
         ${sectionHtml('timer', 'Timer buttons', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}
@@ -612,7 +612,7 @@ document.head.appendChild(s);
   function responseActionMeta() {
     return {
       light:{ label:'Light', plural:'lights', deviceKey:'lights', kind:'tree', domains:['light','switch'], colour:'#32d74b', defaultClear:'none', verb:'Turn ON' },
-      siren:{ label:'Siren', plural:'sirens', deviceKey:'sirens', kind:'tree', domains:['siren','switch'], colour:'#ff3b30', defaultClear:'when_alarm_clears_or_disarmed', verb:'Turn ON' },
+      siren:{ label:'Siren', plural:'sirens', deviceKey:'sirens', kind:'tree', domains:['siren','switch'], colour:'#ff3b30', defaultClear:'when_alarm_clears_or_disarmed', verb:'Sound' },
       notify:{ label:'Notify', plural:'recipients', kind:'notify', domains:['notify'], colour:'#4db8ff', defaultClear:'none', verb:'Notify' },
       script:{ label:'HA Script', plural:'HA scripts', kind:'search', domains:['script'], colour:'#bf5af2', defaultClear:'none', verb:'Run' },
       automation:{ label:'HA Automation', plural:'HA automations', kind:'search', domains:['automation'], colour:'#ff9500', defaultClear:'none', verb:'Trigger' },
@@ -698,7 +698,7 @@ document.head.appendChild(s);
     });
   }
   function responseActionCardHtml(scope, action, index) { if (action.type === 'set') return setUseCardHtml(scope, action); const meta = responseActionMeta()[action.type] || responseActionMeta().light; const configured = responseActionConfigured(action); const collapsed = sessionStorage.getItem('owa_resp_step_' + action.id) === '1'; return `<div class="owa-response-action-card ${configured ? '' : 'disabled'}" data-response-action-card="${scope}.${action.id}" style="border-left-color:${meta.colour}"><div class="owa-response-action-head"><button data-response-step-collapse="${esc(action.id)}" style="color:${meta.colour}">${collapsed ? '▶' : '▼'} ${esc(meta.label)} #${index + 1}</button><span class="owa-response-selected-count" data-response-card-count="${scope}.${action.id}">${responseActionCountText(action)}</span><button class="owa-btn" data-response-remove-action="${scope}.${action.id}">Remove</button></div><div data-response-card-summary="${scope}.${action.id}" style="margin:${collapsed ? '6px 0 0' : '6px 0 10px'};padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);color:#cfcfcf;font-size:var(--text-note);line-height:1.45">${esc(responseActionSummary(action, scope))}</div>${collapsed ? '' : responseActionBodyHtml(scope, action, meta)}</div>`; }
-  function responseDelayHtml(scope, action, meta) { const base = `${scope}.${action.id}`; const wait = scope === 'triggered_armed' ? 'the alarm has been triggered' : 'something has been detected'; const label = (action.type === 'light' || action.type === 'siren') ? `Turn ON after ${wait} for` : `${meta.verb} after ${wait} for`; return `<label class="owa-muted">${esc(label)}</label><input class="owa-input" data-response-duration="${base}.trigger_for" value="${esc(action.trigger_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="margin:5px 0 8px">`; }
+  function responseDelayHtml(scope, action, meta) { const base = `${scope}.${action.id}`; const wait = scope === 'triggered_armed' ? 'the alarm has been triggered' : 'something has been detected'; const label = `${meta.verb} after ${wait} for`; return `<label class="owa-muted">${esc(label)}</label><input class="owa-input" data-response-duration="${base}.trigger_for" value="${esc(action.trigger_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="margin:5px 0 8px">`; }
   function responseActionBodyHtml(scope, action, meta) { let html = responseDelayHtml(scope, action, meta) + responsePreconditionHtml(scope, action); if (meta.kind === 'tree') html += responseAutoZoneHtml(scope, action, meta) + responseTreeHtml(scope, action, meta.label, meta.deviceKey, meta.domains) + responseTurnOffHtml(scope, action, meta); else if (meta.kind === 'notify') html += notifyResponseHtml(scope, action); else html += searchResponseHtml(scope, action, meta.label, meta.verb, meta.domains); return html; }
   function responsePreconditionHtml(scope, action) { const base = `${scope}.${action.id}`; const mode = action.condition_mode || 'always'; return `<div class="owa-section" style="margin:0 0 8px;padding:8px"><label class="owa-muted">Only run</label><select class="owa-select" data-response-condition-mode="${base}" style="width:100%;margin:5px 0 8px"><option value="always" ${mode === 'always' ? 'selected' : ''}>Always</option><option value="night" ${mode === 'night' ? 'selected' : ''}>Night (sunset to sunrise)</option><option value="time" ${mode === 'time' ? 'selected' : ''}>During time range</option><option value="entity" ${mode === 'entity' ? 'selected' : ''}>When a toggle or sensor is on or off</option></select><div data-condition-panel="${base}.night" style="display:${mode === 'night' ? '' : 'none'}"><div class="owa-muted">Uses Home Assistant sun state. Runs when <code>sun.sun</code> is below the horizon.</div></div><div data-condition-panel="${base}.time" style="display:${mode === 'time' ? '' : 'none'}"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label class="owa-muted">After</label><input class="owa-input" type="time" data-response-time-after="${base}" value="${esc(action.time_after || '00:00')}"></div><div><label class="owa-muted">Before</label><input class="owa-input" type="time" data-response-time-before="${base}" value="${esc(action.time_before || '23:59')}"></div></div></div><div data-condition-panel="${base}.entity" style="display:${mode === 'entity' ? '' : 'none'}"><div data-response-condition-entity="${base}" data-entity="${esc(action.condition_entity || '')}" data-state="${action.condition_state === 'off' ? 'off' : 'on'}"></div></div></div>`; }
   function responseAutoZoneHtml(scope, action, meta) { const base = `${scope}.${action.id}`; return `<div class="owa-section" style="margin:0 0 8px;padding:8px"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-response-auto-zones="${base}" ${action.auto_zones ? 'checked' : ''}> <span>Use affected alarm zones automatically</span></label><div class="owa-muted" style="margin:5px 0 0 24px">Uses ${esc(meta.plural)} from zones selected by this alarm, plus any manual selections below.</div></div>`; }

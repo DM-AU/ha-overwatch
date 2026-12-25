@@ -10,7 +10,7 @@ const AU = window.OW_AutoInternal || (window.OW_AutoInternal = {});
 const KINDS = {
   lights:  { label: 'Turn on the zone\u2019s lights', key: 'lights', type: 'light', name: z => `Lights on: ${z}` },
   sirens:  { label: 'Sound the zone\u2019s sirens',   key: 'sirens', type: 'siren', name: z => `Sirens: ${z}` },
-  notify:  { label: 'Send a notification',            key: null,     type: 'notify', name: () => 'Zone triggered: notify' },
+  notify:  { label: 'Send a notification',            key: null,     type: 'notify', name: () => 'Detection: notify' },
 };
 
 function freshState(preset) {
@@ -48,8 +48,8 @@ function draftFor(st, zoneList) {
   d.conditions = st.when === 'any' ? [] : [{ id: id(), type: 'zone_arm', zone_ids: ids, group_ids: [], state: st.when }];
   const action = { id: id(), type: kind.type, entity_ids: [], floor_ids: [], group_ids: [], zone_ids: ids, service: 'turn_on' };
   if (kind.type === 'light') Object.assign(action, { entity_ids_other: [] });
-  // The same start as "+ Notify" in the editor: nobody picked yet, a Disarm button on the phone.
-  if (kind.type === 'notify') Object.assign(action, { target: '', title: '', message: 'HA-Overwatch: Zone triggered.', zone_ids: [], phone: { ...OW_NotifyOptions.defaults(), buttons: ['disarm_zone'] } });
+  // The same start as "+ Notify" in the editor: nobody picked yet, a button to turn the zone off on the phone.
+  if (kind.type === 'notify') Object.assign(action, { target: '', title: '', message: 'HA-Overwatch: Something was detected.', zone_ids: [], phone: { ...OW_NotifyOptions.defaults(), buttons: ['disarm_zone'] } });
   AU.normaliseActionControls(action);
   if (kind.type !== 'notify') {
     action.condition_mode = st.night ? 'night' : 'always';
@@ -72,15 +72,15 @@ function render() {
     </div>
     <div style="flex:1;overflow-y:auto;padding:16px 20px 20px;">
       <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:14px;">Pick what should happen. This makes normal automations you can open and change afterwards. Nothing you already have is changed.</div>
-      ${section('When a zone is triggered, then', `<div style="display:flex;gap:8px;flex-wrap:wrap;">${Object.entries(KINDS).map(([k, v]) => chip(st.kind === k, `data-tpl-kind="${k}"`, esc(v.label))).join('')}</div>`)}
+      ${section('When a zone detects something, then', `<div style="display:flex;gap:8px;flex-wrap:wrap;">${Object.entries(KINDS).map(([k, v]) => chip(st.kind === k, `data-tpl-kind="${k}"`, esc(v.label))).join('')}</div>`)}
       ${section('Zones', `<div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">Untick a zone to leave it out.</div><div style="display:flex;flex-wrap:wrap;gap:6px 14px;">${zonesSorted().map(z => `<label style="display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:#ddd;"><input type="checkbox" data-tpl-zone="${esc(z.id)}" ${st.excluded.has(z.id) ? '' : 'checked'} style="accent-color:#0a84ff;">${esc(z.name || z.id)}</label>`).join('') || '<span style="color:#a9adb2;">No zones yet.</span>'}</div>`)}
-      ${section('Triggered by', `<div style="display:flex;flex-wrap:wrap;gap:6px 14px;">${AU.TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:#ddd;"><input type="checkbox" data-tpl-filter="${k}" ${st.filters[k] ? 'checked' : ''} style="accent-color:#0a84ff;">${esc(AU.TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}</div>`)}
-      ${section('While the zone is', `<div style="display:flex;gap:8px;flex-wrap:wrap;">${[['armed', 'Armed'], ['disarmed', 'Disarmed'], ['any', 'Either']].map(([v, t]) => chip(st.when === v, `data-tpl-when="${v}"`, t)).join('')}</div>`)}
+      ${section('What it detects', `<div style="display:flex;flex-wrap:wrap;gap:6px 14px;">${AU.TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:#ddd;"><input type="checkbox" data-tpl-filter="${k}" ${st.filters[k] ? 'checked' : ''} style="accent-color:#0a84ff;">${esc(AU.TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}</div>`)}
+      ${section('While the zone is', `<div style="display:flex;gap:8px;flex-wrap:wrap;">${[['armed', 'On'], ['disarmed', 'Off'], ['any', 'Either']].map(([v, t]) => chip(st.when === v, `data-tpl-when="${v}"`, t)).join('')}</div>`)}
       ${kind.key ? section('Timing', `<label style="display:flex;align-items:center;gap:8px;font-size:var(--text-small);color:#ddd;margin-bottom:8px;"><input type="checkbox" id="owTplNight" ${st.night ? 'checked' : ''} style="accent-color:#0a84ff;"> Only at night (sunset to sunrise)</label><label style="display:flex;align-items:center;gap:8px;font-size:var(--text-small);color:#ddd;">Turn off again <input id="owTplOff" type="number" min="0" max="240" value="${st.offMinutes}" style="${AU.inputStyle};width:80px;"> minutes after the zone clears (0 = leave on)</label>`) : ''}
       <div style="border-top:1px solid rgba(255,255,255,0.07);padding-top:14px;">
         <div style="font-size:var(--text-small);color:#ddd;margin-bottom:6px;">${kind.key ? `Makes ${count} automation${count === 1 ? '' : 's'}, one per zone${count ? ': ' + esc(p.make.map(([z]) => kind.name(z.name || z.id)).join(', ')) : ''}.` : `Opens one automation for ${count} zone${count === 1 ? '' : 's'}, for you to pick who gets it, then Save.`}</div>
         ${p.skipped.length ? `<div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:8px;">Left out: ${esc(p.skipped.join(', '))}</div>` : ''}
-        ${AU.TRIGGER_FILTER_KEYS.some(k => st.filters[k]) ? '' : '<div style="font-size:var(--text-note);color:#ff9d9a;margin-bottom:8px;">Tick at least one "Triggered by" type, or it will never run.</div>'}
+        ${AU.TRIGGER_FILTER_KEYS.some(k => st.filters[k]) ? '' : '<div style="font-size:var(--text-note);color:#ff9d9a;margin-bottom:8px;">Tick at least one kind under "What it detects", or it will never run.</div>'}
         <button id="owTplCreate" ${count && AU.TRIGGER_FILTER_KEYS.some(k => st.filters[k]) ? '' : 'disabled'} style="${AU.btnStyle('#0064d2','rgba(0,100,210,0.18)')}">${kind.key ? `Create ${count} automation${count === 1 ? '' : 's'}` : 'Open in the editor'}</button>
       </div>
     </div>`;
@@ -148,8 +148,8 @@ function suggestions() {
   const open = smokeZones().filter(z => !smokeCovered(z));
   if (open.length && !gone.has('smoke')) {
     const withSirens = open.filter(z => (z.sirens || []).length);
-    out.push({ id: 'smoke', title: 'Smoke and gas, armed or not',
-      text: `${open.map(z => z.name || z.id).join(', ')} ${open.length === 1 ? 'has' : 'have'} a smoke or gas sensor that no automation acts on while Disarmed. ${withSirens.length ? 'Sound the zone\u2019s sirens' : 'Send a notification'} whenever one goes off.`,
+    out.push({ id: 'smoke', title: 'Smoke and gas, alarm Armed or not',
+      text: `${open.map(z => z.name || z.id).join(', ')} ${open.length === 1 ? 'has' : 'have'} a smoke or gas sensor that no automation acts on while the zone is off. ${withSirens.length ? 'Sound the zone\u2019s sirens' : 'Send a notification'} whenever one detects something.`,
       review: () => {
         const filters = {}; AU.TRIGGER_FILTER_KEYS.forEach(k => { filters[k] = k === 'smoke' || k === 'gas'; });
         const keep = new Set((withSirens.length ? withSirens : open).map(z => z.id));

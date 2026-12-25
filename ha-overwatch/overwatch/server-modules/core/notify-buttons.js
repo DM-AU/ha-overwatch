@@ -46,18 +46,18 @@ async function press(data, context) {
     const sirens = sirensFor(b.ids);
     if (!sirens.length) return say("No sirens are set up for this, so nothing was changed.", true);
     S.turnOffEntities(sirens);
-    return say(`Sirens silenced by ${by}. The alarm is still on.`, false, other => other !== data.action);
+    return say(`Sirens silenced by ${by}. The alarm is still Armed.`, false, other => other !== data.action);
   }
 
   const alarms = S.loadAlarms().filter(a => b.ids.includes(a.id)), zones = S.loadZones().filter(z => b.ids.includes(z.id));
-  const chosen = b.kind === "disarm_zone" ? zones : alarms;
+  const isZone = b.kind === "disarm_zone", chosen = isZone ? zones : alarms;
   if (!["disarm_zone", "disarm_alarm", "pause"].includes(b.kind) || !chosen.length) return say("That no longer exists, so nothing was changed.", true);
   const entities = chosen.map(b.kind === "disarm_zone" ? zoneSwitch : alarmSwitch);
   if (!S.haListenerConnected || !S.setOverwatchSwitches) return say("Overwatch is not connected to Home Assistant. Nothing was changed.", true);
   // Armed again since: that was a newer instruction than this notification.
-  if (entities.some(id => stateOf(id) === "on" && Date.parse(S.serverHaStates[id].last_changed) > b.at)) return say(`${names(chosen)} was armed after this notification, so nothing was changed. Open Overwatch instead.`, true);
+  if (entities.some(id => stateOf(id) === "on" && Date.parse(S.serverHaStates[id].last_changed) > b.at)) return say(`${names(chosen)} ${isZone ? "was turned on" : "was armed"} after this notification, so nothing was changed. Open Overwatch instead.`, true);
   const running = b.kind === "pause" && alarms.some(a => S.alarmTimers.get(a.id));
-  if (await needsPin(entities, running)) return say(`${names(chosen)} needs a PIN to disarm. Open Overwatch instead.`, true);
+  if (await needsPin(entities, running)) return say(`${names(chosen)} needs a PIN for that. Open Overwatch instead.`, true);
 
   if (b.kind === "pause") {
     const minutes = Math.min(Math.max(b.minutes || 30, 1), 1440);
@@ -67,9 +67,9 @@ async function press(data, context) {
     return say(`${able.map(alarmName).join(", ")} disarmed for ${minutes} min by ${by}. It arms again by itself.`);
   }
   const armed = entities.filter(id => stateOf(id) !== "off");
-  if (!armed.length) return say(`${names(chosen)} was already Disarmed.`);
+  if (!armed.length) return say(`${names(chosen)} was already ${isZone ? "off" : "Disarmed"}.`);
   because(() => S.setOverwatchSwitches(armed, false));
-  return say(`${b.kind === "disarm_zone" ? names(zones) : alarms.map(alarmName).join(", ")} disarmed by ${by}.`);
+  return say(`${b.kind === "disarm_zone" ? names(zones) : alarms.map(alarmName).join(", ")} ${isZone ? "turned off" : "disarmed"} by ${by}.`);
 }
 
 // "a:<alarm id>" is an alarm's sirens. "z:<zone id>" is the zone's own, and those of alarms on that cover it.

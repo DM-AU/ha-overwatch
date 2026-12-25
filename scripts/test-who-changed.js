@@ -39,7 +39,7 @@ who.noteZone("z2", false, { by: "by Alex in Home Assistant", sure: true });
 who.noteZone("z3", true, { by: "no", sure: true });
 assert.strictEqual(who.followed(["z1", "z2", "z3"], false).by, "by Alex in Home Assistant");
 now += 60000;
-assert.strictEqual(who.followed(["z1", "z2"], false).by, "because all its zones were disarmed", "not a change from long ago");
+assert.strictEqual(who.followed(["z1", "z2"], false).by, "because all its zones were turned off", "not a change from long ago");
 who.noteZone("z1", false, null);
 assert.strictEqual(who.followed(["z1", "z2"], false), null);
 console.log("Who changed tests passed");

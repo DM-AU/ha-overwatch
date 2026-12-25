@@ -71,7 +71,7 @@ function deviceInboxDecides(zoneId) {
 }
 
 /* ── Rows ── */
-const _GHOST_TIP = 'Ghost: the zone keeps it in its list, but Overwatch ignores it. You can bring it back in the Zone Editor.';
+const _GHOST_TIP = 'The zone keeps it in its list, but Overwatch does not use it there. You can bring it back in the Zone Editor.';
 
 // A button that asks the server for something: the item's key and the action. part: one entity of the item.
 function _inboxButton(item, action, label, { main = false, part = '', tip = '' } = {}) {
@@ -86,8 +86,8 @@ function _waitingRow(item) {
   const many = item.entities.length > 1
     ? `<button class="inbox-btn" data-inbox="toggle" data-key="${escapeHtml(item.key)}" aria-expanded="${open}">${open ? 'Hide parts' : `${item.entities.length} parts`}</button>` : '';
   const parts = many && open ? `<div class="inbox-parts">${item.entities.map(e => `<div class="inbox-row"><div class="inbox-name"><b title="${escapeHtml(e.id)}">${escapeHtml(e.name)}</b><span>${escapeHtml(e.type)}</span></div><div class="inbox-buttons">${
-    _inboxButton(item, 'ghost', 'Ghost', { part: e.id, tip: _GHOST_TIP })}${_inboxButton(item, 'add', 'Add', { part: e.id, main: true })}</div></div>`).join('')}</div>` : '';
-  return _inboxRow(item, many + _inboxButton(item, 'ghost', 'Ghost', { tip: _GHOST_TIP }) + _inboxButton(item, 'add', 'Add', { main: true }), item.what, parts);
+    _inboxButton(item, 'ghost', 'Ignore', { part: e.id, tip: _GHOST_TIP })}${_inboxButton(item, 'add', 'Add', { part: e.id, main: true })}</div></div>`).join('')}</div>` : '';
+  return _inboxRow(item, many + _inboxButton(item, 'ghost', 'Ignore', { tip: _GHOST_TIP }) + _inboxButton(item, 'add', 'Add', { main: true }), item.what, parts);
 }
 
 function _decideRow(item) {
@@ -225,6 +225,6 @@ document.addEventListener('click', e => {
     zoneName = zones.find(z => z.id === zoneId)?.name;
   }
   const name = (part && item.entities.find(x => x.id === part)?.name) || item.name;
-  const said = { add: `${name} added to ${zoneName}`, ghost: `${name} ghosted`, keep: `${name} stays in ${zoneName}`, remove: `${name} removed from ${zoneName}`, move: `${name} moved to ${item.to_zone}`, ignore: `${name} ignored`, unignore: `${name} is on the list again` };
+  const said = { add: `${name} added to ${zoneName}`, ghost: `${name} is ignored in ${zoneName}`, keep: `${name} stays in ${zoneName}`, remove: `${name} removed from ${zoneName}`, move: `${name} moved to ${item.to_zone}`, ignore: `${name} ignored`, unignore: `${name} is on the list again` };
   _inboxDo([{ action, zone_id: zoneId, to_zone_id: item.to_zone_id, entity_ids: part ? [part] : ids(item) }], said[action]);
 });

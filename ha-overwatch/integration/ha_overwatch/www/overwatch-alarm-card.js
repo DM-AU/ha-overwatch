@@ -21,7 +21,7 @@
     triggered:           { label: "Triggered", tone: "alert", icon: "mdi:bell-ring" },
   };
   const FAULT = { label: "Fault", tone: "fault", icon: "mdi:shield-alert" };
-  // What set an alarm off, most urgent first.
+  // What triggered an alarm, most urgent first.
   const TRIGGERS = {
     smoke:   ["Smoke", "mdi:smoke-detector-variant-alert"],
     gas:     ["Gas", "mdi:molecule-co"],
@@ -214,11 +214,11 @@
       if (!known) {
         return this._shell(id, FAULT, st ? "Overwatch is not answering, so this alarm can't be changed now." : "This alarm was not found. It may have been renamed.");
       }
-      const a = st.attributes, off = st.state === "disarmed";
+      const a = st.attributes, off = st.state === "disarmed", zonesOff = a.disarmed_zones || [];
       const lock = this._busy.has(id) ? "disabled" : "";
       const button = (act, label, cls = "", min = "", says = "") =>
         `<button type="button" class="${cls}" data-id="${esc(id)}" data-act="${act}" data-min="${min}" ${says ? `title="${says}" aria-label="${says}"` : ""} ${lock}>${label}</button>`;
-      const detail = a.partial ? `Not armed: ${(a.disarmed_zones || []).join(", ")}` : "";
+      const detail = a.partial ? `${zonesOff.length} zone${zonesOff.length === 1 ? "" : "s"} off: ${zonesOff.join(", ")}` : "";
       const timer = a.timer && a.timer_ends_at;
       const adding = this._adding.get(id);
       const timedOnly = this._config.timed_disarm_only === true;
@@ -235,7 +235,7 @@
       return this._shell(id, known, detail, `
           ${a.arming_ends_at ? countdown("Time to leave", a.arming_ends_at) : ""}
           ${a.not_watched?.length ? `<div class="open">Not watched until closed: ${esc(a.not_watched.join(", "))}</div>` : ""}
-          ${a.pending_ends_at ? countdown("The alarm goes off in", a.pending_ends_at) : ""}
+          ${a.pending_ends_at ? countdown("Triggered in", a.pending_ends_at) : ""}
           ${st.state === "triggered" || st.state === "pending" ? this._reasons(a.triggered_by) : ""}
           ${main || running ? `<div class="main">${main}${running}</div>` : ""}
           <div class="steps">
@@ -247,15 +247,15 @@
           ${st.state === "triggered" || st.state === "pending" ? "" : this._last(id, a.last_triggered, button)}`);
     }
 
-    // What set the alarm off last, until someone ticks it here or dismisses it on an Overwatch dashboard.
+    // What triggered the alarm last, until someone ticks it here or dismisses it on an Overwatch dashboard.
     _last(id, last, button) {
       if (!last?.at || this._acked.get(id) === last.at) return "";
       const at = new Date(last.at);
       const day = at.toDateString() === new Date(now()).toDateString() ? ""
         : `${at.toLocaleDateString(this._hass.locale?.language, { weekday: "short", day: "numeric", month: "short" })}, `;
-      const why = [...new Set((last.reasons || []).map(r => `${(TRIGGERS[r.type] || ["Trigger"])[0]} in ${r.zone}`))].join(", ");
+      const why = [...new Set((last.reasons || []).map(r => `${(TRIGGERS[r.type] || ["Detection"])[0]} in ${r.zone}`))].join(", ");
       return `<div class="last"><div><b>Last triggered ${esc(day + this._clock(at))}</b>${last.count > 1 ? ` (${Number(last.count)} times)` : ""}<br>${esc(why)}</div>
-        ${button("ack", `<ha-icon icon="mdi:check"></ha-icon>`, "", "", "Acknowledge: hide this on every dashboard until the next trigger")}</div>`;
+        ${button("ack", `<ha-icon icon="mdi:check"></ha-icon>`, "", "", "Acknowledge: hide this on every dashboard until it is triggered again")}</div>`;
     }
 
     // After an update Home Assistant serves the new card at once, but knows new actions only after a restart.

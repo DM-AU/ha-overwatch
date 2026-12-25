@@ -36,7 +36,7 @@ assert.equal(state('Bench camera'), 'Idle, 0 of 1 detections used');
 zone.ha_excluded_entities = [];
 assert.equal(state('Bench camera'), 'Idle, 1 detection');
 ctx.haStates['binary_sensor.person'].state = 'on';
-assert.equal(state('Bench camera'), 'Idle, Person detected', 'what a camera detects now is named');
+assert.equal(state('Bench camera'), 'Idle, Detecting: Person', 'what a camera detects now is named');
 ctx.haStates['binary_sensor.person'].state = 'off';
 zone.ha_excluded_entities = ['binary_sensor.person'];
 zone.ha_excluded_entities.push('camera.bench');
@@ -68,7 +68,7 @@ Object.assign(ctx.haStates, { 'binary_sensor.sub': st('on', 'Speaker Connected',
 ctx._haRegistry.entities.push({ entity_id: 'binary_sensor.pir', device_id: 'pir' }, { entity_id: 'binary_sensor.pir_batt', device_id: 'pir' });
 ctx._haRegistry.devices.push({ id: 'pir', name: 'Hall sensor' });
 const hall = { id: 'h', sensors: ['binary_sensor.sub', 'binary_sensor.pir_batt', 'binary_sensor.pir'] }, list = ctx.zoneDevices(hall);
-assert.deepEqual(list.map(r => [r.kind, ctx.zoneDeviceState(hall, r).text, ctx.zoneDeviceState(hall, r).cls]), [['sensors', 'Motion detected', 'on'], ['status', 'Connected', 'off']], 'a motion sensor with a battery sensor is a motion sensor');
+assert.deepEqual(list.map(r => [r.kind, ctx.zoneDeviceState(hall, r).text, ctx.zoneDeviceState(hall, r).cls]), [['sensors', 'Detecting: Motion', 'on'], ['status', 'Connected', 'off']], 'a motion sensor with a battery sensor is a motion sensor');
 ctx.haStates['binary_sensor.pir'].state = 'off';
 assert.equal(ctx.zoneDeviceState(hall, list[0]).text, 'Clear', 'the battery does not speak for a motion sensor');
 ctx.haStates['binary_sensor.sub'].state = 'unavailable';

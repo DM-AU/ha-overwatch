@@ -25,7 +25,7 @@ async function owArmByPerson(entityIds) {
   let problem;
   try { const res = await owPressSwitches(entityIds, true); problem = res.ok ? "" : res.data.error || `error ${res.status}`; }
   catch (e) { problem = e.message; }
-  if (problem) { showToast(`Not armed: ${problem}`, "error"); owRedrawArming(); }
+  if (problem) { showToast(`Not changed: ${problem}`, "error"); owRedrawArming(); }
 }
 
 // Resolves to { ok, by }, by being whose PIN was used.
@@ -34,7 +34,7 @@ async function owDisarmByPerson(entityIds) {
   try { res = await owPressSwitches(entityIds, false); }
   catch (e) { res = { ok: false, data: { error: e.message } }; }
   if (!res.ok) {
-    if (!res.cancelled) showToast(`Not disarmed: ${res.data.error || `error ${res.status}`}`, "error");
+    if (!res.cancelled) showToast(`Not changed: ${res.data.error || `error ${res.status}`}`, "error");
     owRedrawArming();
   }
   return { ok: res.ok, by: res.data?.person ? ` (${res.data.person})` : "" };
@@ -61,7 +61,7 @@ function askPin(send, first) {
     dlg.className = "ow-arm-check ow-pin";
     dlg.setAttribute("aria-labelledby", "owPinTitle");
     dlg.innerHTML = `
-      <h2 id="owPinTitle">Enter your PIN to disarm</h2>
+      <h2 id="owPinTitle">Enter your PIN</h2>
       <output class="ow-pin-dots" aria-label="No digits entered"></output>
       <p class="ow-pin-problem" role="alert"></p>
       <div class="ow-pin-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-key="${n}">${n}</button>`).join("")}

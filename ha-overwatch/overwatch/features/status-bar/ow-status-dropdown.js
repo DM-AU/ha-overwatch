@@ -49,9 +49,9 @@ function updateStatusDropdownInPlace() {
       : isDisarmedActive ? resolveColour(entityTypeColourOff(detectEntityType(activeEntity || "door")))
       : st === "fault" ? "#ff9500"
       : isOff ? (zone.colorHex || "#0096ff")
-      :          "#ff3b30";
+      :          "#7cc0ff";
     const dotOpacity = (isOff && !isDisarmedActive) ? 0.3 : 1;
-    const stateLabel = isTriggeredZone ? "triggered" : st === "fault" ? "fault" : isOff ? "disarmed" : "armed";
+    const stateLabel = isTriggeredZone ? "detecting" : st === "fault" ? "fault" : isOff ? "off" : "on";
 
     const dot = row.querySelector(`.zone-list-dot[data-zone-id="${zone.id}"]`);
     if (dot) { dot.style.background = dotColour; dot.style.opacity = String(dotOpacity); }
@@ -85,8 +85,8 @@ function updateStatusDropdownInPlace() {
     const allDisarmed  = members.every(z => getZoneState(z) === "disabled");
     const someArmed    = !allArmed && !allDisarmed;
     const anyTriggered = members.some(z => getZoneState(z) === "triggered");
-    const gHex  = group.colorHex || "#ff3b30";
-    const colour = allDisarmed ? gHex : someArmed ? "#ff9500" : "#ff3b30";
+    const gHex  = group.colorHex || "#888";
+    const colour = allDisarmed ? gHex : anyTriggered ? "#ff3b30" : someArmed ? "#ff9500" : "#7cc0ff";
     const opacity = allDisarmed ? 0.35 : 1;
 
     const dot = hdr.querySelector(`.zone-list-dot[data-group-dot="${group.id}"]`);
@@ -109,7 +109,7 @@ function updateStatusDropdownInPlace() {
     ungroupedChk.checked = allArmed;
     const hdr = ungroupedChk.closest(".status-dd-group-header");
     if (hdr) {
-      const colour  = allDisarmed ? "#888" : someArmed ? "#ff9500" : "#ff3b30";
+      const colour  = allDisarmed ? "#888" : anyTriggered ? "#ff3b30" : someArmed ? "#ff9500" : "#7cc0ff";
       const opacity = allDisarmed ? 0.35 : 1;
       const dot = hdr.querySelector(".zone-list-dot[data-group-dot='__ungrouped']");
       if (dot) { dot.style.background = colour; dot.style.opacity = String(opacity); dot.classList.toggle("flashing", anyTriggered && !allDisarmed); }
@@ -148,10 +148,10 @@ function renderStatusDropdown() {
       : isDisarmedActive ? resolveColour(entityTypeColourOff(detectEntityType(activeEntity || "door")))
       : state === "fault" ? "#ff9500"
       : isOff ? (z.colorHex || "#0096ff")  // disarmed + clear → zone colour (dimmed by opacity)
-      :          "#ff3b30";                  // armed + clear → red
+      :          "#7cc0ff";                  // on + clear → blue
     const dotFlashing = isTriggeredZone || isDisarmedActive;
     const dotOpacity  = (isOff && !isDisarmedActive) ? 0.3 : 1;
-    const stateLabel  = isTriggeredZone ? "triggered" : state === "fault" ? "fault" : isOff ? "disarmed" : "armed";
+    const stateLabel  = isTriggeredZone ? "detecting" : state === "fault" ? "fault" : isOff ? "off" : "on";
     return `
       <div class="status-dd-zone status-dd-zone-indented">
         <div class="zone-list-dot${dotFlashing ? ' flashing' : ''}" data-zone-id="${z.id}" style="background:${dotColour};flex-shrink:0;opacity:${dotOpacity};"></div>
@@ -161,7 +161,7 @@ function renderStatusDropdown() {
         <button class="zone-eye-btn" data-zone-id="${z.id}"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${z.hidden ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
         >${z.hidden ? eyeClosed : eyeOpen}</button>
-        <label class="zone-toggle-switch" style="flex-shrink:0;${zoneLocked ? 'opacity:0.4;' : ''}">
+        <label class="zone-toggle-switch ow-onoff" style="flex-shrink:0;${zoneLocked ? 'opacity:0.4;' : ''}">
           <input type="checkbox" class="zone-enabled-chk" data-zone-id="${z.id}" ${getZoneState(z) !== "disabled" ? "checked" : ""} ${zoneLocked ? "disabled" : ""}>
           <span class="zone-toggle-track"></span>
         </label>
@@ -179,12 +179,13 @@ function renderStatusDropdown() {
     const allDisarmed = members.length === 0 || members.every(z => getZoneState(z) === 'disabled');
     const anyTriggered = members.some(z => getZoneState(z) === "triggered");
     const allMembHidden = members.length > 0 && members.every(z => z.hidden);
-    const gHex        = g.colorHex || "#ff3b30";
+    const gHex        = g.colorHex || "#888";
     const anyArmed    = !allDisarmed;
     const someArmed   = anyArmed && !allArmed;   // mixed
     const gDotColour  = allDisarmed ? gHex
+                      : anyTriggered ? "#ff3b30"  // red = detecting
                       : someArmed   ? "#ff9500"   // orange = mixed
-                      :               "#ff3b30";  // red = all armed
+                      :               "#7cc0ff";  // blue = all on
     const gDotOpacity = allDisarmed ? 0.35 : 1;
     const gDotFlash   = anyTriggered && !allDisarmed;
     const storageKey  = `ddGroup_${g.id}`;
@@ -200,7 +201,7 @@ function renderStatusDropdown() {
         <button class="zone-eye-btn group-eye-btn" data-group-id="${g.id}"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${allMembHidden ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
         >${allMembHidden ? eyeClosed : eyeOpen}</button>
-        <label class="zone-toggle-switch" style="flex-shrink:0;${!canArmDisarm() ? 'opacity:0.4;pointer-events:none;' : ''}">
+        <label class="zone-toggle-switch ow-onoff" style="flex-shrink:0;${!canArmDisarm() ? 'opacity:0.4;pointer-events:none;' : ''}">
           <input type="checkbox" class="group-armed-chk" data-group-id="${g.id}" ${allArmed ? "checked" : ""} ${!canArmDisarm() ? "disabled" : ""}>
           <span class="zone-toggle-track"></span>
         </label>
@@ -220,8 +221,9 @@ function renderStatusDropdown() {
     const someArmed   = !allArmed && !allDisarmed;
     const allHidn     = ungroupedZones.length > 0 && ungroupedZones.every(z => z.hidden);
     const dotColour   = allDisarmed ? "#888"
+                      : anyTriggered ? "#ff3b30"
                       : someArmed   ? "#ff9500"
-                      :               "#ff3b30";
+                      :               "#7cc0ff";
     const dotOpacity  = allDisarmed ? 0.35 : 1;
     const dotFlash    = anyTriggered && !allDisarmed;
     return `
@@ -235,7 +237,7 @@ function renderStatusDropdown() {
         <button class="zone-eye-btn ungrouped-eye-btn"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${allHidn ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
         >${allHidn ? eyeClosed : eyeOpen}</button>
-        <label class="zone-toggle-switch" style="flex-shrink:0;${!canArmDisarm() ? 'opacity:0.4;pointer-events:none;' : ''}">
+        <label class="zone-toggle-switch ow-onoff" style="flex-shrink:0;${!canArmDisarm() ? 'opacity:0.4;pointer-events:none;' : ''}">
           <input type="checkbox" class="ungrouped-armed-chk" ${allArmed ? "checked" : ""} ${!canArmDisarm() ? "disabled" : ""}>
           <span class="zone-toggle-track"></span>
         </label>
@@ -252,7 +254,7 @@ function renderStatusDropdown() {
     .sort((a, b) => (a.name||a.id).localeCompare(b.name||b.id));
   const sortedGroups = [...groups].sort((a, b) => (a.name||"").localeCompare(b.name||""));
   const masterMon = getEffectiveMonitoringState();
-  const masterStateText = masterMon.label.toLowerCase().replace(" ", "_");
+  const masterStateText = masterMon.label;
 
   body.innerHTML = `
     <div class="status-dd-zones">
@@ -266,7 +268,7 @@ function renderStatusDropdown() {
         <button class="zone-eye-btn" id="masterEyeBtn"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${allHidden ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
         >${allHidden ? eyeClosed : eyeOpen}</button>
-        <label class="zone-toggle-switch" style="flex-shrink:0;${!canArmDisarm() ? 'opacity:0.4;pointer-events:none;' : ''}">
+        <label class="zone-toggle-switch ow-onoff" style="flex-shrink:0;${!canArmDisarm() ? 'opacity:0.4;pointer-events:none;' : ''}">
           <input type="checkbox" id="masterToggleChk" ${masterSwitchEnabled() ? "checked" : ""} ${!canArmDisarm() ? "disabled" : ""}>
           <span class="zone-toggle-track"></span>
         </label>

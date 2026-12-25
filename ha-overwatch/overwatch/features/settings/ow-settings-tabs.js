@@ -19,7 +19,7 @@ function settingsHaTabHtml(c) {
               <code style="background:rgba(0,150,255,0.12);border:1px solid rgba(0,150,255,0.3);border-radius:6px;padding:4px 10px;color:#4db8ff;font-size:var(--text-small);letter-spacing:0.05em;">${CLIENT_IP || '(unknown)'}</code>
               <button onclick="navigator.clipboard?.writeText('${CLIENT_IP || ''}')" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:var(--text-note);">Copy</button>
             </div>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">Share with your admin to get arm/disarm access.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">Share with your admin to get access to arm and disarm.</div>
           </div>
         </div>` : ''}
 
@@ -51,13 +51,13 @@ function settingsHaTabHtml(c) {
 
         ${isAdmin ? `
         <div class="settings-section">
-          <div class="settings-section-title">Zone Arm/Disarm Access</div>
+          <div class="settings-section-title">Who can change alarms and zones</div>
           <div class="settings-field">
             <label>Allowed IP addresses</label>
             <textarea id="cfgArmAllowedIps" rows="3" placeholder="192.168.1.10&#10;192.168.1.11&#10;10.0.0.5"
               style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:6px 8px;color:#e0e0e0;font-size:var(--text-small);resize:vertical;font-family:monospace;"
             >${escapeHtml(_armAllowedIps.join('\n'))}</textarea>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:3px;">One entry per line: an exact address (192.168.1.20), a range (192.168.1.0/24) or a partial address (192.168.1.). Only these devices can arm/disarm; the server enforces it. Leave empty to disable arm/disarm for all devices.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:3px;">One entry per line: an exact address (192.168.1.20), a range (192.168.1.0/24) or a partial address (192.168.1.). Only these devices can arm and disarm alarms and turn zones on and off; the server enforces it. Leave empty so that no device can.</div>
             <div style="font-size:var(--text-note);color:#888;margin-top:4px;">Your current IP: <strong style="color:#0096ff;">${CLIENT_IP || '(unknown)'}</strong></div>
           </div>
           <button class="settings-btn" id="saveArmIpsBtn" style="margin-top:4px;">Save allowed IPs</button>
@@ -171,7 +171,7 @@ function settingsGeneralTabHtml(c) {
                   + floors.map(f => '<option value="' + f.id + '"' + (localStorage.getItem('ow_default_floor')===f.id?' selected':'') + '>' + escapeHtml(f.name) + '</option>').join('')
                   + '</select></div>'
                   + '<div style="display:flex;align-items:center;gap:8px;">'
-                  + '<label style="flex:1;font-size:var(--text-small);">Stay on triggered floor (s)</label>'
+                  + '<label style="flex:1;font-size:var(--text-small);">Stay on the floor that is Detecting (s)</label>'
                   + '<input type="number" id="floorStayChk" min="5" max="600" value="' + (localStorage.getItem('ow_floor_stay_secs')||'30') + '" style="width:60px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:4px 8px;color:#fff;font-size:var(--text-small);"></div>'
                   + '<div style="display:flex;align-items:center;gap:8px;">'
                   + '<label style="flex:1;font-size:var(--text-small);">Return-to-default cooldown (s)</label>'
@@ -248,38 +248,38 @@ function settingsZonesTabHtml(c) {
             <label>Zone fade-out (seconds)</label>
             <input type="number" id="cfgFadeDuration" value="${eff('ow_fade_duration','zone_fade_duration','3')}"
               min="0" max="30" step="0.5" style="width:80px;background:#0a0a0a;border:1px solid #2a2a2a;border-radius:8px;color:#fff;padding:6px 8px;font-size:var(--text-small);outline:none;">
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:3px;">How long a zone fades out after trigger clears. 0 = instant.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:3px;">How long a zone fades out after it is Clear. 0 = instant.</div>
           </div>
           <div class="settings-field">
-            <label>Flash behaviour when triggered</label>
+            <label>What flashes when a zone is Detecting</label>
             <div class="settings-toggle-row">
               <button class="settings-toggle ${eff('ow_flash_mode','zone_flash_mode','zone') === 'zone'  ? 'active' : ''}" data-flash="zone">Zone only</button>
               <button class="settings-toggle ${eff('ow_flash_mode','zone_flash_mode','zone') === 'group' ? 'active' : ''}" data-flash="group">Whole group</button>
             </div>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;"><b>Zone only:</b> just the triggered zone flashes.<br><b>Whole group:</b> all zones in the group flash.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;"><b>Zone only:</b> just the zone that is Detecting flashes.<br><b>Whole group:</b> all zones in the group flash.</div>
           </div>
           <div class="settings-field">
             <label>Zone flash for doors and windows</label>
             <div class="settings-toggle-row">
-              ${[['always', 'Always'], ['armed', 'When Armed'], ['never', 'Never']].map(([v, t]) => `<button class="settings-toggle ${(localStorage.getItem('ow_door_zone_flash') || 'always') === v ? 'active' : ''}" data-door-flash="${v}">${t}</button>`).join('')}
+              ${[['always', 'Always'], ['armed', 'When on'], ['never', 'Never']].map(([v, t]) => `<button class="settings-toggle ${(localStorage.getItem('ow_door_zone_flash') || 'always') === v ? 'active' : ''}" data-door-flash="${v}">${t}</button>`).join('')}
             </div>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">When only a door or window is open, the door on the map shows it. <b>Always:</b> the zone flashes too, as before. <b>When Armed:</b> only an Armed zone flashes. <b>Never:</b> only the door shows it. The zone still counts as Triggered and its cameras still show.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">When only a door or window is open, the door on the map shows it. <b>Always:</b> the zone flashes too, as before. <b>When on:</b> only a zone that is on flashes. <b>Never:</b> only the door shows it. The zone is still Detecting and its cameras still show.</div>
           </div>
           <div class="settings-field" style="margin-top:10px;">
-            <label>Disarmed zone behaviour</label>
+            <label>Zones that are off</label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;">
               <input type="checkbox" id="hideDisarmedFlashChk" ${localStorage.getItem('ow_hide_disarmed_flash') === 'true' ? 'checked' : ''}>
-              Hide flashing on disarmed zones with active sensors
+              Do not flash when a zone that is off is Detecting
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;">
               <input type="checkbox" id="smokeCoAlwaysArmedChk" ${localStorage.getItem('ow_smoke_co_always_armed') === 'true' ? 'checked' : ''}>
-              Treat Smoke &amp; CO as always armed
-              <span style="font-size:var(--text-note);color:#a9adb2;margin-left:2px;">(use armed colours even when disarmed)</span>
+              Show smoke and gas as in a zone that is on
+              <span style="font-size:var(--text-note);color:#a9adb2;margin-left:2px;">(also when the zone is off)</span>
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;">
               <input type="checkbox" id="hideDoorAlertDisarmedChk" ${localStorage.getItem('ow_hide_door_alert_disarmed') === 'true' ? 'checked' : ''}>
-              Suppress open door/window alerts for disarmed zones
-              <span style="font-size:var(--text-note);color:#a9adb2;margin-left:2px;">(no animation when zone is disarmed)</span>
+              No glow behind open doors and windows in zones that are off
+              <span style="font-size:var(--text-note);color:#a9adb2;margin-left:2px;">(the door itself still shows as open)</span>
             </label>
           </div>
           <div class="settings-field">
@@ -314,7 +314,7 @@ function settingsZonesTabHtml(c) {
           </div>
           <div id="zoneColourBody" style="display:none;">
           <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">Admin sets server defaults. Browser saves locally and overrides them per device.</div>
-          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:4px;">Armed</div>
+          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:4px;">Zone on</div>
           <div class="settings-color-grid">
             <div class="settings-color-item"><label>Person</label><input type="color" id="cfgColOnPerson" value="${eff('ow_color_on_person','color_on_person','#ff3b30')}"></div>
             <div class="settings-color-item"><label>Motion</label><input type="color" id="cfgColOnMotion" value="${eff('ow_color_on_motion','color_on_motion','#ff9500')}"></div>
@@ -325,7 +325,7 @@ function settingsZonesTabHtml(c) {
             <div class="settings-color-item"><label>Smoke</label><input type="color" id="cfgColOnSmoke" value="${eff('ow_color_on_smoke','color_on_smoke','#ff2d55')}"></div>
             <div class="settings-color-item"><label>CO/Gas</label><input type="color" id="cfgColOnCo" value="${eff('ow_color_on_co','color_on_co','#bf5af2')}"></div>
           </div>
-          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:10px;">Disarmed</div>
+          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:10px;">Zone off</div>
           <div class="settings-color-grid">
             <div class="settings-color-item"><label>Person</label><input type="color" id="cfgColOffPerson" value="${eff('ow_color_off_person','color_off_person','#4cd964')}"></div>
             <div class="settings-color-item"><label>Motion</label><input type="color" id="cfgColOffMotion" value="${eff('ow_color_off_motion','color_off_motion','#5ac8fa')}"></div>
@@ -428,7 +428,7 @@ function settingsCamerasTabHtml(c) {
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
               <input type="checkbox" id="cfgHideDisarmedCams" ${localStorage.getItem('ow_hide_disarmed_cams') === 'true' ? 'checked' : ''}
                 style="width:16px;height:16px;accent-color:#0096ff;cursor:pointer;">
-              <span>Hide cameras from disarmed zones in camera panel</span>
+              <span>Hide cameras of zones that are off in the camera panel</span>
             </label>
           </div>
         </div>

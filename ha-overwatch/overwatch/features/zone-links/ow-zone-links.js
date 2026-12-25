@@ -157,7 +157,7 @@ function _linksDraw() {
         <label class="links-tick"><input type="checkbox" data-links-skip ${_links.skip_one ? 'checked' : ''}><span>Allow one zone in between to be missed</span></label>
         ${floors.length > 1 ? `<label class="links-tick"><input type="checkbox" data-links-stairs ${_links.ask_stairs ? 'checked' : ''}><span>Ask me where the stairs are, until I have said it</span></label>` : ''}</section>
       <section><h3>Who gets what</h3><p>For an event over the zones of several alarms, when it is emailed. Phone alerts only tell people about their own alarms.</p>
-        ${_links.people.map(p => `<label class="links-field">${escapeHtml(p.name)} <small>${escapeHtml(p.alarms.join(', '))}</small><select data-links-part="${escapeHtml(p.target)}"><option value="">The whole event</option><option value="own" ${p.own_part ? 'selected' : ''}>Only the part from their alarms</option></select></label>`).join('') || '<p>Nobody gets detection reports by email yet. Choose who does in the alarm editor, under "Reports without an alarm".</p>'}</section>
+        ${_links.people.map(p => `<label class="links-field">${escapeHtml(p.name)} <small>${escapeHtml(p.alarms.join(', '))}</small><select data-links-part="${escapeHtml(p.target)}"><option value="">The whole event</option><option value="own" ${p.own_part ? 'selected' : ''}>Only the part from their alarms</option></select></label>`).join('') || '<p>Nobody gets detection reports by email yet. Choose who does in the alarm editor, under "Reports when not triggered".</p>'}</section>
       ${_nightHtml()}
       <p role="status" class="links-said">${escapeHtml(_linksSaid)}</p></div></div>`;
   page.scrollTop = top;

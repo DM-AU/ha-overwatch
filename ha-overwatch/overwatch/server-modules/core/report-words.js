@@ -8,7 +8,7 @@ const KINDS = {
   motion: { word: "Motion", colour: "#4d5760" }, door: { word: "Door", colour: "#33475b" }, window: { word: "Window", colour: "#33475b" },
   smoke: { word: "Smoke", colour: "#17191c" }, gas: { word: "Gas", colour: "#17191c" }, sound: { word: "Sound", colour: "#0f6b6b" },
 };
-const zoneWord = armed => (armed ? "Armed" : "Disarmed");
+const zoneWord = armed => (armed ? "zone on" : "zone off");
 const ALARM_STATES = {
   armed: { word: "Armed", colour: "#0b3d78" }, partial: { word: "Partial", colour: "#8a4b08" }, arming: { word: "Arming", colour: "#8a4b08" },
   pending: { word: "Pending", colour: "#8a4b08" }, triggered: { word: "Triggered", colour: "#b3141d" }, disarmed: { word: "Disarmed", colour: "#555b61" },

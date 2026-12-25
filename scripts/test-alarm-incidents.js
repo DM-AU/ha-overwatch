@@ -22,7 +22,7 @@ function setup(saved = null) {
 }
 const hit = (zone, entity, type, at) => ({ zone_raw_id: zone, zone_name: zone, matches: [{ entity_id: entity, type, name: entity, last_changed: new Date(at).toISOString() }] });
 const alarm = (o = {}) => ({ id: "n", name: "Night", on: true, phase: null, since: null, ends_at: null, armedAt: T0 - 3600000, hits: [], zones: [], camerasOf: z => [`camera.${z}`], sirens: [], ...o });
-// A line of the timeline: "2:14:00 Motion detected in Path (Armed) | pir".
+// A line of the timeline: "2:14:00 Motion detected in Path (zone on) | pir".
 const line = r => [`${r.time} ${plain(r.head)}`, ...(r.devices ? [r.devices.replace(/\n/g, ", ")] : [])].join(" | ");
 const kinds = i => i.events.map(e => e.kind);
 
@@ -50,7 +50,7 @@ const kinds = i => i.events.map(e => e.kind);
   i.events.find(e => e.kind === "disarmed").by = "by <Sam> on Tablet";
   i.open = ["Side <door>"];
   const m = buildIncidentEmail(i, { timeZone: "UTC", locale: "en-AU" });
-  assert(/^Alarm Incident Report: Night, 2:14am 14 Mar$/.test(m.subject), m.subject);
+  assert(/^Alarm Report: Night, 2:14am 14 Mar$/.test(m.subject), m.subject);
   assert(!/went off|set off/i.test(m.text), m.text);
   assert.deepStrictEqual(m.report.facts.map(f => f[0]), ["Zone", "Triggered by", "Time", "Alarm status", "Duration", "Sirens"]);
   assert(m.html.includes("Side &#60;door&#62;") && m.html.includes("by &#60;Sam&#62;") && !m.html.includes("<Sam>"), "names are escaped");
@@ -85,11 +85,11 @@ const kinds = i => i.events.map(e => e.kind);
   assert.strictEqual(h.finished.length, 1);
   assert.strictEqual(h.finished[0].i.events.findLast(e => e.kind === "stopped").at, T0 + 14700, "the time the sensor gave");
   const mail = buildIncidentEmail(h.finished[0].i, { locale: "en-GB" });
-  assert(mail.subject.startsWith("Alarm Incident Report: Night and Away, "), mail.subject);
+  assert(mail.subject.startsWith("Alarm Report: Night and Away, "), mail.subject);
   assert(mail.text.includes("was not disarmed"));
   assert.deepStrictEqual(mail.report.rows.slice(1).map(line), [
-    "2:14:00 Motion detected in Path (Armed) | pir", "2:14:00 Night and Away alarms triggered", "2:14:05 Night and Away alarms cleared - no motion detected",
-    "2:14:07 Motion detected again in Path (Armed) | pir", "2:14:07 Night and Away alarms triggered", "2:14:15 Night and Away alarms cleared - no motion detected",
+    "2:14:00 Motion detected in Path (zone on) | pir", "2:14:00 Night and Away alarms triggered", "2:14:05 Night and Away alarms cleared - no motion detected",
+    "2:14:07 Motion detected again in Path (zone on) | pir", "2:14:07 Night and Away alarms triggered", "2:14:15 Night and Away alarms cleared - no motion detected",
   ]);
 }
 
@@ -182,8 +182,8 @@ const kinds = i => i.events.map(e => e.kind);
   assert.strictEqual(h.deleted.length + i.pictures.length, h.asked.length, "the held ones are deleted");
   const mail = buildIncidentEmail(i, { locale: "en-GB" });
   assert.deepStrictEqual(mail.report.rows.map(line), [
-    "1:14:00 Night alarm armed", "2:14:00 Person detected in Room (Armed) | Room Person", "2:14:00 Night alarm triggered", "2:14:54 Camera picture of Room",
-    "2:15:30 Door opened in Room (Armed) | door", "2:16:38 Camera picture of Room", "2:16:52 Door closed in Room (Armed) | door", "2:16:52 Night alarm cleared - no person detected",
+    "1:14:00 Night alarm armed", "2:14:00 Person detected in Room (zone on) | Room Person", "2:14:00 Night alarm triggered", "2:14:54 Camera picture of Room",
+    "2:15:30 Door opened in Room (zone on) | door", "2:16:38 Camera picture of Room", "2:16:52 Door closed in Room (zone on) | door", "2:16:52 Night alarm cleared - no person detected",
   ]);
   assert.strictEqual(mail.report.main.at, T0);
   assert.strictEqual(mail.report.rows.flatMap(r => r.pictures).length, 4);
@@ -260,16 +260,16 @@ const kinds = i => i.events.map(e => e.kind);
   }
   const mail = buildIncidentEmail(h.finished[0].i, { locale: "en-GB" });
   assert.deepStrictEqual(mail.report.facts.slice(0, 4).map(f => [f[0], plain(f[1]).replace("Saturday,", "Saturday")]), [
-    ["Zone", "Room"], ["Triggered by", "Room Person detected"], ["Time", "2:14:00, Saturday 14 March 2026"], ["Alarm status", "Partly armed, with Garage and Shed disarmed"]]);
+    ["Zone", "Room"], ["Triggered by", "Room Person detected"], ["Time", "2:14:00, Saturday 14 March 2026"], ["Alarm status", "Partial, with Garage and Shed off"]]);
   assert.deepStrictEqual(mail.report.rows.map(line), [
     "1:14:00 Night alarm armed",
-    "2:13:50 Door opened in Garage (Disarmed) | Garage door", "2:13:54 Person detected in Garage (Disarmed) | Garage Person",
-    "2:14:00 Person detected in Room (Armed) | Room Person", "2:14:00 Night alarm triggered",
-    "2:14:09 Person detected again in Garage (Disarmed) | Garage Person", "2:14:18 Door closed in Garage (Disarmed) | Garage door", "2:14:20 Door opened in Garage (Disarmed) | Garage door",
-    "2:14:22 Night alarm cleared - no person detected", "2:14:26 Person detected again in Garage (Disarmed) | Garage Person",
-    "2:14:42 Person detected in Room (Armed) | Room Person", "2:14:42 Night alarm triggered", "2:14:54 Door closed in Garage (Disarmed) | Garage door",
-    "2:15:01 Person cleared in Garage (Disarmed) | Garage Person", "2:15:02 Night alarm cleared - no person detected",
-    "2:15:30 Person detected in Garage (Disarmed) | Garage Person", "2:15:40 Person cleared in Garage (Disarmed) | Garage Person",
+    "2:13:50 Door opened in Garage (zone off) | Garage door", "2:13:54 Person detected in Garage (zone off) | Garage Person",
+    "2:14:00 Person detected in Room (zone on) | Room Person", "2:14:00 Night alarm triggered",
+    "2:14:09 Person detected again in Garage (zone off) | Garage Person", "2:14:18 Door closed in Garage (zone off) | Garage door", "2:14:20 Door opened in Garage (zone off) | Garage door",
+    "2:14:22 Night alarm cleared - no person detected", "2:14:26 Person detected again in Garage (zone off) | Garage Person",
+    "2:14:42 Person detected in Room (zone on) | Room Person", "2:14:42 Night alarm triggered", "2:14:54 Door closed in Garage (zone off) | Garage door",
+    "2:15:01 Person cleared in Garage (zone off) | Garage Person", "2:15:02 Night alarm cleared - no person detected",
+    "2:15:30 Person detected in Garage (zone off) | Garage Person", "2:15:40 Person cleared in Garage (zone off) | Garage Person",
   ]);
   assert.deepStrictEqual([1, 3, 4, 6, 8].map(k => mail.report.rows[k].tone), ["bad_soft", "bad", "alarm", "good_soft", "good"]);
   assert(h.asked[0].cause && h.asked[0].since === T0 && !h.asked.find(a => a.cams[0] === "camera.Garage").cause);
@@ -305,7 +305,7 @@ for (const [leadMs, seen] of [[undefined, ["b", "c"]], [0, ["c"]], [120000, ["a"
   kept.forEach((a, k) => i.pictures.push({ event: a.event, name: a.cams[0], at: a.at, media_id: `m${k}.jpg`, bytes: 400000 }));
   const mail = buildIncidentEmail(i, { locale: "en", maxBytes: 5e6 }), rows = mail.report.rows.filter(r => /detected/.test(r.head));
   assert(rows.length <= 45, `${rows.length} lines`);
-  assert(rows.some(r => r.devices.split("\n").length === 5 && /^Person detected in Zone cam\d(, Zone cam\d){3} and Zone cam\d \(Armed\)$/.test(plain(r.head))), line(rows[0]));
+  assert(rows.some(r => r.devices.split("\n").length === 5 && /^Person detected in Zone cam\d(, Zone cam\d){3} and Zone cam\d \(zone on\)$/.test(plain(r.head))), line(rows[0]));
   assert.strictEqual(mail.pictures.length, 12);
   assert.strictEqual(new Set(mail.pictures.slice(0, 5).map(p => p.name)).size, 5);
   assert.strictEqual(mail.report.rows.flatMap(r => r.pictures).length, i.pictures.length, "the PDF has them all");

@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+/* What the zone pop-up says would happen if a person is detected now (D-099). No HA needed. */
+const assert = require("assert");
+const { zoneOutlook } = require("../ha-overwatch/overwatch/features/zones/ow-zone-outlook.js");
+const kinds = { person: true }, light = { actions: [{ type: "light", enabled: true }] };
+const alarm = (name, armed, extra = {}) => ({ armed, alarm: { id: name, name, trigger_filters: kinds, responses: {}, ...extra } });
+
+assert.strictEqual(zoneOutlook("z", true, []), "No alarm covers this zone.");
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true), alarm("Shed", false)]), "Yard is triggered.");
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true), alarm("Shed", true)]), "Yard and Shed are triggered.");
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true, { entry_delay_s: 30 })]), "Yard is triggered after the entry delay.");
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true, { entry_delay_s: 30, instant_zone_ids: ["z"] })]), "Yard is triggered.");
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", false)]), "No alarm is triggered, because Yard is Disarmed.");
+
+// Report and Actions follow the case, and need someone to report to and something to do.
+const full = { detection_reports: { armed: ["person"], disarmed: ["person"], off: [], phones: ["notify.a"] }, detection_actions: { disarmed: ["person"], off: ["person"] }, responses: { triggered_disarmed: light, zone_off: { actions: [] } } };
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", false, full)]), "No alarm is triggered, because Yard is Disarmed. Yard can send a report. Yard runs its actions for Disarmed.");
+assert.strictEqual(zoneOutlook("z", false, [alarm("Yard", false, full)]), "No alarm is triggered, because this zone is off.");
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true, { ...full, trigger_filters: { person: false } })]), "No alarm is triggered. Yard can send a report.");
+assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", false, { detection_reports: { disarmed: ["person"], phones: [] } })]), "No alarm is triggered, because Yard is Disarmed.");
+// Last saved before the third set of choices: one list for both cases.
+assert.strictEqual(zoneOutlook("z", false, [alarm("Yard", true, { ...full, responses: { triggered_disarmed: light } })]), "No alarm is triggered, because this zone is off. Yard runs its actions for Zone off.");
+console.log("ok   what a detection would do, by the state of the zone and its alarms");

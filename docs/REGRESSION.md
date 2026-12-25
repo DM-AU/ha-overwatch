@@ -5,7 +5,7 @@ Run on the live system after each update. Always run the first three groups; run
 ## Alarms and zones
 
 - [ ] Arming a small alarm while a larger one covering the same zones is Disarmed: the small one shows Armed, the larger stays Disarmed, and a trigger runs the small alarm's "while armed" actions
-- [ ] Zone pop-up "Disarm for 15 min" disarms the zone, shows "Arms again in" on every dashboard and in the status overlay, and the zone arms itself when it ends; "Arm now" arms it, ∞ keeps it Disarmed, and arming the zone by hand cancels the timer
+- [ ] Zone pop-up "Off for 15 min" turns the zone off, shows "On again in" on every dashboard and in the status overlay, and the zone turns on by itself when it ends; "Turn on now" does so at once, ∞ keeps it off, and turning the zone on by hand cancels the timer
 - [ ] Two Armed alarms sharing a zone: disarming that zone makes both Partial; arming it again makes both Armed
 - [ ] Two Armed alarms sharing zones: disarming one disarms its zones and leaves the other Partial
 - [ ] Turning on a Partial alarm in HA arms its Disarmed zones (after HA has restarted once on this version)
@@ -18,7 +18,7 @@ Run on the live system after each update. Always run the first three groups; run
 ## Triggers and cameras
 
 
-- [ ] "Zone flash for doors and windows" is Always unless changed on that dashboard. On When Armed: a door opening in an Armed zone flashes the zone and shows its cameras; in a Disarmed zone only the door shows open. Hinged, double, sliding and roller doors each look right open and closed, at the angle they were placed, and a small dot shows when zoomed far out
+- [ ] "Zone flash for doors and windows" is Always unless changed on that dashboard. On "When on": a door opening in a zone that is on flashes the zone and shows its cameras; in a zone that is off only the door shows open. Hinged, double, sliding and roller doors each look right open and closed, at the angle they were placed, and a small dot shows when zoomed far out
 
 - [ ] Log panel > Doors: opening and closing a zone's door, and locking a lock from a dashboard, from HA and at the lock, each show once with the right time and who; a door that goes offline shows as a Fault, not closed
 
@@ -171,3 +171,5 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With stream diagnostics on, "buf" stays above zero on live tiles; a tile that buffers recovers on its own
 - [ ] Alarm editor, "What it reacts to": an alarm made before 0.05.37.27 shows its old choices, and works as before without being saved again
 - [ ] An alarm with a light under "Disarmed, zone on" and another under "Zone off", with Person set to Actions in both: with the alarm Disarmed, a person turns on the first when the zone is on and the second when it is off, and each goes out as set. Restarting the add-on turns neither off
+- [ ] Zone pop-up: On and Off change the zone, "If a person walks in now" says what each alarm would do and changes with the zone and the alarms, and Arm or Disarm beside an alarm works. A siren there says Silent or Sounding, and its button Sound or Silence
+- [ ] No screen, phone notification or report says that a zone is Armed or Disarmed, or that an alarm "goes off"

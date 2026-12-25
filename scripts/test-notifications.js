@@ -58,7 +58,7 @@ assert.deepStrictEqual(alarmText({ alarms: [{ name: "Front Yard" }], zones: [zon
 const options = cleanOptions({ buttons: ["disarm_zone", "pause", "silence"], minutes: 15 });
 const parts = { options, zones: [{ id: "a", name: "Porch" }], alarms: [{ id: "front", name: "Front Yard" }], at: clock };
 const buttons = makeButtons(parts);
-assert.deepStrictEqual(buttons.map(b => b.title), ["Disarm Porch zone", "Disarm alarm for 15 min", "Silence sirens"]);
+assert.deepStrictEqual(buttons.map(b => b.title), ["Turn off Porch zone", "Disarm alarm for 15 min", "Silence sirens"]);
 assert(buttons.every(b => b.authenticationRequired === true));
 assert.deepStrictEqual(readButton(buttons[1].action, clock + MIN), { kind: "pause", ids: ["front"], at: clock, minutes: 15, expired: false });
 assert.strictEqual(readButton(buttons[0].action, clock + 31 * MIN).expired, true);
@@ -125,7 +125,7 @@ const press = async (kind, ids, { age = MIN, minutes, by } = {}) => {
   state("switch.overwatch_zone_porch", "on"); state("switch.overwatch_alarm_front_yard", "on"); state("switch.overwatch_alarm_night", "off");
   S.serverHaStates["person.sam"] = { entity_id: "person.sam", state: "home", attributes: { user_id: "u1", friendly_name: "Sam" } };
   let r = await press("disarm_zone", "a", { by: "u1" });
-  assert.deepStrictEqual([r.did, r.failed, r.text], [["switch.overwatch_zone_porch", false], false, "Porch disarmed by Sam."]);
+  assert.deepStrictEqual([r.did, r.failed, r.text], [["switch.overwatch_zone_porch", false], false, "Porch turned off by Sam."]);
   assert.strictEqual(because, "by Sam from a phone notification");
   r = await press("disarm_alarm", "front"); assert.deepStrictEqual(r.did, ["switch.overwatch_alarm_front_yard", false]);
   r = await press("pause", "front", { minutes: 15 }); assert.deepStrictEqual(r.did, ["pause", "front", 15, "a phone"]);
@@ -140,7 +140,7 @@ const press = async (kind, ids, { age = MIN, minutes, by } = {}) => {
   r = await press("open_door", "a"); assert.strictEqual(r.did, undefined);
   S.haListenerConnected = false; r = await press("disarm_zone", "a"); assert.strictEqual(r.did, undefined); S.haListenerConnected = true;
   r = await press("test", "", {}); assert.strictEqual(r.did, undefined);
-  state("switch.overwatch_zone_porch", "off"); r = await press("disarm_zone", "a"); assert.deepStrictEqual([r.did, r.text], [undefined, "Porch was already Disarmed."]);
+  state("switch.overwatch_zone_porch", "off"); r = await press("disarm_zone", "a"); assert.deepStrictEqual([r.did, r.text], [undefined, "Porch was already off."]);
   // Which zones and alarms an automation's trigger is about.
   const about = id => { const x = S.zonesAndAlarmsOf(id); return [x.zones.map(z => z.id), x.alarms.map(a => a.id)]; };
   assert.deepStrictEqual(about("binary_sensor.overwatch_zone_porch_triggered"), [["a"], ["front"]]);

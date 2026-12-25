@@ -15,7 +15,7 @@ const TONES = {
 const JOINED = {
   added: "added to the zone",
   waiting: "waiting for you, see above",
-  hidden: "ghosted, nothing to do",
+  hidden: "ignored, nothing to do",
   unused: "it has nothing that Overwatch uses, nothing to do",
   gone: "no longer in this area",
 };
@@ -77,12 +77,12 @@ function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlink
     return [capital(what), d.entities.every(e => e.state === "missing") ? "not found in Home Assistant" : "", since ? `in this report since ${short(since)}` : ""].filter(Boolean).join(", ");
   };
   const toDo = c => c.kind === "needs_decision" ? `${c.zone}: ${c.reason}. The zone still uses it: move it, remove it or keep it.`
-    : `${c.zone}: ${c.what}. Waiting: add it or ghost it.`;
+    : `${c.zone}: ${c.what}. Waiting: add it or ignore it.`;
   const zoneLine = z => room-- <= 0 ? (hidden++, "") : `<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:15px;line-height:20px;color:#17191c">${esc(z.name)}</td><td align="right" style="${FONT}border-top:1px solid #e3e5e8;padding:7px 0;font-size:14px;line-height:20px;color:#454a50;white-space:nowrap">${z.devices ? count(z.devices, "device") : "No devices"}</td></tr>`;
   // What needs doing comes first. The rows are made in that order, so that the limit cuts the least important ones.
   const body = [
     section("Needs action", "Open Devices to sort out in Overwatch. A device that waits is not watched: it cannot trigger an alarm until you add it.", simple(actions, "warn", toDo)),
-    section("Unavailable now", "", zones.map(z => {
+    section("In fault now", "", zones.map(z => {
       const rows = z.devices.map(d => row("bad", d.name, d.path, describe(d), isNew(d) ? "New" : "")).join("");
       return rows && zoneRow(z.zone) + rows;
     }).join("")),
@@ -95,11 +95,11 @@ function buildDeviceEmail({ changes = [], actions = [], unavailable = [], unlink
   const moves = [joined.length && `${joined.length} joined`, left.length && `${left.length} left`, newZones.length && count(newZones.length, "new zone")].filter(Boolean).join(", ");
   const facts = [
     ["Needs action", actions.length ? count(actions.length, "item") : "None"],
-    ["Unavailable", devices.size ? `${count(devices.size, "device")} in ${count(zones.length, "zone")}${fresh ? `, ${fresh} new` : ""}` : "None"],
+    ["In fault", devices.size ? `${count(devices.size, "device")} in ${count(zones.length, "zone")}${fresh ? `, ${fresh} new` : ""}` : "None"],
     ["Changes", moves || "None"],
     ["Not linked", unlinked.length ? `${unlinked.length} of ${count(zoneCount, "zone")}` : ""],
   ].filter(([, v]) => v);
-  const summary = [devices.size ? `${count(devices.size, "device")} unavailable` : "", actions.length ? `${count(actions.length, "item needs", "items need")} action` : ""].filter(Boolean).join(", ") || "Everything in your zones is available and up to date";
+  const summary = [devices.size ? `${count(devices.size, "device")} in fault` : "", actions.length ? `${count(actions.length, "item needs", "items need")} action` : ""].filter(Boolean).join(", ") || "Everything in your zones is available and up to date";
   const notes = [hidden ? `${count(hidden, "line")} more not shown, to keep this email small.` : "", linkNote].filter(Boolean).join(" ");
   const title = `${test ? "Test: " : ""}Daily Report`;
 

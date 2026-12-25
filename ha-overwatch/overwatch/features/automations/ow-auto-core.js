@@ -104,11 +104,11 @@ function defaultTriggerFilters() { const out = {}; AU.TRIGGER_FILTER_KEYS.forEac
 function normaliseTriggerFilters(filters) { const f = (filters && typeof filters === 'object') ? filters : {}; const out = {}; AU.TRIGGER_FILTER_KEYS.forEach(k => { if (typeof f[k] === 'boolean') out[k] = f[k]; else if (typeof f[k] === 'string') out[k] = ['true','1','on','yes'].includes(String(f[k]).toLowerCase()); else out[k] = true; }); return out; }
 function ensureZoneTriggerFilters(t) { if (!t || t.type !== 'zone') return null; t.trigger_filters = normaliseTriggerFilters(t.trigger_filters || t.filters || null); return t.trigger_filters; }
 function triggerFiltersChangedFromDefault(t) { const f = ensureZoneTriggerFilters(t); return !!f && AU.TRIGGER_FILTER_KEYS.some(k => f[k] !== true); }
-function triggerFiltersSummary(t) { const f = ensureZoneTriggerFilters(t); if (!f) return ''; const enabled = AU.TRIGGER_FILTER_KEYS.filter(k => f[k]); if (!enabled.length) return 'No trigger filters enabled — this zone event will never trigger.'; if (enabled.length === AU.TRIGGER_FILTER_KEYS.length) return 'All trigger types'; return enabled.map(k => AU.TRIGGER_FILTER_LABELS[k] || k).join(', '); }
-function triggerFiltersHtml(t) { const f = ensureZoneTriggerFilters(t); const any = AU.TRIGGER_FILTER_KEYS.some(k => f[k]); return `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Trigger Filters</label><div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">Zone event will only trigger when the triggering entity type matches a checked filter. If none are selected, it will never trigger.</div><div id="trig-filters-${escH(t.id)}" style="display:flex;flex-wrap:wrap;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px 10px;">${AU.TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:#ddd;"><input type="checkbox" data-trigger-filter="${escH(k)}" ${f[k] ? 'checked' : ''} style="accent-color:#0a84ff;">${escH(AU.TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}</div><div data-trigger-filter-warning="${escH(t.id)}" style="display:${any ? 'none' : ''};margin-top:7px;padding:7px 9px;border-radius:7px;background:rgba(255,59,48,0.10);border:1px solid rgba(255,59,48,0.22);color:#ff9d9a;font-size:var(--text-note);">⚠ No trigger filters are enabled. This zone event will never trigger until at least one filter is selected.</div></div>`; }
+function triggerFiltersSummary(t) { const f = ensureZoneTriggerFilters(t); if (!f) return ''; const enabled = AU.TRIGGER_FILTER_KEYS.filter(k => f[k]); if (!enabled.length) return 'No kinds of detection ticked, so this never starts.'; if (enabled.length === AU.TRIGGER_FILTER_KEYS.length) return 'Any kind of detection'; return enabled.map(k => AU.TRIGGER_FILTER_LABELS[k] || k).join(', '); }
+function triggerFiltersHtml(t) { const f = ensureZoneTriggerFilters(t); const any = AU.TRIGGER_FILTER_KEYS.some(k => f[k]); return `<div style="margin-bottom:10px;"><label style="${AU.labelStyle}">Kinds of detection</label><div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">Starts only for the kinds ticked here.</div><div id="trig-filters-${escH(t.id)}" style="display:flex;flex-wrap:wrap;gap:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px 10px;">${AU.TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:#ddd;"><input type="checkbox" data-trigger-filter="${escH(k)}" ${f[k] ? 'checked' : ''} style="accent-color:#0a84ff;">${escH(AU.TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}</div><div data-trigger-filter-warning="${escH(t.id)}" style="display:${any ? 'none' : ''};margin-top:7px;padding:7px 9px;border-radius:7px;background:rgba(255,59,48,0.10);border:1px solid rgba(255,59,48,0.22);color:#ff9d9a;font-size:var(--text-note);">⚠ None is ticked, so this never starts. Tick at least one.</div></div>`; }
 
 function ensureActionTriggerFilters(a) { if (!a || typeof a !== 'object') return null; a.trigger_filters = normaliseTriggerFilters(a.trigger_filters || a.filters || null); return a.trigger_filters; }
-function actionTriggerFiltersHtml(a) { const f = ensureActionTriggerFilters(a); const any = AU.TRIGGER_FILTER_KEYS.some(k => f[k]); return `<div style="margin-top:8px;margin-bottom:8px;border-top:1px solid rgba(255,255,255,0.06);padding-top:8px;"><label style="${AU.labelStyle}">Only for trigger type</label><div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">This action only runs when the entity that triggered the automation matches a checked type.</div><div id="act-trig-filters-${escH(a.id)}" style="display:flex;flex-wrap:wrap;gap:10px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px 10px;">${AU.TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:#ddd;"><input type="checkbox" data-action-trigger-filter="${escH(k)}" ${f[k] ? 'checked' : ''} style="accent-color:#0a84ff;">${escH(AU.TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}</div><div data-action-trigger-filter-warning="${escH(a.id)}" style="display:${any ? 'none' : ''};margin-top:7px;padding:7px 9px;border-radius:7px;background:rgba(255,59,48,0.10);border:1px solid rgba(255,59,48,0.22);color:#ff9d9a;font-size:var(--text-note);">⚠ No trigger types are enabled. This action will never run.</div></div>`; }
+function actionTriggerFiltersHtml(a) { const f = ensureActionTriggerFilters(a); const any = AU.TRIGGER_FILTER_KEYS.some(k => f[k]); return `<div style="margin-top:8px;margin-bottom:8px;border-top:1px solid rgba(255,255,255,0.06);padding-top:8px;"><label style="${AU.labelStyle}">Only for these kinds of detection</label><div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">This action only runs when what started the automation is one of the kinds ticked here.</div><div id="act-trig-filters-${escH(a.id)}" style="display:flex;flex-wrap:wrap;gap:10px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px 10px;">${AU.TRIGGER_FILTER_KEYS.map(k => `<label style="display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:#ddd;"><input type="checkbox" data-action-trigger-filter="${escH(k)}" ${f[k] ? 'checked' : ''} style="accent-color:#0a84ff;">${escH(AU.TRIGGER_FILTER_LABELS[k] || k)}</label>`).join('')}</div><div data-action-trigger-filter-warning="${escH(a.id)}" style="display:${any ? 'none' : ''};margin-top:7px;padding:7px 9px;border-radius:7px;background:rgba(255,59,48,0.10);border:1px solid rgba(255,59,48,0.22);color:#ff9d9a;font-size:var(--text-note);">⚠ None is ticked, so this action never runs.</div></div>`; }
 function alarmSlug(a) { return nameSlug(a?.name || a?.id || 'alarm'); }
 function alarmOptions() { return (AU._alarms || []).map(a => ({ entity_id:a.id, name:a.name || a.id })).sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,undefined,{sensitivity:'base',numeric:true})); }
 function conditionCanTurnOffAction(a) { if (!a) return false; if (['light','siren','camera_view'].includes(a.type)) return true; if (a.type === 'entity') { const domain = String(a.entity_id || '').split('.')[0]; return ['light','siren','switch'].includes(domain); } return false; }
@@ -189,13 +189,13 @@ async function scanAutomationErrors() {
 const ALARM_STATES = [
   ['enabled',            'Armed or Partial'],
   ['armed_all',          'Armed, every zone', 'condition'],
-  ['partial',            'Partial, some zones not armed'],
+  ['partial',            'Partial, some zones off'],
   ['disabled',           'Disarmed'],
   ['arming',             'Arming (leaving delay)'],
   ['pending',            'Pending (entry delay)'],
   ['triggered_armed',    'Triggered'],
-  ['triggered_disarmed', 'Detection while Disarmed'],
-  ['triggered',          'Triggered, or detection while Disarmed'],
+  ['triggered_disarmed', 'Detection while Disarmed, or in a zone that is off'],
+  ['triggered',          'Any detection, whether triggered or not'],
   ['cleared',            'Clear (nothing detected)'],
 ];
 function alarmStateSelect(id, value, kind) {
@@ -660,24 +660,25 @@ function actionTurnOffText(a) {
   return a.off_when_limit_ends && canEndWithLimit(a) ? `${text}, or at once when "Only run" ends` : text;
 }
 function turnOffModeText(a) {
-  const mode = a.clear_mode || 'none';
-  if (mode === 'after_delay') return `Turn OFF after ${a.clear_for || '00:00:00'}`;
-  if (mode === 'source_clears') return `Turn OFF when source clears for ${a.clear_for || '00:00:00'}`;
-  if (mode === 'conditions') return `Turn OFF when selected conditions are met for ${a.clear_for || '00:00:00'}`;
+  const mode = a.clear_mode || 'none', off = a.type === 'siren' ? 'Silence' : 'Turn OFF';
+  if (mode === 'after_delay') return `${off} after ${a.clear_for || '00:00:00'}`;
+  if (mode === 'source_clears') return `${off} when source clears for ${a.clear_for || '00:00:00'}`;
+  if (mode === 'conditions') return `${off} when selected conditions are met for ${a.clear_for || '00:00:00'}`;
   return 'Do not turn off automatically';
 }
-// "Arm 1 alarm and 3 zones"
+// "Arm 1 alarm and turn on 3 zones"
 function armSummary(a) {
   const alarms = (a.alarm_ids || []).length, all = AU.stepView(a).other.includes('switch.overwatch_zone_master'), zones = AU.stepZones(a).length;
-  const what = [alarms && `${alarms} alarm${alarms === 1 ? '' : 's'}`, all ? 'all zones' : zones && `${zones} zone${zones === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || (a.entity_id ? 'alarm' : 'nothing yet');
-  return `${a.service === 'turn_off' || a.service === 'alarm_disarm' ? 'Disarm' : a.service === 'toggle' ? 'Toggle' : 'Arm'} ${what}`;
+  const [arm, turn] = a.service === 'turn_off' || a.service === 'alarm_disarm' ? ['disarm', 'turn off'] : a.service === 'toggle' ? ['toggle', 'toggle'] : ['arm', 'turn on'];
+  const what = [alarms && `${arm} ${alarms} alarm${alarms === 1 ? '' : 's'}`, all ? `${turn} all zones` : zones && `${turn} ${zones} zone${zones === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || (a.entity_id ? `${arm} alarm` : `${arm} nothing yet`);
+  return what.charAt(0).toUpperCase() + what.slice(1);
 }
 // A Notify action's settings (D-053). One made before that has only a target, and sends the words.
 function notifyOptions(a) { return a.phone || { targets: a.target ? [a.target] : [], critical: false, picture: false, buttons: [], minutes: 30 }; }
 function actionSummary(a) {
   if (AU._setEdit) return AU.stepSummary(a);
-  const label = {siren:'selected sirens', light:'selected lights', camera:'selected cameras', camera_view:'selected camera views', arm:'selected arm/disarm targets', entity:'selected entity'}[a.type] || 'selected entities';
-  const verb = a.service === 'turn_off' ? 'Turn OFF' : a.service === 'toggle' ? 'Toggle' : 'Turn ON';
+  const label = {siren:'selected sirens', light:'selected lights', camera:'selected cameras', camera_view:'selected camera views', arm:'selected alarms and zones', entity:'selected entity'}[a.type] || 'selected entities';
+  const verb = a.type === 'siren' ? ({ turn_off: 'Silence', toggle: 'Toggle' }[a.service] || 'Sound') : a.service === 'turn_off' ? 'Turn OFF' : a.service === 'toggle' ? 'Toggle' : 'Turn ON';
   const count = actionEntityCount(a);
   const delay = (a.trigger_for && a.trigger_for !== '00:00:00') ? ` after ${a.trigger_for}` : ' immediately';
   const condition = actionConditionText(a);
@@ -690,7 +691,7 @@ function actionCommonControlsHtml(a) {
   normaliseActionControls(a);
   return `<div style="background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:9px;margin-bottom:10px;">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-      <div><label style="${AU.labelStyle}">${a.type === 'set' ? 'Start' : 'Turn ON'} after automation has been triggered for</label><input id="act-for-${a.id}" type="text" value="${escH(a.trigger_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="${AU.inputStyle}"/></div>
+      <div><label style="${AU.labelStyle}">${a.type === 'set' || a.type === 'arm' || a.type === 'notify' ? 'Start' : a.type === 'siren' ? 'Sound' : 'Turn ON'} after the automation has been triggered for</label><input id="act-for-${a.id}" type="text" value="${escH(a.trigger_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="${AU.inputStyle}"/></div>
       <div><label style="${AU.labelStyle}">Only run</label><select id="act-cond-mode-${a.id}" style="${AU.selectStyle}">
         <option value="always" ${a.condition_mode==='always'?'selected':''}>Always</option>
         <option value="night" ${a.condition_mode==='night'?'selected':''}>Night (sunset to sunrise)</option>
@@ -716,7 +717,7 @@ function actionTurnOffControlsHtml(a) {
   const clearTimed = ['after_delay','source_clears','conditions'].includes(clear);
   return `<div style="background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:9px;margin-top:10px;">
     <div style="display:grid;grid-template-columns:1fr 160px;gap:8px;">
-      <div><label style="${AU.labelStyle}">Turn OFF</label><select id="act-clear-mode-${a.id}" style="${AU.selectStyle}"><option value="none" ${clear==='none'?'selected':''}>Never</option><option value="after_delay" ${clear==='after_delay'?'selected':''}>After fixed time</option><option value="source_clears" ${clear==='source_clears'?'selected':''}>When source clears</option><option value="conditions" ${clear==='conditions'?'selected':''}>When selected conditions are met</option></select></div>
+      <div><label style="${AU.labelStyle}">${a.type === 'siren' ? 'Silence' : 'Turn OFF'}</label><select id="act-clear-mode-${a.id}" style="${AU.selectStyle}"><option value="none" ${clear==='none'?'selected':''}>Never</option><option value="after_delay" ${clear==='after_delay'?'selected':''}>After fixed time</option><option value="source_clears" ${clear==='source_clears'?'selected':''}>When source clears</option><option value="conditions" ${clear==='conditions'?'selected':''}>When selected conditions are met</option></select></div>
       <div id="act-clear-for-wrap-${a.id}" style="display:${clearTimed?'':'none'}"><label style="${AU.labelStyle}">For</label><input id="act-clear-for-${a.id}" type="text" value="${escH(a.clear_for || '00:00:00')}" placeholder="HH:MM:SS" pattern="\\d{2}:\\d{2}:\\d{2}" style="${AU.inputStyle}"/></div>
     </div>
     <label id="act-maintain-wrap-${a.id}" style="display:${clearTimed?'flex':'none'};gap:6px;align-items:center;font-size:var(--text-note);color:#bbb;margin:8px 0 0;"><input id="act-maintain-state-${a.id}" type="checkbox" ${a.maintain_state!==false?'checked':''} style="accent-color:#0a84ff;"> Keep forcing ON during active/cooldown lifecycle</label>
@@ -734,7 +735,7 @@ function addAction(type) {
   const defaults = {
     siren:  {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
     light:  {entity_ids:[],entity_ids_zone:[],entity_ids_other:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},
-    notify: {target:'',message:'HA-Overwatch: Zone triggered.',title:'',phone:{...OW_NotifyOptions.defaults(),buttons:['disarm_zone']}},
+    notify: {target:'',message:'HA-Overwatch: Something was detected.',title:'',phone:{...OW_NotifyOptions.defaults(),buttons:['disarm_zone']}},
     arm:    {alarm_ids:[],entity_ids:[],service:'turn_on',entity_id:''},
     camera: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'snapshot',service_data:{}},
     camera_view: {entity_ids:[],floor_ids:[],group_ids:[],zone_ids:[],service:'turn_on'},

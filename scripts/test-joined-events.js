@@ -161,7 +161,7 @@ Date.now = () => realNow() + shift;
     aside: [{ ...events[0], id: "w1", walk: events[0].key, disarmed: true }, { ...events[1], id: "w2", walk: events[1].key, disarmed: true }], walk: { path: { tracks: [way.tracks[0].slice(0, 3)], two: false }, plan, alarm: 2 },
     pictures: [{ ...pic("m", 61), event: 1 }, { ...pic("w1", 1), event: "w1" }, { ...pic("w2", 16), event: "w2" }] };
   const alarm = buildIncidentEmail(incident);
-  assert.ok(alarm.html.includes("Before the alarm") && alarm.text.includes("Path: Carport and Drive, then Gate, where it was triggered") && alarm.text.includes("Person detected in Carport (Disarmed)"));
+  assert.ok(alarm.html.includes("Before the alarm") && alarm.text.includes("Path: Carport and Drive, then Gate, where it was triggered") && alarm.text.includes("Person detected in Carport (zone off)"));
   assert.ok(alarm.pictures.filter(p => p.media_id !== "m").every(p => alarm.html.split(`cid:${p.cid}`).length === 3) && !/undefined|NaN/.test(alarm.html));
   assert.ok(!/Path|Before the alarm/.test(buildIncidentEmail({ ...incident, walk: null, aside: [] }).html));
   for (const r of [pdf, alarm.report, detectionPdfReport(two)]) assert.strictEqual((await incidentPdf(r)).subarray(0, 5).toString(), "%PDF-");

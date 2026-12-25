@@ -51,7 +51,7 @@ function createWhoChanged(deps) {
   // An alarm switch without a source of its own is following its zones: the last one that changed decided it.
   function followed(zoneSwitches, on) {
     const last = zoneSwitches.map(z => zones.get(z)).filter(z => z && z.on === on && now() - z.at <= ZONES_MS).sort((a, b) => b.at - a.at)[0];
-    return last ? last.source : { by: `because all its zones were ${on ? "armed" : "disarmed"}`, sure: false };
+    return last ? last.source : { by: `because all its zones were turned ${on ? "on" : "off"}`, sure: false };
   }
 
   return { onRun, setUsers, sourceOf, during, followed, current: () => current, noteZone: (entity, on, source) => zones.set(entity, { on, at: now(), source }) };

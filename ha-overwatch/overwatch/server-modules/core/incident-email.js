@@ -83,7 +83,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
 
   const recs = Object.values(incident.alarms);
   const wentOff = recs.filter(r => r.triggered).map(r => r.name);
-  const title = `Alarm Incident Report: ${list(wentOff.length ? wentOff : recs.map(r => r.name))}`;
+  const title = `Alarm Report: ${list(wentOff.length ? wentOff : recs.map(r => r.name))}`;
   // Two cameras may detect at the same second: keep the order in which they were noted.
   const events = incident.events.filter(e => e.of || !["still", "around"].includes(e.kind) || incident.pictures.some(p => p.event === e.id)).map((e, i) => [e, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([e]) => e);
   const detections = events.filter(e => e.kind === "detected");
@@ -92,14 +92,14 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const what = e => `${DETECTED[e.type] || "Something detected"}${e.zone ? ` in ${where(e)}` : ""}`;
   const isDoor = e => ["door", "window"].includes(e.type);
   const lastClear = events.filter(e => e.kind === "cleared").at(-1);
-  const zoneDisarmed = e => `${list(e.zones.map(Z))} ${e.zones.length > 1 ? "were" : "was"} disarmed`;
+  const zoneDisarmed = e => `${list(e.zones.map(Z))} ${e.zones.length > 1 ? "were" : "was"} turned off`;
   const disarms = events.filter(e => e.kind === "disarmed");
   const lastDisarm = disarms.at(-1);
   const started = first?.at || incident.triggeredAt || incident.started;
 
   const summary = [
     test ? "This is a test. Nothing was detected." : `${first ? what(first) : "Alarm triggered"} at ${short(started)}, ${day(started)}.`,
-    test ? "" : part ? "The alarm is still active. A full report follows when it ends."
+    test ? "" : part ? "The alarm is still Triggered. A full report follows when it ends."
       : lastDisarm ? `The alarm was disarmed at ${short(lastDisarm.at)}${lastDisarm.by ? ` ${lastDisarm.by}` : ""}.`
       : lastClear?.why === "zone_disarmed" ? `The alarm ended at ${short(lastClear.at)}, when ${zoneDisarmed(lastClear)}.`
       : `The alarm cleared${lastClear ? ` at ${short(lastClear.at)}` : ""} and was not disarmed.`,
@@ -121,9 +121,9 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
     ["Time", test ? "" : `${clock(started)}, ${date(started)}`],
     ["Alarm status", test ? "" : unique(triggered.map(r => {
       const names = (r.disarmedZones || []).map(Z), shown = names.length > MAX_ZONES ? [...names.slice(0, MAX_ZONES), `${names.length - MAX_ZONES} more`] : names;
-      return `${triggered.length > 1 ? `${r.name}: ` : ""}${names.length ? `Partly armed, with ${list(shown)} disarmed` : "Armed"}`;
+      return `${triggered.length > 1 ? `${r.name}: ` : ""}${names.length ? `Partial, with ${list(shown)} off` : "Armed"}`;
     })).join(". ")],
-    [part ? "Active for" : "Duration", incident.triggeredAt && !test ? duration((incident.endedAt || incident.asOf || incident.triggeredAt) - incident.triggeredAt) : ""],
+    [part ? "Triggered for" : "Duration", incident.triggeredAt && !test ? duration((incident.endedAt || incident.asOf || incident.triggeredAt) - incident.triggeredAt) : ""],
     ["Sirens", [sirensSeen.length ? `${list(sirensSeen)} sounded` : "", sirensSet.length ? `${list(sirensSet)} activated, not confirmed` : "",
       ...Object.entries(quiet).map(([why, names]) => `${list(names)} not sounded: ${why}`)].filter(Boolean).join(". ")],
   ].filter(([, v]) => v);

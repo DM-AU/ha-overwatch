@@ -1,6 +1,6 @@
 # Definitions
 
-What each word means in HA Overwatch: in the app, its messages and its documentation. The owner approved these on 2026-12-25 (D-099). The app is moving to them in steps, so some screens can still show a word from the "Replaces" column.
+What each word means in HA Overwatch: in the app, its messages and its documentation. The owner approved these on 2026-12-25 (D-099).
 
 - Only alarms are Armed or Disarmed. Zones are On or Off.
 - An alarm is **triggered**. It is never "set off" and never "goes off", because that reads like switching it off.

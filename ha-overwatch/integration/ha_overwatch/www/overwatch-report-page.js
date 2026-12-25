@@ -19,7 +19,7 @@ class OverwatchReportPage extends HTMLElement {
         [role=status] { margin-top: 20px; min-height: 24px; }
       </style>
       <main>
-        <h1>Incident report</h1>
+        <h1>Alarm report</h1>
         <p>The full report from HA Overwatch, with every picture.</p>
         <button type="button">Download the PDF</button>
         <div role="status"></div>

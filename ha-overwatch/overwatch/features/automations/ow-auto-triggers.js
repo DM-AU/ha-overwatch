@@ -50,15 +50,15 @@ function triggerCard(t) {
         ${zoneGroupSelector(t, `trig-zg-${t.id}`)}
       </div>
       <div>
-        <label style="${AU.labelStyle}">${isArm?'State changes to':'Event'}</label>
+        <label style="${AU.labelStyle}">${isArm?'Turned':'Becomes'}</label>
         ${isArm ? `
           <select id="trig-armstate-${t.id}" style="${AU.selectStyle}">
-            <option value="armed"    ${t.state==='armed'   ?'selected':''}>Armed</option>
-            <option value="disarmed" ${t.state==='disarmed'?'selected':''}>Disarmed</option>
+            <option value="armed"    ${t.state==='armed'   ?'selected':''}>On</option>
+            <option value="disarmed" ${t.state==='disarmed'?'selected':''}>Off</option>
           </select>` : `
           <select id="trig-event-${t.id}" style="${AU.selectStyle}">
-            <option value="triggered" ${t.event==='triggered'?'selected':''}>Sensor triggered (active)</option>
-            <option value="cleared"   ${t.event==='cleared'  ?'selected':''}>Sensor cleared (inactive)</option>
+            <option value="triggered" ${t.event==='triggered'?'selected':''}>Detecting</option>
+            <option value="cleared"   ${t.event==='cleared'  ?'selected':''}>Clear</option>
           </select>`}
       </div>
       ${forField}`;
@@ -78,8 +78,8 @@ function triggerCard(t) {
       <div>
         <label style="${AU.labelStyle}">State</label>
         <select id="trig-${isDoor?'door':'sensor'}state-${t.id}" style="${AU.selectStyle}">
-          <option value="on"  ${t.state==='on' ?'selected':''}>Triggered / Open / Active</option>
-          <option value="off" ${t.state==='off'?'selected':''}>Clear / Closed / Inactive</option>
+          <option value="on"  ${t.state==='on' ?'selected':''}>Detecting / Open</option>
+          <option value="off" ${t.state==='off'?'selected':''}>Clear / Closed</option>
         </select>
       </div>
       ${forField}`;
@@ -137,7 +137,7 @@ function triggerCard(t) {
       ${forField}`;
   }
 
-  const labels={zone:'Zone Event',zone_arm:'Zone Arm/Disarm',sensor:'Sensor',door:'Door / Window',person:'Person',device:'Device Tracker',entity:'Entity State',alarm:'Alarm'};
+  const labels={zone:'Zone Event',zone_arm:'Zone turned on or off',sensor:'Sensor',door:'Door / Window',person:'Person',device:'Device Tracker',entity:'Entity State',alarm:'Alarm'};
   return AU.stepCard(t.id, labels[t.type]||t.type, inner, 'trigger');
 }
 
@@ -361,12 +361,12 @@ function wireSensorHierarchicalSelector(t, id) {
 function stateBadge(triggered, armed, size='normal', context='auto') {
   const fs = size === 'small' ? '9' : '10';
   const badge = (label, bg, color) => `<span style="font-size:${fs}px;padding:1px 4px;border-radius:3px;background:${bg};color:${color};">${label}</span>`;
-  if (context === 'event') return triggered ? badge('triggered','rgba(255,59,48,0.2)','#ff6b6b') : badge('clear','rgba(52,199,89,0.13)','#34c759');
-  if (context === 'arm') return armed === true ? badge('armed','rgba(255,59,48,0.20)','#ff6b6b') : badge('disarmed','rgba(52,199,89,0.13)','#34c759');
+  if (context === 'event') return triggered ? badge('detecting','rgba(255,59,48,0.2)','#ff6b6b') : badge('clear','rgba(52,199,89,0.13)','#34c759');
+  if (context === 'arm') return armed === true ? badge('on','rgba(31,111,181,0.35)','#7cc0ff') : badge('off','rgba(255,255,255,0.10)','#c3c7cc');
   const parts=[];
-  if (triggered) parts.push(badge('triggered','rgba(255,59,48,0.2)','#ff6b6b'));
-  else if (armed===true) parts.push(badge('armed','rgba(255,59,48,0.20)','#ff6b6b'));
-  else if (armed===false) parts.push(badge('disarmed','rgba(52,199,89,0.13)','#34c759'));
+  if (triggered) parts.push(badge('detecting','rgba(255,59,48,0.2)','#ff6b6b'));
+  else if (armed===true) parts.push(badge('on','rgba(31,111,181,0.35)','#7cc0ff'));
+  else if (armed===false) parts.push(badge('off','rgba(255,255,255,0.10)','#c3c7cc'));
   return parts.join('');
 }
 function entityStateBadge(entityId, state, size='small') {
@@ -376,7 +376,12 @@ function entityStateBadge(entityId, state, size='small') {
   const fs = size === 'small' ? '9' : '10';
   const badge = (label, bg, color) => `<span style="font-size:${fs}px;padding:1px 4px;border-radius:3px;background:${bg};color:${color};flex-shrink:0;">${label}</span>`;
   if (domain === 'person' || domain === 'device_tracker') return String(state) === 'home' ? badge('Home','rgba(52,199,89,0.13)','#34c759') : badge('Away','rgba(255,59,48,0.20)','#ff6b6b');
-  if (['light','switch','siren','fan','media_player','input_boolean','binary_sensor'].includes(domain)) return String(state) === 'on' ? badge('ON','rgba(255,214,10,0.20)','#ffd60a') : badge('OFF','rgba(255,59,48,0.20)','#ff6b6b');
+  if (String(state) === 'unavailable') return badge('Fault','rgba(255,149,0,0.20)','#ff9f0a');
+  if (['light','switch','siren','fan','media_player','input_boolean','binary_sensor'].includes(domain)) {
+    const type = AU.haStates()[entityId]?.attributes?.device_class;
+    const [on, off] = owStatusWords(AU.haStates()[entityId]) || (domain === 'siren' ? ['Sounding', 'Silent'] : domain !== 'binary_sensor' ? ['On', 'Off'] : ['door', 'garage_door', 'opening', 'window'].includes(type) ? ['Open', 'Closed'] : ['Detecting', 'Clear']);
+    return String(state) === 'on' ? badge(on, 'rgba(255,214,10,0.20)', '#ffd60a') : badge(off, 'rgba(255,255,255,0.10)', '#c3c7cc');
+  }
   return badge(String(state), 'rgba(255,255,255,0.05)', '#777');
 }
 })();
