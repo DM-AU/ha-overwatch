@@ -115,6 +115,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Ticking "Last triggered" on that card fades it out, clears it on every other card and Overwatch dashboard, and it comes back at the next trigger; before Home Assistant is restarted after the update that added it, it asks for the restart
 - [ ] On that card the plus buttons, the infinity button (stay Disarmed with no timer) and Stop are on one line, also on a phone
 - [ ] An alarm with Animal set to Report: an animal notifies the chosen phones once, with a picture, in an Armed and in a Disarmed zone; the alarm does not show as Triggered and no siren sounds; the email comes once nothing has been seen for the chosen minutes
+- [ ] With an alarm Disarmed and one of its zones Armed by hand, a person there is reported when Person is Alarm while Armed and Report while Disarmed; the alarm does not go off
 - [ ] That email, and "Send a test report" there, has a PDF attached that opens and shows the detections with their pictures; its name has the time and the alarm, and the subject names the alarm
 - [ ] In a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only

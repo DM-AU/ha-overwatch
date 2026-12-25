@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.23] - 2026-12-25
+### Fixed
+- A detection could be missed without a word when its zone was Armed but its alarm was Disarmed. What is set to Alarm while Armed could not set the alarm off, and "Report" while Disarmed did not count because the zone was Armed. It is now reported (D-096). When another alarm goes off for the same detection and already tells the same people, there is no report as well.
+
 ## [0.05.37.22] - 2026-12-25
 ### Fixed
 - "Joined reports" kept asking about stairs. Several sensors going on within seconds counted as several times, and it went on asking after the stairs were known. One walk now counts once, it takes five walks on three different days before it asks, and one yes is enough for two floors. Answers already given are kept.

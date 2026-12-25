@@ -22,13 +22,15 @@ const targets = x => [...new Set(strings(x).filter(t => /^notify\.[a-z0-9_]+$/.t
  * { armed: [types reported while the zone is Armed], disarmed: [types while it is Disarmed], phones, emails: [notify targets],
  *   gap_min, night: only at night, entity and entity_state: only while it is on or off,
  *   people: [person entities], people_state: "home" or "away", people_match: "any" or "all" }
- * A type that sets the alarm off while Armed is not reported then as well. */
+ * A type that sets the alarm off while Armed is not reported then as well. While the alarm itself is Disarmed it cannot, so
+ * then its choice for Disarmed counts in an Armed zone too: those types are alarm_off (D-096). */
 function cleanDetectionReports(alarm) {
   const r = alarm.detection_reports || {}, alarms = alarm.trigger_filters || alarm.filters || {}, gap = Math.round(Number(r.gap_min));
   const setsOff = t => (t === "sound" ? alarms.sound === true : !["false", "0", "off", "no"].includes(String(alarms[t]).toLowerCase()));
   return {
     armed: TYPES.filter(t => strings(r.armed).includes(t) && !setsOff(t)),
     disarmed: TYPES.filter(t => strings(r.disarmed).includes(t)),
+    alarm_off: TYPES.filter(t => strings(r.disarmed).includes(t) && setsOff(t)),
     phones: targets(r.phones), emails: targets(r.emails),
     gap_min: gap >= 1 && gap <= 60 ? gap : 5,
     night: r.night === true,
@@ -36,6 +38,22 @@ function cleanDetectionReports(alarm) {
     people: strings(r.people).filter(id => id.startsWith("person.")),
     people_state: r.people_state === "home" ? "home" : "away", people_match: r.people_match === "all" ? "all" : "any",
   };
+}
+
+// Whether a detection is to be reported: true, false, or null while it is not known if the alarm is on. zoneArmed: true or
+// false; alarmOn: true, false or null (not known); alarmed(): another alarm goes off for it and tells the same people.
+function isReported(set, type, zoneArmed, alarmOn, alarmed = () => false) {
+  if (!zoneArmed) return set.disarmed.includes(type);
+  if (set.armed.includes(type)) return true;
+  if (!set.alarm_off.includes(type) || alarmOn === true) return false;
+  return alarmOn === null ? null : !alarmed();
+}
+// Whether an alarm goes off (or is Pending) for this sensor and tells everyone who would get the report.
+// rows: what S.alarmWatchers gets.
+function alarmTellsAll(rows, entity, set) {
+  const told = new Set(rows.filter(r => r.on && r.phase && r.hits.some(z => z.matches.some(m => m.entity_id === entity)))
+    .flatMap(({ alarm }) => [...strings(alarm.alert?.targets), ...(alarm.report?.enabled === true ? strings(alarm.report.targets) : [])]));
+  return [...set.phones, ...set.emails].every(t => told.has(t));
 }
 
 // Whether every limit that is set holds now. One that Home Assistant cannot tell, such as an unavailable toggle, does not.
@@ -212,4 +230,4 @@ function together(messages) {
   return [...out.values()];
 }
 
-module.exports = { cleanDetectionReports, limitsHold, createDetectionVisits, listNames, TYPES, PART_MS };
+module.exports = { cleanDetectionReports, isReported, alarmTellsAll, limitsHold, createDetectionVisits, listNames, TYPES, PART_MS };
