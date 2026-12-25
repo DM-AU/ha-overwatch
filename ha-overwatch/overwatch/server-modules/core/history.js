@@ -1,0 +1,233 @@
+/* HA Overwatch server: the history of alarms and reports (D-092): every alarm that was Triggered, every detection report and
+ * daily report, and what was sent to whom. Part of the server, loaded by server.js after incident-reports.js. Names shared
+ * with other parts are on S (see README.md in this folder).
+ *
+ * incident-reports.js, detection-reports.js, device-changes.js and notify-send.js tell it what happens. It keeps their own
+ * records (history-store.js), so an old report is drawn by the same code as the email, and can be sent again. An alarm that does
+ * not report is recorded too, without pictures. Pictures and PDFs are not copied: they are deleted when their time is up. */
+const fs = require("fs");
+const path = require("path");
+const S = require("./shared");
+const { createHistoryStore } = require("./history-store");
+const { buildIncidentEmail, incidentHeadline, plain } = require("./incident-email");
+const { headline, detectionPdfReport } = require("./detection-email");
+
+const store = createHistoryStore({ dir: path.join(S.DATA_DIR, "config", "history") });
+const PAGE = 60;
+const MISSED_MS = 30 * 86400000;    // a report that was not sent is news for this long
+const ALERT_AFTER_MS = 60000;      // an alert that was slow to go out still belongs to an alarm that ended this recently
+const TYPES = { ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".pdf": "application/pdf" };
+
+S.historyOpenIncidents = noteOpenIncidents;
+S.historyIncident = noteIncident;
+S.historyVisits = noteVisits;
+S.historyDetectionReport = noteDetectionReport;
+S.historyDaily = noteDaily;
+S.historyAlarmAlert = noteAlarmAlert;
+S.historySent = noteSent;
+S.historyPdf = (id, file) => { if (store.get(id)) store.put(id, { pdf: file }); };
+S.historyList = list;
+S.historyEntry = entry;
+S.historyFile = fileOf;
+S.historySendAgain = sendAgain;
+
+// The history must never stop an alarm or a report.
+const safely = fn => { try { return fn(); } catch (e) { console.error("[HA-Overwatch] The history could not be kept:", e); return null; } };
+
+/* ── Alarms ── */
+const incidentId = (incident, quiet) => `alarm-${incident.id}${quiet ? "-q" : ""}`;   // quiet: of alarms that do not report
+const triggeredIds = incident => Object.entries(incident.alarms).filter(([, r]) => r.triggered).map(([id]) => id);
+const incidentFields = incident => ({ kind: "alarm", at: incident.triggeredAt, ...incidentHeadline(incident), alarm_ids: triggeredIds(incident) });
+const noted = new Map();   // entry id -> what was noted while it goes on
+function noteOpenIncidents(incidents, quiet = false) {
+  safely(() => {
+    for (const incident of incidents) {
+      if (!incident.triggeredAt) continue;
+      const id = incidentId(incident, quiet), key = triggeredIds(incident).join();
+      if (noted.get(id) === key) continue;
+      noted.set(id, key);
+      store.put(id, { ...incidentFields(incident), ongoing: true, ended: null, ...(quiet && { reason: "off" }) });
+    }
+  });
+}
+// part: a report while the alarm goes on. targets: who gets the report.
+function noteIncident(incident, { part = false, quiet = false, targets = [] } = {}) {
+  safely(() => {
+    const id = incidentId(incident, quiet);
+    const { held, due, detecting, cameraAt, keptAt, ...rest } = incident;
+    if (!part) noted.delete(id);
+    store.put(id, { ...incidentFields(incident), ongoing: part, ended: part ? null : incident.endedAt, reason: quiet ? "off" : targets.length ? "" : "nobody", pdf: null }, { type: "incident", incident: rest });
+    for (const target of targets) noteSent(id, { target, channel: "report", part, state: "waiting" });
+  });
+}
+// results: [{ target, ok, error }], of an instant alert about these alarms.
+function noteAlarmAlert(alarmIds, results) {
+  safely(() => {
+    const { entries } = store.find({ limit: 10, after: Date.now() - 8 * 86400000, fits: e => e.kind === "alarm" && e.alarm_ids?.some(id => alarmIds.includes(id)) && (e.ended ? Date.now() - e.ended < ALERT_AFTER_MS : isGoing(e)) });
+    for (const e of entries) noteAlert(e.id, results);
+  });
+}
+const noteAlert = (id, results) => { for (const r of results) noteSent(id, { target: r.target, channel: "alert", state: r.ok ? "sent" : "failed", error: r.error }); };
+
+/* ── Detection reports ── */
+const reportId = visit => `seen-${visit.id}`;
+const visitFields = v => ({ kind: "seen", at: v.started, title: headline(v.events), what: `Reported by ${v.name}, not an alarm` });
+const hasPictures = d => Object.values(d?.report?.pictures || {}).some(p => p.length);
+function putReport(report, fields) {
+  const id = reportId(report), before = store.detail(id);
+  // Two people's visits are one entry. The one that was emailed has the pictures.
+  const less = before && (hasPictures(before) && !hasPictures({ report }) || before.report.events.length > report.events.length);
+  store.put(id, less ? fields : { ...visitFields(report), ...fields }, less ? null : { type: "detection", report });
+}
+const asReport = v => ({ id: v.id, name: v.name, events: v.events, started: v.started, ended: v.lastSeen, part: false, pictures: {}, notes: null });
+// open: visits going on, over: those that just ended, alerts: phone messages by visit id, sent through `sending`.
+function noteVisits(open, over) {
+  safely(() => {
+    for (const v of over) { noted.delete(reportId(v)); putReport(asReport(v), { ongoing: open.some(o => o.id === v.id), ended: v.lastSeen }); }
+    for (const v of open) {
+      if (noted.get(reportId(v)) >= v.events.length) continue;
+      noted.set(reportId(v), v.events.length);
+      putReport({ ...asReport(v), ended: null, part: true }, { ongoing: true, ended: null });
+    }
+  });
+}
+function noteDetectionReport(report, targets) {
+  safely(() => {
+    putReport(report, report.part ? {} : { ended: report.ended });
+    for (const target of targets) noteSent(reportId(report), { target, channel: "report", part: report.part, state: "waiting" });
+  });
+}
+
+/* ── The daily report ── */
+// day: "2026-12-25". error: why it could not be sent.
+function noteDaily({ day, target, what, text, error = "" }) {
+  safely(() => {
+    const id = `daily-${Date.parse(day)}`;
+    store.put(id, { kind: "daily", at: Date.now(), ended: Date.now(), title: "Daily report", what }, { type: "daily", text });
+    noteSent(id, { target, channel: "report", state: error ? "trying" : "sent", error });
+  });
+}
+
+/* ── What was sent ── */
+// "Alex's iPhone" for notify.mobile_app_alex_s_iphone, or the name of a notify entity.
+function targetName(target) {
+  const named = S.serverHaStates[target]?.attributes?.friendly_name;
+  if (named) return named;
+  const words = target.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+/* sent: { target, channel: "report" (by email) or "alert" (at once, to a phone), part: the first part of a report,
+ *         state: "waiting" | "sent" | "trying" (failed, tried again at `next`) | "failed", error, next } */
+function noteSent(id, sent) {
+  safely(() => {
+    const e = store.get(id);
+    if (!e) return;
+    const same = s => s.target === sent.target && s.channel === sent.channel && !!s.part === !!sent.part;
+    const old = e.sent.find(same);
+    if (old?.state === "sent" && sent.state === "sent" && sent.channel === "alert") return;   // an update of the same alert
+    const next = { ...sent, name: targetName(sent.target), phone: sent.target.startsWith("notify.mobile_app_"), at: Date.now(), error: sent.error || "" };
+    store.put(id, { sent: old ? e.sent.map(s => (s === old ? next : s)) : [...e.sent, next] });
+  });
+}
+const missed = s => s.state === "failed" || s.state === "trying";
+
+/* ── For the page ── */
+const liveOf = e => (e.kind === "alarm" ? S.openIncident(...incidentKey(e.id)) : e.kind === "seen" ? S.openDetectionReport(e.id.slice(5)) : null);
+const incidentKey = id => { const [, ms, quiet] = id.split("-"); return [ms, !!quiet]; };
+const isGoing = e => !!e.ongoing && !!liveOf(e);
+const shown = e => ({ id: e.id, kind: e.kind, at: e.at, ended: e.ended || null, ongoing: isGoing(e), title: e.title, what: e.what, reason: e.reason || "", missed: e.sent.some(missed), sent: e.sent });
+
+function list({ kind = "", before = Infinity } = {}) {
+  const fits = { alarm: e => e.kind === "alarm", seen: e => e.kind === "seen", daily: e => e.kind === "daily", missed: e => e.sent.some(missed) }[kind], after = Date.now() - MISSED_MS;
+  const { entries, more } = store.find({ fits, before, limit: PAGE, ...(kind === "missed" && { after }) });
+  const { keep_days, history_months } = S.incidentSettings();
+  return { entries: entries.map(shown), more, missed: store.find({ after, fits: e => e.sent.some(missed), limit: 99 }).entries.length, keep_days, history_months };
+}
+
+function detailOf(e) {
+  const live = isGoing(e) && liveOf(e);
+  if (live) return e.kind === "alarm" ? { type: "incident", incident: live } : { type: "detection", report: live };
+  return store.detail(e.id);
+}
+const picturesOf = d => (d?.type === "incident" ? d.incident.pictures : d?.type === "detection" ? Object.values(d.report.pictures || {}).flat() : []);
+const there = file => !!file && fs.existsSync(file);
+function pdfOf(e) {
+  const files = e.pdf ? [e.pdf] : e.kind === "alarm" && !e.id.endsWith("-q") ? ["report", "report-so-far"].map(n => S.mediaPath(`incidents/${incidentKey(e.id)[0]}/${n}.pdf`)) : [];
+  return files.find(there) || null;
+}
+const recipients = e => [...new Set(e.sent.filter(s => s.channel === "report").map(s => s.target))];
+const without = files => p => !files.has(p.file);
+const canSend = (e, d, gone) => ["alarm", "seen"].includes(e.kind) && !!d && !isGoing(e) && !gone && recipients(e).length > 0;
+
+// Everything about one entry, in words and pictures. null: there is none.
+async function entry(id) {
+  const e = store.get(id);
+  if (!e) return null;
+  const d = detailOf(e), options = await S.mailOptions().catch(() => ({}));
+  const all = picturesOf(d), missing = new Set(all.map(p => p.file).filter(f => !there(f))), gone = all.length > 0 && missing.size >= new Set(all.map(p => p.file)).size;
+  let report = { summary: "", facts: [], rows: [], pictures: [], open: "" };
+  if (d?.type === "incident") {
+    const incident = { ...d.incident, pictures: d.incident.pictures.filter(without(missing)) };
+    const r = buildIncidentEmail(incident, { ...options, part: isGoing(e), pdf: "plain" }).report;
+    report = { ...r, pictures: [...(r.main ? [r.main] : []), ...r.rows.flatMap(x => x.pictures).filter(p => p.file !== r.main?.file)] };
+  } else if (d?.type === "detection") {
+    const r = detectionPdfReport({ ...d.report, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(missing))])), notes: gone ? null : d.report.notes }, options);
+    report = { ...r, pictures: r.rows.flatMap(x => x.pictures) };
+  }
+  return {
+    ...shown(e), text: d?.text || "", summary: plain(report.summary), open: report.open || "",
+    facts: report.facts.map(([k, v]) => [k, plain(v)]),
+    rows: report.rows.map(r => ({ time: r.time, text: plain(r.head), devices: r.devices || "" })),
+    pictures: report.pictures.map(p => ({ file: path.basename(p.file), caption: p.caption })),
+    gone, pdf: !!pdfOf(e), detail: !!d, can_send: canSend(e, d, gone), keep_days: S.incidentSettings().keep_days,
+  };
+}
+
+// A picture of an entry, by its file name, or its "pdf": { file, type }, or null. Only what the entry itself names.
+function fileOf(id, name) {
+  const e = store.get(id);
+  if (!e) return null;
+  const file = name === "pdf" ? pdfOf(e) : picturesOf(detailOf(e)).find(p => p.file && path.basename(p.file) === name)?.file;
+  const type = TYPES[path.extname(file || "").toLowerCase()], inside = path.relative(S.mediaPath(""), file || "/");
+  return type && !inside.startsWith("..") && !path.isAbsolute(inside) && there(file) ? { file, type } : null;
+}
+
+// To those who did not get it, or to everyone when all did.
+function sendAgain(id) {
+  const e = store.get(id), d = e && store.detail(id);
+  const all = picturesOf(d), left = all.filter(p => there(p.file));
+  if (!e || !canSend(e, d, all.length > 0 && !left.length)) throw Object.assign(new Error("This report cannot be sent again"), { status: 400 });
+  const late = e.sent.filter(s => s.channel === "report" && !s.part && missed(s)).map(s => s.target), targets = late.length ? late : recipients(e);
+  for (const target of targets) noteSent(id, { target, channel: "report", state: "waiting" });
+  const files = new Set(all.map(p => p.file).filter(f => !there(f)));
+  if (d.type === "incident") S.queueIncidentReport({ ...d.incident, pictures: d.incident.pictures.filter(without(files)) }, targets);
+  else S.queueDetectionReport({ ...d.report, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(files))])) }, targets);
+  return { targets: targets.map(targetName) };
+}
+
+/* ── Old entries, and what was there before the history ── */
+function forgetOld() {
+  const first = new Date();
+  first.setUTCMonth(first.getUTCMonth() - S.incidentSettings().history_months);
+  safely(() => store.forgetBefore(first.getTime()));
+}
+S.historyForgetOld = forgetOld;
+
+// Once: the PDFs of reports from before 0.05.37.16 that are still in the media folder. Nothing else is known of them.
+function addOldReports() {
+  if (store.exists()) return;
+  const old = { ended: null, reason: "old" }, files = dir => { try { return fs.readdirSync(S.mediaPath(dir)); } catch { return []; } };
+  for (const id of files("incidents").filter(n => /^\d{13}$/.test(n))) {
+    const pdf = ["report.pdf", "report-so-far.pdf"].map(n => S.mediaPath(`incidents/${id}/${n}`)).find(there);
+    if (pdf) store.put(`alarm-${id}`, { ...old, kind: "alarm", at: Number(id), title: "Alarm", what: "From before the history was kept", alarm_ids: [], pdf });
+  }
+  for (const day of files("detections")) for (const n of files(`detections/${day}`).filter(n => /^report-[a-z0-9]+\.pdf$/.test(n))) {
+    const pdf = S.mediaPath(`detections/${day}/${n}`), at = Math.round(fs.statSync(pdf).mtimeMs);
+    store.put(`seen-${at}-${n.slice(7, -4)}`, { ...old, kind: "seen", at, title: "Detection report", what: "From before the history was kept", pdf });
+  }
+}
+if (!process.env.OW_NO_TIMERS) {
+  safely(addOldReports);
+  setTimeout(forgetOld, 90000).unref?.();
+  setInterval(forgetOld, 12 * 3600000).unref?.();
+}

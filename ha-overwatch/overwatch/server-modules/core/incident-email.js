@@ -51,6 +51,15 @@ function alarmTitle(names) {
   return `${list(names)} alarms`;
 }
 
+// For a list: { title: "Night alarm", what: "Person detected in Back Yard" }.
+function incidentHeadline(incident) {
+  const first = incident.events.filter(e => e.kind === "detected").sort((a, b) => a.at - b.at)[0];
+  return {
+    title: alarmTitle(Object.values(incident.alarms).filter(r => r.triggered).map(r => r.name)),
+    what: first ? `${DETECTED[first.type] || "Something detected"}${first.zone ? ` in ${first.zone}` : ""}` : "",
+  };
+}
+
 /* incident: as recorded, with `by` text on armed and disarmed events, and open: [names of doors still open]
  * options: { part, test, timeZone, locale }
  * pdf: "attached", "link" (with `link`, its address), "no_link" (too big, and no address for it yet), "test_no_link" (attached, but there is no link to try), "failed", "test" (attached,
@@ -289,4 +298,4 @@ ${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture
   return { subject, text, html, pictures: shown, report };
 }
 
-module.exports = { Z, buildIncidentEmail, plain, perLine, TONES, ZONE };
+module.exports = { Z, buildIncidentEmail, incidentHeadline, plain, perLine, TONES, ZONE };

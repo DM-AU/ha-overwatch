@@ -52,6 +52,8 @@
 | `device-changes.js` | Devices that joined or left zones after HA registry changes, the optional HA notification and the Daily Report (D-035, D-067) |
 | `camera-merges.js` | One camera from several integrations (D-091): finding them, merging, changing, separating |
 | `device-inbox.js` | Devices to sort out: what waits to be added or ghosted, moved or is gone, and doing what is chosen (D-069) |
+| `history.js` | The history of alarms and reports: what goes in, one entry for the page, sending a report again (D-092) |
+| `history-store.js` | The files of the history, by month. Knows nothing of alarms |
 | `device-email.js` | The Daily Report as HTML. No I/O |
 
 The `/ow/*` routes themselves are in `../routes/`.

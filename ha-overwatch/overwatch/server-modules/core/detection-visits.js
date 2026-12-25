@@ -53,6 +53,7 @@ function limitsHold(settings, states) {
  * Returns what to do now:
  *   alerts: [{ targets, name, tag, quiet, events }]   events: the newest first; quiet: only update what the phone shows
  *   emails: [{ targets, id, name, events, started, ended, part }]   part: it is still going
+ *   over: the visits that ended, by email or by phone
  *   pictures: [{ key, entity, zoneId }]   key: the event's, so an email finds them */
 function createDetectionVisits(deps) {
   const now = deps.now || Date.now;
@@ -63,7 +64,7 @@ function createDetectionVisits(deps) {
 
   function update(alarms) {
     const t = now(), before = JSON.stringify([visits, [...on]]);
-    const alerts = [], emails = [], pictures = new Map();
+    const alerts = [], emails = [], over = [], pictures = new Map();
     const alarmOf = v => alarms.find(a => a.id === v.alarm);
     visits = visits.filter(v => alarmOf(v)?.[v.kind].includes(v.target));   // turned off meanwhile
 
@@ -81,7 +82,7 @@ function createDetectionVisits(deps) {
 
     const isOver = v => t - v.lastSeen >= alarmOf(v).gapMs;
     const finish = (v, part) => { if (v.kind === "emails") emails.push({ ...v, part, ended: part ? null : v.lastSeen }); };
-    for (const v of visits) if (isOver(v)) finish(v, false);
+    for (const v of visits) if (isOver(v)) { over.push(v); finish(v, false); }
     visits = visits.filter(v => !isOver(v));
 
     for (const a of alarms) {
@@ -118,7 +119,7 @@ function createDetectionVisits(deps) {
       if (!v.part && t - v.started >= PART_MS) { v.part = true; finish(v, true); }
     }
     if (JSON.stringify([visits, [...on]]) !== before) deps.save({ visits, on: [...on], lastId });
-    return JSON.parse(JSON.stringify({ alerts: together(alerts), emails: together(emails.map(({ target, ...v }) => ({ targets: [target], ...v }))), pictures: [...pictures.values()].map(({ key, entity, zoneId }) => ({ key, entity, zoneId })) }));
+    return JSON.parse(JSON.stringify({ alerts: together(alerts), emails: together(emails.map(({ target, ...v }) => ({ targets: [target], ...v }))), over, pictures: [...pictures.values()].map(({ key, entity, zoneId }) => ({ key, entity, zoneId })) }));
   }
 
   return { update, open: () => visits };

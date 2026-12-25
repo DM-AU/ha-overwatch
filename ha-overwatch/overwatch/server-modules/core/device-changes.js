@@ -412,7 +412,10 @@ async function sendDeviceChangesEmail({ test = false } = {}) {
   const fill = tpl => renderDeviceChangesTemplate(tpl, changes, date, unavailable, report);
   const message = { subject: (test ? "[Test] " : "") + fill(settings.email_subject), text: fill(settings.email_body) };
   if (S.isEmailTarget(settings.email_service)) message.html = buildDeviceEmail({ ...report, ...await _links(), test, now, timeZone, locale });
-  await S.sendHaMessage(settings.email_service, message);
+  const note = error => { if (!test) S.historyDaily({ day: date, target: settings.email_service, text: message.text, error, what: `${changes.length} changed, ${unavailable.length} unavailable, ${actions.length} to sort out` }); };
+  try { await S.sendHaMessage(settings.email_service, message); }
+  catch (e) { note(e.message); throw e; }
+  note("");
   if (!test) {
     const fresh = loadDeviceChanges();
     fresh.last_email_seq = Math.max(fresh.last_email_seq, 0, ...changes.map(c => c.seq));

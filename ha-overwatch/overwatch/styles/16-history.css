@@ -1,0 +1,62 @@
+/* The History page (features/history/). Its buttons are .inbox-btn, in 13-device-inbox.css. */
+#historyPage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; display: flex; flex-direction: column; box-sizing: border-box; padding: 20px 24px; background: #0f1113; color: #fff; }
+#historyPage h2 { margin: 0; font-size: var(--text-title); }
+#historyPage h3 { margin: 18px 0 8px; font-size: var(--text-small); font-weight: 600; color: #c4c8cc; }
+#historyPage p { margin: 0 0 10px; font-size: var(--text-small); line-height: 1.4; color: #c4c8cc; overflow-wrap: break-word; }
+#historyPage button:focus-visible, #historyPage a:focus-visible, #historyPage select:focus-visible { outline: 3px solid #ffcc00; outline-offset: 2px; }
+#historyPage a.inbox-btn { display: inline-flex; align-items: center; text-decoration: none; }
+#historyPage .inbox-btn:disabled { opacity: 0.6; cursor: default; }
+.hist-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.hist-head h2 { flex: 1; }
+.hist-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.hist-list, .hist-entry { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.hist-list { padding: 4px; }
+.hist-entry { padding: 20px; border: 1px solid #2c3034; border-radius: 14px; background: #17191b; }
+.hist-chips, .hist-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.hist-chip { min-height: 44px; padding: 0 14px; border: 1px solid #4a4e53; border-radius: 22px; background: #1c1e20; color: #fff; font: inherit; font-size: var(--text-small); cursor: pointer; }
+.hist-chip[aria-pressed=true] { border-color: #8fc1ea; background: #17344b; }
+.hist-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; margin-bottom: 8px; padding: 10px 12px; box-sizing: border-box; border: 1px solid transparent; border-radius: 12px; background: #212427; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.hist-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; background: #2a2d30; color: #d5d8db; }
+.hist-icon.alarm { background: #4a1b1d; color: #ff9a96; }
+.hist-icon.seen { background: #17344b; color: #9fd0f7; }
+.hist-words { flex: 1; min-width: 0; }
+.hist-words > span { display: block; font-size: var(--text-small); line-height: 1.4; color: #c4c8cc; overflow-wrap: break-word; }
+.hist-words > .hist-title { display: flex; justify-content: space-between; gap: 10px; }
+.hist-title b { min-width: 0; font-size: var(--text-main); line-height: 1.3; color: #fff; }
+.hist-title span { flex: none; }
+#historyPage .hist-good { color: #7fd694; }
+#historyPage .hist-bad { color: #ffcc00; }
+.hist-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.hist-top p { margin: 2px 0 0 !important; }
+#historyPage .hist-summary { font-size: var(--text-main); color: #fff; }
+#historyPage .hist-note { padding: 12px 14px; border-radius: 9px; background: #212427; }
+.hist-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.hist-pictures figure { margin: 0; min-width: 0; }
+.hist-pictures figure.large { grid-column: 1 / -1; }
+.hist-pictures button { display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; background: #26292c; cursor: zoom-in; }
+.hist-pictures .large button { cursor: zoom-out; }
+.hist-pictures img { display: block; width: 100%; min-height: 60px; border-radius: 8px; }
+.hist-pictures figcaption { margin-top: 5px; font-size: var(--text-note); line-height: 1.4; color: #c4c8cc; }
+.hist-facts { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 6px 12px; margin: 14px 0 0; font-size: var(--text-small); line-height: 1.4; }
+.hist-facts dt { color: #c4c8cc; }
+.hist-facts dd { margin: 0; overflow-wrap: break-word; }
+#historyPage .hist-sent { color: #fff; }
+.hist-sent span { display: block; color: #c4c8cc; }
+#historyPage .hist-said:empty { display: none; }
+#historyPage .hist-said { margin-top: 10px; color: #fff; }
+.hist-lines div { display: flex; gap: 12px; margin-bottom: 6px; font-size: var(--text-small); line-height: 1.4; }
+.hist-lines time { flex: none; width: 88px; color: #c4c8cc; }
+.hist-lines span { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.hist-lines small { display: block; font-size: var(--text-note); color: #c4c8cc; white-space: pre-line; }
+.hist-text { margin-top: 14px; font-size: var(--text-small); line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; }
+.hist-entry label { display: block; margin: 14px 0; font-size: var(--text-small); }
+.hist-entry select { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 0 10px; border: 1px solid #4a4e53; border-radius: 9px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); }
+.hist-back { display: none; min-height: 44px; padding: 0 12px 0 0; border: 0; background: none; color: #8fc1ea; font: inherit; font-size: var(--text-main); cursor: pointer; }
+@media (min-width: 900px) { .hist-row[aria-pressed=true] { border-color: #8fc1ea; background: #1b2731; } }
+@media (max-width: 899px) {
+  #historyPage { padding: 12px; }
+  .hist-panes { grid-template-columns: minmax(0, 1fr); }
+  .hist-entry { padding: 0 4px; border: 0; background: none; }
+  .hist-back { display: block; }
+  #historyPage:not([data-view=entry]):not([data-view=keep]) .hist-entry, #historyPage[data-view=entry] .hist-list, #historyPage[data-view=keep] .hist-list { display: none; }
+}

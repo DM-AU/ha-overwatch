@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.16] - 2026-12-25
+### Added
+- History (D-092): a page with every alarm that was triggered, every detection report and every Daily Report, newest first. It has its own button in the sidebar, for administrators only; paired tablets do not have it.
+- An entry shows its pictures, what set the alarm off, who disarmed it, the timeline, its PDF, and who was sent what. A report that could not be sent says why and when it is tried next, and "Send again" sends it to those who missed it, or to everyone.
+- Alarms that do not send a report are listed too, without pictures. An alarm is in the list from the moment it is triggered.
+- "What is kept" sets how long the list is kept (12 months unless changed) and how long pictures and PDFs are (30 days, as before). Reports from before this version are listed with their PDF only, if it is still there.
+
 ## [0.05.37.15] - 2026-12-25
 ### Added
 - One camera from several integrations (D-091). When the same camera is in Home Assistant more than once, for example through UniFi Protect and Reolink, Overwatch says "These look like one camera" in the Zone Editor and on "Devices to sort out", with both pictures. "Merge into one" opens a page with the best options already chosen; nothing is merged until you confirm. "Not the same camera" is remembered.

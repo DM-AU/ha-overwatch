@@ -33,11 +33,14 @@ S.saveIncidentSettings = saveIncidentSettings;
 S.sendTestReport = sendTestReport;
 S.haWebAddress = webAddress;
 S.mailOptions = mailOptions;
+S.queueIncidentReport = queueReport;
+S.openIncident = openIncident;
 
 const file = jsonFile("incident_reports.json");
 const settingsFile = jsonFile("incident_settings.json");
 // max_email_mb: the whole email. Gmail takes 25 MB, Outlook.com and iCloud about 20. link_url: "" to use Home Assistant's own.
-const settings = { keep_days: 30, max_email_mb: 20, link_url: "", ...(settingsFile.load() || {}) };
+// history_months: how long the history lists them (history.js).
+const settings = { keep_days: 30, history_months: 12, max_email_mb: 20, link_url: "", ...(settingsFile.load() || {}) };
 // flips: alarm id -> its last few changes [{ on, at, by, sure }]; uses: presses on dashboards; outbox: emails to send
 const state = { flips: {}, uses: [], outbox: [], last: null, ...(file.load() || {}) };
 const save = () => file.save(state);
@@ -50,6 +53,7 @@ function saveIncidentSettings(input) {
     if (!(next[key] >= min && next[key] <= max)) throw new Error(`Choose between ${min} and ${max} ${what}`);
   };
   number("keep_days", 1, 365, "days");
+  number("history_months", 1, 60, "months");
   number("max_email_mb", 5, 50, "MB");
   if (input?.link_url !== undefined) {
     next.link_url = String(input.link_url).trim().replace(/\/+$/, "");
@@ -113,17 +117,43 @@ const incidents = createAlarmIncidents({
   isDetecting: id => S.isDetecting(id),
   discard: id => S.deleteAlarmPictures(FOLDER, name => name === id),
   finish(incident, part) {
-    incident.asOf = Date.now();
-    for (const e of incident.events) if (["armed", "disarmed"].includes(e.kind)) e.by = byText(e.alarm, e.kind === "armed", e.at);
-    incident.open = stillOpen(Object.keys(incident.alarms));
+    complete(incident);
     const targets = new Set(S.loadAlarms().filter(a => incident.alarms[a.id]).flatMap(a => a.report?.targets || []));
     if (!targets.size) log("No report sent: nobody is chosen to get it");
-    for (const target of targets) state.outbox.push({ target, part, incident, tries: 0, next: 0, since: Date.now() });
-    save();
-    sendWaiting();
+    S.historyIncident(incident, { part, targets: [...targets] });
+    queueReport(incident, [...targets], part);
     deleteOldPictures();
   },
 });
+// Alarms that do not report are recorded for the history only (D-092), without pictures.
+const quietIncidents = createAlarmIncidents({
+  ...jsonFile("alarm_incident_quiet.json"),
+  log() {}, takePictures() {}, discard() {},
+  changedAt: id => S.detectionChangedAt(id),
+  isDetecting: id => S.isDetecting(id),
+  finish(incident, part) { complete(incident); S.historyIncident(incident, { part, quiet: true }); },
+});
+
+// What is only known when the report is made: who armed and disarmed, and what is still open.
+function complete(incident) {
+  incident.asOf = Date.now();
+  for (const e of incident.events) if (["armed", "disarmed"].includes(e.kind)) e.by = byText(e.alarm, e.kind === "armed", e.at);
+  incident.open = stillOpen(Object.keys(incident.alarms));
+}
+// A copy of an incident that is still going on, or null.
+function openIncident(id, quiet) {
+  const found = (quiet ? quietIncidents : incidents).open().find(i => i.id === id);
+  if (!found) return null;
+  const copy = JSON.parse(JSON.stringify(found));
+  complete(copy);
+  return copy;
+}
+function queueReport(incident, targets, part = false) {
+  state.outbox = state.outbox.filter(x => !(x.incident.id === incident.id && x.part === part && targets.includes(x.target)));
+  for (const target of targets) state.outbox.push({ target, part, incident, tries: 0, next: 0, since: Date.now() });
+  save();
+  setImmediate(sendWaiting);
+}
 
 function stillOpen(alarmIds) {
   return [...new Set(alarmIds.flatMap(id => S.alarmArmCheck(id) || []).filter(p => p.problem === "open").map(p => p.name))];
@@ -141,9 +171,9 @@ const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups
 const leadMs = report => { const min = Number(report.lead_min ?? 1); return (min >= 0 ? Math.min(min, 60) : 1) * 60000; };
 const reports = alarm => alarm.report?.enabled === true;
 S.alarmWatchers.push((rows, zoneOn) => {
-  const mine = rows.filter(r => reports(r.alarm));
+  const mine = rows.filter(r => reports(r.alarm)), quiet = rows.filter(r => !reports(r.alarm));
   if (mine.length && !_timeZone) learnTimeZone();
-  if (!incidents.open().length && !mine.length) return;
+  if (!incidents.open().length && !quietIncidents.open().length && !mine.length && !quiet.some(r => r.phase)) return;
   // The smallest zone group a zone is in, such as "Driveway".
   let groups;
   const groupOf = zoneId => {
@@ -156,16 +186,20 @@ S.alarmWatchers.push((rows, zoneOn) => {
     const near = new Set(zoneIds.flatMap(id => [id, ...(groupOf(id)?.zone_ids || [])]));
     return S.otherCameraIds(zonesOf(alarm).map(z => z.id).filter(id => near.has(id) && (zoneOn(id) !== false || alarm.report.disarmed_zones !== false)), seen);
   };
-  incidents.update(mine.map(r => {
+  const asSeen = silent => r => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
-      id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
-      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(S.withMembers),
+      id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: silent ? 0 : leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
+      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: silent ? [] : r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(S.withMembers),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
-      camerasOf: S.detectingCameraIds, areaOf, zoneOn, around: r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
+      camerasOf: silent ? () => [] : S.detectingCameraIds, areaOf, zoneOn, around: !silent && r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
       get sirens() { return sirensOf(r.alarm); },
     };
-  }));
+  };
+  incidents.update(mine.map(asSeen(false)));
+  quietIncidents.update(quiet.map(asSeen(true)));
+  S.historyOpenIncidents(incidents.open());
+  S.historyOpenIncidents(quietIncidents.open(), true);
 });
 
 /* ── Sending ── */
@@ -261,13 +295,16 @@ async function sendWaiting() {
         await send(item.target, await (made[key] ||= compose(item.incident, { part: item.part, plain })));
         state.outbox = state.outbox.filter(x => x !== item);
         state.last = { at: Date.now(), ok: true, target: item.target };
+        S.historySent(`alarm-${item.incident.id}`, { target: item.target, channel: "report", part: item.part, state: "sent" });
         log(`Incident report sent through ${item.target}`);
       } catch (e) {
         item.tries += 1;
         item.next = Date.now() + (RETRY_MIN[item.tries - 1] || 60) * 60000;
         state.last = { at: Date.now(), ok: false, target: item.target, error: e.message };
         console.error(`[HA-Overwatch] Incident report through ${item.target} failed (try ${item.tries}): ${e.message}`);
-        if (Date.now() - item.since > GIVE_UP_MS) state.outbox = state.outbox.filter(x => x !== item);
+        const over = Date.now() - item.since > GIVE_UP_MS;
+        if (over) state.outbox = state.outbox.filter(x => x !== item);
+        S.historySent(`alarm-${item.incident.id}`, { target: item.target, channel: "report", part: item.part, state: over ? "failed" : "trying", error: e.message, next: item.next });
       }
       save();
     }
@@ -304,7 +341,7 @@ function deleteOldPictures() {
 
 if (!process.env.OW_NO_TIMERS) {
   // While an incident is open, time alone can end it, and pictures are due.
-  setInterval(() => { if (incidents.open().length) S.scheduleAlarmTriggerCheck(); }, 2000).unref?.();
+  setInterval(() => { if (incidents.open().length || quietIncidents.open().length) S.scheduleAlarmTriggerCheck(); }, 2000).unref?.();
   setInterval(() => { if (state.outbox.length && S.haListenerConnected) sendWaiting(); }, 30000).unref?.();
   setInterval(deleteOldPictures, 6 * 3600000).unref?.();
   setTimeout(deleteOldPictures, 60000).unref?.();
