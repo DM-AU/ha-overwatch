@@ -33,10 +33,11 @@ const ZONE = "#0b3d78";
 const rich = (s, colour = ZONE) => esc(s).replace(/\u0001/g, `<b style="color:${colour}">`).replace(/\u0002/g, "</b>");
 
 /* What a line is, as a colour behind it and a bar in front of it. The words say it too, for a print without colours.
- * "alarm": triggered; "bad" and "good" in an armed zone; "bad_soft" and "good_soft" in another. */
+ * "alarm": triggered; "bad" and "good" in an armed zone; "bad_soft" and "good_soft" in another; "seen": no alarm (detection-email.js). */
 const TONES = {
   alarm: { back: "#f7cfd1", bar: "#b3141d" }, bad: { back: "#fbe3e4", bar: "#d9666c" }, bad_soft: { back: "#fef6f6" },
   good: { back: "#dff2e4", bar: "#2e7d46" }, good_soft: { back: "#f4fbf6" },
+  seen: { back: "#eaf1f8", bar: ZONE },
 };
 
 function duration(ms) {
@@ -288,4 +289,4 @@ ${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture
   return { subject, text, html, pictures: shown, report };
 }
 
-module.exports = { buildIncidentEmail, plain, perLine, TONES, ZONE };
+module.exports = { Z, buildIncidentEmail, plain, perLine, TONES, ZONE };

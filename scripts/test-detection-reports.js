@@ -4,7 +4,8 @@ const assert = require("assert");
 const path = require("path");
 const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
 const { cleanDetectionReports, limitsHold, createDetectionVisits, PART_MS } = require(path.join(core, "detection-visits"));
-const { detectionText, buildDetectionEmail } = require(path.join(core, "detection-email"));
+const { detectionText, buildDetectionEmail, detectionPdfReport } = require(path.join(core, "detection-email"));
+const { incidentPdf } = require(path.join(core, "incident-pdf"));
 const MIN = 60000;
 
 // Settings: nothing for alarms from before; what sets the alarm off is not reported too.
@@ -92,4 +93,17 @@ assert.deepStrictEqual(mail.pictures.map(p => p.media_id), ["m1", "m3"], "the fi
 assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("No alarm was triggered.") && mail.html.includes("1 more picture not shown"));
 assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(Disarmed)") && !/undefined|NaN/.test(mail.html + mail.text));
 assert.ok(buildDetectionEmail({ ...report, part: true, ended: null }).text.includes("Still going on"));
-console.log("Detection report tests passed");
+
+// The PDF has every detection, and every picture that fits. The email says what it has more.
+const forPdf = detectionPdfReport(report);
+assert.deepStrictEqual(forPdf.rows.map(r => r.pictures.length), [2, 1]);
+assert.ok(forPdf.count === 3 && forPdf.rows[0].head.includes("(Disarmed)") && !forPdf.facts.some(f => f[0] === "Pictures"));
+const lessPdf = detectionPdfReport(report, { maxBytes: 20 });
+assert.deepStrictEqual([lessPdf.count, lessPdf.rows.map(r => r.pictures.length), lessPdf.facts.at(-1)[1].startsWith("2 of 3")], [2, [1, 1], true]);
+assert.ok(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 3 } }).text.includes("The attached PDF has everything."));
+assert.ok(!/PDF/.test(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 2 } }).html), "no more in the PDF: nothing to say");
+assert.ok(!/PDF/.test(buildDetectionEmail(report, { pdf: { pictures: 3 } }).html) && /PDF copy .* could not/.test(buildDetectionEmail(report, { pdf: "failed" }).text));
+incidentPdf(forPdf).then(pdf => {
+  assert.strictEqual(pdf.subarray(0, 5).toString(), "%PDF-", "pictures that cannot be read are left out");
+  console.log("Detection report tests passed");
+}).catch(e => { console.error(e); process.exit(1); });

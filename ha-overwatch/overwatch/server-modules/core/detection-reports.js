@@ -3,16 +3,20 @@
  *
  * detection-visits.js decides what is one visit and who has been told, detection-email.js writes the messages. This file
  * joins them to the zones, the cameras and Home Assistant. It never touches an alarm: no state, sirens or actions. */
+const fs = require("fs");
+const crypto = require("crypto");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { cleanDetectionReports, limitsHold, createDetectionVisits } = require("./detection-visits");
-const { detectionText, buildDetectionEmail } = require("./detection-email");
+const { detectionText, buildDetectionEmail, detectionPdfReport } = require("./detection-email");
+const { incidentPdf, paperFor } = require("./incident-pdf");
 const { firstPicture } = require("./first-picture");
 
 const FOLDER = "detections";
 const PICTURE_SIZE = { width: 1920, height: 1080 };
 const CAMERA_GAP_MS = 8000;                // UniFi Protect refuses quicker requests
-const MAX_BODY_BYTES = 5e6;
+const MAX_BODY_BYTES = 5e6;                // pictures in the email itself; the rest of the email is for the PDF
+const PDF_WORDS_BYTES = 3e5;               // what a PDF needs besides its pictures
 const MAX_FOLDER_BYTES = 1024 ** 3;
 const RETRY_MIN = [1, 5, 15, 60];          // then every hour
 const GIVE_UP_MS = 24 * 3600000;
@@ -89,7 +93,7 @@ function takePicture({ key, entity, zoneId }) {
     const sharp = () => S.saveStreamPicture(camera, folderToday());
     const add = p => {
       if (p.small) smallCameras.add(camera);
-      state.pictures[key] = [...(state.pictures[key] || []), { name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, content_type: p.content_type }];
+      state.pictures[key] = [...(state.pictures[key] || []), { name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, file: p.file, content_type: p.content_type }];
       save();
       return p;
     };
@@ -109,15 +113,46 @@ function deleteOldPictures() {
 }
 
 /* ── Email ── */
-async function send(target, report, test = false) {
-  const maxBytes = Math.min(MAX_BODY_BYTES, S.incidentSettings().max_email_mb * 1e6 / 1.37 - 1e5);
-  const email = buildDetectionEmail(report, { ...await S.mailOptions(), maxBytes, test });
-  try { await S.sendHaMessage(target, email); }
-  catch (e) {
-    // The words matter more than the pictures, one of which may have been deleted.
-    if (!email.pictures.length || !S.isEmailTarget(target)) throw e;
-    await S.sendHaMessage(target, buildDetectionEmail({ ...report, pictures: {} }, { ...await S.mailOptions(), test }));
-    console.warn(`[HA-Overwatch] Detection report sent without its pictures: ${e.message}`);
+// The report as a PDF in the media folder: { file, pictures: how many it has }. The same report always has the same file name,
+// so that trying again does not fill the disk.
+async function makePdf(report, options, maxBytes) {
+  const content = detectionPdfReport(report, { ...options, maxBytes: maxBytes - PDF_WORDS_BYTES });
+  const id = crypto.createHash("sha256").update(JSON.stringify(report)).digest("hex").slice(0, 12);
+  const { file, media_id } = await S.mediaFile(`${folderToday()}/report-${id}.pdf`);
+  await incidentPdf(content, { paper: paperFor(options.locale), file });
+  const { size } = await fs.promises.stat(file);
+  if (size > maxBytes) throw new Error(`it is too big to email (${(size / 1e6).toFixed(1)} MB)`);
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: options.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(report.started);
+  return { file: { media_id, content_type: "application/pdf", filename: `Detection report ${day}.pdf` }, pictures: content.count };
+}
+
+// The email and what to send instead when it is refused, best first.
+async function compose(report, test) {
+  const options = { ...await S.mailOptions(), test };
+  const room = S.incidentSettings().max_email_mb * 1e6 / 1.37 - 1e5, maxBytes = Math.min(MAX_BODY_BYTES, room / 3);
+  const build = pdf => buildDetectionEmail(report, { ...options, maxBytes, pdf });
+  let pdf = null;
+  try { pdf = await makePdf(report, options, room - build(null).bytes); }
+  catch (e) { console.error("[HA-Overwatch] The PDF of the detection report could not be made:", e); }
+  return [
+    ...(pdf ? [{ ...build(pdf), files: [pdf.file] }] : []),
+    build("failed"),
+    buildDetectionEmail({ ...report, pictures: {} }, { ...options, pdf: "failed" }),
+  ];
+}
+
+// made: report -> its emails, so that one for several people is made once.
+async function send(target, report, test = false, made = new Map()) {
+  if (!S.isEmailTarget(target)) return S.sendHaMessage(target, buildDetectionEmail(report, { ...await S.mailOptions(), test }));
+  if (!made.has(report)) made.set(report, await compose(report, test));
+  const emails = made.get(report);
+  // The words matter more than the PDF and the pictures, one of which may have been deleted.
+  for (const [i, email] of emails.entries()) {
+    try { return await S.sendHaMessage(target, email); }
+    catch (e) {
+      if (i === emails.length - 1) throw e;
+      console.warn(`[HA-Overwatch] Detection report refused, trying a simpler one: ${e.message}`);
+    }
   }
 }
 
@@ -125,11 +160,12 @@ let sending = false;
 async function sendWaiting() {
   if (sending) return;
   sending = true;
+  const made = new Map();
   try {
     for (const item of [...state.outbox]) {
       if (item.next > Date.now()) continue;
       try {
-        await send(item.target, item.report);
+        await send(item.target, item.report, false, made);
         state.outbox = state.outbox.filter(x => x !== item);
         log(`Detection report sent through ${item.target}`);
       } catch (e) {
@@ -161,9 +197,10 @@ async function testDetectionReport(alarm) {
   if (set.emails.length) {
     pictures = (await Promise.all(S.zoneCameraIds([zone.id]).slice(0, 2).map(c => S.saveCameraPicture(c, folderToday(), PICTURE_SIZE).catch(e => { log(`No picture for the test report from ${c}: ${e.message}`); return null; })))).filter(Boolean);
   }
+  const report = { name: String(alarm.name || "Alarm"), events: [event], started: now, ended: now, part: false, pictures: { test: pictures } }, made = new Map();
   for (const target of set.emails) {
     try {
-      await send(target, { name: String(alarm.name || "Alarm"), events: [event], started: now, ended: now, part: false, pictures: { test: pictures } }, true);
+      await send(target, report, true, made);
       results.push({ target, ok: true });
     } catch (e) { results.push({ target, ok: false, error: e.message }); }
   }

@@ -13,7 +13,7 @@ const { jsonFile } = require("./json-file");
 const { createAlarmIncidents } = require("./alarm-incidents");
 const { buildIncidentEmail } = require("./incident-email");
 const { firstPicture } = require("./first-picture");
-const { incidentPdf } = require("./incident-pdf");
+const { incidentPdf, paperFor } = require("./incident-pdf");
 
 const FOLDER = "incidents";
 const RETRY_MIN = [1, 5, 15, 60];          // then every hour
@@ -218,9 +218,8 @@ async function compose(incident, { part = false, test = false, plain = false } =
   const name = part ? "report-so-far" : "report";
   let file;
   try {
-    const paper = /-(US|CA|MX|PH)$/.test(locale) ? "LETTER" : "A4";
     file = await S.mediaFile(`${FOLDER}/${incident.id}/${name}.pdf`);
-    await incidentPdf(build("attached").report, { paper, file: file.file });
+    await incidentPdf(build("attached").report, { paper: paperFor(locale), file: file.file });
   } catch (e) {
     console.error("[HA-Overwatch] The PDF of the incident report could not be made:", e);
     return build(plain ? "plain" : "failed");
