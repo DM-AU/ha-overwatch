@@ -171,6 +171,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, and the device list of a zone (`ow-zed-devices.js`, D-070, D-080; tests: `scripts/test-zone-devices.js`) (see its README) |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green dot live, camera icon snapshot, `OWLive.setBadge`); fallback reasons logged once, no pop-up; per-device Live/Snapshot preference |
+| `core/ow-device-status.js` | Which sensors are about the device itself (battery, connection), which neither light a zone nor set off an alarm, and their words (D-089). Dashboard and server |
 | `core/ow-ha-filters.js` | Which entities of an HA area a zone can use, and as what. Only the server uses it, for the devices to sort out and the Daily Report |
 | `core/ow-app-state.js`, `core/ow-app-config.js` | Dashboard runtime, formerly `app.js`, part 1: shared state, config loading, zoom and pan, polling |
 | `features/zones/ow-zones-data.js` | Zone storage, groups, pins, undo |

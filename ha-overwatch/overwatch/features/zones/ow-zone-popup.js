@@ -167,8 +167,8 @@ const ZP_FAULT_COLOUR = '#ff9500';
 const ZP_OPENING = ['door', 'garage_door', 'opening', 'window'];
 function _zpSensorView(e) {
   if (isEntityFaulted(e)) return { color: ZP_FAULT_COLOUR, text: 'Fault' };
-  const triggered = isEntityTriggered(e), state = String(haStates[e]?.state || '—');
-  const words = ZP_OPENING.includes(haStates[e]?.attributes?.device_class) ? { on: 'Open', off: 'Closed' } : { on: 'Detected', off: 'Clear' };
+  const status = owStatusWords(haStates[e]), triggered = !status && isEntityTriggered(e), state = String(haStates[e]?.state || '—');
+  const words = status ? { on: status[0], off: status[1] } : ZP_OPENING.includes(haStates[e]?.attributes?.device_class) ? { on: 'Open', off: 'Closed' } : { on: 'Detected', off: 'Clear' };
   return { color: triggered ? '#ff6b61' : '#32d74b', text: words[state] || state.charAt(0).toUpperCase() + state.slice(1) };
 }
 function _zpDoorView(pin) {

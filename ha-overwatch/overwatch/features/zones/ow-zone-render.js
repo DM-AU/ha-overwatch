@@ -6,7 +6,7 @@
 function checkZoneStateChanges() {
   if (!haConnected) return;
   for (const zone of zones) {
-    const sensors = zoneTriggerEntities(zone);
+    const sensors = zoneDetectingEntities(zone);
     const zoneDoorPins = doorPins.filter(p => doorPinZoneIds(p).includes(zone.id));
     // Compute raw state without the prev-state side effects
     let state = "normal";

@@ -74,9 +74,11 @@ AU.stepDevices = step => OW_StepScope.devices(stepView(step), AU.home(), devices
 AU.wireStepScope = wireStepScope;
 
 const shown = (z, ids) => (ids || []).filter(id => id && !AU.isEntityGhostedInZone(z, id) && !AU.isEntityGhostedAnywhere(id));
+// A zone does not start anything by a sensor about the device itself (D-089). Ticked by itself, such a sensor does.
+const detecting = ids => ids.filter(id => !owStatusWords(AU.haStates()[id]));
 const DEVICES = {
   light: z => shown(z, z.lights), siren: z => shown(z, z.sirens), camera: z => shown(z, z.cameras),
-  sensor: z => shown(z, z.sensors), door: z => AU.doorSensorsForZone(z.id), zone: z => AU.zoneTriggerSensorIds(z, true),
+  sensor: z => detecting(shown(z, z.sensors)), door: z => AU.doorSensorsForZone(z.id), zone: z => detecting(AU.zoneTriggerSensorIds(z, true)),
 };
 function devicesOf(step) { return DEVICES[step.type] || (() => []); }
 function stepView(step) { return OW_StepScope.view(step, AU.home(), devicesOf(step), AU.nameSlug); }
