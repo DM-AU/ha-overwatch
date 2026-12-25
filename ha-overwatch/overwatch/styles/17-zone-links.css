@@ -1,10 +1,10 @@
-/* The page "Joined reports" (features/zone-links/). Its buttons are .inbox-btn and .hist-chip. Above the alarm editor and the Zone Editor. */
-#linksPage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10050; box-sizing: border-box; padding: 20px 24px 40px; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #0f1113; color: #fff; }
-#linksPage h2 { margin: 0 0 4px; font-size: var(--text-title); outline: none; }
-#linksPage h3 { margin: 0 0 6px; font-size: var(--text-main); }
-#linksPage p { margin: 0 0 10px; font-size: var(--text-small); line-height: 1.4; color: #c4c8cc; }
-#linksPage small { font-size: var(--text-note); color: #c4c8cc; }
-#linksPage button:focus-visible, #linksPage select:focus-visible, #linksPage input:focus-visible { outline: 3px solid #ffcc00; outline-offset: 2px; }
+/* The page "Joining detections" (features/zone-links/), and what the Reports page (features/reports/) shares with it. Its buttons are .inbox-btn and .hist-chip. Above the alarm editor and the Zone Editor. */
+.links-page { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10050; box-sizing: border-box; padding: 20px 24px 40px; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #0f1113; color: #fff; }
+.links-page h2 { margin: 0 0 4px; font-size: var(--text-title); outline: none; }
+.links-page h3 { margin: 0 0 6px; font-size: var(--text-main); }
+.links-page p { margin: 0 0 10px; font-size: var(--text-small); line-height: 1.4; color: #c4c8cc; }
+.links-page small { font-size: var(--text-note); color: #c4c8cc; }
+.links-page button:focus-visible, .links-page select:focus-visible, .links-page input:focus-visible { outline: 3px solid #ffcc00; outline-offset: 2px; }
 .links-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
 .links-head > div { flex: 1; }
 .links-panes { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 28px; align-items: start; }
@@ -21,15 +21,16 @@
 .links-tick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #2f7fc4; }
 .links-field { display: block; margin: 8px 0; font-size: var(--text-small); line-height: 1.4; }
 .links-field select { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 0 10px; border: 1px solid #4a4e53; border-radius: 9px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); }
-#linksPage h4 { margin: 14px 0 2px; font-size: var(--text-small); }
+.links-page select { -webkit-appearance: none; appearance: none; padding-right: 26px !important; background: #26292c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(255,255,255,0.6)'/%3E%3C/svg%3E") no-repeat right 10px center !important; }
+.links-page h4 { margin: 14px 0 2px; font-size: var(--text-small); }
 .links-field input { display: block; width: 100%; min-height: 44px; box-sizing: border-box; margin-top: 6px; padding: 0 10px; border: 1px solid #4a4e53; border-radius: 9px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); color-scheme: dark; }
 .links-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
 .links-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 12px; margin-bottom: 8px; }
-#linksPage .links-warn { color: #ffcc00; }
-#linksPage .inbox-btn:disabled { opacity: 0.6; cursor: default; }
+.links-page .links-warn { color: #ffcc00; }
+.links-page .inbox-btn:disabled { opacity: 0.6; cursor: default; }
 .links-said { position: sticky; bottom: 0; margin: 0 !important; padding: 8px 0; background: #0f1113; }
 .links-said:empty { display: none; }
 .links-stair { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .links-stair span { flex: 1 1 160px; }
 .links-ask { padding: 16px; border: 1px solid #8fc1ea; border-radius: 12px; background: #17212a; }
-@media (max-width: 899px) { #linksPage { padding: 12px; } .links-panes { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 899px) { .links-page { padding: 12px; } .links-panes { grid-template-columns: minmax(0, 1fr); } }

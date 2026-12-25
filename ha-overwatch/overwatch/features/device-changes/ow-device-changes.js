@@ -3,7 +3,8 @@
  * This file:
  *   - adds each new change to this dashboard's event log, under the Devices category, when the
  *     health check reports a new sequence number (deviceChangesOnHealth, called from ow-log.js);
- *   - draws the admin-only "Device changes" section in Settings' Zones tab and wires it up.
+ *   - draws the admin-only "Device changes" section in Settings' Zones tab and wires it up;
+ *   - draws and wires up the Daily Report on the Reports page (features/reports/).
  * Classic script: its functions are global, like the rest of the dashboard. Names and entity ids
  * come from Home Assistant, so they are always set with textContent or escapeHtml. */
 
@@ -39,33 +40,14 @@ function settingsDeviceChangesHtml(c) {
   if (!c.isAdmin) return '';
   return `
         <div class="settings-section" id="devChgSection">
-          <div class="settings-section-title">Daily Report and Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). No device is added to a zone by itself: new ones wait until you add or ignore them, and the daily report lists them.</div>
+          <div class="settings-section-title">Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). No device is added to a zone by itself: new ones wait until you add or ignore them, and the Daily Report lists them.</div>
           ${typeof openDeviceInbox === 'function' ? '<div class="settings-field"><button class="settings-btn" id="devChgInbox">Devices to sort out</button></div>' : ''}
           <div class="settings-field">
             <label><input type="checkbox" id="devChgHaNotify"> Also show a Home Assistant notification</label>
           </div>
-          <div class="settings-field">
-            <label>Daily report by email to</label>
-            <select id="devChgService"><option value="">Off (no email)</option></select>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. It lists problems with alarms, automations and Overwatch itself from the last day, devices in fault, and what changed. Sent only when there is something to tell.</div>
-          </div>
-          <div class="settings-field">
-            <label>Send at</label>
-            <input type="time" id="devChgTime" value="08:00">
-          </div>
-          <div class="settings-field">
-            <label>Subject</label>
-            <input type="text" id="devChgSubject">
-          </div>
-          <div class="settings-field">
-            <label>Text, for phones and other targets without an email layout</label>
-            <textarea id="devChgBody" rows="7" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:var(--text-note);"></textarea>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all} {unavailable} {unavailable_count} {needs_action} {action_count} {problems} {problem_count} {unlinked_zones} {unlinked_count}</div>
-          </div>
           <div style="display:flex;gap:6px;">
             <button class="settings-btn" id="devChgSave">Save</button>
-            <button class="settings-btn" id="devChgTest" style="opacity:0.8;">Send test email</button>
           </div>
           <div id="devChgStatus" style="font-size:var(--text-note);color:#888;margin-top:5px;min-height:14px;"></div>
           <div class="settings-section-title" style="margin-top:10px;">Recent changes (30 days)</div>
@@ -80,28 +62,11 @@ async function settingsBindDeviceChanges() {
   $('devChgInbox')?.addEventListener('click', openDeviceInbox);
   const status = (msg, colour = '#888') => { const s = $('devChgStatus'); if (s) { s.textContent = msg; s.style.color = colour; } };
 
-  const [settings, reports, list] = await Promise.all([
-    fetch(apiPath('ow/device-changes/settings'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
-    fetch(apiPath('ow/alarm-reports'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
-    fetch(apiPath('ow/device-changes'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
-  ]);
+  const [settings, list] = await Promise.all([_deviceSettings(), fetch(apiPath('ow/device-changes'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)]);
   if (!document.body.contains(section)) return; // Settings closed meanwhile
 
-  const select = $('devChgService');
-  const targets = reports?.targets || [];
-  const chosen = settings?.email_service;
-  if (chosen && !targets.some(t => t.id === chosen)) targets.push({ id: chosen, name: chosen });
-  targets.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.email ? `Email: ${t.name}` : t.name; select.appendChild(o); });
-
-  if (settings) {
-    $('devChgHaNotify').checked = settings.ha_notification === true;
-    select.value = settings.email_service || '';
-    $('devChgTime').value = settings.email_time || '08:00';
-    $('devChgSubject').value = settings.email_subject || '';
-    $('devChgBody').value = settings.email_body || '';
-  } else {
-    status('Could not load device change settings.', '#ff9500');
-  }
+  if (settings) $('devChgHaNotify').checked = settings.ha_notification === true;
+  else status('Could not load device change settings.', '#ff9500');
 
   const listEl = $('devChgList');
   const changes = (list?.changes || []).slice().reverse();
@@ -115,32 +80,58 @@ async function settingsBindDeviceChanges() {
     listEl.appendChild(row);
   });
 
-  const values = () => ({
-    ha_notification: $('devChgHaNotify').checked,
-    email_service: select.value,
-    email_time: $('devChgTime').value || '08:00',
-    email_subject: $('devChgSubject').value,
-    email_body: $('devChgBody').value,
-  });
-  const save = async () => {
-    const r = await fetch(apiPath('ow/device-changes/settings'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values()) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-    return d;
-  };
   $('devChgSave').addEventListener('click', async () => {
-    try { await save(); status('Saved.', '#32d74b'); }
+    try { await _deviceSettings({ ha_notification: $('devChgHaNotify').checked }); status('Saved.', '#32d74b'); }
     catch (e) { status('Not saved: ' + e.message, '#ff3b30'); }
   });
-  $('devChgTest').addEventListener('click', async () => {
-    if (!select.value) { status('Choose who gets it first.', '#ff9500'); return; }
-    status('Sending…');
+}
+
+// Reads the settings, null when that fails, or saves those that are given.
+async function _deviceSettings(body) {
+  if (!body) return fetch(apiPath('ow/device-changes/settings'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const r = await fetch(apiPath('ow/device-changes/settings'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
+/* ── The Daily Report, on the Reports page (features/reports/) ── */
+function dailyReportHtml() {
+  return `<h3>Daily Report</h3>
+    <p>Devices and problems: what went wrong with alarms, automations and Overwatch itself in the last day, devices in fault, and what changed. Sent only when there is something to tell.</p>
+    <label class="links-field">Send it to<select id="dailyService"><option value="">Nobody</option></select></label>
+    <label class="links-field">Send it at<input type="time" id="dailyTime" value="08:00"></label>
+    <details><summary>Subject and text</summary>
+      <label class="links-field">Subject<input type="text" id="dailySubject"></label>
+      <label class="links-field">Text, for phones and other targets without an email layout<textarea id="dailyBody" rows="7"></textarea></label>
+      <p>Placeholders: {date} {count} {joined} {new_zones} {left} {needs_decision} {all} {unavailable} {unavailable_count} {needs_action} {action_count} {problems} {problem_count} {unlinked_zones} {unlinked_count}</p></details>
+    <div class="reports-buttons"><button class="inbox-btn go" id="dailySave" disabled>Save</button><button class="inbox-btn" id="dailyTest" disabled>Send a test</button></div>
+    <p role="status" id="dailySaid"></p>`;
+}
+async function bindDailyReport(page) {
+  const $ = id => page.querySelector(`#${id}`), select = $('dailyService'), say = text => { $('dailySaid').textContent = text; };
+  const [settings, reports] = await Promise.all([_deviceSettings(), fetch(apiPath('ow/alarm-reports'), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)]);
+  if (!settings) { say('The Daily Report could not be loaded.'); return; }   // saving now would overwrite it
+  const targets = [...(reports?.targets || [])], chosen = settings.email_service;
+  if (chosen && !targets.some(t => t.id === chosen)) targets.push({ id: chosen, name: chosen });
+  targets.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.email ? `Email: ${t.name}` : t.name; select.appendChild(o); });
+  select.value = chosen || '';
+  $('dailyTime').value = settings.email_time || '08:00';
+  $('dailySubject').value = settings.email_subject || '';
+  $('dailyBody').value = settings.email_body || '';
+  $('dailySave').disabled = $('dailyTest').disabled = false;
+  const save = () => _deviceSettings({ email_service: select.value, email_time: $('dailyTime').value || '08:00', email_subject: $('dailySubject').value, email_body: $('dailyBody').value });
+  $('dailySave').addEventListener('click', async () => {
+    try { await save(); say('Saved.'); } catch (e) { say(`Not saved: ${e.message}`); }
+  });
+  $('dailyTest').addEventListener('click', async () => {
+    if (!select.value) { say('Choose who gets it first.'); return; }
+    say('Sending.');
     try {
       await save();
-      const r = await fetch(apiPath('ow/device-changes/test-email'), { method: 'POST' });
-      const d = await r.json().catch(() => ({}));
+      const r = await fetch(apiPath('ow/device-changes/test-email'), { method: 'POST' }), d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-      status(`Test sent through ${select.value}.`, '#32d74b');
-    } catch (e) { status('Test failed: ' + e.message, '#ff3b30'); }
+      say('Test sent.');
+    } catch (e) { say(`Not sent: ${e.message}`); }
   });
 }

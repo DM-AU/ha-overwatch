@@ -1,4 +1,4 @@
-/* HA Overwatch: the page "Joined reports" (D-094), administrators only: which zones are next to each other, how long someone may take
+/* HA Overwatch: the page "Joining detections" (D-094), administrators only: which zones are next to each other, how long someone may take
  * from one to the next, and who gets the whole event. The server works the links out from the floor plan
  * (server-modules/core/joined-events.js); a person corrects them here. Every choice is saved as it is made.
  * Classic script: functions are global. Names come from people, so everything goes through escapeHtml. */
@@ -7,7 +7,6 @@ let _links = null;        // what the server answered: { pairs, touching, stairs
 let _linksZone = '';      // the zone that was tapped
 let _linksFloor = '';
 let _linksSaid = '';
-let _night = null;        // the settings of the overnight summary, as the server answered them
 const _LINKS_GAPS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes']];
 
 const _linksName = id => zones.find(z => z.id === id)?.name || id;
@@ -19,9 +18,10 @@ async function openZoneLinks(zoneId = '') {
   if (document.getElementById('linksPage')) return;
   const page = document.createElement('div'), from = document.activeElement;
   page.id = 'linksPage';
+  page.className = 'links-page';
   page.setAttribute('role', 'dialog');
-  page.setAttribute('aria-label', 'Joined reports');
-  page.innerHTML = '<div class="links-head"><div><h2 tabindex="-1">Joined reports</h2><p>When someone goes from one zone to the next, it becomes one event and one report. Which zones are next to each other was worked out from your floor plan. Tap a zone to check it. This page is for the whole home, so you set it once and not for each alarm.</p></div><button class="inbox-btn" data-links="close">Close</button></div><div id="linksBody"><p>Loading.</p></div>';
+  page.setAttribute('aria-label', 'Joining detections');
+  page.innerHTML = '<div class="links-head"><div><h2 tabindex="-1">Joining detections</h2><p>When someone goes from one zone to the next, it becomes one event and one report. Which zones are next to each other was worked out from your floor plan. Tap a zone to check it. This page is for the whole home, so you set it once and not for each alarm.</p></div><button class="inbox-btn" data-links="close">Close</button></div><div id="linksBody"><p>Loading.</p></div>';
   document.body.appendChild(page);
   page.addEventListener('click', _linksClick);
   page.addEventListener('change', _linksChange);
@@ -36,7 +36,7 @@ async function openZoneLinks(zoneId = '') {
   _linksSaid = '';
   _linksZone = zones.some(z => z.id === zoneId) ? zoneId : '';
   _linksFloor = _linksZone ? _linksFloorOf(zones.find(z => z.id === zoneId)) : activeFloorId || floors[0]?.id || '';
-  try { [_links, _night] = await Promise.all([_linksAsk(), _linksAsk(null, 'night-summary')]); _linksDraw(); }
+  try { _links = await _linksAsk(); _linksDraw(); }
   catch (e) { const body = document.getElementById('linksBody'); if (body) body.innerHTML = `<p>This could not be loaded: ${escapeHtml(e.message)}</p>`; }
 }
 function _linksClose() {
@@ -45,8 +45,8 @@ function _linksClose() {
   if (page?._from?.isConnected) page._from.focus();
 }
 
-async function _linksAsk(body, path = 'zone-links') {
-  const r = await fetch(apiPath(`ow/${path}`), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+async function _linksAsk(body) {
+  const r = await fetch(apiPath('ow/zone-links'), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
   const answer = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(answer.error || `The server answered ${r.status}`);
   return answer;
@@ -54,19 +54,6 @@ async function _linksAsk(body, path = 'zone-links') {
 async function _linksSave(body) {
   try { _links = await _linksAsk(body); _linksSaid = 'Saved.'; }
   catch (e) { _linksSaid = `Not saved: ${e.message}`; }
-  if (document.getElementById('linksPage')) _linksDraw();
-}
-
-async function _nightSave(body) {
-  try { _night = await _linksAsk(body, 'night-summary'); _linksSaid = 'Saved.'; }
-  catch (e) { _linksSaid = `Not saved: ${e.message}`; }
-  if (document.getElementById('linksPage')) _linksDraw();
-}
-async function _nightTest() {
-  _linksSaid = 'Sending one about the last hour.';
-  _linksDraw();
-  try { await _linksAsk({}, 'night-summary/test'); _linksSaid = 'Sent.'; }
-  catch (e) { _linksSaid = `Not sent: ${e.message}`; }
   if (document.getElementById('linksPage')) _linksDraw();
 }
 
@@ -122,31 +109,10 @@ const _linksStairs = () => (!_links.stairs.length ? '' : `<section class="links-
   ${_links.stairs.slice(0, 5).map(({ zones: [a, b] }, i) => `<div class="links-stair"><span>${escapeHtml(_linksName(a))} and ${escapeHtml(_linksName(b))}</span><button class="inbox-btn go" data-links="yes" data-links-stair="${i}">Yes, stairs</button><button class="inbox-btn" data-links="no" data-links-stair="${i}">No</button></div>`).join('')}
   <button class="inbox-btn" data-links="quiet">Stop asking about stairs</button></section>`);
 
-// Nothing in a floor plan says which zones are indoors. Until a person has chosen, those that sound like outside are ticked.
-const _NIGHT_OUTSIDE = /\b(yard|garden|drive|driveway|path|street|road|gate|lawn|deck|carport|patio|porch|verandah?|pool|fence|outside|outdoor|front|back|rear|side|entrance|terrace|balcony|courtyard|shed)\b/i;
-const _nightZones = () => _night.zones || zones.filter(z => !z.hidden && (z.cameras || []).length && _NIGHT_OUTSIDE.test(z.name || '')).map(z => z.id);
-function _nightHtml() {
-  const chosen = _nightZones(), all = zones.filter(z => !z.hidden).sort((a, b) => _linksName(a.id).localeCompare(_linksName(b.id)));
-  const tick = (attrs, on, text) => `<label class="links-tick"><input type="checkbox" ${attrs} ${on ? 'checked' : ''}><span>${escapeHtml(text)}</span></label>`;
-  const known = _night.targets_known, gone = _night.targets.filter(t => !known.some(k => k.id === t)).map(id => ({ id, name: `${id} (not found)` }));
-  const missing = _night.enabled && !_night.targets.length ? 'Choose who gets it.' : _night.enabled && !_night.zones?.length ? 'Choose the zones.' : '';
-  return `<section class="links-night"><h3>Overnight summary</h3>
-    <p>One email each morning about the night: what was seen, when, and the paths in pictures, with a PDF. It also names alarms and cameras that were offline. Motion on its own is left out.</p>
-    ${tick('data-night="enabled"', _night.enabled, 'Send an overnight summary')}
-    ${_night.enabled ? `${missing ? `<p class="links-warn">${missing}</p>` : ''}
-      <div class="links-times"><label class="links-field">From<input type="time" data-night="from" value="${_night.from}"></label><label class="links-field">Until, then it is sent<input type="time" data-night="until" value="${_night.until}"></label></div>
-      <h4>Send it to</h4>${[...gone, ...known].map(t => tick(`data-night-to="${escapeHtml(t.id)}"`, _night.targets.includes(t.id), t.name)).join('') || '<p>No email addresses found. Add the SMTP integration in Home Assistant.</p>'}
-      <h4>Zones</h4><p>Overwatch cannot tell which zones are indoors. Tick an indoor zone only if you want people at home in the summary.${_night.zones ? '' : ' These are a first guess from their names. Save them, or change them.'}</p>
-      <div class="links-zones">${all.map(z => tick(`data-night-zone="${escapeHtml(z.id)}"`, chosen.includes(z.id), z.name || z.id)).join('')}</div>
-      ${_night.zones ? '' : '<button class="inbox-btn go" data-links="night-zones">Use these zones</button>'}
-      ${tick('data-night="empty"', _night.empty, 'Send it also when nothing happened')}
-      <button class="inbox-btn" data-links="night-test" ${missing ? 'disabled' : ''}>Send one now, about the last hour</button>` : ''}</section>`;
-}
-
 function _linksDraw() {
   const body = document.getElementById('linksBody'), page = document.getElementById('linksPage'), top = page.scrollTop, active = document.activeElement;
   // The same control again after a redraw, for a keyboard.
-  const again = active && ['linksNear', 'linksZone', 'linksPart', 'night', 'nightTo', 'nightZone'].map(k => active.dataset?.[k] && [k, active.dataset[k]]).find(Boolean);
+  const again = active && ['linksNear', 'linksZone', 'linksPart'].map(k => active.dataset?.[k] && [k, active.dataset[k]]).find(Boolean);
   const gaps = _LINKS_GAPS.some(([s]) => s === _links.gap_s) ? _LINKS_GAPS : [..._LINKS_GAPS, [_links.gap_s, `${_links.gap_s} seconds`]];
   body.innerHTML = `<div class="links-panes"><div>
       ${floors.length > 1 ? `<div class="links-floors" role="group" aria-label="Floor">${floors.map(f => `<button class="hist-chip" data-links-floor="${escapeHtml(f.id)}" aria-pressed="${f.id === _linksFloor}">${escapeHtml(f.name)}</button>`).join('')}</div>` : ''}
@@ -158,7 +124,6 @@ function _linksDraw() {
         ${floors.length > 1 ? `<label class="links-tick"><input type="checkbox" data-links-stairs ${_links.ask_stairs ? 'checked' : ''}><span>Ask me where the stairs are, until I have said it</span></label>` : ''}</section>
       <section><h3>Who gets what</h3><p>For an event over the zones of several alarms, when it is emailed. Phone alerts only tell people about their own alarms.</p>
         ${_links.people.map(p => `<label class="links-field">${escapeHtml(p.name)} <small>${escapeHtml(p.alarms.join(', '))}</small><select data-links-part="${escapeHtml(p.target)}"><option value="">The whole event</option><option value="own" ${p.own_part ? 'selected' : ''}>Only the part from their alarms</option></select></label>`).join('') || '<p>Nobody gets detection reports by email yet. Choose who does in the alarm editor, under "Reports when not triggered".</p>'}</section>
-      ${_nightHtml()}
       <p role="status" class="links-said">${escapeHtml(_linksSaid)}</p></div></div>`;
   page.scrollTop = top;
   if (again) [...body.querySelectorAll(`[data-${again[0].replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}]`)].find(x => x.dataset[again[0]] === again[1])?.focus();
@@ -169,8 +134,6 @@ function _linksPick(id) { _linksZone = id; _linksSaid = ''; _linksDraw(); }
 function _linksClick(e) {
   const action = e.target.closest('[data-links]')?.dataset.links, floor = e.target.closest('[data-links-floor]')?.dataset.linksFloor, zone = e.target.closest('[data-links-zone]')?.dataset.linksZone;
   if (action === 'close') _linksClose();
-  else if (action === 'night-test') _nightTest();
-  else if (action === 'night-zones') _nightSave({ zones: _nightZones() });
   else if (action === 'quiet') _linksSave({ ask_stairs: false });
   else if (action) _linksSave({ zones: _links.stairs[e.target.closest('[data-links-stair]').dataset.linksStair].zones, linked: action === 'yes' });
   else if (floor) { _linksFloor = floor; _linksDraw(); }
@@ -178,11 +141,7 @@ function _linksClick(e) {
 }
 function _linksChange({ target: t }) {
   const d = t.dataset;
-  const chosen = (list, id) => (t.checked ? [...list, id] : list.filter(x => x !== id));
-  if ('nightTo' in d) _nightSave({ targets: chosen(_night.targets, d.nightTo) });
-  else if ('nightZone' in d) _nightSave({ zones: chosen(_nightZones(), d.nightZone) });
-  else if ('night' in d) _nightSave({ [d.night]: t.type === 'checkbox' ? t.checked : t.value });
-  else if ('linksNear' in d) _linksSave({ zones: [_linksZone, d.linksNear], linked: t.checked });
+  if ('linksNear' in d) _linksSave({ zones: [_linksZone, d.linksNear], linked: t.checked });
   else if ('linksAdd' in d) { if (t.value) _linksSave({ zones: [_linksZone, t.value], linked: true }); }
   else if ('linksGap' in d) _linksSave({ gap_s: Number(t.value) });
   else if ('linksSkip' in d) _linksSave({ skip_one: t.checked });

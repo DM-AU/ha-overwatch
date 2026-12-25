@@ -81,5 +81,6 @@ function renderSettingsPanel() {
   if (!isAdmin) return;
   settingsBindAdmin();
   settingsBindDeviceChanges();
+  document.getElementById('openReportsBtn')?.addEventListener('click', openReports);
   settingsBindPins();
 }

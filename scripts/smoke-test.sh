@@ -51,7 +51,7 @@ node scripts/test-alarm-incidents.js
 node scripts/test-detection-reports.js
 node scripts/test-history.js
 node scripts/test-joined-events.js
-node scripts/test-night-summary.js
+node scripts/test-alarm-summary.js
 node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js
 node scripts/test-automation-sync.js
@@ -168,7 +168,7 @@ expect 401 GET /ow/states
 expect 401 GET /ow/ui-config
 expect 401 GET /ow/history
 expect 401 GET /ow/zone-links
-expect 401 GET /ow/night-summary
+expect 401 GET /ow/alarm-summary
 expect 401 GET /img/floorplan.png
 expect 401 GET /ow/camera-stream/camera.x
 expect 401 GET /ow/hls/abcdefgh12345678/master_playlist.m3u8
@@ -214,8 +214,8 @@ expect 403 POST /ow/device-inbox -b "$JAR"
 expect 200 GET /ow/camera-merges -b "$JAR"
 expect 403 GET /ow/history -b "$JAR"
 expect 403 GET /ow/zone-links -b "$JAR"
-expect 403 GET /ow/night-summary -b "$JAR"
-expect 403 POST /ow/night-summary/test -b "$JAR"
+expect 403 GET /ow/alarm-summary -b "$JAR"
+expect 403 POST /ow/alarm-summary/test -b "$JAR"
 expect 403 POST /ow/zone-links -b "$JAR" -H 'Content-Type: application/json' -d '{"gap_s":30}'
 expect 403 GET '/ow/history/entry?id=x' -b "$JAR"
 expect 403 GET '/ow/history/file?id=x' -b "$JAR"

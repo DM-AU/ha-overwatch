@@ -6,7 +6,6 @@ const fs   = require("fs");
 const path = require("path");
 const { ensureTextDecoder } = require("./text-decoder");
 const { pathDrawing } = require("./pdf-path");
-const { drawNight } = require("./night-pdf");
 const { plain, perLine, TONES, ZONE } = require("./incident-email");
 const { labelOf, shortWhen } = require("./report-words");
 
@@ -110,7 +109,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     room(60);
     write("Alarms", "bold", 14, INK, MARGIN, width);
     y += 6;
-    ["Alarm", "Status", "Detected in"].forEach((t, i) => doc.font("text").fontSize(8.5).fillColor(SOFT).text(t, MARGIN + cols[i][0], y, { width: cols[i][1], lineBreak: false }));
+    (report.alarms.heads || ["Alarm", "Status", "Detected in"]).forEach((t, i) => doc.font("text").fontSize(8.5).fillColor(SOFT).text(t, MARGIN + cols[i][0], y, { width: cols[i][1], lineBreak: false }));
     y += 14;
     for (const a of report.alarms.rows) {
       const h = Math.max(height(a.name, "bold", 10.5, cols[0][1]), 15 + (a.note ? height(`Then ${a.note}`, "text", 8.5, cols[1][1]) + 2 : 0), height(a.zones || " ", "text", 10, cols[2][1])) + 10, top = y;
@@ -150,13 +149,13 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     if (report.note) { room(30); write(report.note, "text", 8.5, SOFT, MARGIN, width); }
   }
 
-  if (report.night) drawNight(doc, report.night, { left: MARGIN, width, room, write, height, open, get y() { return y; }, set y(to) { y = to; } });
   y += 14;
-  if (report.rows.length) { room(90); write("Timeline", "bold", 14, INK, MARGIN, width); }
+  if (report.rows.length && !report.rows[0].section) { room(90); write("Timeline", "bold", 14, INK, MARGIN, width); }
   y += 8;
-  const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH - 8;
   const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
   for (const row of report.rows) {
+    const x = MARGIN + (row.wide ? 14 : TIME_WIDTH), w = width - (x - MARGIN) - 8;   // wide: no column for the time
+    if (row.section) { y += 10; room(90); write(row.section, "bold", 14, INK, MARGIN, width); y += 8; }
     const pictures = row.pictures.map(open).filter(Boolean);
     // Those that stand beside each other. With row.large the first is as wide as the page, and the others are small, as all are with row.half.
     const across = row.large || row.half ? 2 : perLine(many ? 3 : pictures.length, row.small), lines = row.large && pictures.length ? [pictures.splice(0, 1)] : [];
