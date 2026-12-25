@@ -35,6 +35,7 @@ function createHAConnection(opts) {
     onReady = () => {},           // (send) => void, after each auth_ok
     onMessage = () => {},         // (msg) => void, every non-pong message
     onDisconnect = () => {},      // (reason) => void
+    onStarting = () => {},        // Home Assistant itself is not running
     log = console,
     pingIntervalMs = 30000,
     pongTimeoutMs = 10000,
@@ -181,7 +182,7 @@ function createHAConnection(opts) {
       stats.lastError = `HTTP ${res.statusCode} on WebSocket upgrade`;
       log.warn(`[HA-Overwatch] HA connection refused: ${stats.lastError}`);
       res.resume();
-      if ([502, 503, 504].includes(res.statusCode)) backoffMs = Math.min(backoffMs, startingBackoffMs);
+      if ([502, 503, 504].includes(res.statusCode)) { backoffMs = Math.min(backoffMs, startingBackoffMs); try { onStarting(); } catch {} }
       try { req.destroy(); } catch {}
       // ws does not always emit "close" here, so reconnect from this path.
       if (ws === sock) { ws = null; stats.connected = false; scheduleReconnect(); }

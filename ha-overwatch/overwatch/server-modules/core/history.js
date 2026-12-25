@@ -13,7 +13,7 @@ const { buildIncidentEmail, incidentHeadline, plain } = require("./incident-emai
 const { headline, detectionPdfReport } = require("./detection-email");
 const { nightContent } = require("./night-email");
 
-const store = createHistoryStore({ dir: path.join(S.DATA_DIR, "config", "history") });
+const store = createHistoryStore({ dir: path.join(S.DATA_DIR, "config", "history"), log: text => { console.error(text); S.noteProblem?.("save", "file", { error: text.replace("[HA-Overwatch] ", "") }); } });
 const PAGE = 60;
 const MISSED_MS = 30 * 86400000;    // a report that was not sent is news for this long
 const ALERT_AFTER_MS = 60000;      // an alert that was slow to go out still belongs to an alarm that ended this recently
@@ -29,6 +29,8 @@ S.historyNight = noteNight;
 S.historyAlarms = alarmsBetween;
 S.historyAlarmAlert = noteAlarmAlert;
 S.historySent = noteSent;
+S.historyMissed = missedSince;
+S.notifyTargetName = targetName;
 S.historyPdf = (id, file) => { if (store.get(id)) store.put(id, { pdf: file }); };
 S.historyList = list;
 S.historyEntry = entry;
@@ -165,6 +167,11 @@ function noteSent(id, sent) {
   });
 }
 const missed = s => s.state === "failed" || s.state === "trying";
+// What could not be sent since then, as report-problems.js wants it. Not today's daily report: it is being sent now.
+function missedSince(from, today) {
+  const { entries } = store.find({ after: from - 2 * 86400000, limit: 1000, fits: e => e.sent.some(missed) && e.id !== `daily-${Date.parse(today)}` });
+  return entries.flatMap(e => e.sent.filter(s => missed(s) && s.at >= from).map(s => ({ ...s, title: e.title })));
+}
 
 /* ── For the page ── */
 const liveOf = e => (e.kind === "alarm" ? S.openIncident(...incidentKey(e.id)) : e.kind === "seen" ? S.openDetectionReport(e.id.slice(5)) : null);

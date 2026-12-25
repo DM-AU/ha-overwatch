@@ -38,6 +38,7 @@ function startHAListener() {
       S.haListenerSend = send; // expose for registry refresh endpoint
       S.haListenerConnected = true;
       S.haListenerReconnectCount++;
+      S.appHealth?.connected();
       S.haListenerLastMessageAt = Date.now();
       onHAReady(send);
     },
@@ -48,9 +49,11 @@ function startHAListener() {
     onDisconnect: reason => {
       S.haListenerConnected = false;
       S.haListenerSend = null;
+      S.appHealth?.disconnected();
       S.rejectAllHaWsRequests(`HA connection lost (${reason})`);
       console.warn(`[HA-Overwatch] HA listener disconnected (${reason}); reconnecting`);
     },
+    onStarting: () => S.appHealth?.haStarting(),
   });
 
   const triggeredZones = {};  // "zone.id::sensor_id" -> bool, "zone.id" -> bool

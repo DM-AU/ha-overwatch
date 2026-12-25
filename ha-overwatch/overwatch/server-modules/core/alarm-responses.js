@@ -296,7 +296,7 @@ function turnOffEntities(ids) {
   for (const entity_id of ids) {
     _haApiRequest("POST", `/api/services/${entity_id.split(".")[0]}/turn_off`, { entity_id })
       .then(r => { if (r.status >= 300) throw new Error(`HTTP ${r.status}`); })
-      .catch(e => console.error(`[HA-Overwatch] Could not turn off ${entity_id}: ${e.message}`));
+      .catch(e => { console.error(`[HA-Overwatch] Could not turn off ${entity_id}: ${e.message}`); S.noteProblem?.("siren", entity_id, { name: S.serverHaStates[entity_id]?.attributes?.friendly_name || entity_id, error: e.message }); });
   }
 }
 
@@ -470,6 +470,7 @@ async function _syncAlarmResponseAutomations(alarms, { existingOnly = false } = 
   }
 
   for (const alarm of (alarms || [])) {
+    const before = errors.length;
     for (const scope of ALARM_RESPONSE_SCOPES) {
       const main = alarmResponseAutomationId(alarm, scope);
       // With a set missing from the file, what HA has stays as it is.
@@ -483,6 +484,8 @@ async function _syncAlarmResponseAutomations(alarms, { existingOnly = false } = 
       await apply(alarmCleanupAutomationId(alarm, scope), buildAlarmCleanupAutomation(alarm, scope), moved && !!current.has(alarmCleanupAutomationId(alarm, scope)));
       for (const off of buildAlarmSetTurnOffs(alarm, scope)) await apply(off.id, off);
     }
+    if (errors.length > before) S.noteProblem?.("actions", alarm.id, { name: alarm.name || alarm.id, error: errors.at(-1).error });
+    else S.problemSolved?.("actions", alarm.id);
   }
 
   // Delete generated alarm response automations for alarms that no longer exist, or old IDs left behind after rename.

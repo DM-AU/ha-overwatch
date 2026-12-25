@@ -10,6 +10,7 @@ const S = require("./shared");
 
 S.startAutomationMonitor = startAutomationMonitor;
 S.setManagedAutomationEnabled = setManagedAutomationEnabled;
+S.unloadedAutomations = unloadedAutomations;
 S.apiAllowed = apiAllowed;
 S.canArm = canArm;
 S.checkPanelServiceCall = checkPanelServiceCall;
@@ -23,14 +24,24 @@ const AUTOMATION_SCAN_INTERVAL_MS = 60000;
 S.automationsRan = false;   // set by ha-listener.js
 S.automationProblems = createAutomationProblems({
   request: payload => S.haWsRequest(payload, 20000),
-  managed: async () => new Map((await _getAutomationConfigs()).filter(c => c?.id && c.variables?.ow_id).map(c => {
-    const v = c.variables, parent = v.ow_parent_automation_id;
-    return [String(c.id), { owner: String(parent || v.ow_id), name: String((parent && v.ow_draft?.name) || v.ow_name || c.alias || ""), child: !!parent }];
-  })),
+  managed: managedAutomations,
   nameOf: id => S.serverHaStates[id]?.attributes?.friendly_name || id,
   ...jsonFile("automation_problems.json"),
   onChange: () => S.bumpDataVersion(),
 });
+async function managedAutomations() {
+  return new Map((await _getAutomationConfigs()).filter(c => c?.id && c.variables?.ow_id).map(c => {
+    const v = c.variables, parent = v.ow_parent_automation_id;
+    const alarm = v.ow_type === "alarm_response" && v.ow_alarm_name ? `${v.ow_alarm_name}${/\balarm$/i.test(v.ow_alarm_name) ? "" : " alarm"}` : "";
+    return [String(c.id), { owner: String(parent || v.ow_id), name: String((parent && v.ow_draft?.name) || alarm || v.ow_name || c.alias || ""), child: !!parent, alarm: !!alarm }];
+  }));
+}
+// Overwatch's automations that Home Assistant has but cannot load: [{ name, alarm: it holds an alarm's actions }].
+async function unloadedAutomations() {
+  const items = await managedAutomations();
+  const broken = (S.haRegistry.entities || []).filter(e => e.platform === "automation" && !e.disabled_by && S.serverHaStates[e.entity_id]?.state === "unavailable" && items.has(String(e.unique_id)));
+  return [...new Map(broken.map(e => items.get(String(e.unique_id))).map(({ name, alarm }) => [`${alarm}|${name}`, { name, alarm }])).values()];
+}
 function startAutomationMonitor() {
   // The error log before D-077: it counted normal runs as errors.
   ["automation_errors.json", "automation_trace_scan.json"].forEach(f => fs.unlink(path.join(S.DATA_DIR, "config", f), () => {}));

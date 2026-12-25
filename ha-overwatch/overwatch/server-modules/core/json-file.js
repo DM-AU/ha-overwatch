@@ -19,7 +19,7 @@ function jsonFile(name, mode) {
         fs.mkdirSync(path.dirname(file()), { recursive: true });
         fs.writeFileSync(file() + ".tmp", JSON.stringify(data, null, 2), { encoding: "utf8", mode });
         fs.renameSync(file() + ".tmp", file());
-      } catch (e) { console.error(`[HA-Overwatch] ${name} could not be saved:`, e.message); }
+      } catch (e) { console.error(`[HA-Overwatch] ${name} could not be saved:`, e.message); S.noteProblem?.("save", "file", { error: `${name}: ${e.message}` }); }
     },
   };
 }

@@ -84,7 +84,8 @@ async function syncAutomations() {
       const keep = new Set(after.map(a => a.id));
       for (const c of children) if (!keep.has(String(c.id))) await S.deleteHAAutomation(String(c.id));
       updated.push(draft.name || id);
-    } catch (e) { failed = true; console.warn(`[OW-Auto] ${id} could not be updated for a changed home: ${e.message}`); }
+      S.problemSolved?.("automation", id);
+    } catch (e) { failed = true; console.warn(`[OW-Auto] ${id} could not be updated for a changed home: ${e.message}`); S.noteProblem?.("automation", id, { name: draft.name || id, error: e.message }); }
   }
   if (updated.length) {
     await S._reloadHAAutomations();

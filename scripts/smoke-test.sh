@@ -62,6 +62,7 @@ node scripts/test-automation-problems.js
 
 echo "== Device changes tests"
 node scripts/test-device-changes.js
+node scripts/test-report-problems.js
 node scripts/test-device-inbox.js
 node scripts/test-zone-devices.js
 node scripts/test-camera-merges.js
