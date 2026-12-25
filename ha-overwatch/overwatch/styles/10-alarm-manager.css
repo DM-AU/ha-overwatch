@@ -42,23 +42,22 @@
 .owa-pick .owa-tree { max-height: 230px; }
 .owa-pick .owa-row { min-height: 40px; }
 
-/* "What it reacts to" and "Reports without an alarm" (features/alarms/ow-alarm-react-editor.js) */
-.owr-row { display: grid; grid-template-columns: 110px 270px 1fr; gap: 10px; align-items: center; padding: 4px 0; }
+/* "What it reacts to" and "Reports when not triggered" (features/alarms/ow-alarm-react-editor.js) */
+.owr-row { display: grid; grid-template-columns: 96px 246px 164px 164px; gap: 10px 14px; align-items: center; padding: 4px 0; }
 .owr-row > b { font-size: var(--text-main); }
-.owr-row > b > small { display: block; font-size: var(--text-note); font-weight: normal; color: #a9adb2; }
+.owr-row small { display: block; font-size: var(--text-note); font-weight: normal; color: #a9adb2; }
 .owr-head { font-size: var(--text-small); font-weight: 700; }
-.owr-head .armed { color: #ff8a82; }
-.owr-head .disarmed { color: #5fdc78; }
 .owr-when { display: none; font-size: var(--text-note); color: #a9adb2; }
 .owr-seg { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid #2a2c2f; border-radius: 10px; background: #0c0d0e; }
 .owr-seg button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 7px; background: none; color: #b8bcc1; font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }
 .owr-seg button[aria-pressed="true"] { color: #fff; background: #45494e; }
-.owr-seg button.alarm[aria-pressed="true"] { background: #b3261e; }
+.owr-seg button.trigger[aria-pressed="true"] { background: #b3261e; }
 .owr-seg button.report[aria-pressed="true"] { background: #1f6fb5; }
+.owr-seg button.actions[aria-pressed="true"] { background: #8a5a00; }
 .owr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .owr-more { padding-left: 28px; }
-@media (max-width: 640px) {
-  .owr-head { display: none; }
+@media (max-width: 780px) {
+  .owr-row.owr-head { display: none; }
   .owr-row { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 0; border-top: 1px solid #2a2c2f; }
   .owr-row > b { flex: 1 0 100%; }
   .owr-when { display: block; margin-bottom: 4px; }

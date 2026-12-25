@@ -4,7 +4,7 @@
 const OW_AlarmSetSteps = (() => {
   const canMove = a => a.type !== "set" && a.type !== "automation";
 
-  // home: { zones, groups, floors }. scope: what has to go off, for the words an alarm sends when none were written.
+  // home: { zones, groups, floors }. scope: what starts the actions, for the words an alarm sends when none were written.
   function steps(alarm, scope, actions, home, uid) {
     const members = alarm.members || {}, everywhere = alarm.role === "away" || (members.zone_ids || []).includes("*");
     const area = everywhere ? { floor_ids: home.floors.map(f => f.id), group_ids: [], zone_ids: home.floors.length ? [] : home.zones.map(z => z.id) }
@@ -21,7 +21,7 @@ const OW_AlarmSetSteps = (() => {
       if (a.type === "siren") return [{ id: uid(), type: "siren", ...devices(a, "sirens", "entity_ids_extra") }];
       if (a.type === "script") return a.entities.map(entity_id => ({ id: uid(), type: "entity", picker: "script", entity_id, service: "turn_on" }));
       return [{ id: uid(), type: "notify", target: a.targets[0] || "", phone: { targets: a.targets, critical: false, picture: false, buttons: [], minutes: 30 },
-        title: words(a.title || `HA-Overwatch - Alarm - ${alarm.name}`), message: words(a.message || `Alarm ${alarm.name} triggered${{ triggered_armed: " while armed", triggered_disarmed: " while disarmed" }[scope] || ""}.`) }];
+        title: words(a.title || `HA-Overwatch - Alarm - ${alarm.name}`), message: words(a.message || ({ triggered_disarmed: `Detection in ${alarm.name} while Disarmed.`, zone_off: `Detection in ${alarm.name} in a zone that is off.` }[scope] || `Alarm ${alarm.name} triggered.`)) }];
     });
   }
 

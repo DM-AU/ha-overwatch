@@ -239,8 +239,9 @@ function knownOn(entityIds) {
 
 const seconds = (value, max) => Math.min(Math.max(Number(value) || 0, 0), max) * 1000;
 
-// Each alarm is checked on its own. A trigger counts as "armed" when the alarm is on and the zone is
-// armed; in a disarmed zone, or in a disarmed alarm, it counts as "disarmed" (D-038).
+// Each alarm is checked on its own (D-038). A detection counts as "armed" when the alarm and the zone are on. Otherwise it
+// counts as "disarmed" when it is of a kind that runs the alarm's actions then; `runs` says which list: "disarmed" while the
+// zone is on, "off" while it is not (D-099).
 function buildAlarmTriggeredState() {
   const zones = S.loadZones();
   const groups = loadGroups();
@@ -264,27 +265,28 @@ function buildAlarmTriggeredState() {
       let triggered_armed = false;
       let triggered_disarmed = false;
       let triggered_zones = [];
+      const seen = [];   // the zones that detect what triggers this alarm, armed or not
 
-      if (!warn_no_filters) {
-        for (const zone of S.alarmSelectedZones(alarm, zones, groups, floors)) {
-          let matches = zoneAlarmTriggerMatches(zone, enabledTypes);
-          const armed = isOn && zoneIsArmed(zone);
-          if (armed) {
-            if (alarmArming.isLeaving(zone.id)) continue;
-            const open = alarmArming.openIn(zone.id);
-            matches = matches.filter(m => !sensorGroups.activeIn(m.entity_id).every(id => open.includes(id)));
-          }
-          if (!matches.length) continue;
-          triggered_zones.push({
-            zone_id: S.nameSlug(zone.name) || zone.id,
-            zone_raw_id: zone.id,
-            zone_name: zone.name || zone.id,
-            armed,
-            matches,
-          });
-          if (armed) triggered_armed = true;
-          else triggered_disarmed = true;
+      for (const zone of S.alarmSelectedZones(alarm, zones, groups, floors)) {
+        const all = zoneAlarmTriggerMatches(zone), armed = isOn && zoneIsArmed(zone);
+        let matches = all.filter(m => enabledTypes.has(m.type));
+        const row = found => ({ zone_id: S.nameSlug(zone.name) || zone.id, zone_raw_id: zone.id, zone_name: zone.name || zone.id, armed, matches: found });
+        if (!armed) {
+          if (matches.length) seen.push(row(matches));
+          const runs = zoneIsArmed(zone) ? "disarmed" : "off", acts = all.filter(m => alarm.detection_actions[runs]?.includes(m.type));
+          if (!acts.length) continue;
+          triggered_zones.push({ ...row(acts), runs });
+          triggered_disarmed = true;
+          continue;
         }
+        if (alarmArming.isLeaving(zone.id)) continue;
+        const open = alarmArming.openIn(zone.id);
+        matches = matches.filter(m => !sensorGroups.activeIn(m.entity_id).every(id => open.includes(id)));
+        if (!matches.length) continue;
+        const hit = row(matches);
+        triggered_zones.push(hit);
+        seen.push(hit);
+        triggered_armed = true;
       }
 
       // A zone whose switch HA has not reported counts as it always did: while something is detected.
@@ -299,7 +301,7 @@ function buildAlarmTriggeredState() {
         instant: new Set(alarm.instant_zone_ids || []),
         hits,
       }, zoneOn);
-      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [], others: triggered_zones.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
+      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [], others: seen.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
       if (held) {
         const heldIds = new Set(held.zones.map(z => z.zone_raw_id));
         const others = triggered_zones.filter(z => !heldIds.has(z.zone_raw_id));
