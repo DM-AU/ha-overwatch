@@ -44,7 +44,7 @@ const folderToday = () => `${FOLDER}/${new Date().toISOString().slice(0, 10)}`;
 let _checkSoon = null;
 S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.map(r => ({ alarm: r.alarm, on: r.on, set: cleanDetectionReports(r.alarm) }))
-    .filter(({ set }) => (set.armed.length || set.disarmed.length) && (set.phones.length || set.emails.length));
+    .filter(({ set }) => (set.armed.length || set.disarmed.length || set.off.length) && (set.phones.length || set.emails.length));
   if (!mine.length && !visits.open().length) return;
   noteAlarmStates(rows);
   const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, on, set }) => ({
@@ -259,7 +259,7 @@ async function testDetectionReport(alarm) {
   const set = cleanDetectionReports(alarm || {});
   if (!set.phones.length && !set.emails.length) throw Object.assign(new Error("Choose who gets the reports first"), { status: 400 });
   const own = zonesOf(alarm), zone = own.find(z => S.zoneCameraIds([z.id]).length) || own[0] || { id: "none", name: "a zone" };
-  const now = Date.now(), type = set.armed[0] || set.disarmed[0] || "animal";
+  const now = Date.now(), type = set.armed[0] || set.disarmed[0] || set.off[0] || "animal";
   const event = { key: "test", entity: "", type, name: "This is only a test", zoneId: zone.id, zone: zone.name || zone.id, armed: S.serverHaStates[S.zoneSwitchEntityIds(zone)[0]]?.state === "on", alarms: [alarm.id], at: now, until: null };
   const results = [];
   if (set.phones.length) {

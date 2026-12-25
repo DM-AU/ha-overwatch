@@ -101,10 +101,11 @@ home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed",
   S.serverHaStates = {};
   const zone = (id, sensor) => ({ id, name: id, sensors: [sensor] });
   const zones = [zone("front_left", "binary_sensor.a"), zone("front_right", "binary_sensor.b"), zone("shed", "binary_sensor.c")];
+  const { withChoices } = require(path.join(core, "alarm-choices"));
   const alarms = [
     { id: "front", name: "front", zone_ids: ["front_left", "front_right"] },
     { id: "property", name: "property", zone_ids: zones.map(z => z.id) },
-  ];
+  ].map(withChoices);
   require(path.join(core, "alarm-state"));
   Object.assign(S, {
     loadZones: () => zones, loadFloors: () => [], loadAlarms: () => alarms, loadGroups: () => [],
@@ -137,6 +138,28 @@ home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed",
   assert.deepStrictEqual(trigger("c"), [NONE, ARMED], "a zone outside an alarm does not trigger it");
   states([]);
   assert.deepStrictEqual(trigger("a"), [DISARMED, DISARMED], "all Disarmed");
+
+  // Which list of actions a detection runs, and only for the kinds chosen there (D-099).
+  let seen = [];
+  S.alarmWatchers.push(rows => { seen = rows.map(r => r.others.map(z => z.zone_raw_id).join()); });
+  const runs = x => {
+    S.serverHaStates[`binary_sensor.${x}`].state = "on";
+    const r = S.buildAlarmTriggeredState().alarms.map(a => a.triggered_zones.map(z => z.armed ? "armed" : z.runs).join());
+    S.serverHaStates[`binary_sensor.${x}`].state = "off";
+    return r;
+  };
+  states([AF, ...FRONT]);
+  assert.deepStrictEqual(runs("a"), ["armed", "disarmed"], "the zone is on");
+  states([AF, FRONT[1]]);
+  assert.deepStrictEqual(runs("a"), ["off", "off"], "the zone is off");
+  alarms[0].detection_actions = { disarmed: ["motion"], off: [] };
+  assert.deepStrictEqual(runs("a"), ["", "off"], "no actions for a zone that is off");
+  assert.deepStrictEqual(seen, ["front_left", "front_left"], "the report of the alarm still hears about it");
+  alarms[0].trigger_filters = { motion: false };
+  states(FRONT);
+  assert.deepStrictEqual(runs("a"), ["disarmed", "disarmed"], "actions for what does not trigger the alarm");
+  states([AF, ...FRONT]);
+  assert.deepStrictEqual(runs("a"), ["", "disarmed"], "not while Armed");
 }
 console.log("alarm rules ok");
 process.exit(0);

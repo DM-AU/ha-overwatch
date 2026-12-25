@@ -5,7 +5,8 @@
  * when it is in a zone next to the last one and follows soon (D-094), so one walk gives one report. Phones are only told what
  * their own alarms report. */
 
-const TYPES = ["person", "animal", "motion", "door", "window", "vehicle", "smoke", "gas", "sound"];
+const { KINDS: TYPES, triggers, strings } = require("./alarm-choices");
+
 const PART_MS = 15 * 60000;      // still going after this long: email what there is so far
 const NEW_MS = 120000;           // a sensor that changed longer ago was on before it counted, such as when a setting was saved
 const STILL_MS = 60000;          // a picture this often while something is seen
@@ -15,22 +16,20 @@ const KINDS_SEEN = ["person", "animal", "vehicle"];
 const JOINS = ["person", "animal", "vehicle", "motion", "door", "window"];   // what someone who walks past sets off
 const MAX_EVENTS = 200;
 
-const strings = x => (Array.isArray(x) ? x : []).map(String);
 const targets = x => [...new Set(strings(x).filter(t => /^notify\.[a-z0-9_]+$/.test(t)))];
 
 /* An alarm's `detection_reports` setting made safe to use:
- * { armed: [types reported while the zone is Armed], disarmed: [types while it is Disarmed], phones, emails: [notify targets],
+ * { armed: [types reported while the alarm is Armed and the zone on], disarmed: [types while the alarm is Disarmed and the zone on],
+ *   off: [types in a zone that is off], triggers: [types that trigger the alarm], phones, emails: [notify targets],
  *   gap_min, night: only at night, entity and entity_state: only while it is on or off,
  *   people: [person entities], people_state: "home" or "away", people_match: "any" or "all" }
- * A type that sets the alarm off while Armed is not reported then as well. While the alarm itself is Disarmed it cannot, so
- * then its choice for Disarmed counts in an Armed zone too: those types are alarm_off (D-096). */
+ * A type that triggers the alarm is not reported then as well (D-099). */
 function cleanDetectionReports(alarm) {
-  const r = alarm.detection_reports || {}, alarms = alarm.trigger_filters || alarm.filters || {}, gap = Math.round(Number(r.gap_min));
-  const setsOff = t => (t === "sound" ? alarms.sound === true : !["false", "0", "off", "no"].includes(String(alarms[t]).toLowerCase()));
+  const r = alarm.detection_reports || {}, gap = Math.round(Number(r.gap_min));
+  const chosen = when => TYPES.filter(t => strings(r[when]).includes(t));
   return {
-    armed: TYPES.filter(t => strings(r.armed).includes(t) && !setsOff(t)),
-    disarmed: TYPES.filter(t => strings(r.disarmed).includes(t)),
-    alarm_off: TYPES.filter(t => strings(r.disarmed).includes(t) && setsOff(t)),
+    armed: chosen("armed").filter(t => !triggers(alarm, t)), disarmed: chosen("disarmed"), off: chosen("off"),
+    triggers: TYPES.filter(t => triggers(alarm, t)),
     phones: targets(r.phones), emails: targets(r.emails),
     gap_min: gap >= 1 && gap <= 60 ? gap : 5,
     night: r.night === true,
@@ -40,15 +39,16 @@ function cleanDetectionReports(alarm) {
   };
 }
 
-// Whether a detection is to be reported: true, false, or null while it is not known if the alarm is on. zoneArmed: true or
-// false; alarmOn: true, false or null (not known); alarmed(): another alarm goes off for it and tells the same people.
-function isReported(set, type, zoneArmed, alarmOn, alarmed = () => false) {
-  if (!zoneArmed) return set.disarmed.includes(type);
-  if (set.armed.includes(type)) return true;
-  if (!set.alarm_off.includes(type) || alarmOn === true) return false;
-  return alarmOn === null ? null : !alarmed();
+// Whether a detection is to be reported: true, false, or null while it is not known if the alarm is on. zoneIsOn: true or
+// false; alarmOn: true, false or null (not known); alarmed(): another alarm is triggered by it and tells the same people.
+function isReported(set, type, zoneIsOn, alarmOn, alarmed = () => false) {
+  if (!zoneIsOn) return set.off.includes(type);
+  const armed = set.armed.includes(type), disarmed = set.disarmed.includes(type);
+  if (alarmOn === true || (alarmOn === null && armed === disarmed)) return armed;
+  if (alarmOn === null) return null;
+  return disarmed && !(set.triggers.includes(type) && alarmed());
 }
-// Whether an alarm goes off (or is Pending) for this sensor and tells everyone who would get the report.
+// Whether an alarm is triggered (or Pending) for this sensor and tells everyone who would get the report.
 // rows: what S.alarmWatchers gets.
 function alarmTellsAll(rows, entity, set) {
   const told = new Set(rows.filter(r => r.on && r.phase && r.hits.some(z => z.matches.some(m => m.entity_id === entity)))

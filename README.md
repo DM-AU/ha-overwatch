@@ -46,9 +46,13 @@ Run **☁ Setup HA** in the Zones editor to create these entities.
 
 Settings are stored in `/config/ha-overwatch/config/ui.yaml` (HA Add-on) or `config/ui.yaml` (standalone). Edit via the Settings panel in the dashboard.
 
+## What the words mean
+
+[docs/DEFINITIONS.md](docs/DEFINITIONS.md) explains every word the app uses, such as Partial, Triggered and Report.
+
 ## Development
 
-Start with [CLAUDE.md](CLAUDE.md) for the working rules, then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/ROADMAP.md](docs/ROADMAP.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md). Run `bash scripts/smoke-test.sh` before opening a pull request.
+Start with [CLAUDE.md](CLAUDE.md) for the working rules, then [docs/DEFINITIONS.md](docs/DEFINITIONS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/ROADMAP.md](docs/ROADMAP.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md). Run `bash scripts/smoke-test.sh` before opening a pull request.
 
 ## Updating
 
