@@ -152,8 +152,9 @@
   flex-shrink: 0;
   text-transform: capitalize;
 }
-.status-dd-state.armed, .status-dd-state.triggered { color: #ff6b61; }
-.status-dd-state.disarmed { color: #32d74b; }
+.status-dd-state.detecting { color: #ff6b61; }
+.status-dd-state.on { color: #7cc0ff; }
+.status-dd-state.off { color: #c3c7cc; }
 .status-dd-state.fault { color: #ff9f0a; }
 
 /* Alarms in the status overlay, with their zones and timers */
@@ -185,8 +186,11 @@
 .ow-alarm-notice button:disabled { opacity: 0.4; cursor: default; }
 .zp-arm-row { display: flex; gap: 10px; margin-bottom: 12px; }
 .zp-arm-row button { flex: 1; min-height: 48px; border-radius: 10px; border: 1px solid #50545a; background: #26292c; color: #fff; font-size: var(--text-main); font-weight: 700; font-family: inherit; cursor: pointer; }
-#zpArm[aria-pressed="true"] { border-color: #ff6b61; background: #8e1f19; }
-#zpDisarm[aria-pressed="true"] { border-color: #32d74b; background: #1c5a2a; }
+#zpArm[aria-pressed="true"] { border-color: #fff; background: #1f6fb5; }
+#zpDisarm[aria-pressed="true"] { border-color: #fff; background: #555a60; }
+#zpAlarms .ow-zone-outlook { margin: 0 0 12px; font-size: var(--text-main); line-height: 1.4; color: #fff; }
+.ow-alarm-switch { min-height: 40px; min-width: 84px; padding: 0 12px; border-radius: 8px; border: 1px solid #50545a; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); cursor: pointer; }
+.ow-alarm-switch:disabled { opacity: 0.4; cursor: default; }
 /* Disarm for a while (#83) */
 .zp-zone-timer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
 .zp-zone-timer-left { flex: 1; min-width: 0; font-size: var(--text-small); color: #c4c8cc; font-variant-numeric: tabular-nums; }

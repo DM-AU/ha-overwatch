@@ -361,7 +361,7 @@ function checkOfflineZoneEntities() {
         if (!st) {
           logEvent("warn", `Entity not found in HA: ${entityId}`, "entity", { zoneName: zone.name || zone.id, entityId });
         } else if ((st.state || "").toLowerCase() === "unavailable") {
-          logEvent("warn", `Entity unavailable: ${entityId}`, "entity", { zoneName: zone.name || zone.id, entityId });
+          logEvent("warn", `Fault: ${entityId}`, "entity", { zoneName: zone.name || zone.id, entityId });
         }
       }
     }

@@ -6,7 +6,7 @@ function settingsPinsHtml(c) {
   return `
         <div class="settings-section" id="pinSection">
           <div class="settings-section-title">People and PINs <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div class="settings-pin-help">Overwatch dashboards ask for one of these PINs before disarming an alarm that has "Ask for a PIN" ticked in the alarm editor, or a zone it is watching. Automations and Home Assistant itself never need one.</div>
+          <div class="settings-pin-help">Overwatch dashboards ask for one of these PINs before disarming an alarm that has "Ask for a PIN" ticked in the alarm editor, or turning off a zone it is watching. Automations and Home Assistant itself never need one.</div>
           <div id="pinPeople"></div>
           <form id="pinForm">
             <div class="settings-field"><label for="pinName">Name</label><input type="text" id="pinName" maxlength="60" autocomplete="off"></div>

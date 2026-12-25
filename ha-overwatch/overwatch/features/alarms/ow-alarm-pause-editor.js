@@ -37,7 +37,7 @@ const OW_AlarmPauseEditor = (() => {
       <label class="owa-field"><span>Minutes, 0 is off</span><input id="owaPauseMinutes" class="owa-input" type="number" min="0" max="1440" placeholder="0" value="${Number(p.minutes) || ""}"></label>
       ${pickList("doors", "Doors people go out by", sensors(DOOR, /door|gate/i, doors), doors, "No door sensors found in Home Assistant.")}
       ${pickList("motion", "Movement sensors inside, near those doors", sensors(MOTION, /motion|occupancy|presence|person/i, motion), motion, "No movement sensors found in Home Assistant.")}
-      ${pickList("not_while", "Don't pause while one of these alarms is on", alarms.filter(a => a.id !== draft.id).map(a => ({ id: a.id, name: a.name || a.id })), notWhile, "No other alarms.")}`;
+      ${pickList("not_while", "Don't pause while one of these alarms is Armed", alarms.filter(a => a.id !== draft.id).map(a => ({ id: a.id, name: a.name || a.id })), notWhile, "No other alarms.")}`;
   }
 
   function wire(root, draft) {

@@ -121,14 +121,14 @@ assert.deepStrictEqual(run(alarm("a", { phones: [], emails: [] })).emails, []); 
 
 // The words. Names are never HTML.
 const events = [{ key: "1", type: "animal", name: "Yard <cam>", zoneId: "y", zone: "Back & Yard", armed: false, at: clock, until: clock + 40000 }, { key: "2", type: "animal", name: "Path", zoneId: "p", zone: "Path", armed: true, at: clock + 50000, until: null }];
-assert.deepStrictEqual(detectionText([events[1], events[0]], "9:14 PM"), { title: "Animal in Path and Back & Yard", message: "Animal in Path (Armed) at 9:14 PM. Path. This is not an alarm." });
+assert.deepStrictEqual(detectionText([events[1], events[0]], "9:14 PM"), { title: "Animal in Path and Back & Yard", message: "Animal in Path (zone on) at 9:14 PM. Path. This is not an alarm." });
 const pic = (n, bytes) => ({ name: `c${n}`, at: clock + n * 15000, bytes, media_id: `m${n}`, content_type: "image/jpeg" });
 const report = { name: "Night", events, started: clock, ended: clock + 60000, part: false, pictures: { 1: [pic(1, 10), pic(2, 10)], 2: [pic(4, 10)] } };
 const mail = buildDetectionEmail(report, { maxBytes: 20 });
 assert.strictEqual(mail.subject, "Detection Report: Animal - Multiple Zones, 2:44 AM to 2:45 AM, September 9, 2001");
 assert.deepStrictEqual(mail.pictures.map(p => p.media_id), ["m1", "m4"], "the first of each detection when not all fit");
 assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("Reported by: Night. This was not an alarm.") && mail.html.includes("1 more picture not shown"));
-assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(Disarmed)") && !/undefined|NaN/.test(mail.html + mail.text));
+assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(zone off)") && !/undefined|NaN/.test(mail.html + mail.text));
 assert.ok(buildDetectionEmail({ ...report, part: true, ended: null }).text.includes("Still going on"));
 
 // One large picture for each detection, the sharp one of those of the same moment, and one later one of each camera.
@@ -146,10 +146,10 @@ const trip = { name: "House", started: clock, ended: clock + 153 * S1, part: fal
   events: [ev("d", "door", "Garage", 0, 150), ev("p1", "person", "Garage", 5, 24), ev("a", "animal", "Drive", 14, 19, { also: [{ type: "person", name: "Drive person", at: clock + 9 * S1 }] }), ev("p2", "person", "Garage", 123, 153)],
   pictures: { d: [shot("1", "G", 1, { small: true }), shot("2", "G", 3), shot("3", "G", 62), shot("4", "G", 121)], p1: [shot("2", "G", 3), shot("5", "G", 20)], a: [shot("6", "D", 15), shot("7", "F", 15, { around: true }), shot("8", "G", 16, { around: true })], p2: [shot("4", "G", 121), shot("9", "G", 130)] } };
 const lines = detectionPdfReport(trip).rows.map(r => [r.head.replace(/[\u0001\u0002]/g, ""), r.pictures.length]);
-assert.deepStrictEqual(lines, [["Door opened in Garage (Disarmed)", 1], ["Person detected in Garage (Disarmed)", 1], ["Animal detected in Drive (Disarmed)", 2], ["Animal cleared in Drive", 0], ["Person cleared in Garage", 0], ["Camera picture of Garage", 1], ["Person detected in Garage (Disarmed)", 1], ["Door closed in Garage", 0], ["Person cleared in Garage", 0]]);
+assert.deepStrictEqual(lines, [["Door opened in Garage (zone off)", 1], ["Person detected in Garage (zone off)", 1], ["Animal detected in Drive (zone off)", 2], ["Animal cleared in Drive", 0], ["Person cleared in Garage", 0], ["Camera picture of Garage", 1], ["Person detected in Garage (zone off)", 1], ["Door closed in Garage", 0], ["Person cleared in Garage", 0]]);
 // A sensor that is off for a moment has no line for that.
 const flicker = detectionPdfReport({ ...trip, pictures: {}, events: [ev("a", "person", "Garage", 0, 10), ev("b", "person", "Garage", 12, 20)] }).rows.map(r => [plain(r.head), r.tone, r.kind]);
-assert.deepStrictEqual(flicker, [["Person detected in Garage (Disarmed)", "bad", "person"], ["Person detected again in Garage (Disarmed)", "bad", "person"], ["Person cleared in Garage", "good", "person"]]);
+assert.deepStrictEqual(flicker, [["Person detected in Garage (zone off)", "bad", "person"], ["Person detected again in Garage (zone off)", "bad", "person"], ["Person cleared in Garage", "good", "person"]]);
 // How each alarm was, and which alarm a line concerns.
 const alarmed = { ...trip, alarms: [{ id: "x", name: "Yard & Gate", states: [{ at: 0, state: "disarmed" }, { at: clock + 60 * S1, state: "armed" }] }, { id: "y", name: "Night", states: [] }], others: [{ name: "Away", states: [{ at: 0, state: "partial" }] }], events: trip.events.map((e, i) => ({ ...e, alarms: i ? ["x"] : ["x", "y"] })) };
 const toldOf = buildDetectionEmail(alarmed);
@@ -224,7 +224,7 @@ async function pictureTests() {
 // The PDF has every detection, and every picture that fits. The email says what it has more.
 const forPdf = detectionPdfReport(report);
 assert.deepStrictEqual(forPdf.rows.map(r => r.pictures.length), [2, 0, 1]);
-assert.ok(forPdf.count === 3 && forPdf.rows[0].head.includes("(Disarmed)") && !forPdf.facts.some(f => f[0] === "Pictures"));
+assert.ok(forPdf.count === 3 && forPdf.rows[0].head.includes("(zone off)") && !forPdf.facts.some(f => f[0] === "Pictures"));
 const lessPdf = detectionPdfReport(report, { maxBytes: 20 });
 assert.deepStrictEqual([lessPdf.count, lessPdf.rows.map(r => r.pictures.length), lessPdf.facts.at(-1)[1].startsWith("2 of 3")], [2, [1, 0, 1], true]);
 assert.ok(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 3 } }).text.includes("The attached PDF has everything."));

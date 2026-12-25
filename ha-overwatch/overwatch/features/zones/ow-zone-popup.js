@@ -168,7 +168,7 @@ const ZP_OPENING = ['door', 'garage_door', 'opening', 'window'];
 function _zpSensorView(e) {
   if (isEntityFaulted(e)) return { color: ZP_FAULT_COLOUR, text: 'Fault' };
   const status = owStatusWords(haStates[e]), triggered = !status && isEntityTriggered(e), state = String(haStates[e]?.state || '—');
-  const words = status ? { on: status[0], off: status[1] } : ZP_OPENING.includes(haStates[e]?.attributes?.device_class) ? { on: 'Open', off: 'Closed' } : { on: 'Detected', off: 'Clear' };
+  const words = status ? { on: status[0], off: status[1] } : ZP_OPENING.includes(haStates[e]?.attributes?.device_class) ? { on: 'Open', off: 'Closed' } : { on: 'Detecting', off: 'Clear' };
   return { color: triggered ? '#ff6b61' : '#32d74b', text: words[state] || state.charAt(0).toUpperCase() + state.slice(1) };
 }
 function _zpDoorView(pin) {
@@ -183,21 +183,26 @@ function _zpPaintToggles(popup) {
     const fault = isEntityFaulted(e);
     const on = !fault && haStates[e]?.state === 'on';
     btn.disabled = fault;
-    btn.title = fault ? 'Fault: unavailable in Home Assistant' : '';
+    btn.title = fault ? "Fault: Home Assistant can't reach it" : '';
     btn.classList.toggle('on', on);
     btn.classList.toggle('fault', fault);
-    btn.textContent = fault ? 'Fault' : on ? 'On' : 'Off';
+    const siren = btn.classList.contains('zp-siren-toggle');
+    // A siren's button says what it does, and its state stands beside it. A light's button is a switch.
+    btn.textContent = fault ? 'Fault' : siren ? (on ? 'Silence' : 'Sound') : on ? 'On' : 'Off';
+    const said = btn.parentElement.querySelector('.zp-siren-state');
+    if (said) { said.textContent = fault ? '' : on ? 'Sounding' : 'Silent'; said.style.color = on ? '#ff6b61' : '#c3c7cc'; }
   });
   popup.querySelectorAll('.zp-all-lights, .zp-all-sirens').forEach(btn => {
     const states = btn.dataset.entities.split(',').map(e => haStates[e]?.state === 'on');
-    const allOn = states.every(Boolean);
-    btn.textContent = allOn ? 'All off' : 'All on';
+    const sirens = btn.classList.contains('zp-all-sirens');
+    const allOn = sirens ? states.some(Boolean) : states.every(Boolean);   // one siren sounding: the button silences
+    btn.textContent = sirens ? (allOn ? 'Silence all' : 'Sound all') : allOn ? 'All off' : 'All on';
     btn.dataset.on = allOn ? '0' : '1';
     btn.classList.toggle('on', states.some(Boolean));
   });
 }
 
-// "Triggered by" line under the title: names what is lighting the zone on the map, including a
+// "Detecting" line under the title: names what is lighting the zone on the map, including a
 // ghost-free door control or another zone flashing the group (issue #66). Hidden when not lit.
 function _zpPaintLitReason(popup, zone) {
   const el = popup.querySelector('#zpLitReason');
@@ -207,12 +212,12 @@ function _zpPaintLitReason(popup, zone) {
   if (!r) { el.style.display = 'none'; el.textContent = ''; return; }
   el.style.display = 'block';
   el.textContent = r.group
-    ? `Flashing with group ${r.group}: ${r.zone} triggered${r.entity ? ' by ' + nameOf(r.entity) : ''}`
-    : `Triggered by ${nameOf(r.entity)}`;
+    ? `Flashing with group ${r.group}: ${r.zone} is Detecting${r.entity ? ', ' + nameOf(r.entity) : ''}`
+    : `Detecting: ${nameOf(r.entity)}`;
   el.title = r.entity || '';
 }
 
-// Disarm this zone for a while, then it arms again by itself (#83). The timer runs on the server.
+// Turn this zone off for a while, then it is on again by itself (#83). The timer runs on the server.
 function _zpPaintZoneTimer(popup, zone) {
   const el = popup.querySelector('#zpZoneTimer');
   if (!el) return;
@@ -222,11 +227,11 @@ function _zpPaintZoneTimer(popup, zone) {
   el.dataset.key = key;
   const mins = n => n >= 60 && n % 60 === 0 ? `${n / 60} h` : `${n} min`;
   el.innerHTML = timer
-    ? `<span class="zp-zone-timer-left">Arms again in <b data-zone-left="${escapeHtml(zone.id)}">${alarmTimeLeft(timer)}</b></span>
+    ? `<span class="zp-zone-timer-left">On again in <b data-zone-left="${escapeHtml(zone.id)}">${alarmTimeLeft(timer)}</b></span>
        <button type="button" data-zt="add" data-min="${ALARM_TIMER_STEPS[0]}">+${mins(ALARM_TIMER_STEPS[0])}</button>
-       <button type="button" data-zt="stop" title="Arm the zone now">Arm now</button>
-       <button type="button" data-zt="stay" title="Stop the countdown and leave the zone Disarmed">∞</button>`
-    : `<span class="zp-zone-timer-left">Disarm for</span>${ALARM_TIMER_STEPS.map(n => `<button type="button" data-zt="add" data-min="${n}">${mins(n)}</button>`).join('')}`;
+       <button type="button" data-zt="stop" title="Turn the zone on now">Turn on now</button>
+       <button type="button" data-zt="stay" title="Stop the countdown and leave the zone off">∞</button>`
+    : `<span class="zp-zone-timer-left">Off for</span>${ALARM_TIMER_STEPS.map(n => `<button type="button" data-zt="add" data-min="${n}">${mins(n)}</button>`).join('')}`;
   el.onclick = e => {
     const b = e.target.closest('[data-zt]');
     if (b) sendZoneTimer(zone.id, b.dataset.zt, Number(b.dataset.min) || undefined);
@@ -237,10 +242,10 @@ function _zpPaintZoneTimer(popup, zone) {
 function _zpPaintArmed(popup, zone) {
   const state = getZoneState(zone);
   const armed = zoneIsArmed(zone);
-  const label = state === 'triggered' ? 'Triggered' : state === 'fault' ? 'Fault' : armed ? 'Armed' : 'Disarmed';
+  const label = state === 'triggered' ? 'Detecting' : state === 'fault' ? 'Fault' : armed ? 'On' : 'Off';
   const status = popup.querySelector('#zpArmStatus');
   status.textContent = label;
-  status.style.color = { Triggered: '#ff6b61', Fault: '#ff9f0a', Armed: '#ff6b61', Disarmed: '#32d74b' }[label];
+  status.style.color = { Detecting: '#ff6b61', Fault: '#ff9f0a', On: '#7cc0ff', Off: '#c3c7cc' }[label];
   popup.querySelector('#zpArm')?.setAttribute('aria-pressed', String(armed));
   popup.querySelector('#zpDisarm')?.setAttribute('aria-pressed', String(!armed));
 }
@@ -269,8 +274,8 @@ function renderZonePopupContent() {
     </div>
     ${showArmDisarm ? `
     <div class="zp-arm-row">
-      <button type="button" id="zpArm">Arm</button>
-      <button type="button" id="zpDisarm">Disarm</button>
+      <button type="button" id="zpArm">On</button>
+      <button type="button" id="zpDisarm">Off</button>
     </div>
     <div id="zpZoneTimer" class="zp-zone-timer"></div>` : ''}
     <div id="zpLitReason" style="display:none;"></div>
@@ -295,13 +300,13 @@ function renderZonePopupContent() {
     return `
       <div class="zp-row" data-door-pin-id="${escapeHtml(pin.id)}">
         ${name(sensorId || pin.control_entity, _zpDoorName(pin), sensorId ? _zpLastSeenCell(sensorId, doorPinIsOpen(pin)) : '')}${state(_zpDoorView(pin))}
-        ${info ? `<button type="button" class="zp-btn zp-door-control" data-pin-id="${escapeHtml(pin.id)}" ${isEntityFaulted(pin.control_entity) ? 'disabled title="Fault: unavailable in Home Assistant"' : ''}>${escapeHtml(info.label)}</button>` : ''}
+        ${info ? `<button type="button" class="zp-btn zp-door-control" data-pin-id="${escapeHtml(pin.id)}" ${isEntityFaulted(pin.control_entity) ? 'disabled title="Fault: Home Assistant can&#39;t reach it"' : ''}>${escapeHtml(info.label)}</button>` : ''}
       </div>`;
   }));
 
   const switchRow = (e, cls) => `
       <div class="zp-row">
-        ${name(e, owDeviceName(e), _zpLastSeenCell(e, haStates[e]?.state === 'on'))}<button type="button" class="zp-btn ${cls}" data-entity="${escapeHtml(e)}"></button>
+        ${name(e, owDeviceName(e), _zpLastSeenCell(e, haStates[e]?.state === 'on'))}${cls === 'zp-siren-toggle' ? '<span class="zp-state zp-siren-state"></span>' : ''}<button type="button" class="zp-btn ${cls}" data-entity="${escapeHtml(e)}"></button>
       </div>`;
   const lightHtml = section('Lights', lights_.map(e => switchRow(e, 'zp-light-toggle')), 'zp-all-lights', lights_);
   const sirenHtml = section('Sirens', sirens_.map(e => switchRow(e, 'zp-siren-toggle')), 'zp-all-sirens', sirens_);

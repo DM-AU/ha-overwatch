@@ -68,7 +68,7 @@ function nightContent(night, { timeZone = "UTC", locale = "en" } = {}) {
       return { n: i + 1, zone: s.zone, time: time(s.at), picture: best?.picture || null };
     });
     const two = path.two && path.tracks.length > 1;
-    const note = [p.alarm && "This set off an alarm.", two && `Probably two people. ${path.tracks.map((t, i) => `${i ? "Another" : "One"}: ${list(t.map(s => s.zone))}`).join(". ")}.`,
+    const note = [p.alarm && "This triggered an alarm.", two && `Probably two people. ${path.tracks.map((t, i) => `${i ? "Another" : "One"}: ${list(t.map(s => s.zone))}`).join(". ")}.`,
       p.times.length > 1 && `At ${p.times.length > 12 ? `${p.times.slice(0, 12).join(", ")} and ${p.times.length - 12} more` : list(p.times)}.${stops.some(s => s.picture) ? " The pictures are of one of them." : ""}`].filter(Boolean).join(" ");
     return { time: p.times.length > 1 ? `${p.times.length} times` : p.times[0], title: p.title, note, alarm: p.alarm, stops };
   });
@@ -76,7 +76,7 @@ function nightContent(night, { timeZone = "UTC", locale = "en" } = {}) {
   const n = night.groups.length, set = night.groups.filter(alarmOf).length, kinds = unique(night.groups.flatMap(g => g.events.map(e => e.type))).filter(t => LIVING.includes(t)).map(t => ({ person: "people", animal: "animals", vehicle: "vehicles" })[t]);
   const summary = [
     night.test ? "This is a test with the last hour." : "",
-    !n ? "Nothing was seen." : `There ${n === 1 ? "was one event" : `were ${n} events`}${kinds.length ? `, with ${list(kinds)}` : ""}.${set ? ` ${number(set)} of them set off an alarm.` : " No alarm went off because of them."}`,
+    !n ? "Nothing was seen." : `There ${n === 1 ? "was one event" : `were ${n} events`}${kinds.length ? `, with ${list(kinds)}` : ""}.${set ? ` ${number(set)} of them triggered an alarm.` : " None of them triggered an alarm."}`,
     look.length ? `${number(look.length)} ${look.length === 1 ? "thing needs" : "things need"} a look.` : "",
   ].filter(Boolean).join(" ");
   const seen = new Set(night.groups.flatMap(g => g.events.map(e => e.zone)));

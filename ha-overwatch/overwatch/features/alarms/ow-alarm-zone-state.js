@@ -36,8 +36,8 @@ function getEffectiveMonitoringState() {
   if (armedCount === 0) {
     return {
       state: "disarmed",
-      label: "Disarmed",
-      colour: "#32d74b",
+      label: "Off",
+      colour: "#c3c7cc",
       armedCount: 0,
       disarmedCount: monitoredZones.length,
       total: monitoredZones.length,
@@ -51,7 +51,7 @@ function getEffectiveMonitoringState() {
   if (anyTriggered) {
     return {
       state: "triggered",
-      label: "Triggered",
+      label: "Detecting",
       colour: "#ff3b30",
       armedCount,
       disarmedCount,
@@ -64,7 +64,7 @@ function getEffectiveMonitoringState() {
   if (disarmedCount > 0 || anyFault) {
     return {
       state: "partial",
-      label: "Partial",
+      label: disarmedCount ? "Some off" : "Fault",
       colour: "#ff9500",
       armedCount,
       disarmedCount,
@@ -76,8 +76,8 @@ function getEffectiveMonitoringState() {
 
   return {
     state: "armed",
-    label: "Armed",
-    colour: "#ff3b30",
+    label: "On",
+    colour: "#7cc0ff",
     armedCount,
     disarmedCount,
     total: monitoredZones.length,
@@ -92,8 +92,8 @@ function refreshMonitoringStatusBar() {
   const eff = getEffectiveMonitoringState();
 
   if (statusEl) {
-    const detail = eff.total > 0 ? ` (${eff.armedCount}/${eff.total})` : "";
-    statusEl.textContent = eff.label + detail;
+    const zonesOn = eff.armedCount === 0 ? "Zones off" : eff.armedCount === eff.total ? "Zones on" : `Zones on ${eff.armedCount}/${eff.total}`;
+    statusEl.textContent = ["Detecting", "Fault"].includes(eff.label) ? eff.label : zonesOn;
   }
 
   if (dotEl) {
@@ -111,7 +111,7 @@ function refreshMonitoringStatusBar() {
 
   const masterState = document.getElementById("masterStateLabel");
   if (masterState) {
-    masterState.textContent = eff.label.toLowerCase().replace(" ", "_");
+    masterState.textContent = eff.label;
     masterState.style.color = eff.colour;
   }
 }
@@ -222,7 +222,7 @@ async function setMasterEnabled(val) {
   updateStatusDropdownInPlace();
   renderZones();
   refreshMonitoringStatusBar();
-  logEvent("info", val ? "Master alarm enabled." : `Master alarm disabled${by}.`, "system");
+  logEvent("info", val ? "All zones turned on." : `All zones turned off${by}.`, "system");
 }
 
 const setZoneEnabled = (zoneId, val) => setZonesEnabled([zoneId], val);
@@ -247,7 +247,7 @@ async function setZonesEnabled(zoneIds, val) {
   refreshMonitoringStatusBar();
   list.forEach(zone => logEvent(
     "info",
-    val ? `Zone enabled: ${zone.name || zone.id}` : `Zone disabled: ${zone.name || zone.id}${by}`,
+    val ? `Zone turned on: ${zone.name || zone.id}` : `Zone turned off: ${zone.name || zone.id}${by}`,
     "zone",
     { zoneName: zone.name || zone.id, zoneColour: zone.colorHex || "#0096ff" }
   ));

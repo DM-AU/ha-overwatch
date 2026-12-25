@@ -175,9 +175,9 @@ function wireActionFields(a) {
     const pb=AU._panelEl?.querySelector(`#act-notify-presets-${a.id}`);
     if(pt&&pb){
       const presets=[
-        {label:'Zone triggered',msg:"⚠️ Zone triggered: {{ trigger.to_state.name.split(': ') | last }}. Time: {{ now().strftime('%H:%M') }}."},
-        {label:'Zone armed',    msg:"🔐 Zone armed at {{ now().strftime('%H:%M') }}."},
-        {label:'Zone cleared',  msg:"✅ Zone cleared: {{ trigger.to_state.name.split(': ') | last }}."},
+        {label:'Zone detecting',msg:"⚠️ Detected in {{ trigger.to_state.name.split(': ') | last }}. Time: {{ now().strftime('%H:%M') }}."},
+        {label:'Zone turned on',msg:"🔐 Zone turned on at {{ now().strftime('%H:%M') }}."},
+        {label:'Zone clear',    msg:"✅ Zone clear: {{ trigger.to_state.name.split(': ') | last }}."},
         {label:'Alarm triggered',msg:"🚨 ALARM! Zone: {{ trigger.to_state.name.split(': ') | last }} at {{ now().strftime('%H:%M:%S') }}."},
         {label:'Person home',   msg:"🏠 {{ trigger.to_state.name.split(': ') | last }} home at {{ now().strftime('%H:%M') }}."},
       ];

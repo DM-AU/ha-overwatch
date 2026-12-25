@@ -40,7 +40,7 @@ function settingsDeviceChangesHtml(c) {
   return `
         <div class="settings-section" id="devChgSection">
           <div class="settings-section-title">Daily Report and Device Changes <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). No device is added to a zone by itself: new ones wait until you add or ghost them, and the daily report lists them.</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">When devices join or leave a zone's HA area, Overwatch logs it here and in the event log (Devices). No device is added to a zone by itself: new ones wait until you add or ignore them, and the daily report lists them.</div>
           ${typeof openDeviceInbox === 'function' ? '<div class="settings-field"><button class="settings-btn" id="devChgInbox">Devices to sort out</button></div>' : ''}
           <div class="settings-field">
             <label><input type="checkbox" id="devChgHaNotify"> Also show a Home Assistant notification</label>
@@ -48,7 +48,7 @@ function settingsDeviceChangesHtml(c) {
           <div class="settings-field">
             <label>Daily report by email to</label>
             <select id="devChgService"><option value="">Off (no email)</option></select>
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. Sent only on days with changes, or while a zone device is unavailable or needs action.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:2px;">Email addresses come from Home Assistant's SMTP integration; other notify entities and actions are listed after them. Sent only on days with changes, or while a zone device is in fault or needs action.</div>
           </div>
           <div class="settings-field">
             <label>Send at</label>

@@ -35,7 +35,7 @@ Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for
 - An alarm is triggered; never write that it is "set off" or "goes off".
 - Disarmed and Off do not mean that nothing happens: a detection can still send a report, run the alarm's actions for that case, and start automations.
 - Do not use enabled/disabled or active/inactive for alarms, zones or devices.
-- The app is moving to these words in steps. Entity ids, attributes and stored values keep their names.
+- Entity ids, attributes and stored values keep their names.
 
 ## Invariants: never break these
 

@@ -5,7 +5,7 @@
 const OW_NotifyOptions = (() => {
   const MAX_BUTTONS = 3;
   const DISARMS = ["disarm_zone", "pause", "disarm_alarm"];
-  const BUTTONS = { disarm_zone: "Disarm the zone", pause: "Disarm the alarm for a while", disarm_alarm: "Disarm the alarm", silence: "Silence sirens" };
+  const BUTTONS = { disarm_zone: "Turn the zone off", pause: "Disarm the alarm for a while", disarm_alarm: "Disarm the alarm", silence: "Silence sirens" };
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const isPhone = t => t.startsWith("notify.mobile_app_");
   const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -49,7 +49,7 @@ const OW_NotifyOptions = (() => {
       <div class="own-group">Buttons on the notification, up to three</div>
       ${Object.entries(BUTTONS).map(([kind, label]) => check(`data-own-button value="${kind}"`, chosen.includes(kind), label, !allowed(kind) || (chosen.length >= MAX_BUTTONS && !chosen.includes(kind)))).join("")}
       ${chosen.includes("pause") ? `<label class="own-field"><span>Minutes to disarm for</span><input type="number" min="1" max="1440" data-own-minutes value="${o.minutes || 30}"></label>` : ""}
-      <p class="own-help">${cameras ? "Disarm and silence buttons need a zone or alarm to have started the automation. " : ""}${needsPin ? "This alarm asks for a PIN, which a notification cannot do, so it has no disarm buttons. " : ""}The phone must be unlocked to use a button, and buttons stop working after 30 minutes. Tapping the notification opens Overwatch.</p>`;
+      <p class="own-help">${cameras ? "These buttons need a zone or alarm to have started the automation. " : ""}${needsPin ? "This alarm asks for a PIN, which a notification cannot do, so it has no buttons to disarm or to turn the zone off. " : ""}The phone must be unlocked to use a button, and buttons stop working after 30 minutes. Tapping the notification opens Overwatch.</p>`;
   }
 
   /* Fills `host` and keeps it up to date. opts: options (edited in place), needsPin(), changed(),

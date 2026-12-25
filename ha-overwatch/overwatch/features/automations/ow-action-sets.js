@@ -194,7 +194,7 @@ function renderSetEditor() {
         : used.length ? `<div class="ow-set-box"><b>Used in ${places(used.length)}</b><span>${esc(usedText(id))}</span>${used.length > 1 ? '<span class="warn">Saving changes all of them.</span>' : ''}</div>` : ''}
       ${AU.editorSection('🎯', 'Actions', 'Each alarm or automation decides when the set starts and when it is over. The set decides what it does then.', 'actions', AU._collapsed.actions,
         d.actions.map((a, i) => AU.actionCard(a, i, d.actions.length)).join('') || AU.emptyStepMsg('No actions yet.'),
-        [['light', 'Light'], ['siren', 'Siren'], ['notify', 'Notify'], ['arm', 'Arm/Disarm'], ['camera_view', 'Camera view'], ['camera', 'Camera'], ['script', 'HA Script'], ['entity', 'Other entity']]
+        [['light', 'Light'], ['siren', 'Siren'], ['notify', 'Notify'], ['arm', 'Alarm or zone'], ['camera_view', 'Camera view'], ['camera', 'Camera'], ['script', 'HA Script'], ['entity', 'Other entity']]
           .map(([type, label]) => `<button class="ow-add-btn" data-add-action="${type}">+ ${label}</button>`).join(''))}
     </div>`;
   const name = AU._panelEl.querySelector('#owSetName');

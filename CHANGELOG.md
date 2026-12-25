@@ -4,6 +4,18 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.29] - 2026-12-25
+### Changed
+- The whole app uses the words from `docs/DEFINITIONS.md` (D-099). Only alarms are Armed, Partial or Disarmed. Zones are On or Off, and Detecting or Clear. An alarm is triggered and no longer "goes off". Names of entities in Home Assistant stay, so your automations keep working.
+- A zone's switch is blue when the zone is on and grey when it is off. Red and green are left for alarms. The bar at the top says how many zones are on.
+- Zone pop-up: On and Off buttons, "Off for" a time, and a button to arm or disarm each alarm covering the zone.
+- The Home Assistant card says which zones are off when an alarm is Partial. Refresh the browser if it still shows the old words.
+- Reports say "zone on" or "zone off", and "Alarm Incident Report" is now "Alarm Report". Change a mail rule that looks for the old subject.
+- Phone buttons for a zone say "Turn off" instead of "Disarm".
+- Devices: a siren is Sounding or Silent, a sensor Detecting or Clear, a door Open or Closed. A device you leave out of a zone is Ignored, before "ghosted", and one that Home Assistant can't reach is in Fault, before "unavailable".
+### Added
+- Zone pop-up: "If a person walks in now" says which alarms would be triggered, send a report or run actions.
+
 ## [0.05.37.28] - 2026-12-25
 ### Added
 - "Also turn off when "Only run" ends" under Turn OFF, for devices in automations and lights in alarms (D-100). A light set to run only in daylight then goes off at sunset even if someone is still in the room. It is off until you tick it, so nothing changes for existing lights.

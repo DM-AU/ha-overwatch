@@ -25,7 +25,7 @@ const alarmName = alarm => (/\balarm$/i.test(alarm.name || "") ? alarm.name : `$
 function alarmText({ alarms, zones }, time) {
   const all = zones.flatMap(z => z.matches.map(m => ({ ...m, zone: z.zone_name })));
   const matches = [...all.filter(m => m.type === "person"), ...all.filter(m => m.type !== "person")];   // a person matters most
-  const why = [...new Set(matches.map(m => `${REASONS[m.type] || "Trigger"} in ${m.zone}`))];
+  const why = [...new Set(matches.map(m => `${REASONS[m.type] || "Detection"} in ${m.zone}`))];
   const devices = [...new Set(matches.map(m => m.name || m.entity_id))];
   return { title: list(alarms.map(alarmName), 3), message: `${list(why, 3)} at ${time}. ${list(devices, 2)}` };
 }
@@ -44,7 +44,7 @@ function readButton(action, now) {
 function makeButtons({ options, zones, alarms, at, blocked = new Set(), test = false }) {
   const zoneIds = zones.map(z => z.id), alarmIds = alarms.map(a => a.id);
   const all = {
-    disarm_zone: zones.length && { title: zones.length === 1 ? `Disarm ${zones[0].name}${/\bzone$/i.test(zones[0].name) ? "" : " zone"}` : `Disarm these ${zones.length} zones`, id: ["disarm_zone", zoneIds, at] },
+    disarm_zone: zones.length && { title: zones.length === 1 ? `Turn off ${zones[0].name}${/\bzone$/i.test(zones[0].name) ? "" : " zone"}` : `Turn off these ${zones.length} zones`, id: ["disarm_zone", zoneIds, at] },
     pause: alarms.length && { title: `Disarm alarm for ${options.minutes} min`, id: ["pause", alarmIds, at, options.minutes] },
     disarm_alarm: alarms.length && { title: alarms.length === 1 ? `Disarm ${alarmName(alarms[0])}` : `Disarm these ${alarms.length} alarms`, id: ["disarm_alarm", alarmIds, at] },
     silence: (zones.length || alarms.length) && { title: "Silence sirens", id: ["silence", [...alarmIds.map(id => `a:${id}`), ...zoneIds.map(id => `z:${id}`)], at] },

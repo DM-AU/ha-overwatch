@@ -31,9 +31,9 @@ assert.ok(c.when.startsWith("Tuesday 12 May, 8:00 pm to Wednesday 13 May 2026, 6
 assert.deepStrictEqual([c.hours.length, c.hours[0].label, c.hours.map(h => h.count).join("")], [11, "8 pm", "10010110000"]);
 assert.deepStrictEqual(c.look.map(l => l.head), ["Overwatch was not running", "Yard cam was offline", "Night alarm was triggered"]);
 assert.ok(/those 14 minutes/.test(c.look[1].text) && c.look[2].text === "Person detected in Zone C. Someone came through Zone A. It was disarmed at 2:15 am by Alex. The full alarm report was sent then.", c.look[2].text);
-assert.ok(c.summary.startsWith("There were 4 events, with people and animals. One of them set off an alarm. Three things need a look."), c.summary);
+assert.ok(c.summary.startsWith("There were 4 events, with people and animals. One of them triggered an alarm. Three things need a look."), c.summary);
 assert.deepStrictEqual([c.quiet, c.paths.length, c.paths[1].time, c.paths[2].alarm], [["Zone <E>"], 3, "2 times", true]);
-assert.ok(/^At 11:20 pm and 1:00 am\. The pictures are of one/.test(c.paths[1].note) && c.paths[2].note === "This set off an alarm.", c.paths[1].note);
+assert.ok(/^At 11:20 pm and 1:00 am\. The pictures are of one/.test(c.paths[1].note) && c.paths[2].note === "This triggered an alarm.", c.paths[1].note);
 
 const mail = buildNightEmail(night, opts);
 assert.ok(mail.html.includes("Zone &#60;E&#62;") && !mail.html.includes("<E>") && !/undefined|NaN|null/.test(mail.html + mail.text));

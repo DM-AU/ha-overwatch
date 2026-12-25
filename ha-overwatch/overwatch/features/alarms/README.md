@@ -6,7 +6,7 @@
 | `ow-alarm-rows.js` | Alarm rows in the status overlay and the zone pop-up: state, zones, switch, timer buttons, countdown, Stop. Also Pending and Triggered, the last-trigger notice, and the countdown in the status bar. Reads `/ow/alarms/timers` every 5 s (2.5 s when an alarm has an entry delay) and counts down locally |
 | `ow-alarm-members.js` | Which zones an alarm covers: everywhere, floors, groups or single zones, stored as ticked (D-018). Pure functions, tested by `scripts/test-alarm-members.js` |
 | `ow-alarm-pause-editor.js` | The "Pause when someone goes out" section of the alarm editor (D-047) |
-| `ow-alarm-alert-editor.js` | The "Instant alerts" section of the alarm editor (D-053), around the shared settings in `features/notifications/` |
+| `ow-alarm-alert-editor.js` | The "Alerts" section of the alarm editor (D-053), around the shared settings in `features/notifications/` |
 | `ow-alarm-report-editor.js` | The "Incident report by email" section of the alarm editor (D-054) |
 | `ow-alarm-react-editor.js` | "What it reacts to" (what each kind of detection does in each of three cases, D-099) and "Reports when not triggered" in the alarm editor (D-076) |
 | `ow-alarm-set-steps.js` | An alarm's own actions as the steps of an action set (D-082). Pure, tested by `scripts/test-alarm-set-steps.js`. Using a set in an alarm is in `modules/ow-alarms.js` |

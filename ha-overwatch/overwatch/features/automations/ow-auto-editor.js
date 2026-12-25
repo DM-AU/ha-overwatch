@@ -323,7 +323,7 @@ function renderEditor() {
       ${AU.editorSection('⚡','Triggers','When this happens…','triggers',col.triggers,
         AU._draft.triggers.map(t=>AU.triggerCard(t)).join('')||AU.emptyStepMsg('No triggers yet.'),
         `<button class="ow-add-btn" data-add-trigger="zone">+ Zone event</button>
-         <button class="ow-add-btn" data-add-trigger="zone_arm">+ Zone arm/disarm</button>
+         <button class="ow-add-btn" data-add-trigger="zone_arm">+ Zone on or off</button>
          <button class="ow-add-btn" data-add-trigger="sensor">+ Sensor</button>
          <button class="ow-add-btn" data-add-trigger="door">+ Door / Window</button>
          <button class="ow-add-btn" data-add-trigger="person">+ Person</button>
@@ -337,7 +337,7 @@ function renderEditor() {
          <button class="ow-add-btn" data-add-cond="person">+ Person</button>
          <button class="ow-add-btn" data-add-cond="device">+ Device tracker</button>
          <button class="ow-add-btn" data-add-cond="entity">+ Entity state</button>
-        <button class="ow-add-btn" data-add-cond="zone_arm">+ Zone arm/disarm</button>
+        <button class="ow-add-btn" data-add-cond="zone_arm">+ Zone on or off</button>
         <button class="ow-add-btn" data-add-cond="alarm">+ Alarm</button>`
       )}
       ${AU.editorSection('🎯','Actions','Then do this…','actions',col.actions,
@@ -347,7 +347,7 @@ function renderEditor() {
          <button class="ow-add-btn" data-add-action="light">+ Light</button>
          <button class="ow-add-btn" data-add-action="camera">+ Camera</button>
          <button class="ow-add-btn" data-add-action="notify">+ Notify</button>
-         <button class="ow-add-btn" data-add-action="arm">+ Arm/Disarm</button>
+         <button class="ow-add-btn" data-add-action="arm">+ Alarm or zone</button>
          <button class="ow-add-btn" data-add-action="camera_view">+ Camera view</button>
          <button class="ow-add-btn" data-add-action="entity">+ Other entity</button>`
       )}

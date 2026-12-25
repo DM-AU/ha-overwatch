@@ -29,7 +29,7 @@ function checkZoneStateChanges() {
       const zoneColour      = resolveColour(entityTypeColour(type));
       logEvent(
         "warn",
-        `Triggered — ${triggeredEntity || "unknown"} [Armed]`,
+        `Detecting — ${triggeredEntity || "unknown"}`,
         "zone",
         { zoneName: zone.name || zone.id, zoneColour, entityId: triggeredEntity }
       );
@@ -45,7 +45,7 @@ function checkZoneStateChanges() {
       if (!(doorZoneFlashMode() === 'never' && !zoneLitState[zone.id])) startZoneFade(zone.id, zoneLitState[zone.id]?.hex || zoneColour); // always fresh — prev trigger cleared
       logEvent(
         "ok",
-        `Cleared`,
+        `Clear`,
         "zone",
         { zoneName: zone.name || zone.id, zoneColour }
       );
@@ -57,7 +57,7 @@ function checkZoneStateChanges() {
       const offlineEntity = zoneFaultEntity(zone);
       logEvent(
         "warn",
-        `Fault — entity unavailable: ${offlineEntity || "unknown"}`,
+        `Fault — ${offlineEntity || "unknown"}`,
         "zone",
         { zoneName: zone.name || zone.id, zoneColour: "#ff9500", entityId: offlineEntity }
       );

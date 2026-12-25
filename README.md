@@ -7,7 +7,7 @@ A floor plan based alarm and monitoring dashboard for Home Assistant, designed a
 - **Interactive floor plan** with zone overlays that flash when triggered
 - **Live HA integration** via WebSocket — real-time sensor state updates
 - **Per-zone device linking** — sensors, cameras, lights, sirens per zone
-- **Zone arm/disarm toggles** with master override
+- **Alarms** you arm and disarm, and zones you turn on and off
 - **HA entity mirroring** — exposes zone state as `input_boolean` entities for automations
 - **Event log** with category filters (system / zones / entities / HA)
 - **Configurable alarm labels**, colours per entity type, fade duration

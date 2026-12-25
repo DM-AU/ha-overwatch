@@ -178,7 +178,7 @@ S.historyDaily = x => noted.push(x);
   assert.ok(html.includes("Back &#60;door&#62;") && !html.includes("<door>"), "names are escaped");
   assert.ok(html.includes('href="https://ha.example/config/devices/device/door"') && html.includes('href="https://ha.example/app/x_ha_overwatch"'));
   assert.ok(html.includes("2 items"), "the door, still waiting, and the removed sensor");
-  assert.ok(html.includes("Kitchen: Door sensor. Waiting: add it or ghost it.") && html.includes("Kitchen: added to the zone"));
+  assert.ok(html.includes("Kitchen: Door sensor. Waiting: add it or ignore it.") && html.includes("Kitchen: added to the zone"));
   assert.strictEqual(html.split("Yard cam").length, 2, "one line for a camera");
   assert.ok(html.includes("1 device in 1 zone<"), "a removed sensor is not unavailable as well");
   assert.ok(html.includes("2 of 3 zones") && html.includes("No devices"));

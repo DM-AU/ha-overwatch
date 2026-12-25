@@ -45,11 +45,12 @@ const DEFAULT_SETTINGS = {
   email_service: "",            // a notify entity or action; empty = no email
   email_time: "08:00",          // local time (HA's time zone)
   email_subject: "HA Overwatch: daily report for {date}",
-  email_body: "Needs action ({action_count}):\n{needs_action}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
+  email_body: "Needs action ({action_count}):\n{needs_action}\n\nIn fault now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
 };
 // Earlier defaults: a saved copy of one is upgraded.
 const OLD_SUBJECTS = ["HA Overwatch: device changes for {date}"];
 const OLD_BODIES = [
+  "Needs action ({action_count}):\n{needs_action}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nZones not linked to a Home Assistant area ({unlinked_count}):\n{unlinked_zones}\n",
   "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n\nUnavailable now ({unavailable_count}):\n{unavailable}\n",
   "Device changes in the last day ({count}):\n\nJoined:\n{joined}\n\nNew zones:\n{new_zones}\n\nLeft:\n{left}\n\nNeeds a decision (open the zone editor and press Sync, or put the device back):\n{needs_decision}\n",
 ];
@@ -373,7 +374,7 @@ function _unavailableByZone(unavailable) {
 }
 
 function _actionText(c) {
-  return c.kind === "needs_decision" ? `${c.zone}: ${c.name}: ${c.reason}. Move it, remove it or keep it.` : `${c.zone}: ${c.name} is waiting. Add it or ghost it.`;
+  return c.kind === "needs_decision" ? `${c.zone}: ${c.name}: ${c.reason}. Move it, remove it or keep it.` : `${c.zone}: ${c.name} is waiting. Add it or ignore it.`;
 }
 
 function renderDeviceChangesTemplate(tpl, changes, date, unavailable = [], { actions = [], unlinked = [] } = {}) {
@@ -412,7 +413,7 @@ async function sendDeviceChangesEmail({ test = false } = {}) {
   const fill = tpl => renderDeviceChangesTemplate(tpl, changes, date, unavailable, report);
   const message = { subject: (test ? "[Test] " : "") + fill(settings.email_subject), text: fill(settings.email_body) };
   if (S.isEmailTarget(settings.email_service)) message.html = buildDeviceEmail({ ...report, ...await _links(), test, now, timeZone, locale });
-  const note = error => { if (!test) S.historyDaily({ day: date, target: settings.email_service, text: message.text, error, what: `${changes.length} changed, ${unavailable.length} unavailable, ${actions.length} to sort out` }); };
+  const note = error => { if (!test) S.historyDaily({ day: date, target: settings.email_service, text: message.text, error, what: `${changes.length} changed, ${unavailable.length} in fault, ${actions.length} to sort out` }); };
   try { await S.sendHaMessage(settings.email_service, message); }
   catch (e) { note(e.message); throw e; }
   note("");

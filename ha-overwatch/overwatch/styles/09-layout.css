@@ -454,6 +454,12 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
   transform: translateX(18px);
 }
 
+/* A zone's switch: On is blue, Off is grey. Red and green are for alarms, Armed and Disarmed (D-099). */
+.ow-onoff .zone-toggle-track { background: #33363a; }
+.ow-onoff .zone-toggle-track::after { background: #a9adb2; }
+.ow-onoff input:checked + .zone-toggle-track { background: rgba(10, 120, 209, 0.75); }
+.ow-onoff input:checked + .zone-toggle-track::after { background: #fff; }
+
 .zone-toggle-switch input:disabled + .zone-toggle-track {
   opacity: 0.4;
   cursor: not-allowed;

@@ -100,7 +100,7 @@ function zedSwitchClashBanner() {
   const lines = [...pairs.values()];
   if (!lines.length) return '';
   return `<div role="alert" style="margin:4px 6px 8px;padding:6px 8px;border:1px solid rgba(255,159,10,0.4);border-radius:8px;background:rgba(255,159,10,0.08);color:#ff9f0a;font-size:var(--text-note, 11px);">
-    These share one Home Assistant switch, so arming or disarming one also changes the other. Rename one of each pair:<br>${lines.map(escapeHtml).join('<br>')}</div>`;
+    These share one Home Assistant switch, so turning one on or off also changes the other. Rename one of each pair:<br>${lines.map(escapeHtml).join('<br>')}</div>`;
 }
 
 /* Warning under a zone's or group's name when its HA switch name is taken (#131). */
@@ -168,12 +168,12 @@ function zedPinPanelHtml() {
           <div style="display:flex;align-items:center;gap:8px;">
             <label style="font-size:var(--text-small);color:#aaa;flex:1;display:flex;align-items:center;gap:8px;">
               <input type="checkbox" id="pinControlCountsChk" ${pin.control_counts_as_trigger ? 'checked' : ''} style="accent-color:#0096ff;">
-              <span>Count control entity as triggered</span>
+              <span>Count the control entity as a detection</span>
             </label>
-            <button id="pinControlTriggerCog" title="Trigger settings" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:7px;padding:4px 8px;cursor:pointer;font-size:var(--text-small);line-height:1;">⚙</button>
+            <button id="pinControlTriggerCog" title="When it counts" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:7px;padding:4px 8px;cursor:pointer;font-size:var(--text-small);line-height:1;">⚙</button>
           </div>
           <div id="pinControlTriggerPopover" style="display:none;position:absolute;right:0;top:100%;margin-top:6px;background:rgba(14,14,14,0.98);border:1px solid rgba(255,255,255,0.12);border-radius:10px;box-shadow:0 10px 32px rgba(0,0,0,0.65);padding:10px 12px;z-index:120;min-width:220px;">
-            <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">Trigger when control state is…</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">Counts when the control is…</div>
             <select id="pinControlTriggerSelect" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 8px;color:#ddd;font-size:var(--text-small);">
               <option value="">Auto</option>
               <option value="unlocked">unlocked</option>
@@ -311,8 +311,8 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
           </div>
           ${zedGridOrderRow('groupGridOrder', selectedGroup.grid_order, 'group')}
           <div class="zones-editor-row" style="align-items:center;">
-            <label>Group Armed</label>
-            <label class="zone-toggle-switch">
+            <label>Group on</label>
+            <label class="zone-toggle-switch ow-onoff">
               <input type="checkbox" id="groupArmedToggle" ${allArmed ? "checked" : ""}>
               <span class="zone-toggle-track"></span>
             </label>
@@ -357,8 +357,8 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
             <input type="color" id="zoneColorInput" value="${selectedZone.colorHex || '#0096ff'}">
           </div>
           <div class="zones-editor-row" style="align-items:center;gap:8px;">
-            <label style="flex:0 0 auto;">Armed</label>
-            <label class="zone-toggle-switch">
+            <label style="flex:0 0 auto;">On</label>
+            <label class="zone-toggle-switch ow-onoff">
               <input type="checkbox" id="zoneEnabledToggle" ${zoneIsEnabled(selectedZone) ? "checked" : ""}>
               <span class="zone-toggle-track"></span>
             </label>

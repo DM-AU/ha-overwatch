@@ -110,7 +110,7 @@ function _zdevPartState(part) {
   const on = isEntityTriggered(id);
   const status = _zdevStatusWords(part);
   if (status && ['on', 'off'].includes(state)) return { cls: 'off', text: status[on ? 0 : 1] };   // no red dot: nothing is detected
-  const words = { doors: ['Open', 'Closed'], sensors: ['Detected', 'Clear'], lights: ['On', 'Off'], sirens: ['On', 'Off'] }[part.kind];
+  const words = { doors: ['Open', 'Closed'], sensors: ['Detecting', 'Clear'], lights: ['On', 'Off'], sirens: ['Sounding', 'Silent'] }[part.kind];
   const known = words && (on || ['off', 'closed', 'closing', 'locked', 'clear'].includes(state));
   return { cls: on ? (part.kind === 'lights' ? 'lit' : 'on') : 'off', text: known ? words[on ? 0 : 1] : state.charAt(0).toUpperCase() + state.slice(1) };
 }
@@ -124,7 +124,7 @@ function zoneDeviceState(zone, row) {
   const lead = same.find(active) || same.find(s => s.cls !== 'unavailable') || same[0];
   const now = states.filter(s => s.cls === 'on' && s.part.kind === 'sensors').map(s => zoneDevicePartName(row, s.part));
   const more = [], faults = states.filter(s => s.cls === 'unavailable' && s !== lead).length, sensors = row.parts.filter(p => p.kind === 'sensors');
-  if (now.length && row.parts.length > 1) more.push(`${now.slice(0, 2).join(' and ')}${now.length > 2 ? ` and ${now.length - 2} more` : ''} detected`);
+  if (now.length && row.parts.length > 1) more.push(`Detecting: ${now.slice(0, 2).join(' and ')}${now.length > 2 ? ` and ${now.length - 2} more` : ''}`);
   if (faults) more.push(`${faults} in fault`);
   const ignored = row.parts.length - used.length, off = sensors.filter(p => _zdevGhosted(zone, p.id)).length;
   if (row.kind === 'cameras' && off) more.push(`${sensors.length - off} of ${sensors.length} detections used`);
@@ -255,7 +255,7 @@ function zoneDevicesHtml(zone) {
   // A few devices added by hand need no headings: their icons say what they are.
   const section = (title, note, list) => `<h4>${escapeHtml(title)}</h4><p>${note}</p>${ZDEV_ROWS.map(kind => {
     const mine = list.filter(r => r.kind === kind);
-    return mine.length ? `${list === hand && list.length < 5 && kind !== 'status' ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${kind === 'status' ? '<p>About the device itself. These never light the zone or set off an alarm.</p>' : ''}${mine.map(r => _zdevRowHtml(zone, r, known, rows)).join('')}` : '';
+    return mine.length ? `${list === hand && list.length < 5 && kind !== 'status' ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${kind === 'status' ? '<p>About the device itself. These never light the zone or trigger an alarm.</p>' : ''}${mine.map(r => _zdevRowHtml(zone, r, known, rows)).join('')}` : '';
   }).join('')}`;
   return `<div id="zoneDevices">
     ${zone.ha_area_id && known ? section(`From the ${areaName} area`, area.length ? 'Turn off the ones this zone should ignore. Tap a device to see its parts.' : 'Nothing yet. New devices show under "You decide" first.', area) : ''}
