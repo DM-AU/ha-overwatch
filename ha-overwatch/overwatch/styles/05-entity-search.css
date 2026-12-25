@@ -60,3 +60,20 @@
   color: #a9adb2;
 }
 
+
+/* The zone's HA area: a box with the areas under it (ow-zed-zone.js) */
+.zed-area { flex: 1; min-width: 0; position: relative; }
+.zones-editor-row .zed-area input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a9adb2' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+.zed-area input::placeholder { color: #a9adb2; }
+.zed-area .entity-search-results { max-height: 260px; }
+.zed-area .entity-search-result { min-height: 36px; box-sizing: border-box; justify-content: center; font-size: var(--text-small); color: #fff; overflow-wrap: anywhere; }
+.zed-area .entity-search-result[aria-selected="true"] { color: #4db8ff; }
+.zed-area .entity-search-result.is-marked { background: rgba(255,255,255,0.1); }
+.zed-area .entity-search-state { padding: 9px 10px; }

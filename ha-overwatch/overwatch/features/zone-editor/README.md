@@ -8,6 +8,6 @@ The floating Zones editor: the zone list on the left, and on the right the setti
 | `ow-zed-panels.js` | Markup, each returning an HTML string: `zedZoneListHtml` and `zedZoneItemHtml` (left), `zedPinPanelHtml` (a pin), `zedRightPanelHtml(selectedZone, selectedGroup)` (a zone or a group) |
 | `ow-zed-bind-group-pin.js` | `zedBindGroup`: the group panel. `zedBindPin`: the pin panel |
 | `ow-zed-devices.js` | The zone's devices as one list (D-070, D-080): `zoneDevices(zone)` works out the rows, one for each HA device; `zoneDevicesHtml` and `zedBindDevices` draw and wire them, with the search that adds a device. `refreshZoneDeviceStates` updates the states without a redraw. Tests: `scripts/test-zone-devices.js` |
-| `ow-zed-zone.js` | `zedBindZone`: the zone panel (name, colour, HA area, behaviour). Then helpers: the low-res camera box, point-in-polygon and closest-edge maths |
+| `ow-zed-zone.js` | `zedBindZone`: the zone panel (name, colour, HA area, behaviour). Then helpers: the HA area box, which lists the areas A to Z and filters as you type (`zedAreaPickerHtml`, `zedBindAreaPicker`), the low-res camera box, point-in-polygon and closest-edge maths |
 
 Shape edits only change a zone's points (D-029). Point editing on the map itself is in `core/ow-app-init.js` and `features/zones/`.
