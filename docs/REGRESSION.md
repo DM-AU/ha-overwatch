@@ -9,7 +9,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Two Armed alarms sharing a zone: disarming that zone makes both Partial; arming it again makes both Armed
 - [ ] Two Armed alarms sharing zones: disarming one disarms its zones and leaves the other Partial
 - [ ] Turning on a Partial alarm in HA arms its Disarmed zones (after HA has restarted once on this version)
-- [ ] An automation that arms every zone, group and floor switch leaves every alarm Armed
+- [ ] An automation that arms every zone, group and floor switch leaves every alarm Armed, except those with "Arm this alarm when all its zones are turned on" unticked
+- [ ] With that unticked for an alarm with one zone: turning the zone on leaves the alarm Disarmed, a detection runs its "Disarmed, zone on" choices, and arming the alarm still works
 - [ ] A new device added to an HA area is included in alarms that select its parent, without a restart
 - [ ] Moving a device into or out of a zone's HA area shows in the event log (Devices) and in Settings > Zones > Device changes; with an email service set, Send test email arrives
 - [ ] In the Automation Editor, an Arm/Disarm action with an alarm ticked arms that alarm and its zones; an automation made before opens, saves and runs unchanged

@@ -538,9 +538,11 @@ document.head.appendChild(s);
       </div>
       <div id="owaEditorBody"><div class="owa-editor">
         <label class="owa-field"><span>Name</span><input id="owaName" class="owa-input" placeholder="Front Yard" value="${esc(draft.name)}"></label>
-        ${sectionHtml('zones', 'Zones', draft.role === 'away'
+        ${sectionHtml('zones', 'Zones', (draft.role === 'away'
           ? '<p class="owa-muted">This alarm always covers every zone, including zones added later.</p>'
-          : '<p class="owa-muted">Tick a floor or group to include zones added to it later. Tick zones one by one to choose only those.</p><div id="owaTree" class="owa-tree"></div>')}
+          : '<p class="owa-muted">Tick a floor or group to include zones added to it later. Tick zones one by one to choose only those.</p><div id="owaTree" class="owa-tree"></div>')
+          + `<label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaZonesArm" ${draft.zones_arm === false ? '' : 'checked'}><span style="white-space:normal">Arm this alarm when all its zones are turned on</span></label>
+          <p class="owa-muted">Untick it to have the zones on while the alarm is Disarmed. Then the alarm is Armed only when you or an automation arm it, not by turning on zones or arming another alarm.</p>`)}
         ${sectionHtml('filters', 'What it reacts to', OW_AlarmReactEditor.html())}
         ${sectionHtml('detections', 'Reports when not triggered', OW_AlarmReactEditor.reportsHtml())}
         ${sectionHtml('timing', 'Delays', timingHtml())}
@@ -564,6 +566,7 @@ document.head.appendChild(s);
     // Amounts for the plus buttons on this alarm's timer; empty means 15, 30 and 60.
     panel.querySelector('#owaTimerSteps').oninput = e => { draft.timer_steps = (e.target.value.match(/\d+/g) || []).map(Number).filter(n => n > 0 && n <= 1440).slice(0, 6); };
     panel.querySelector('#owaAskPin').onchange = e => { draft.ask_pin = e.target.checked; };
+    panel.querySelector('#owaZonesArm').onchange = e => { draft.zones_arm = e.target.checked; };
     wireTiming();
     OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft);
     OW_AlarmAlertEditor.wire(panel.querySelector('[data-part=alert]'), draft, () => resolveAlarmZones(draft).map(z => z.id));
@@ -572,7 +575,7 @@ document.head.appendChild(s);
     if (tree) renderTree(tree);
     wireResponseControls();
     wireSets();
-    OW_AlarmReactEditor.wire(panel, draft, haStates());
+    OW_AlarmReactEditor.wire(panel, draft, haStates(), () => resolveAlarmZones(draft).length);
     panel.querySelector('#owaSave').onclick = async e => {
       const btn = e.currentTarget;
       if (!(draft.name || '').trim()) { window.showToast?.('Give the alarm a name first.', 'error'); panel.querySelector('#owaName').focus(); return; }

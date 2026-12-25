@@ -40,7 +40,7 @@ Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for
 ## Invariants: never break these
 
 - Zones are the truth (D-038). Arming or disarming an alarm arms or disarms every zone in it, including zones shared with other alarms and zones changed by hand. Every alarm then works out from its own zones whether it is Armed, Partial or Disarmed.
-- A Disarmed alarm turns on only when it is armed, or when all its zones become armed. An alarm turns off when it is disarmed or its last zone is.
+- A Disarmed alarm turns on only when it is armed, or when all its zones become armed (unless that is unticked for the alarm, D-102). An alarm turns off when it is disarmed or its last zone is.
 - A Disarmed alarm never holds back another alarm's zones. Each alarm decides from its own state and the zone's which of three choices counts for a detection: Armed with the zone on, Disarmed with the zone on, or zone off (D-099).
 - Never change alarms or zones on missing information: Home Assistant restarting must leave every switch as it was.
 - The Away alarm covers every zone and its membership is not user-editable.
