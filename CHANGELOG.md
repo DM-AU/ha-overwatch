@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.04] - 2026-12-25
+### Changed
+- Zone Editor: a zone's HA Area list is sorted A to Z, and you can type in the box to search it.
+
 ## [0.05.37.03] - 2026-12-25
 ### Added
 - Detection Report emails come with the report as a PDF, like alarm incident reports. It has every detection, also when the email shows only some, and as many of the pictures as fit in the largest email you allow.

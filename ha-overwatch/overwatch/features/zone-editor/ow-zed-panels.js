@@ -368,10 +368,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
           ${zedGridOrderRow('zoneGridOrder', selectedZone.grid_order, 'zone')}
           <div class="zones-editor-row" style="align-items:center;">
             <label style="flex:0 0 auto;">HA Area</label>
-            <select id="zoneHAAreaSelect" style="flex:1;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;color:#fff;font-size:var(--text-small);">
-              <option value="">— None —</option>
-              ${(_haRegistry.areas||[]).map(a => `<option value="${escapeHtml(a.area_id)}" ${selectedZone.ha_area_id === a.area_id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}
-            </select>
+            ${zedAreaPickerHtml(selectedZone)}
           </div>
           ${deviceInboxZoneHtml(selectedZone)}
           ${zoneDevicesHtml(selectedZone)}

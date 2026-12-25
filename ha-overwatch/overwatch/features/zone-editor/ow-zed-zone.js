@@ -70,11 +70,10 @@ function zedBindZone(selectedZone) {
       saveZone(selectedZone);
     });
 
-    // HA Area select — assignment/removal must not change floors.
+    // HA Area — assignment/removal must not change floors.
     // When unlinking or changing the area, default behaviour is to remove the old area's entities; Cancel keeps them as manual.
-    document.getElementById("zoneHAAreaSelect")?.addEventListener("change", async e => {
+    zedBindAreaPicker(selectedZone, async newAreaId => {
       const oldAreaId = selectedZone.ha_area_id;
-      const newAreaId = e.target.value || null;
       const prevActiveFloorId = activeFloorId;
       const prevSelectedZoneId = selectedZoneId;
       const prevSelectedGroupId = selectedGroupId;
@@ -126,6 +125,70 @@ function zedBindZone(selectedZone) {
   } // end if (selectedZone && editorMode)
 }
 
+
+
+/* ─── THE ZONE'S HA AREA: a box that lists the areas A to Z and filters them as you type ─── */
+function _zedAreaName(id) {
+  return id ? (_haRegistry.areas || []).find(a => a.area_id === id)?.name || id : '';
+}
+
+function zedAreaPickerHtml(zone) {
+  return `<div class="zed-area">
+      <input type="text" id="zoneHAAreaInput" value="${escapeHtml(_zedAreaName(zone.ha_area_id))}" placeholder="— None —" autocomplete="off" spellcheck="false"
+        role="combobox" aria-label="HA Area" aria-autocomplete="list" aria-expanded="false" aria-controls="zoneHAAreaList">
+      <div id="zoneHAAreaList" class="entity-search-results" role="listbox" aria-label="HA areas" style="display:none;"></div>
+    </div>`;
+}
+
+/* choose(areaId or null) is called only when another area is picked. Leaving the box without picking changes nothing. */
+function zedBindAreaPicker(zone, choose) {
+  const input = document.getElementById('zoneHAAreaInput'), list = document.getElementById('zoneHAAreaList');
+  if (!input || !list) return;
+  const current = zone.ha_area_id || '';
+  const options = () => [...list.querySelectorAll('[data-area-id]')];
+  const mark = option => {
+    options().forEach(o => o.classList.toggle('is-marked', o === option));
+    if (option) { input.setAttribute('aria-activedescendant', option.id); option.scrollIntoView({ block: 'nearest' }); }
+    else input.removeAttribute('aria-activedescendant');
+  };
+  const close = () => { list.style.display = 'none'; input.setAttribute('aria-expanded', 'false'); mark(null); };
+  const open = () => {
+    const typed = input.value.trim().toLowerCase();
+    const query = typed === _zedAreaName(current).toLowerCase() ? '' : typed;   // the area it has now is not a search
+    const areas = [...(_haRegistry.areas || [])].filter(a => a.name.toLowerCase().includes(query))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+      .map(a => [a.area_id, a.name]);
+    const shown = query ? areas : [['', '— None —'], ...areas];
+    list.innerHTML = shown.map(([id, name], i) => `<div class="entity-search-result" role="option" id="zoneHAArea-${i}" data-area-id="${escapeHtml(id)}" aria-selected="${id === current}">${escapeHtml(name)}</div>`).join('')
+      + (areas.length ? '' : `<div class="entity-search-state">${_haRegistry.loaded ? 'No area found' : 'Waiting for Home Assistant\'s list of areas'}</div>`);
+    list.style.display = 'block';
+    list.scrollTop = 0;
+    input.setAttribute('aria-expanded', 'true');
+    mark(query ? options()[0] : options().find(o => o.dataset.areaId === current));
+  };
+  const pick = option => {
+    const id = option.dataset.areaId;
+    input.blur();   // or the redraw focuses the box again and the list opens
+    if (id !== current) choose(id || null);
+  };
+
+  input.onfocus = () => { input.select(); open(); };
+  input.onclick = () => { if (list.style.display === 'none') open(); };
+  input.oninput = open;
+  input.onblur = () => { close(); input.value = _zedAreaName(zone.ha_area_id); };   // a change redraws the editor with the new one
+  input.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { input.value = _zedAreaName(current); close(); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+    e.preventDefault();
+    if (list.style.display === 'none') { open(); return; }
+    const all = options(), at = all.findIndex(o => o.classList.contains('is-marked'));
+    if (e.key === 'Enter') { if (at >= 0) pick(all[at]); return; }
+    mark(all[e.key === 'ArrowDown' ? Math.min(at + 1, all.length - 1) : Math.max(at - 1, 0)]);
+  };
+  list.onmousedown = e => e.preventDefault();   // keeps the box focused, so the list is still there for the click
+  list.onclick = e => { const option = e.target.closest('[data-area-id]'); if (option) pick(option); };
+}
 
 
 /* ─── A CAMERA'S LOW-RES BOX (its row is in ow-zed-devices.js) ─── */
