@@ -304,7 +304,7 @@ async function compose(incident, { part = false, test = false, plain = false } =
   const recs = Object.values(incident.alarms), names = (recs.some(r => r.triggered) ? recs.filter(r => r.triggered) : recs).map(r => r.name).join(" ");
   return {
     ...build(!test ? "attached" : link ? "test" : "test_no_link", test ? link : "", test ? note : "", Math.min(MAX_BODY_BYTES, left)),
-    files: [{ media_id: file.media_id, content_type: "application/pdf", filename: reportFileName("Incident report", incident.triggeredAt || incident.started, timeZone, names, part) }],
+    files: [{ media_id: file.media_id, content_type: "application/pdf", filename: reportFileName("Alarm Incident Report", names, incident.triggeredAt || incident.started, incident.endedAt || null, { timeZone, locale, part }) }],
     simpler: () => (link ? build("link", link, note) : build("failed")),
   };
 }

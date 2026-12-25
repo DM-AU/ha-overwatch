@@ -24,7 +24,7 @@ function centreOf(points) {
   return best;
 }
 
-/* stops: [{ n, track, zoneId, zone, time, alarm }], plan: [{ name, zones: [{ id, name, points }] }], width: what there is
+/* stops: [{ n, track, zoneId, zone, time, alarm, by: which alarms reported it }], plan: [{ name, zones: [{ id, name, points }] }], width: what there is
  * Returns { height, draw(x, y) }. */
 function pathDrawing(doc, { stops, plan }, width) {
   const visited = new Set(stops.map(s => s.zoneId)), alarmed = new Set(stops.filter(s => s.alarm).map(s => s.zoneId));
@@ -88,7 +88,7 @@ function pathDrawing(doc, { stops, plan }, width) {
       number(s, x + RADIUS, y + RADIUS + 1);
       const w = left + width - x - RADIUS * 2 - 8, tx = x + RADIUS * 2 + 8;
       doc.font("bold").fontSize(9.5).fillColor(s.alarm ? ALARM : INK).text(s.zone, tx, y, { width: w, height: 12, ellipsis: true, lineBreak: false });
-      doc.font("text").fontSize(8.5).fillColor(SOFT).text(`${s.time}${s.alarm ? ", alarm triggered" : ""}`, tx, y + 12, { width: w, height: 11, lineBreak: false });
+      doc.font("text").fontSize(8.5).fillColor(SOFT).text(`${s.time}${s.alarm ? ", alarm triggered" : ""}${s.by ? `, ${s.by}` : ""}`, tx, y + 12, { width: w, height: 11, ellipsis: true, lineBreak: false });
       y += ROW;
     }
     if (stops.length > MAX_LIST) doc.font("text").fontSize(8.5).fillColor(SOFT).text(`${stops.length - MAX_LIST} more, in the timeline`, x, y, { lineBreak: false });

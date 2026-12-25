@@ -34,8 +34,9 @@ const visits = createDetectionVisits({
 });
 
 const file = jsonFile("detection_reports.json");
-// pictures: event key -> its pictures; notes: event key -> why it has none of its own; outbox: emails to send [{ target, report, tries, next, since }]
-const state = { pictures: {}, notes: {}, outbox: [], ...(file.load() || {}) };
+// pictures: event key -> its pictures; notes: event key -> why it has none of its own
+// alarms: alarm id -> [{ at, state }], how each alarm was in the last day; outbox: emails to send [{ target, report, tries, next, since }]
+const state = { pictures: {}, notes: {}, alarms: {}, outbox: [], ...(file.load() || {}) };
 const save = () => file.save(state);
 const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
 const folderToday = () => `${FOLDER}/${new Date().toISOString().slice(0, 10)}`;
@@ -45,6 +46,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.map(r => ({ alarm: r.alarm, on: r.on, set: cleanDetectionReports(r.alarm) }))
     .filter(({ set }) => (set.armed.length || set.disarmed.length) && (set.phones.length || set.emails.length));
   if (!mine.length && !visits.open().length) return;
+  noteAlarmStates(rows);
   const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, on, set }) => ({
     id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails: set.emails, gapMs: set.gap_min * 60000,
     allowed: limitsHold(set, S.serverHaStates),
@@ -72,7 +74,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   for (const { targets, ...report } of emails) {
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
-    Object.assign(report, S.eventPath(report.events));
+    Object.assign(report, S.eventPath(report.events), alarmsAt(report));
     S.historyDetectionReport(report, targets);
     queueReport(report, targets);
   }
@@ -83,6 +85,33 @@ S.alarmWatchers.push((rows, zoneOn) => {
     _checkSoon.unref?.();
   }
 });
+
+const DAY_MS = 24 * 3600000;
+function noteAlarmStates(rows) {
+  const now = Date.now(), effective = new Map(S.buildAlarmEffectiveState().alarms.map(a => [a.raw_id, a]));
+  let changed = false;
+  for (const { alarm, on, phase } of rows) {
+    if (on === null) continue;   // not known
+    const e = effective.get(alarm.id), is = phase || (!on ? "disarmed" : Date.parse(e?.arming_ends_at) > now ? "arming" : e?.state || "armed"), had = state.alarms[alarm.id] || [];
+    if (had.at(-1)?.state === is) continue;
+    const old = had.findLastIndex(x => x.at < now - DAY_MS);
+    state.alarms[alarm.id] = [...had.slice(Math.max(0, old)), { at: now, state: is }].slice(-100);
+    changed = true;
+  }
+  if (changed) save();
+}
+// How the alarms of a report were from its start to its end, and the other alarms that cover its zones: { alarms, others }.
+function alarmsAt(report) {
+  const during = id => {
+    const all = state.alarms[id] || [], from = Math.max(0, all.findLastIndex(x => x.at <= report.started + 1000));
+    return all.slice(from).filter((x, i) => !i || x.at <= (report.ended || Date.now()));
+  };
+  const seen = new Set(report.events.map(e => e.zoneId)), mine = new Set(report.alarms.map(a => a.id));
+  return {
+    alarms: report.alarms.map(a => ({ ...a, states: during(a.id) })),
+    others: S.loadAlarms().filter(a => !mine.has(a.id) && zonesOf(a).some(z => seen.has(z.id))).map(a => ({ id: a.id, name: a.name || a.id, states: during(a.id) })),
+  };
+}
 
 const byZone = events => [...new Set(events.map(e => e.zoneId))].map(id => {
   const own = events.filter(e => e.zoneId === id);
@@ -114,7 +143,9 @@ function ownPart(report, target) {
 // A visit that is still going on, as a report so far, or null.
 function openReport(id) {
   const v = visits.open().find(v => v.id === id);
-  return v ? { id, name: v.name, events: v.events, started: v.started, ended: null, part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...S.eventPath(v.events) } : null;
+  if (!v) return null;
+  const report = { events: v.events, started: v.started, ended: null, alarms: Object.entries(v.alarms).map(([id, a]) => ({ id, name: a.name })) };
+  return { id, name: v.name, ...report, ...alarmsAt(report), part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...S.eventPath(v.events) };
 }
 
 /* ── Pictures ── */
@@ -163,7 +194,7 @@ async function makePdf(report, options, maxBytes) {
   if (report.id && !report.part) S.historyPdf(`seen-${report.id}`, file);
   const { size } = await fs.promises.stat(file);
   if (size > maxBytes) throw new Error(`it is too big to email (${(size / 1e6).toFixed(1)} MB)`);
-  return { file: { media_id, content_type: "application/pdf", filename: reportFileName("Detection report", report.started, options.timeZone, report.name, report.part) }, pictures: content.count };
+  return { file: { media_id, content_type: "application/pdf", filename: reportFileName("Detection Report", content.name, report.started, report.ended, { ...options, part: report.part }) }, pictures: content.count };
 }
 
 // The email and what to send instead when it is refused, best first.
@@ -228,7 +259,7 @@ async function testDetectionReport(alarm) {
   if (!set.phones.length && !set.emails.length) throw Object.assign(new Error("Choose who gets the reports first"), { status: 400 });
   const own = zonesOf(alarm), zone = own.find(z => S.zoneCameraIds([z.id]).length) || own[0] || { id: "none", name: "a zone" };
   const now = Date.now(), type = set.armed[0] || set.disarmed[0] || "animal";
-  const event = { key: "test", entity: "", type, name: "This is only a test", zoneId: zone.id, zone: zone.name || zone.id, armed: S.serverHaStates[S.zoneSwitchEntityIds(zone)[0]]?.state === "on", at: now, until: null };
+  const event = { key: "test", entity: "", type, name: "This is only a test", zoneId: zone.id, zone: zone.name || zone.id, armed: S.serverHaStates[S.zoneSwitchEntityIds(zone)[0]]?.state === "on", alarms: [alarm.id], at: now, until: null };
   const results = [];
   if (set.phones.length) {
     results.push(...(await S.sendPhoneMessage({
@@ -240,7 +271,9 @@ async function testDetectionReport(alarm) {
   if (set.emails.length) {
     pictures = (await Promise.all(S.zoneCameraIds([zone.id]).slice(0, 2).map(c => S.saveCameraPicture(c, folderToday(), PICTURE_SIZE).catch(e => { log(`No picture for the test report from ${c}: ${e.message}`); return null; })))).filter(Boolean);
   }
-  const report = { name: String(alarm.name || "Alarm"), events: [event], started: now, ended: now, part: false, pictures: { test: pictures } }, made = new Map();
+  const report = { name: String(alarm.name || "Alarm"), events: [event], started: now, ended: now, part: false, pictures: { test: pictures } };
+  Object.assign(report, alarmsAt({ ...report, alarms: [{ id: alarm.id, name: report.name }] }));
+  const made = new Map();
   for (const target of set.emails) {
     try {
       await send(target, report, true, made);

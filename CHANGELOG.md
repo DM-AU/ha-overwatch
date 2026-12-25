@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.24] - 2026-12-25
+### Added
+- A detection report shows the status of each alarm that reported it, how it changed meanwhile, and where that alarm detected something. Other alarms that cover the zones are named too. Each line of the timeline and each stop of the path says which alarm it concerns (D-097).
+### Changed
+- The timeline of a detection report has a line for each thing that happens, with its own time, also when a sensor clears. What was detected is a coloured label, detected is red and cleared is green. Alarm reports use the same labels, and say "cleared" instead of "no longer detected".
+- The pictures of the path are in the timeline as well, in detection reports and alarm reports.
+- Shorter names: "Detection Report: Person - Multiple Zones, 6:56 pm to 6:57 pm, 25 December 2026". The PDFs of all reports are named the same way.
+- When a camera gives no picture, the report names the camera whose picture is used and says where it is.
+
 ## [0.05.37.23] - 2026-12-25
 ### Fixed
 - A detection could be missed without a word when its zone was Armed but its alarm was Disarmed. What is set to Alarm while Armed could not set the alarm off, and "Report" while Disarmed did not count because the zone was Armed. It is now reported (D-096). When another alarm goes off for the same detection and already tells the same people, there is no report as well.

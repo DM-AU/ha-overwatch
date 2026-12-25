@@ -2,12 +2,13 @@
  * tested by scripts/test-detection-reports.js. The look is that of the daily report: tables with inline styles, because mail
  * programs ignore style sheets, and blue, because red means an alarm. Names come from Home Assistant: esc() for all. */
 
-const { Z, PATH_NOTE, PATHS_NOTE } = require("./incident-email");
+const { Z, PATH_NOTE, PATHS_NOTE, TONES, rich, plain } = require("./incident-email");
+const { KINDS, zoneWord, stateOf, labelOf, labelHtml } = require("./report-words");
 const { pathStops } = require("./event-path");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const BLUE = "#0b3d78";
-const MAX_PICTURES = 10, MAX_PDF_PICTURES = 20, MAX_ROWS = 60;
+const MAX_PICTURES = 10, MAX_PDF_PICTURES = 20, MAX_ROWS = 80;
 const WHAT = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas", sound: "Sound" };
 const EVENT = { person: "Person detected", animal: "Animal detected", motion: "Motion detected", door: "Door opened", window: "Window opened", vehicle: "Vehicle detected", smoke: "Smoke detected", gas: "Gas detected", sound: "Sound detected" };
 const LIVING = ["person", "animal", "vehicle"];
@@ -15,7 +16,6 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const some = (names, max) => names.length > max ? `${names.slice(0, max).join(", ")} and ${names.length - max} more` : list(names);
 const unique = xs => [...new Set(xs)];
-const stateWord = e => (e.armed ? "Armed" : "Disarmed");
 
 // "Animal in Back Yard", "Animal and Vehicle in Back Yard, Side Path and 2 more"
 const maybePerson = e => e.type === "animal" && (e.also || []).some(x => x.type === "person");
@@ -30,17 +30,37 @@ function headline(events, path = null) {
 
 // events: the newest first. The message is about the newest one.
 function detectionText(events, time) {
-  return { title: headline(events), message: `${WHAT[events[0].type] || "Seen"} in ${events[0].zone} (${stateWord(events[0])}) at ${time}. ${events[0].name}. This is not an alarm.` };
+  return { title: headline(events), message: `${WHAT[events[0].type] || "Seen"} in ${events[0].zone} (${zoneWord(events[0].armed)}) at ${time}. ${events[0].name}. This is not an alarm.` };
 }
+
+// What the report is called: "Person - Multiple Zones". What came with someone, such as a door, is in the timeline.
+function nameOf(events) {
+  const living = events.filter(e => LIVING.includes(e.type)), zones = unique(events.map(e => e.zone)), kinds = unique((living.length ? living : events).map(e => kindOf(e, events)));
+  return `${kinds.length > 3 ? "Several Detections" : list(kinds)} - ${zones.length > 1 ? "Multiple Zones" : zones[0]}`;
+}
+const alarmNames = report => (report.alarms?.some(a => a.name) ? report.alarms.map(a => a.name).join(", ") : report.name);
 
 // What the email and the PDF both say at the top, and how they write a time.
 function heading(report, { timeZone, locale, test }) {
-  const time = ms => new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit", second: "2-digit" }).format(ms).replace(/\u202f/g, " ");
-  const day = new Intl.DateTimeFormat(locale, { timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(report.started);
-  const title = `${test ? "Test: " : ""}Detection Report: ${headline(report.events, report.path)}`;
-  const status = `Reported by ${report.name}, not an alarm. ${test ? "This is only a test" : report.part ? "Still going on, so another report follows" : ""}`.trim().replace(/\.$/, "");
-  return { time, day, title, status, span: `${time(report.started)} to ${report.part ? "now" : time(report.ended)}` };
+  const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(ms).replace(/\u202f/g, " "); };
+  const time = format({ hour: "numeric", minute: "2-digit", second: "2-digit" }), short = format({ hour: "numeric", minute: "2-digit" }), date = format({ day: "numeric", month: "long", year: "numeric" });
+  const day = format({ weekday: "long", day: "numeric", month: "long", year: "numeric" })(report.started);
+  const title = `${test ? "Test: " : ""}Detection Report: ${nameOf(report.events)}`, from = short(report.started), to = report.part ? "now" : short(report.ended);
+  const status = `Reported by: ${alarmNames(report)}. ${test ? "This is only a test" : `This was not an alarm${report.part ? ". Still going on, so another report follows" : ""}`}`;
+  return { time, short, day, title, status, span: `${time(report.started)} to ${report.part ? "now" : time(report.ended)}`, subject: `${title}, ${from === to ? from : `${from} to ${to}`}, ${date(report.started)}` };
 }
+
+/* The alarms of the report: [{ name, state, note: how it changed meanwhile, zones: where they saw something }], and in a sentence the
+ * others that cover these zones. states: [{ at, state }], the first is how it was when the report began. */
+function alarmsOf(report, short) {
+  const rows = (report.alarms || []).filter(a => a.name).map(a => ({
+    name: a.name, state: stateOf(a.states?.[0]?.state), note: (a.states || []).slice(1, 5).map(x => `${stateOf(x.state).word} at ${short(x.at)}`).join(", then "),
+    zones: list(unique(report.events.filter(e => e.alarms?.includes(a.id)).map(e => e.zone))),
+  }));
+  const others = (report.others || []).map(a => `${a.name} (${stateOf(a.states?.[0]?.state).word})`);
+  return { rows, others: others.length ? `Also cover these zones, but did not report this: ${list(others)}.` : "" };
+}
+const byWhom = (report, events) => unique(events.flatMap(e => e.alarms || [])).map(id => report.alarms?.find(a => a.id === id)?.name).filter(Boolean);
 
 const BURST_MS = 10000;      // pictures of one camera this close together show the same
 const FIRST_MS = 30000;      // the first picture of a detection stands below it when it came this soon
@@ -96,13 +116,12 @@ function timeline(report, maxBytes, max = Infinity) {
   return { lines, files, total: picked.length, bytes };
 }
 
-/* The stops of the path, each with its best picture, which is then not in the timeline as well: [{ ...stop, time, picture }]. */
+/* The stops of the path, each with its best picture: [{ ...stop, time, by: the alarms that reported it, picture }]. */
 function stopsOf(report, lines, time) {
   return pathStops(report.path).map(s => {
     const own = lines.filter(l => l.event && s.keys.includes(l.event.key)).flatMap(l => l.pictures.filter(p => !p.around).map(p => ({ l, p })));
     const best = own.sort((a, b) => LIVING.includes(b.l.event.type) - LIVING.includes(a.l.event.type) || !!a.p.small - !!b.p.small || a.p.at - b.p.at)[0];
-    if (best) { best.l.pictures = best.l.pictures.filter(p => p !== best.p); best.l.stop = s.n; }
-    return { ...s, time: time(s.at), picture: best ? { ...best.p, caption: `${s.n}. ${s.zone}, ${time(best.p.at)}` } : null };
+    return { ...s, time: time(s.at), by: byWhom(report, report.events.filter(e => s.keys.includes(e.key))).join(", "), picture: best ? { ...best.p, caption: `${s.n}. ${s.zone}, ${time(best.p.at)}` } : null };
   });
 }
 // "Carport, Driveway and Carport", for two people one after the other.
@@ -112,23 +131,43 @@ function pathWords(report, stops) {
   return report.path.two && ways.length > 1 ? `Probably ${ways.length > 2 ? "several" : "two"} people. ${ways.map((w, i) => `${["One", "Another"][i] || "Another"}: ${w}`).join(". ")}` : ways.join(". Also: ");
 }
 
-const headOf = (l, zone) => (l.event ? `${EVENT[l.event.type] || "Detection"} in ${zone} (${stateWord(l.event)})` : `Camera picture of ${zone}`);
-// What stands below the head of a line: the sensor, what else was detected, and why there is no picture.
+const AGAIN_MS = 3000;   // a sensor (not a door) that was off for less than this: "detected again", without a line for the gap
+const isDoor = e => ["door", "window"].includes(e.type);
+const word = e => KINDS[e.type]?.word || "Something";
+/* What the timeline says: one row for each thing that happened, with its own time (D-097), also for a sensor that cleared:
+ * [{ at, time, kind, tone, head, devices, pictures }]. */
+function rowsOf(report, lines, time) {
+  const again = new Set(), gap = new Set();
+  for (const e of report.events) {
+    const next = !isDoor(e) && e.until && report.events.find(x => x !== e && x.entity === e.entity && x.type === e.type && x.name === e.name && x.at >= e.until && x.at - e.until < AGAIN_MS);
+    if (next) { gap.add(e); again.add(next); }
+  }
+  const rows = lines.map(l => {
+    const e = l.event, pictures = l.pictures.map(p => ({ ...p, caption: `${time(p.at)}, ${p.name}${p.around ? " (nearby)" : ""}` }));
+    if (!e) return { at: l.at, tone: "", head: `Camera picture of ${Z(l.zone)}`, devices: "", pictures };
+    return { at: l.at, kind: e.type, tone: "bad", head: `${EVENT[e.type] || "Something detected"}${again.has(e) ? " again" : ""} in ${Z(l.zone)} (${zoneWord(e.armed)})`, devices: details(report, l, lines, time).join("\n"), pictures };
+  });
+  for (const e of report.events) if (e.until && !gap.has(e)) rows.push({ at: e.until, kind: e.type, tone: "good", off: true, head: `${word(e)} ${isDoor(e) ? "closed" : "cleared"} in ${Z(e.zone)}`, devices: device(e), pictures: [] });
+  return rows.sort((a, b) => a.at - b.at || !!b.off - !!a.off).map(r => ({ ...r, time: time(r.at) }));
+}
+const device = e => String(e.name || "").replace(/(\S)\s+detected$/i, "$1");
+
+// What stands below the head of a line: the sensor, which alarm it concerns, what else was detected, and why there is no picture.
 function details(report, l, lines, time) {
-  const e = l.event;
-  if (!e) return [];
-  const also = (e.also || []).map(x => `${WHAT[x.type]} at ${time(x.at)} (${x.name})`);
-  return [`${e.name}${e.until ? `, until ${time(e.until)}` : ""}`, also.length && `Also detected here, but not set to be reported: ${list(also)}`, pictureNote(report, l, lines, time)].filter(Boolean);
+  const e = l.event, by = byWhom(report, [e]);
+  const also = (e.also || []).map(x => `${word(x)} at ${time(x.at)} (${x.name})`);
+  return [device(e), by.length && `${by.length > 1 ? "Alarms" : "Alarm"}: ${by.join(", ")}`, also.length && `Also detected here, but not set to be reported: ${list(also)}`, pictureNote(report, l, lines, time)].filter(Boolean);
 }
 
+const OTHER_CAMERA = " The picture is from another camera in the zone.";   // from detection-pictures.js
 function pictureNote(report, l, lines, time) {
-  if (l.stop) return `Its picture is number ${l.stop} above.`;
   if (!report.notes) return "";
-  if (report.notes[l.event.key]) return report.notes[l.event.key];
-  const all = (report.pictures?.[l.event.key] || []).filter(p => !p.around);
-  if (!all.length) return "No picture was received.";
+  const all = (report.pictures?.[l.event.key] || []).filter(p => !p.around), note = report.notes[l.event.key];
   const other = !l.pictures.some(p => !p.around) && lines.find(x => x !== l && x.pictures.some(p => all.some(a => a.media_id === p.media_id || (a.name === p.name && Math.abs(a.at - p.at) <= BURST_MS))));
-  return other ? `The picture is ${other.event ? "with the detection" : "below,"} at ${time(other.at)}.` : "";
+  const where = other ? `${other.event ? "with the detection" : "below,"} at ${time(other.at)}` : "";
+  if (note) return note.endsWith(OTHER_CAMERA.trim()) && all.length ? `${note.slice(0, -OTHER_CAMERA.length)} The picture is from ${all[0].name}${where ? ` and is ${where}` : ""}.` : note;
+  if (!all.length) return "No picture was received.";
+  return where ? `The picture is ${where}.` : "";
 }
 
 /* report: { name: the alarm's, events: the oldest first, started, ended, part, pictures: { event key: [{ name, at, bytes, media_id, file, content_type, small, around: from another camera nearby }] },
@@ -136,10 +175,10 @@ function pictureNote(report, l, lines, time) {
  * pdf: { pictures: how many it has } when a PDF goes with it, "failed" when it could not be made
  * Returns { subject, text, html, pictures: [{ media_id, content_type, cid }], bytes: of the pictures }. */
 function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity, pdf = null } = {}) {
-  const { time, day, title, status, span } = heading(report, { timeZone, locale, test });
-  const { lines, files, total, bytes } = timeline(report, maxBytes, MAX_PICTURES), stops = stopsOf(report, lines, time), words = pathWords(report, stops);
+  const { time, short, day, title, status, span, subject } = heading(report, { timeZone, locale, test });
+  const { lines, files, total, bytes } = timeline(report, maxBytes, MAX_PICTURES), stops = stopsOf(report, lines, time), words = pathWords(report, stops), alarms = alarmsOf(report, short), rows = rowsOf(report, lines, time);
 
-  const shown = lines.slice(0, MAX_ROWS), left = lines.slice(MAX_ROWS).filter(l => l.event).length;
+  const shown = rows.slice(0, MAX_ROWS), left = rows.slice(MAX_ROWS).filter(r => r.kind && !r.off).length;
   const more = total - files.length;
   const notes = [
     left && `${left} more detection${left === 1 ? "" : "s"} not shown.`,
@@ -148,42 +187,47 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
     stops.length && (report.path.two ? PATHS_NOTE : PATH_NOTE),
     pdf === "failed" && "The PDF copy of this report could not be attached. The reason is in the add-on's log.",
   ].filter(Boolean).join(" ");
-  const picture = (p, large) => `<td valign="top"${large ? ' colspan="2"' : ' width="50%"'} style="${FONT}padding:4px;font-size:13px;line-height:18px;color:#454a50"><img src="cid:${p.cid}" alt="${esc(p.name)}" width="${large ? 584 : 290}" style="display:block;width:100%;height:auto;border:0">${esc(time(p.at))}, ${esc(p.name)}</td>`;
+  const picture = (p, large) => `<td valign="top"${large ? ' colspan="2"' : ' width="50%"'} style="${FONT}padding:4px;font-size:13px;line-height:18px;color:#454a50"><img src="cid:${p.cid}" alt="${esc(p.name)}" width="${large ? 584 : 290}" style="display:block;width:100%;height:auto;border:0">${esc(p.caption)}</td>`;
   // One as wide as the email, the others two beside each other below it.
   const pictureRows = ([large, ...rest]) => `${stops.length ? "" : `<tr>${picture(large, true)}</tr>`}${(stops.length ? [large, ...rest] : rest).reduce((rows, p, i) => (i % 2 ? rows.at(-1).push(p) : rows.push([p]), rows), [])
     .map(r => `<tr>${r.map(p => picture(p, false)).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}`;
   const pairs = xs => xs.reduce((rows, x, i) => (i % 2 ? rows.at(-1).push(x) : rows.push([x]), rows), []);
-  const atStop = s => `<td valign="top" width="50%" style="${FONT}padding:4px;font-size:14px;line-height:20px;color:#17191c"><img src="cid:${s.picture.cid}" alt="${esc(s.zone)}" width="290" style="display:block;width:100%;height:auto;border:0"><b>${s.n}. ${esc(s.zone)}</b><br><span style="font-size:13px;color:#454a50">${esc(time(s.picture.at))}, ${esc(s.picture.name)}</span></td>`;
-  const row = l => `<tr><td bgcolor="#eaf1f8" style="${FONT}border-left:4px solid ${BLUE};background:#eaf1f8;padding:10px 12px;font-size:16px;line-height:22px;color:#17191c"><b>${esc(time(l.at))}</b> ${headOf(l, `<b style="color:${BLUE}">${esc(l.zone)}</b>`)}<br><span style="font-size:14px;line-height:20px;color:#454a50">${details(report, l, lines, time).map(esc).join("<br>")}</span></td></tr>${
-    l.pictures.length ? `<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${pictureRows(l.pictures)}</table></td></tr>` : ""}<tr><td style="height:8px;line-height:8px">&nbsp;</td></tr>`;
+  const atStop = s => `<td valign="top" width="50%" style="${FONT}padding:4px;font-size:14px;line-height:20px;color:#17191c"><img src="cid:${s.picture.cid}" alt="${esc(s.zone)}" width="290" style="display:block;width:100%;height:auto;border:0"><b>${s.n}. ${esc(s.zone)}</b><br><span style="font-size:13px;color:#454a50">${esc(time(s.picture.at))}, ${esc(s.picture.name)}</span>${s.by ? `<br><span style="font-size:13px;color:#454a50">Alarm: ${esc(s.by)}</span>` : ""}</td>`;
+  const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`, h2 = text => `<h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">${text}</h2>`;
+  const row = r => {
+    const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, label = labelOf(r), cell = `border-top:1px solid #ffffff;background:${back};`;
+    return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${label ? `${labelHtml(label)} ${rich(label.rest)}` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${
+      r.pictures.length ? `<tr><td colspan="2" style="padding:4px 0 10px">${table(pictureRows(r.pictures))}</td></tr>` : ""}`;
+  };
+  const alarmRow = a => `<tr><td valign="top" style="${FONT}border-top:1px solid #e3e5e8;padding:8px 8px 8px 0;font-size:16px;line-height:22px;color:#17191c"><b>${esc(a.name)}</b></td><td valign="top" style="${FONT}border-top:1px solid #e3e5e8;padding:8px 8px 8px 0;font-size:14px;line-height:22px;color:#454a50">${labelHtml(a.state)}${a.note ? `<br>Then ${esc(a.note)}` : ""}</td><td valign="top" style="${FONT}border-top:1px solid #e3e5e8;padding:8px 0;font-size:14px;line-height:22px;color:#454a50">${esc(a.zones)}</td></tr>`;
+  const alarmTable = alarms.rows.length ? `<tr><td style="padding:0 24px 16px">${h2("Alarms")}${table(`<tr>${["Alarm", "Status", "Detected in"].map(x => `<td style="${FONT}padding:0 8px 6px 0;font-size:13px;line-height:18px;color:#555b61">${x}</td>`).join("")}</tr>${alarms.rows.map(alarmRow).join("")}`)}${alarms.others ? `<p style="${FONT}margin:8px 0 0;font-size:14px;line-height:20px;color:#454a50">${esc(alarms.others)}</p>` : ""}</td></tr>` : "";
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td bgcolor="${BLUE}" style="${FONT}background:${BLUE};color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:26px;line-height:32px;color:#ffffff">${esc(title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(status)}.</p></td></tr>
 <tr><td style="${FONT}padding:18px 24px 14px;font-size:16px;line-height:23px;color:#17191c">${esc(day)}, ${esc(span)}${words ? `<br><b>Path:</b> ${esc(words)}` : ""}</td></tr>
-${stops.some(s => s.picture) ? `<tr><td style="padding:0 20px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${pairs(stops.filter(s => s.picture)).map(r => `<tr>${r.map(atStop).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}</table></td></tr>
-<tr><td style="padding:0 24px"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">Timeline</h2></td></tr>` : ""}
-<tr><td style="padding:0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${shown.map(row).join("\n")}</table></td></tr>
+${alarmTable}
+${stops.some(s => s.picture) ? `<tr><td style="padding:0 20px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${pairs(stops.filter(s => s.picture)).map(r => `<tr>${r.map(atStop).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}</table></td></tr>` : ""}
+<tr><td style="padding:0 24px 12px">${h2("Timeline")}${table(shown.map(row).join("\n"))}</td></tr>
 ${notes ? `<tr><td style="${FONT}padding:4px 24px 10px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
-  const text = [title, `${status}.`, `${day}, ${span}`, words && `Path: ${words}`, "", ...shown.map(l => `${[`${time(l.at)} ${headOf(l, l.zone)}`, ...details(report, l, lines, time)].map(x => x.replace(/\.$/, "")).join(". ")}.`), notes].join("\n").trim();
-  return { subject: `${title} (${report.name})`, text, html, pictures: files, bytes };
+  const text = [title, `${status}.`, `${day}, ${span}`, words && `Path: ${words}`, "", ...alarms.rows.map(a => `${a.name} alarm: ${a.state.word}${a.note ? `, then ${a.note}` : ""}${a.zones ? `. Detected in ${a.zones}` : ""}.`), alarms.others, alarms.rows.length ? "" : null,
+    ...shown.map(r => `${[`${r.time} ${plain(r.head)}`, ...r.devices.split("\n")].filter(Boolean).map(x => x.replace(/\.$/, "")).join(". ")}.`), notes].filter(x => x !== null && x !== false).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { subject, text, html, pictures: files, bytes };
 }
 
 /* The same report for incident-pdf.js, with every detection and more pictures, as far as they are not more than maxBytes together.
  * `count`: how many pictures it has. */
 function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity } = {}) {
-  const { time, day, title, status, span } = heading(report, { timeZone, locale, test });
-  const { lines, files, total } = timeline(report, maxBytes, MAX_PDF_PICTURES), stops = stopsOf(report, lines, time), words = pathWords(report, stops);
+  const { time, short, day, title, status, span } = heading(report, { timeZone, locale, test });
+  const { lines, files, total } = timeline(report, maxBytes, MAX_PDF_PICTURES), stops = stopsOf(report, lines, time), words = pathWords(report, stops), alarms = alarmsOf(report, short);
   return {
     title, summary: `${status}.`, colour: BLUE, count: files.length,
-    facts: [[report.alarms?.length > 1 ? "Alarms" : "Alarm", report.name], ["Date", day], ["Time", span], ...(words ? [["Path", words]] : []), ...(total > files.length ? [["Pictures", `${files.length} of ${total}, to keep this report short`]] : [])],
+    name: nameOf(report.events), alarms,
+    facts: [...(alarms.rows.length ? [] : [["Alarm", report.name]]), ["Date", day], ["Time", span], ...(words ? [["Path", words]] : []), ...(total > files.length ? [["Pictures", `${files.length} of ${total}, to keep this report short`]] : [])],
     ...(stops.length && { stops, plan: report.plan || [], two: report.path.two, note: report.path.two ? PATHS_NOTE : PATH_NOTE }),
-    rows: lines.map(l => ({
-      time: time(l.at), tone: "seen", head: headOf(l, Z(l.zone)), devices: details(report, l, lines, time).join("\n"),
-      large: !stops.length, half: !!stops.length,   // large: its first picture. The path has those that matter most
-      pictures: l.pictures.map(p => ({ file: p.file, caption: `${time(p.at)}, ${p.name}` })),
-    })),
+    // large: its first picture. The path has those that matter most.
+    rows: rowsOf(report, lines, time).map(r => ({ ...r, large: !stops.length, half: !!stops.length, pictures: r.pictures.map(p => ({ file: p.file, caption: p.caption })) })),
   };
 }
 
