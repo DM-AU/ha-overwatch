@@ -119,7 +119,7 @@ The server cascades master, group and floor switches to their members (`cascadeS
 
 ### Alarms and zones (`overwatch/server-modules/core/alarm-rules.js`)
 
-The zone switches in HA are the truth (D-038). An alarm switch that is turned on or off is a command: the server turns every zone switch in that alarm on or off, in one HA call. Any news about a zone or alarm switch starts a check, 300 ms after the last one, that turns an alarm switch on when all its zones are armed and off when none is. The server recognises HA's echo of its own writes, so they are not taken as commands. Nothing is decided while HA has not reported one of the switches (HA starting).
+The zone switches in HA are the truth (D-038). An alarm switch that is turned on or off is a command: the server turns every zone switch in that alarm on or off, in one HA call. Any news about a zone or alarm switch starts a check, 300 ms after the last one, that turns an alarm switch on when all its zones are armed (not for an alarm with `zones_arm: false`, D-102) and off when none is. The server recognises HA's echo of its own writes, so they are not taken as commands. Nothing is decided while HA has not reported one of the switches (HA starting).
 
 HA reports no state change when a switch is turned on that already is on. The integration therefore fires `ha_overwatch_command` (`entity_id`, `on`) on every turn_on and turn_off of an alarm, group, floor or master switch, which is how arming a Partial alarm works. Without that event (HA not restarted since the update) everything else still works.
 

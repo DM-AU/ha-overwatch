@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.31] - 2026-12-25
+### Added
+- Alarm editor, Zones: "Arm this alarm when all its zones are turned on". It is ticked, as it always worked. Untick it to have the zones on while the alarm is Disarmed, so that the "Disarmed, zone on" reports and actions can be used, also for an alarm with one zone (D-102).
+- "What it reacts to" says so when an alarm's "Disarmed, zone on" choices are never used.
+
 ## [0.05.37.30] - 2026-12-25
 ### Changed
 - The whole app uses the words from `docs/DEFINITIONS.md` (D-099). Only alarms are Armed, Partial or Disarmed. Zones are On or Off, and Detecting or Clear. An alarm is triggered and no longer "goes off". Names of entities in Home Assistant stay, so your automations keep working.

@@ -77,6 +77,17 @@ for (const commands of [true, false]) {
   h().set(AP, true).set(AF, false).set(AF, true).expect("armed", "armed", "front off and on again");
 }
 
+// zonesArm false (D-102): the zones can be on while the alarm is Disarmed, and only arming it arms it.
+{
+  const h = () => { const x = home(); x.alarms[0].zonesArm = false; return x; };
+  h().set(FRONT, true).expect("disarmed", "disarmed", "its zones on by hand");
+  h().set(AP, true).expect("disarmed", "armed", "another alarm turns its zones on");
+  h().set(FRONT, true).set(AF, true).expect("armed", "disarmed", "armed with its zones on already");
+  h().set(AF, true).set(FRONT[0], false).set(FRONT[0], true).expect("armed", "disarmed", "stays on when a zone is turned on again");
+  h().set(AF, true).set(FRONT, false).expect("disarmed", "disarmed", "last zone off disarms it");
+  h().set(AF, true).set(AF, false).set(FRONT, true).expect("disarmed", "disarmed", "disarmed, then its zones on");
+}
+
 // Arming a Partial alarm: HA reports no state change, only the integration's command event.
 home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed", "re-arm a Partial alarm");
 

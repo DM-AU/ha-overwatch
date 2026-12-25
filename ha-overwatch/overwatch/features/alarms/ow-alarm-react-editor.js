@@ -63,6 +63,7 @@ const OW_AlarmReactEditor = (() => {
     <p class="owa-muted">Report tells the people you choose under "Reports when not triggered". Actions runs the list for that column under "Actions". Automations can start from any detection, whatever you choose here.</p>
     <div data-react></div>
     <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Trigger, so this alarm is never triggered.</p>
+    <p class="owa-muted own-warn" data-react-onezone hidden>This alarm has one zone and is armed when that zone is turned on, so "Disarmed, zone on" is never used. To use it, untick "Arm this alarm when all its zones are turned on" under Zones.</p>
     <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Reports when not triggered".</p>`;
 
   function rowsHtml(draft) {
@@ -102,13 +103,14 @@ const OW_AlarmReactEditor = (() => {
       <p class="own-help" data-dr-nobody ${chosen.length ? "hidden" : ""}>Tick at least one person, or this limit is not used.</p>`;
   }
 
-  // panel: the whole editor. What a section is about can change in the other one.
-  function wire(panel, draft, states) {
+  // panel: the whole editor. What a section is about can change in the other one. zoneCount(): zones in the alarm now.
+  function wire(panel, draft, states, zoneCount) {
     const react = panel.querySelector("[data-part=filters]"), root = panel.querySelector("[data-part=detections]");
     const $ = sel => root.querySelector(sel);
     const r = reports(draft);
     const notes = () => {
       react.querySelector("[data-react-none]").hidden = Object.values(draft.trigger_filters).some(Boolean);
+      react.querySelector("[data-react-onezone]").hidden = draft.zones_arm === false || zoneCount() !== 1;
       react.querySelector("[data-react-nobody]").hidden = !reported(draft).length || !!(r.phones?.length || r.emails?.length);
     };
     react.querySelector("[data-react]").innerHTML = rowsHtml(draft);
@@ -119,6 +121,8 @@ const OW_AlarmReactEditor = (() => {
       for (const x of b.parentElement.children) x.setAttribute("aria-pressed", isChosen(draft, x.dataset.reactType, x.dataset.reactWhen, x.value));
       notes();
     };
+
+    react.addEventListener("toggle", notes);
 
     $("[data-dr-gap]").value = r.gap_min || 5;
     $("[data-dr-gap]").onchange = e => { r.gap_min = Math.min(Math.max(Math.round(Number(e.target.value)) || 5, 1), 60); e.target.value = r.gap_min; };

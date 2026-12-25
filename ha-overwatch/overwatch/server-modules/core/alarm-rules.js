@@ -1,13 +1,13 @@
 /* HA Overwatch server: how alarms and zones change each other (D-038).
  * Zone switches in HA are the truth. An alarm switch is a command that arms or disarms every zone in
- * the alarm, and it follows its zones: on when all of them are armed, off when none is.
+ * the alarm, and it follows its zones: on when all of them are armed (unless the alarm says otherwise, D-102), off when none is.
  * createAlarmRules() has no I/O of its own, so scripts/test-alarm-rules.js can run it without HA. */
 
 const SETTLE_MS = 300;        // wait for a batch of zone changes (an automation arming every zone) to finish
 const OWN_WRITE_MS = 15000;   // how long to expect HA to report back a switch we turned ourselves
 const SAME_COMMAND_MS = 1000; // one press arrives as a switch change and as a command event
 
-/* deps: listAlarms() -> [{ id, entity, zones: [zone switch entity] }]
+/* deps: listAlarms() -> [{ id, entity, zones: [zone switch entity], zonesArm }], zonesArm false: only arming it turns it on
  *       getState(entity) -> "on" | "off" | null (null: HA has not reported it)
  *       write(entities, on), onCommand(alarm, on, person) when someone arms or disarms an alarm, now(), setTimer(fn, ms), clearTimer(handle) */
 function createAlarmRules(deps) {
@@ -59,7 +59,7 @@ function createAlarmRules(deps) {
       const states = alarm.zones.map(deps.getState);
       // Decide nothing on missing information: HA may still be starting.
       if (current === null || !states.length || states.includes(null)) continue;
-      const on = states.every(s => s === "on") ? true : states.every(s => s === "off") ? false : current === "on";
+      const on = states.every(s => s === "on") && alarm.zonesArm !== false ? true : states.every(s => s === "off") ? false : current === "on";
       remembered.set(alarm.id, on);
       if (on === (current === "on")) continue;
       writeAlarm(alarm, on);

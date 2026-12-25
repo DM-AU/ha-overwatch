@@ -51,7 +51,7 @@ Each alarm decides for itself, by its own state and that of the zone.
 | **Choices for each kind of detection** | Trigger, Report or Nothing | Report, Actions, both or neither | Report, Actions, both or neither |
 | **Automations** | Can start | Can start | Can start |
 
-Arming an alarm turns all its zones on, and disarming it turns them all off, also zones it shares with other alarms (D-038). A single zone can be turned on or off by itself.
+Arming an alarm turns all its zones on, and disarming it turns them all off, also zones it shares with other alarms (D-038). A single zone can be turned on or off by itself. An alarm is also Armed when all its zones have been turned on, unless that is unticked for the alarm (D-102); then its zones can be on while it is Disarmed.
 
 ## Devices
 

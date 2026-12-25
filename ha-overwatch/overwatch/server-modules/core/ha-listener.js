@@ -210,6 +210,7 @@ function startHAListener() {
       id: a.id,
       entity: S.alarmSwitchEntityIds(a)[0],
       zones: S.alarmSelectedZones(a, zones, groups, floors).map(zoneSwitch),
+      zonesArm: a.zones_arm !== false,
     }));
   };
   const switchState = entityId => {
