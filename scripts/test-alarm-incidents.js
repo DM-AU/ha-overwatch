@@ -361,6 +361,14 @@ async function testFirstPicture() {
   assert.deepStrictEqual(await run([after(1, bad), after(1, full)], after(1, live)), [["full"], 1, 2]);
   assert.deepStrictEqual(await run([after(80, full)], after(1, live)), [["live", "full"], 2, 1], "a slow one does not hold up the other");
   assert.deepStrictEqual(await run([after(1, bad), after(1, bad)], after(1, bad)), [[], 0, 2]);
+  // A small picture when nothing comes: used only when nothing better does. A camera that fails late is not asked again.
+  const low = async (now, video, tiny) => { const dropped = []; let n = 0; const got = await firstPicture({ slowMs: 30, againMs: 5, lowMs: 60, lateMs: 100, log() {}, add: p => p, drop: p => dropped.push(p.n), now: () => { n++; return now(); }, sharp: video, low: tiny }); return [got.map(p => p.n), dropped, n]; };
+  const tiny = { n: "tiny" };
+  assert.deepStrictEqual(await low(after(1, full), after(1, live), after(1, tiny)), [["full"], [], 1], "not asked for when there is a picture");
+  assert.deepStrictEqual(await low(after(160, full), after(1, bad), after(1, tiny)), [["full"], ["tiny"], 1]);
+  assert.deepStrictEqual(await low(after(160, bad), after(1, bad), after(1, tiny)), [["tiny"], [], 1], "too late to ask again");
+  assert.deepStrictEqual(await low(after(1, bad), after(1, bad), after(1, tiny)), [["tiny"], [], 2]);
+  assert.deepStrictEqual(await low(after(1, bad), after(1, bad), after(1, null)), [[], [], 2], "it has no small stream");
 }
 
 // The PDF: many rows, letters beyond Latin, a picture and one that cannot be read.

@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.24] - 2026-12-25
+### Fixed
+- Alarm and detection reports: far fewer "it did not answer in time" (D-097). Busy cameras got 6 seconds to answer and were then asked again from the start, which made them busier. They now get 12 seconds, longer than Home Assistant itself waits, and one that is late is not asked again.
+- When a camera has not answered after 2.5 seconds, the report also asks for a picture from its small stream, or that of the other copy of a merged camera. That is used only when no better one comes. Another camera in the zone is only asked when this one does not come either.
+- While pictures for a report are being taken, dashboards load at most two snapshots at once instead of six, and two reports that want the same camera share one request.
+
 ## [0.05.37.23] - 2026-12-25
 ### Fixed
 - A detection could be missed without a word when its zone was Armed but its alarm was Disarmed. What is set to Alarm while Armed could not set the alarm off, and "Report" while Disarmed did not count because the zone was Armed. It is now reported (D-096). When another alarm goes off for the same detection and already tells the same people, there is no report as well.
