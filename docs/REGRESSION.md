@@ -111,7 +111,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Reports limited to night, a toggle or people home or away are only sent while that is so
 - [ ] Binary sensors change only on real state changes
 - [ ] Restarting HA (not the add-on) reconnects within 60 s with entities current and switches in their previous state
-- [ ] A device put in a zone's Home Assistant area does not join the zone: within about half a minute the sidebar shows a number, and "Devices to sort out" and the Zone Editor list it with Add and Ghost
+- [ ] A device put in a zone's Home Assistant area does not join the zone: within about half a minute the sidebar shows a number, and "Devices to sort out" and the Zone Editor list it with Add and Ghost; the zone, its group (also when closed) and its floor in the Zone Editor show how many
 - [ ] Add puts real doors, windows and gates in Doors & Windows, and camera or hub detections ("... detected") in Sensors; an added door triggers its zone, a waiting or ghosted one does not
 - [ ] A device added by hand from another area, or with none, stays in its zone and is not listed
 - [ ] A device moved to another area in Home Assistant is offered to move to that zone or stay; after either it is not asked about again

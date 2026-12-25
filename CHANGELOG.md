@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.07] - 2026-12-25
+### Fixed
+- Zone Editor: the number of devices to sort out also shows on a zone's group and in the list of floors, and a line above the zones names the other floors that have some. Before, a closed group or another floor hid it, so the sidebar showed a number while no zone seemed to have one.
+- The number on the sidebar sits beside the middle of the "Devices to sort out" button. It was in the corner next to the Zone Editor button, and looked like it belonged to that.
+
 ## [0.05.37.06] - 2026-12-25
 ### Changed
 - Zone pop-up: a camera that Home Assistant has once for each quality is listed once, by its plain name. View opens the high resolution one, or another one while that is unavailable.
