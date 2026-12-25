@@ -4,7 +4,7 @@
  * Everything seen until nothing has been seen for a while is one visit. Each person has visits of their own for each alarm,
  * and what one alarm is already telling someone about, another alarm does not tell them again. */
 
-const TYPES = ["person", "animal", "motion", "door", "window", "vehicle", "smoke", "gas"];
+const TYPES = ["person", "animal", "motion", "door", "window", "vehicle", "smoke", "gas", "sound"];
 const PART_MS = 15 * 60000;      // still going after this long: email what there is so far
 const NEW_MS = 120000;           // a sensor that changed longer ago was on before it counted, such as when a setting was saved
 const STILL_MS = 60000;          // a picture this often while something is seen
@@ -21,8 +21,9 @@ const targets = x => [...new Set(list(x).filter(t => /^notify\.[a-z0-9_]+$/.test
  * A type that sets the alarm off while Armed is not reported then as well. */
 function cleanDetectionReports(alarm) {
   const r = alarm.detection_reports || {}, alarms = alarm.trigger_filters || alarm.filters || {}, gap = Math.round(Number(r.gap_min));
+  const setsOff = t => (t === "sound" ? alarms.sound === true : !["false", "0", "off", "no"].includes(String(alarms[t]).toLowerCase()));
   return {
-    armed: TYPES.filter(t => list(r.armed).includes(t) && ["false", "0", "off", "no"].includes(String(alarms[t]).toLowerCase())),
+    armed: TYPES.filter(t => list(r.armed).includes(t) && !setsOff(t)),
     disarmed: TYPES.filter(t => list(r.disarmed).includes(t)),
     phones: targets(r.phones), emails: targets(r.emails),
     gap_min: gap >= 1 && gap <= 60 ? gap : 5,

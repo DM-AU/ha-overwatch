@@ -1,5 +1,5 @@
 /* HA Overwatch server: what a sensor in a zone detects (D-085): "person", "animal", "vehicle", "motion", "door", "window",
- * "smoke", "gas", or null when it is nothing an alarm acts on, such as a sound or a battery.
+ * "smoke", "gas", "sound" (D-086), or null when it is nothing an alarm acts on, such as a battery.
  * What Home Assistant says it is (device_class) comes first. A camera called "Front Gate" gives all its sensors names like
  * "Front Gate Speaking detected", so words that come from the device's name, or from where it hangs, prove nothing.
  * No I/O, so scripts/test-detection-kind.js can run it without HA. */
@@ -57,7 +57,8 @@ function detectionKind(entityId, st, entry, loaded = true) {
   // A device's sensor has a name of its own ("Speaking detected"); without a device the whole name is about the detection.
   const own = entry?.device_id ? plain(entry.original_name) : "", noDevice = loaded && !entry?.device_id;
   const kind = byEnd(own) || byEnd(friendly) || byEnd(slug);
-  if (kind === "sound" || (dc === "sound" && !["smoke", "gas"].includes(kind))) return null;
+  // Heard, not made: a siren in the zone must not set off the alarm that sounds it.
+  if (kind === "sound" || (dc === "sound" && !["smoke", "gas"].includes(kind))) return ["binary_sensor", "group"].includes(domain) ? "sound" : null;
   if (kind) return kind;
   // Locks and covers have no other kind to be mistaken for.
   if (["lock", "cover"].includes(domain) && /\b(door|gate|opening)\b/.test(`${friendly} ${slug}`)) return "door";

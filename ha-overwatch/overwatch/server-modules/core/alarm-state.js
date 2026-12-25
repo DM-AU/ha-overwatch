@@ -86,6 +86,11 @@ function normaliseAlarmTriggerFilters(filters) {
   });
   return out;
 }
+// What sets an alarm off: the types above, and sounds only when chosen (D-086). Automations have no choice for sounds.
+function alarmFilters(alarm) {
+  const chosen = alarm.trigger_filters || alarm.filters || null;
+  return { ...normaliseAlarmTriggerFilters(chosen), sound: chosen?.sound === true };
+}
 
 // Home Assistant's entity list by id, made again when the list is.
 let _entries = { list: null, byId: new Map() };
@@ -225,8 +230,8 @@ function buildAlarmTriggeredState() {
   const result = {
     alarms: alarms.map(alarm => {
       const isOn = alarmIsOn(alarm);
-      const filters = normaliseAlarmTriggerFilters(alarm.trigger_filters || alarm.filters || null);
-      const enabledTypes = new Set(S.ALARM_TRIGGER_FILTER_KEYS.filter(k => filters[k]));
+      const filters = alarmFilters(alarm);
+      const enabledTypes = new Set(Object.keys(filters).filter(k => filters[k]));
       const warn_no_filters = enabledTypes.size === 0;
 
       let triggered_armed = false;

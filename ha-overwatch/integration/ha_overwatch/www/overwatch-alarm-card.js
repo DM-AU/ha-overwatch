@@ -31,6 +31,7 @@
     window:  ["Window open", "mdi:window-open-variant"],
     animal:  ["Animal", "mdi:paw"],
     motion:  ["Motion", "mdi:motion-sensor"],
+    sound:   ["Sound", "mdi:ear-hearing"],
   };
   const TRIGGER_ORDER = Object.keys(TRIGGERS);
   const MAX_TRIGGERS = 5;

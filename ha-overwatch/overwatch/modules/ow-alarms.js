@@ -54,15 +54,16 @@
   const allZoneIds = () => zones().map(z => z.id);
 
 
-  const TRIGGER_FILTER_KEYS = ['person','animal','motion','door','window','vehicle','smoke','gas'];
-  function defaultTriggerFilters() { const out = {}; TRIGGER_FILTER_KEYS.forEach(k => out[k] = true); return out; }
+  const TRIGGER_FILTER_KEYS = ['person','animal','motion','door','window','vehicle','smoke','gas','sound'];
+  const onByDefault = k => k !== 'sound';   // sounds set an alarm off only when chosen (D-086)
+  function defaultTriggerFilters() { const out = {}; TRIGGER_FILTER_KEYS.forEach(k => out[k] = onByDefault(k)); return out; }
   function normaliseTriggerFilters(filters) {
     const f = (filters && typeof filters === 'object') ? filters : {};
     const out = {};
     TRIGGER_FILTER_KEYS.forEach(k => {
       if (typeof f[k] === 'boolean') out[k] = f[k];
       else if (typeof f[k] === 'string') out[k] = (String(f[k]).toLowerCase() === 'true' || f[k] === '1' || String(f[k]).toLowerCase() === 'on');
-      else out[k] = true;
+      else out[k] = onByDefault(k);
     });
     return out;
   }

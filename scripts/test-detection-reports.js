@@ -14,6 +14,10 @@ assert.deepStrictEqual([none.armed, none.disarmed, none.phones, none.emails, non
 const set = cleanDetectionReports({ trigger_filters: { animal: false, person: true }, detection_reports: { armed: ["animal", "person", "door", "x"], disarmed: ["animal", "person"], phones: ["notify.a", "notify.a", "switch.b"], gap_min: 900, people: ["person.a", "light.b"] } });
 assert.deepStrictEqual([set.armed, set.disarmed, set.phones, set.gap_min, set.people], [["animal"], ["person", "animal"], ["notify.a"], 5, ["person.a"]]);
 
+// Sounds set an alarm off only when chosen (D-086), so an alarm from before can report them as it is.
+const sounds = trigger_filters => cleanDetectionReports({ trigger_filters, detection_reports: { armed: ["sound"] } }).armed;
+assert.deepStrictEqual([sounds({}), sounds({ sound: false }), sounds({ sound: true })], [["sound"], ["sound"], []]);
+
 // Limits: all that are set must hold, and one that is not known does not.
 const holds = (settings, states) => limitsHold(cleanDetectionReports({ detection_reports: settings }), Object.fromEntries(Object.entries(states).map(([id, state]) => [id, { state }])));
 assert.ok(holds({}, {}));

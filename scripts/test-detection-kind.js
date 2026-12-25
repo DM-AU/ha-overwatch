@@ -12,10 +12,10 @@ function check(name, dc, own, want, id, loaded) {
 // A camera called after a gate, a door, a dog, a car or a window.
 for (const camera of ["Front Gate", "Garage Door", "Dog Yard", "Car Port", "Window Side", "Smoke House"]) {
   for (const sound of ["Speaking detected", "Barking detected", "Talking", "Baby cry detected", "Car horn detected", "Car alarm detected", "Siren detected", "Glass break detected", "Dog barking", "Loud noise"]) {
-    check(`${camera} ${sound}`, "", sound, null);
-    check(`${camera} ${sound}`, "sound", sound, null);
-    check(`${camera} ${sound}`, "", undefined, null);          // Home Assistant names no device
-    check(`${camera} ${sound}`, "", undefined, null, "", false); // or has not told yet
+    check(`${camera} ${sound}`, "", sound, "sound");
+    check(`${camera} ${sound}`, "sound", sound, "sound");
+    check(`${camera} ${sound}`, "", undefined, "sound");          // Home Assistant names no device
+    check(`${camera} ${sound}`, "", undefined, "sound", "", false); // or has not told yet
   }
   for (const [part, dc] of [["Is dark", ""], ["Battery", "battery"], ["Online", "connectivity"], ["Tamper", "tamper"], ["Package detected", ""], ["Vibration", "vibration"]]) check(`${camera} ${part}`, dc, part, null);
   check(`${camera} Is dark`, "", undefined, null, "", false);
@@ -34,7 +34,7 @@ for (const camera of ["Front Gate", "Garage Door", "Dog Yard", "Car Port", "Wind
   check(`${camera} contact`, "door", null, "door");
 }
 // Renamed by its owner: what the device calls it still counts.
-check("Gate chatter", "", "Speaking detected", null, "front_gate_speaking_detected");
+check("Gate chatter", "", "Speaking detected", "sound", "front_gate_speaking_detected");
 check("Out the front", "", "Person detected", "person", "front_gate_person_detected");
 // Real doors, gates and windows.
 check("Dog Yard Gate", "door", null, "door"); check("Car Port", "garage_door", "Door", "door"); check("Side", "opening", "Opening", "door"); check("Kitchen", "window", null, "window");
@@ -45,5 +45,7 @@ check("Front Door Lock", "", null, "door", "lock.front_door_lock");
 check("Person at front gate", "", undefined, "person"); check("Hall motion", "", undefined, "motion"); check("Hall", "presence", null, "motion"); check("Kitchen smoke", "", undefined, "smoke"); check("Gas", "gas", null, "gas");
 check("Smoke detector kitchen Alarm", "", "Alarm", "smoke"); check("Hall motion sensor back State", "", "State", "motion");
 check("Rain", "moisture", undefined, null); check("Washing done", "", undefined, null);
+// A siren in the zone makes a sound; it does not hear one.
+if (detectionKind("siren.front_gate_siren", { attributes: { friendly_name: "Front Gate Siren" } }) !== null) { bad++; console.log("FAIL a siren"); }
 if (bad) { console.log(`${bad} detection kind test(s) failed`); process.exit(1); }
 console.log("detection kinds ok");

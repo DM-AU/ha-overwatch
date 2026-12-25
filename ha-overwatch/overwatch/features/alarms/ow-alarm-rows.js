@@ -90,7 +90,7 @@ function alarmTimeLeft(timer) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-const ALARM_REASONS = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas" };
+const ALARM_REASONS = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas", sound: "Sound" };
 
 // "Last triggered 4:44 PM: Person in Front Yard", until someone dismisses it.
 function alarmNoticeHtml(notice, lock) {
