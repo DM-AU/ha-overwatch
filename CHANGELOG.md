@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.18] - 2026-12-25
+### Fixed
+- Incident reports went missing while a sensor group, such as "Doors and Motion", was on in a zone that was not armed. With a door left open there, no alarm with an incident report recorded or emailed anything until the door closed. Phone alerts and sirens were not affected.
+
 ## [0.05.37.17] - 2026-12-25
 ### Added
 - Detection Reports name the alarm they come from, in the subject, at the top and in the PDF.

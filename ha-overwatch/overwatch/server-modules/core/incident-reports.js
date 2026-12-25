@@ -190,7 +190,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
       id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: silent ? 0 : leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
-      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: silent ? [] : r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(S.withMembers),
+      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: silent ? [] : r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(z => S.withMembers(z)),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
       camerasOf: silent ? () => [] : S.detectingCameraIds, areaOf, zoneOn, around: !silent && r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
       get sirens() { return sirensOf(r.alarm); },
