@@ -43,7 +43,7 @@ function remember(at, title, targets, buttons, tag = tagOf(at)) {
 
 const alerts = createAlarmAlerts(jsonFile("alarm_alerts.json"));
 S.alarmWatchers.push(rows => {
-  for (const alert of alerts.update(rows)) sendAlert(alert).catch(e => console.error("[HA-Overwatch] Alarm alert failed:", e));
+  for (const alert of alerts.update(rows)) sendAlert(alert).then(r => S.historyAlarmAlert(alert.alarms.map(a => a.id), r.results)).catch(e => console.error("[HA-Overwatch] Alarm alert failed:", e));
 });
 
 let _lastAt = 0;

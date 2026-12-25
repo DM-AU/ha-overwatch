@@ -164,6 +164,8 @@ S.haWebAddress = async () => ({ base: "https://ha.example", outside: true });
 let sent, email = true;
 S.isEmailTarget = () => email;
 S.sendHaMessage = async (to, m) => { sent = m; };
+const noted = [];
+S.historyDaily = x => noted.push(x);
 (async () => {
   assert.strictEqual((await S.sendDeviceChangesEmail({ test: true })).sent, true);
   assert.ok(sent.html.includes("Test: Daily Report") && sent.subject.startsWith("[Test] "));
@@ -172,6 +174,7 @@ S.sendHaMessage = async (to, m) => { sent = m; };
 
   await S.sendDeviceChangesEmail();
   const { html, text } = sent;
+  assert.ok(noted.length === 1 && !noted[0].error && noted[0].text === text, "in the history, but not the test");
   assert.ok(html.includes("Back &#60;door&#62;") && !html.includes("<door>"), "names are escaped");
   assert.ok(html.includes('href="https://ha.example/config/devices/device/door"') && html.includes('href="https://ha.example/app/x_ha_overwatch"'));
   assert.ok(html.includes("2 items"), "the door, still waiting, and the removed sensor");

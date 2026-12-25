@@ -55,6 +55,8 @@ ha_overwatch custom integration (Python, runs inside HA)
 | `config/arm_allowed_ips.json` | Devices allowed to arm and disarm |
 | `config/auth.json` | Paired devices (token hashes), active pairing code (hash), integration key. Never served |
 | `config/cam_low_res.json`, `config/cam_pinned.json` | Camera options |
+| `config/history/<month>.json`, `config/history/<month>/<id>.json` | The history of alarms and reports: a list for each month, and everything about each entry (D-092) |
+| `config/alarm_incident_quiet.json` | Alarms going on that do not report, for the history |
 | `config/automation_problems.json` | What went wrong in Overwatch's automations, their last runs, and which runs were read (D-077) |
 | `img/` | Uploaded floor plans |
 
@@ -141,6 +143,8 @@ Reports without an alarm (D-076): `core/detection-reports.js` listens on `S.alar
 
 Sirens on disarm (D-050) are in `core/alarm-sirens.js`. `buildAlarmTriggeredState()` tells it which alarms are Triggered and by which zones, and it turns sirens off through HA's REST API when that alarm or those zones are disarmed. It remembers alarms that went off in `config/alarm_sirens.json`. Every change of an alarm or zone switch runs the check within 100 ms. The generated automations (`core/alarm-responses.js`) still start sirens, and stop them when an alarm clears; raising `RESPONSE_VERSION` there rewrites the ones HA already has, once, a minute after starting.
 
+History (D-092): `core/history.js` is told by `incident-reports.js`, `detection-reports.js`, `device-changes.js` and `notify-send.js` what happens and what is sent, and keeps it through `core/history-store.js`. `incident-reports.js` runs a second `createAlarmIncidents()` for the alarms that do not report, without pictures. `routes/history.js` has `GET /ow/history`, `/ow/history/entry`, `/ow/history/file` (only the pictures and PDF that the entry itself names) and `POST /ow/history/send` and `/ow/history/settings`, administrators only. The page is `features/history/ow-history.js`. Tests: `scripts/test-history.js`.
+
 PINs (D-048): `core/alarm-pins.js` keeps the people and their hashed PINs, limits guesses and decides which switches need a PIN; `core/alarm-pin-guard.js` applies that to a request. The alarm's setting is `ask_pin`, the people are in `config/alarm_pins.json` (readable by the server only). `POST /ow/call-service` (turning a switch off) and `POST /ow/alarms/timer` take a `pin` and answer 403 with `pin: "needed"` or `"wrong"`, or 429 with `"blocked"`. In the browser every disarm by a person goes through `owDisarmByPerson()` in `features/alarms/ow-alarm-pin.js`, which shows the keypad when the server asks. `owCallSwitch()` stays for arming and for the browser's own cascade. `/ow/alarm-pins` (list, add or change) and `/ow/alarm-pins/remove` are for administrators. Tests: `scripts/test-alarm-pins.js`.
 
 Instant alerts (D-053): `S.alarmWatchers` tells `core/notify-send.js` which alarms are Triggered; `core/alarm-alerts.js` decides what is new and remembers it in `alarm_alerts.json`. Each target in the alarm's `alert` setting (`targets`, `critical`, `picture`, `buttons`, `minutes`) gets the words through its `notify` service, and phones (`notify.mobile_app_*`) then get the same notification (same `tag`) with a picture from `core/alarm-pictures.js`, kept 7 days in the media folder. A pressed button arrives as Home Assistant's `mobile_app_notification_action` event; its id, `OW|kind|ids|time sent|minutes`, holds everything needed, so it works after a restart. `core/notify-buttons.js` acts on it. `POST /ow/notify-test` (administrators) sends a test. A Notify action in the Automation Editor stores the same settings in `phone` (plus `camera`); the generated sequence sends the words and then fires `ha_overwatch_notify`, which `notify-send.js` answers.
@@ -162,6 +166,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/floors/ow-floor-config.js` | Floor config panel, creating zones from HA areas |
 | `features/camera-merges/ow-camera-merge.js` | One camera from several integrations (D-091): the suggestion, the page to check it, a merged camera's settings in the Zone Editor (see its README) |
 | `features/device-inbox/ow-device-inbox.js` | Devices to sort out (D-069): the page, "You decide" in the zone editor, the number on the sidebar |
+| `features/history/ow-history.js` | The History page (D-092), administrators only (see its README) |
 | `core/ow-draggable.js` | `makeDraggable`: drag a floating panel by its title bar |
 | `modules/ow-sidebar.js` | Sidebar collapse and expand |
 | `modules/ow-toast.js` | Save toasts |

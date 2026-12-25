@@ -78,5 +78,6 @@ function bindCommonSidebarButtons() {
   if (settingsBtn) settingsBtn.onclick = () => renderSettingsPanel();
   const inboxBtn = document.getElementById("inboxBtn");
   if (inboxBtn && typeof openDeviceInbox === "function") inboxBtn.onclick = openDeviceInbox;
+  if (typeof bindHistoryButton === "function") bindHistoryButton();
   if (logBtn)      logBtn.onclick      = () => renderLogPanel(true);
 }

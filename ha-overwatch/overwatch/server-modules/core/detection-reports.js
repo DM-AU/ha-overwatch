@@ -22,6 +22,8 @@ const GIVE_UP_MS = 24 * 3600000;
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 
 S.testDetectionReport = testDetectionReport;
+S.queueDetectionReport = queueReport;
+S.openDetectionReport = openReport;
 
 const visits = createDetectionVisits({
   ...jsonFile("detection_visits.json"),
@@ -41,7 +43,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   const mine = rows.map(r => ({ alarm: r.alarm, set: cleanDetectionReports(r.alarm) }))
     .filter(({ set }) => (set.armed.length || set.disarmed.length) && (set.phones.length || set.emails.length));
   if (!mine.length && !visits.open().length) return;
-  const { alerts, emails, pictures } = visits.update(mine.map(({ alarm, set }) => ({
+  const { alerts, emails, over, pictures } = visits.update(mine.map(({ alarm, set }) => ({
     id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails: set.emails, gapMs: set.gap_min * 60000,
     allowed: limitsHold(set, S.serverHaStates),
     active: zonesOf(alarm).flatMap(zone => {
@@ -53,20 +55,23 @@ S.alarmWatchers.push((rows, zoneOn) => {
       }));
     }),
   })));
+  S.historyVisits(visits.open(), over);
   for (const a of alerts) {
     S.sendPhoneMessage({
       alarms: [], tag: `report-${a.tag}`, quiet: a.quiet, text: time => detectionText(a.events, time),
       zones: byZone(a.events), fresh: byZone(a.events.slice(0, 1)),
       options: { targets: a.targets, critical: false, picture: true, buttons: [], minutes: 30 },
-    }).catch(e => console.error("[HA-Overwatch] Detection report to a phone failed:", e));
+    }).then(r => { for (const x of r.results) S.historySent(`seen-${a.tag}`, { target: x.target, channel: "alert", state: x.ok ? "sent" : "failed", error: x.error }); })
+      .catch(e => console.error("[HA-Overwatch] Detection report to a phone failed:", e));
   }
   pictures.forEach(takePicture);
   for (const { targets, ...report } of emails) {
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
-    for (const target of targets) state.outbox.push({ target, report, tries: 0, next: 0, since: Date.now() });
+    S.historyDetectionReport(report, targets);
+    queueReport(report, targets);
   }
-  if (emails.length) { forgetPictures(); save(); sendWaiting(); }
+  if (emails.length) { forgetPictures(); save(); }
   // Time alone ends a visit, and pictures are due while it goes on.
   if (visits.open().length && !_checkSoon && !process.env.OW_NO_TIMERS) {
     _checkSoon = setTimeout(() => { _checkSoon = null; S.scheduleAlarmTriggerCheck(); }, 5000);
@@ -78,6 +83,18 @@ const byZone = events => [...new Set(events.map(e => e.zoneId))].map(id => {
   const own = events.filter(e => e.zoneId === id);
   return { zone_raw_id: id, zone_name: own[0].zone, matches: own.map(e => ({ entity_id: e.entity, type: e.type, name: e.name })) };
 });
+
+function queueReport(report, targets) {
+  state.outbox = state.outbox.filter(x => !(x.report.id === report.id && !!x.report.part === !!report.part && targets.includes(x.target)));
+  for (const target of targets) state.outbox.push({ target, report, tries: 0, next: 0, since: Date.now() });
+  save();
+  setImmediate(sendWaiting);   // after the others of this moment
+}
+// A visit that is still going on, as a report so far, or null.
+function openReport(id) {
+  const all = visits.open().filter(v => v.id === id), v = all.find(v => v.kind === "emails") || all[0];
+  return v ? { id, name: v.name, events: v.events, started: v.started, ended: null, part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null } : null;
+}
 
 /* ── Pictures ── */
 const keep = p => ({ name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, file: p.file, content_type: p.content_type, ...(p.small && { small: true }) });
@@ -109,6 +126,7 @@ async function makePdf(report, options, maxBytes) {
   const id = crypto.createHash("sha256").update(JSON.stringify(report)).digest("hex").slice(0, 12);
   const { file, media_id } = await S.mediaFile(`${folderToday()}/report-${id}.pdf`);
   await incidentPdf(content, { paper: paperFor(options.locale), file });
+  if (report.id && !report.part) S.historyPdf(`seen-${report.id}`, file);
   const { size } = await fs.promises.stat(file);
   if (size > maxBytes) throw new Error(`it is too big to email (${(size / 1e6).toFixed(1)} MB)`);
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: options.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(report.started);
@@ -156,12 +174,15 @@ async function sendWaiting() {
       try {
         await send(item.target, item.report, false, made);
         state.outbox = state.outbox.filter(x => x !== item);
+        S.historySent(`seen-${item.report.id}`, { target: item.target, channel: "report", part: item.report.part, state: "sent" });
         log(`Detection report sent through ${item.target}`);
       } catch (e) {
         item.tries += 1;
         item.next = Date.now() + (RETRY_MIN[item.tries - 1] || 60) * 60000;
         console.error(`[HA-Overwatch] Detection report through ${item.target} failed (try ${item.tries}): ${e.message}`);
-        if (Date.now() - item.since > GIVE_UP_MS) state.outbox = state.outbox.filter(x => x !== item);
+        const over = Date.now() - item.since > GIVE_UP_MS;
+        if (over) state.outbox = state.outbox.filter(x => x !== item);
+        S.historySent(`seen-${item.report.id}`, { target: item.target, channel: "report", part: item.report.part, state: over ? "failed" : "trying", error: e.message, next: item.next });
       }
       save();
     }

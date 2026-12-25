@@ -28,6 +28,7 @@ S.saveStreamPicture = saveStreamPicture;
 S.deleteCameraPicture = p => fs.promises.unlink(p.file).catch(() => {});
 S.saveMediaFile = saveMediaFile;
 S.mediaFile = mediaFile;
+S.mediaPath = name => path.join(MEDIA_DIR, FOLDER, name);
 S.trimMediaFolder = trimMediaFolder;
 S.deleteAlarmPictures = deleteAlarmPictures;
 

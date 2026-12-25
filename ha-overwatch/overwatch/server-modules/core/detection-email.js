@@ -118,4 +118,4 @@ function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = fa
   };
 }
 
-module.exports = { detectionText, buildDetectionEmail, detectionPdfReport };
+module.exports = { headline, detectionText, buildDetectionEmail, detectionPdfReport };

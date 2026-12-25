@@ -172,4 +172,5 @@ require("./server-modules/core/ha-email");
 require("./server-modules/core/device-changes");
 require("./server-modules/core/device-inbox");
 require("./server-modules/core/incident-reports");
+require("./server-modules/core/history");
 require("./server-modules/core/detection-reports");
