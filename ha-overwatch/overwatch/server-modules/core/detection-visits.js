@@ -8,7 +8,9 @@ const TYPES = ["person", "animal", "motion", "door", "window", "vehicle", "smoke
 const PART_MS = 15 * 60000;      // still going after this long: email what there is so far
 const NEW_MS = 120000;           // a sensor that changed longer ago was on before it counted, such as when a setting was saved
 const STILL_MS = 60000;          // a picture this often while something is seen
-const MAX_STILLS = 5;            // ... for each detection
+const MAX_STILLS = 2;            // ... for each detection
+const NO_STILLS = ["door", "window", "sound"];   // a door that stays open shows nothing new
+const KINDS_SEEN = ["person", "animal", "vehicle"];
 const MAX_EVENTS = 200;
 
 const list = x => (Array.isArray(x) ? x : []).map(String);
@@ -54,7 +56,9 @@ function limitsHold(settings, states) {
  *   alerts: [{ targets, name, tag, quiet, events }]   events: the newest first; quiet: only update what the phone shows
  *   emails: [{ targets, id, name, events, started, ended, part }]   part: it is still going
  *   over: the visits that ended, by email or by phone
- *   pictures: [{ key, entity, zoneId }]   key: the event's, so an email finds them */
+ *   pictures: [{ key, entity, zoneId, at, first: the detection has just started, alarms: [ids] }]   key: the event's, so an email finds them
+ * An event has `also`: [{ type, name, at }], what was detected in its zone at the same time but is not reported. A camera that
+ * takes someone for an animal often reports a person too. */
 function createDetectionVisits(deps) {
   const now = deps.now || Date.now;
   const saved = deps.load() || {};
@@ -81,7 +85,16 @@ function createDetectionVisits(deps) {
     for (const id of on) if (deps.isDetecting(id) === false) on.delete(id);
 
     const isOver = v => t - v.lastSeen >= alarmOf(v).gapMs;
-    const finish = (v, part) => { if (v.kind === "emails") emails.push({ ...v, part, ended: part ? null : v.lastSeen }); };
+    const finish = (v, part) => {
+      if (v.kind !== "emails") return;
+      const ended = v.events.every(e => e.until) ? Math.max(...v.events.map(e => e.until)) : v.lastSeen;
+      emails.push({ ...v, started: Math.min(...v.events.map(e => e.at)), part, ended: part ? null : ended });
+    };
+    const want = (v, e, first) => {
+      const p = pictures.get(e.key) || { key: e.key, entity: e.entity, zoneId: e.zoneId, at: e.at, first, alarms: [] };
+      p.alarms.push(v.alarm);
+      pictures.set(e.key, p);
+    };
     for (const v of visits) if (isOver(v)) { over.push(v); finish(v, false); }
     visits = visits.filter(v => !isOver(v));
 
@@ -98,9 +111,10 @@ function createDetectionVisits(deps) {
         const types = new Set(v.events.map(e => e.type)), zones = new Set(v.events.map(e => e.zoneId));
         v.lastSeen = t;
         for (const d of mine) if (v.events.length < MAX_EVENTS) {
-          const at = Math.min(d.at, t), e = { key: `${d.entity}@${at}`, entity: d.entity, type: d.type, name: d.name, zoneId: d.zoneId, zone: d.zone, armed: d.armed, at, until: null, stills: 0 };
+          const at = Math.min(d.at, t), e = { key: `${d.entity}@${at}`, entity: d.entity, type: d.type, name: d.name, zoneId: d.zoneId, zone: d.zone, armed: d.armed, at, until: null, stills: 0, also: [] };
+          noteAlso(e, a.active);
           v.events.push(e);
-          if (kind === "emails") pictures.set(e.key, e);
+          if (kind === "emails") want(v, e, true);
         }
         const sound = mine.some(d => !types.has(d.type));
         if (kind === "phones" && (sound || mine.some(d => !zones.has(d.zoneId)))) alerts.push({ targets: [target], name: v.name, tag: v.id, quiet: !sound, events: [...v.events].reverse() });
@@ -109,20 +123,30 @@ function createDetectionVisits(deps) {
     for (const a of alarms) for (const d of a.active) on.add(d.entity);
 
     for (const v of visits) {
+      for (const e of v.events) if (!e.until) noteAlso(e, alarmOf(v).active);
       if (v.kind !== "emails") continue;
       for (const e of v.events) {
+        if (NO_STILLS.includes(e.type)) continue;
         const due = Math.min(MAX_STILLS, Math.floor((t - e.at) / STILL_MS));
         if (e.until || due <= e.stills) continue;
         e.stills = due;
-        pictures.set(e.key, e);
+        want(v, e, false);
       }
       if (!v.part && t - v.started >= PART_MS) { v.part = true; finish(v, true); }
     }
     if (JSON.stringify([visits, [...on]]) !== before) deps.save({ visits, on: [...on], lastId });
-    return JSON.parse(JSON.stringify({ alerts: together(alerts), emails: together(emails.map(({ target, ...v }) => ({ targets: [target], ...v }))), over, pictures: [...pictures.values()].map(({ key, entity, zoneId }) => ({ key, entity, zoneId })) }));
+    return JSON.parse(JSON.stringify({ alerts: together(alerts), emails: together(emails.map(({ target, ...v }) => ({ targets: [target], ...v }))), over, pictures: [...pictures.values()] }));
   }
 
   return { update, open: () => visits };
+}
+
+function noteAlso(e, active) {
+  e.also ||= [];   // a visit from before an update
+  for (const d of active) {
+    if (d.report || d.zoneId !== e.zoneId || d.type === e.type || !KINDS_SEEN.includes(d.type) || e.also.some(x => x.name === d.name)) continue;
+    e.also.push({ type: d.type, name: d.name, at: d.at });
+  }
 }
 
 // The same message for several people is one.

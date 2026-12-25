@@ -15,7 +15,8 @@
  *     pong means HA (or the path to it) is dead even if TCP still looks open.
  *     No pong within `pongTimeoutMs` drops the socket and reconnects.
  *   - Backoff: 1 s, 2 s, 4 s ... capped at `maxBackoffMs`, with jitter, and
- *     reset after a successful login.
+ *     reset after a successful login. While HA is starting (the proxy answers 502 to 504)
+ *     at most `startingBackoffMs`, because nothing is detected until it is back.
  *   - `onReady(send)` runs after EVERY successful login, so the caller can
  *     resubscribe and refetch everything (HA forgets subscriptions on
  *     reconnect).
@@ -41,6 +42,7 @@ function createHAConnection(opts) {
     authTimeoutMs = 15000,
     minBackoffMs = 1000,
     maxBackoffMs = 30000,
+    startingBackoffMs = 3000,
   } = opts;
 
   let ws = null;
@@ -179,6 +181,7 @@ function createHAConnection(opts) {
       stats.lastError = `HTTP ${res.statusCode} on WebSocket upgrade`;
       log.warn(`[HA-Overwatch] HA connection refused: ${stats.lastError}`);
       res.resume();
+      if ([502, 503, 504].includes(res.statusCode)) backoffMs = Math.min(backoffMs, startingBackoffMs);
       try { req.destroy(); } catch {}
       // ws does not always emit "close" here, so reconnect from this path.
       if (ws === sock) { ws = null; stats.connected = false; scheduleReconnect(); }

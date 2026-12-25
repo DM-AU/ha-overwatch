@@ -9,7 +9,7 @@ const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { cleanDetectionReports, limitsHold, createDetectionVisits } = require("./detection-visits");
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require("./detection-email");
-const { incidentPdf, paperFor } = require("./incident-pdf");
+const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 const { createDetectionPictures } = require("./detection-pictures");
 
 const FOLDER = "detections";
@@ -66,7 +66,9 @@ S.alarmWatchers.push((rows, zoneOn) => {
   }
   pictures.forEach(takePicture);
   for (const { targets, ...report } of emails) {
-    report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
+    // A picture taken for another alarm's report too: only from zones that this alarm covers.
+    const alarm = mine.find(m => m.alarm.id === report.alarm)?.alarm, covered = new Set(alarm ? zonesOf(alarm).map(z => z.id) : []);
+    report.pictures = Object.fromEntries(report.events.map(e => [e.key, (state.pictures[e.key] || []).filter(p => !p.around || p.zoneIds.some(id => covered.has(id)))]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
     S.historyDetectionReport(report, targets);
     queueReport(report, targets);
@@ -97,15 +99,28 @@ function openReport(id) {
 }
 
 /* ── Pictures ── */
+const MAX_AROUND = 3;
+const zonesWith = camera => S.loadZones().filter(z => (z.cameras || []).includes(camera)).map(z => z.id);
+// The other cameras of the zone, then those of its smallest zone group, as far as one of these alarms covers them.
+function camerasAround(zoneId, seen, alarmIds) {
+  const covered = new Set(S.loadAlarms().filter(a => alarmIds.includes(a.id)).flatMap(zonesOf).map(z => z.id));
+  const group = S.loadGroups().filter(g => g.zone_ids.includes(zoneId)).sort((a, b) => a.zone_ids.length - b.zone_ids.length)[0];
+  const near = (group?.zone_ids || []).filter(id => id !== zoneId && covered.has(id));
+  return S.otherCameraIds([zoneId], seen).concat(S.otherCameraIds(near, [...seen, ...S.zoneCameraIds([zoneId])])).slice(0, MAX_AROUND);
+}
 const keep = p => ({ name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, file: p.file, content_type: p.content_type, ...(p.small && { small: true }) });
 const shooter = createDetectionPictures({
   log,
-  camerasOf: S.detectingCameraIds, backupsOf: S.backupCameraIds, nameOf: S.cameraName, remove: S.deleteCameraPicture,
+  camerasOf: S.detectingCameraIds, aroundOf: camerasAround, detecting: id => S.isDetecting(id), backupsOf: S.backupCameraIds, nameOf: S.cameraName, remove: S.deleteCameraPicture,
   offline: id => ["unavailable", undefined].includes(S.serverHaStates[id]?.state),
   still: camera => S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE, true),
   video: camera => S.saveStreamPicture(camera, folderToday()),
-  add(key, p, backup) { state.pictures[key] = [...(state.pictures[key] || []), keep(p)]; if (!backup) delete state.notes[key]; save(); },
-  note(key, text) { if (state.pictures[key]?.length) return; state.notes[key] = text; save(); },   // an earlier round may have had one
+  add(key, p, backup, around) {
+    state.pictures[key] = [...(state.pictures[key] || []), { ...keep(p), ...(around && { around: true, zoneIds: zonesWith(p.entity_id) }) }];
+    if (!backup && !around) delete state.notes[key];
+    save();
+  },
+  note(key, text) { if (state.pictures[key]?.some(p => !p.around)) return; state.notes[key] = text; save(); },   // an earlier round may have had one
 });
 const takePicture = p => shooter.take(p).catch(e => console.error("[HA-Overwatch] Picture for a detection report failed:", e));
 function forgetPictures() {
@@ -129,8 +144,7 @@ async function makePdf(report, options, maxBytes) {
   if (report.id && !report.part) S.historyPdf(`seen-${report.id}`, file);
   const { size } = await fs.promises.stat(file);
   if (size > maxBytes) throw new Error(`it is too big to email (${(size / 1e6).toFixed(1)} MB)`);
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: options.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(report.started);
-  return { file: { media_id, content_type: "application/pdf", filename: `Detection report ${day}.pdf` }, pictures: content.count };
+  return { file: { media_id, content_type: "application/pdf", filename: reportFileName("Detection report", report.started, options.timeZone, report.name, report.part) }, pictures: content.count };
 }
 
 // The email and what to send instead when it is refused, best first.

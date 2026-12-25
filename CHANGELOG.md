@@ -4,6 +4,19 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.17] - 2026-12-25
+### Added
+- Detection Reports name the alarm they come from, in the subject, at the top and in the PDF.
+- When something is detected, the other cameras in the zone and its zone group that the alarm covers take a picture too, up to three (D-093).
+- A detection says what else was detected in its zone at that time but is not set to be reported. If a camera reports an animal and a person together, the title says "Animal (perhaps a person)".
+### Changed
+- Detection Reports have fewer pictures: one for each detection and at most one later one from each camera, best while someone was there. A door that stays open is no longer photographed every minute. At most 10 pictures in the email and 20 in the PDF.
+- A PDF's file name has the time and the alarm's name, for example "Detection report 2026-01-05 10-30 Night.pdf". Incident report PDFs are named the same way.
+### Fixed
+- Detection Reports: pictures stand below the right line. One taken after later detections has a line of its own, so the times run on from top to bottom. The time at the top is that of the first and last detection.
+- Someone detected just after a door opened had only the picture of the door opening. They now get one of their own as well.
+- After Home Assistant restarts, Overwatch connects within a few seconds. It could take over half a minute, in which detections were noticed late and their pictures came too late.
+
 ## [0.05.37.16] - 2026-12-25
 ### Added
 - History (D-092): a page with every alarm that was triggered, every detection report and every Daily Report, newest first. It has its own button in the sidebar, for administrators only; paired tablets do not have it.
