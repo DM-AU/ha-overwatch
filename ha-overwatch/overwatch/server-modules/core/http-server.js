@@ -12,7 +12,7 @@ const S = require("./shared");
 // Each route module gets the helpers and state it uses through one context object,
 // built on the first request, when every declaration in this file has run.
 // Names this file reassigns are exposed as getters and setters.
-const ROUTE_MODULES = ["auth", "system", "zones-pins", "alarms", "pins-floorplan", "states-services", "automations", "floors", "zones-cameras", "device-changes", "history"]
+const ROUTE_MODULES = ["auth", "system", "zones-pins", "alarms", "pins-floorplan", "states-services", "automations", "floors", "zones-cameras", "device-changes", "history", "zone-links"]
   .map(name => require("../routes/" + name));
 let routeModulesReady = false;
 function routeModules() {

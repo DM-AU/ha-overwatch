@@ -21,6 +21,7 @@ const TYPES = { ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"
 S.historyOpenIncidents = noteOpenIncidents;
 S.historyIncident = noteIncident;
 S.historyVisits = noteVisits;
+S.historyJoined = noteJoined;
 S.historyDetectionReport = noteDetectionReport;
 S.historyDaily = noteDaily;
 S.historyAlarmAlert = noteAlarmAlert;
@@ -71,16 +72,16 @@ const noteAlert = (id, results) => { for (const r of results) noteSent(id, { tar
 
 /* ── Detection reports ── */
 const reportId = visit => `seen-${visit.id}`;
-const visitFields = v => ({ kind: "seen", at: v.started, title: headline(v.events), what: `Reported by ${v.name}, not an alarm` });
+const visitFields = v => ({ kind: "seen", at: v.started, title: headline(v.events, v.path), what: `Reported by ${v.name}, not an alarm` });
 const hasPictures = d => Object.values(d?.report?.pictures || {}).some(p => p.length);
 function putReport(report, fields) {
   const id = reportId(report), before = store.detail(id);
-  // Two people's visits are one entry. The one that was emailed has the pictures.
+  // The one that was emailed has the pictures.
   const less = before && (hasPictures(before) && !hasPictures({ report }) || before.report.events.length > report.events.length);
   store.put(id, less ? fields : { ...visitFields(report), ...fields }, less ? null : { type: "detection", report });
 }
-const asReport = v => ({ id: v.id, name: v.name, events: v.events, started: v.started, ended: v.lastSeen, part: false, pictures: {}, notes: null });
-// open: visits going on, over: those that just ended, alerts: phone messages by visit id, sent through `sending`.
+const asReport = v => ({ id: v.id, name: v.name, events: v.events, started: v.started, ended: v.lastSeen, part: false, pictures: {}, notes: null, ...S.eventPath?.(v.events) });
+// open: visits going on, over: those that just ended.
 function noteVisits(open, over) {
   safely(() => {
     for (const v of over) { noted.delete(reportId(v)); putReport(asReport(v), { ongoing: open.some(o => o.id === v.id), ended: v.lastSeen }); }
@@ -88,6 +89,18 @@ function noteVisits(open, over) {
       if (noted.get(reportId(v)) >= v.events.length) continue;
       noted.set(reportId(v), v.events.length);
       putReport({ ...asReport(v), ended: null, part: true }, { ongoing: true, ended: null });
+    }
+  });
+}
+// merged: [{ id, into }], visits that turned out to be one: the entry of the first goes, and what was sent moves.
+function noteJoined(merged) {
+  safely(() => {
+    for (const { id, into } of merged) {
+      const old = store.get(`seen-${id}`), one = store.get(`seen-${into}`);
+      if (!old || !one) continue;
+      store.put(one.id, { sent: [...one.sent, ...old.sent.filter(o => !one.sent.some(s => s.target === o.target && s.channel === o.channel && !!s.part === !!o.part))] });
+      store.remove(old.id);
+      noted.delete(old.id);
     }
   });
 }
@@ -169,10 +182,10 @@ async function entry(id) {
   if (d?.type === "incident") {
     const incident = { ...d.incident, pictures: d.incident.pictures.filter(without(missing)) };
     const r = buildIncidentEmail(incident, { ...options, part: isGoing(e), pdf: "plain" }).report;
-    report = { ...r, pictures: [...(r.main ? [r.main] : []), ...r.rows.flatMap(x => x.pictures).filter(p => p.file !== r.main?.file)] };
+    report = { ...r, pictures: [...(r.main ? [r.main] : []), ...(r.stops || []).map(s => s.picture).filter(Boolean), ...r.rows.flatMap(x => x.pictures).filter(p => p.file !== r.main?.file)] };
   } else if (d?.type === "detection") {
     const r = detectionPdfReport({ ...d.report, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(missing))])), notes: gone ? null : d.report.notes }, options);
-    report = { ...r, pictures: r.rows.flatMap(x => x.pictures) };
+    report = { ...r, pictures: [...(r.stops || []).map(s => s.picture).filter(Boolean), ...r.rows.flatMap(x => x.pictures)] };
   }
   return {
     ...shown(e), text: d?.text || "", summary: plain(report.summary), open: report.open || "",

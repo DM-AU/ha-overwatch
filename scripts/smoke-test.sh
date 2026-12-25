@@ -48,6 +48,7 @@ node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
 node scripts/test-detection-reports.js
 node scripts/test-history.js
+node scripts/test-joined-events.js
 node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js
 node scripts/test-automation-sync.js
@@ -132,6 +133,7 @@ check /ow/device-changes/settings
 check /ow/device-inbox
 check /ow/camera-merges
 check /ow/history
+check /ow/zone-links
 
 echo "== Idle connections outlive the integration's 5 s poll"
 curl -s -D - -o /dev/null "http://localhost:$PORT/ow/health" | grep -qi '^keep-alive: timeout=65' || { echo "FAIL keep-alive timeout is not 65 s"; exit 1; }
@@ -160,6 +162,7 @@ expect 401 GET /ow/zones
 expect 401 GET /ow/states
 expect 401 GET /ow/ui-config
 expect 401 GET /ow/history
+expect 401 GET /ow/zone-links
 expect 401 GET /img/floorplan.png
 expect 401 GET /ow/camera-stream/camera.x
 expect 401 GET /ow/hls/abcdefgh12345678/master_playlist.m3u8
@@ -204,6 +207,8 @@ expect 403 GET /ow/device-inbox -b "$JAR"
 expect 403 POST /ow/device-inbox -b "$JAR"
 expect 200 GET /ow/camera-merges -b "$JAR"
 expect 403 GET /ow/history -b "$JAR"
+expect 403 GET /ow/zone-links -b "$JAR"
+expect 403 POST /ow/zone-links -b "$JAR" -H 'Content-Type: application/json' -d '{"gap_s":30}'
 expect 403 GET '/ow/history/entry?id=x' -b "$JAR"
 expect 403 GET '/ow/history/file?id=x' -b "$JAR"
 expect 403 POST /ow/history/send -b "$JAR"

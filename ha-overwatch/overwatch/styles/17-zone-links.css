@@ -1,0 +1,25 @@
+/* The page "Joined reports" (features/zone-links/). Its buttons are .inbox-btn and .hist-chip. Above the alarm editor and the Zone Editor. */
+#linksPage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10050; box-sizing: border-box; padding: 20px 24px 40px; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #0f1113; color: #fff; }
+#linksPage h2 { margin: 0 0 4px; font-size: var(--text-title); outline: none; }
+#linksPage h3 { margin: 0 0 6px; font-size: var(--text-main); }
+#linksPage p { margin: 0 0 10px; font-size: var(--text-small); line-height: 1.4; color: #c4c8cc; }
+#linksPage small { font-size: var(--text-note); color: #c4c8cc; }
+#linksPage button:focus-visible, #linksPage select:focus-visible, #linksPage input:focus-visible { outline: 3px solid #ffcc00; outline-offset: 2px; }
+.links-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+.links-head > div { flex: 1; }
+.links-panes { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 28px; align-items: start; }
+.links-panes section { margin-bottom: 24px; }
+.links-floors, .links-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.links-map { display: block; width: 100%; max-height: 74vh; border-radius: 12px; background: #1f2224; }
+.links-map g { cursor: pointer; outline: none; }
+.links-map polygon { fill: #26292c; stroke: #5a5f65; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.links-map text { fill: #fff; font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.links-map .near polygon { fill: #17344b; stroke: #8fc1ea; }
+.links-map .on polygon { fill: #2874b5; stroke: #fff; }
+.links-map g:focus-visible polygon { stroke: #ffcc00; stroke-width: 4; }
+.links-tick { display: flex; gap: 12px; align-items: center; min-height: 44px; font-size: var(--text-small); line-height: 1.4; cursor: pointer; }
+.links-tick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #2f7fc4; }
+.links-field { display: block; margin: 8px 0; font-size: var(--text-small); line-height: 1.4; }
+.links-field select { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 0 10px; border: 1px solid #4a4e53; border-radius: 9px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); }
+.links-ask { padding: 16px; border: 1px solid #8fc1ea; border-radius: 12px; background: #17212a; }
+@media (max-width: 899px) { #linksPage { padding: 12px; } .links-panes { grid-template-columns: minmax(0, 1fr); } }
