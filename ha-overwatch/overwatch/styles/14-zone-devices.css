@@ -24,6 +24,7 @@
 .zdev-name b, .zdev-name > span { display: block; overflow-wrap: anywhere; }
 .zdev-name b { font-size: var(--text-small); font-weight: 700; }
 .zdev-name > span { font-size: var(--text-note); font-weight: 400; color: #c4c8cc; }
+.zdev-name > .zdev-twin { color: #ffcc00; }
 .ignored > .zdev-top .zdev-name b, .zdev-line.ignored .zdev-name b { color: #a9adb2; }
 .ignored > .zdev-top .zdev-tile { background: #2a2d30; color: #a9adb2; }
 .zdev-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }

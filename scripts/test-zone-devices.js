@@ -48,4 +48,13 @@ assert.ok(ctx.zoneDevices(zone).every(r => !r.fromArea), 'without an area everyt
 
 ctx.haStates['binary_sensor.win'] = st('off', 'Window', 'window');
 assert.deepEqual(['camera.x', 'light.x', 'siren.x', 'switch.x', 'binary_sensor.win', 'binary_sensor.person', 'cover.x'].map(ctx.zoneDeviceKind), ['cameras', 'lights', 'sirens', '', 'doors', 'sensors', 'sensors'], 'what a device is added as');
+// Where a camera comes from, and which rows are one camera (D-087).
+const cam = (id, platform, device) => { ctx._haRegistry.entities.push({ entity_id: id, platform }); return { device, parts: [{ id, kind: 'cameras' }] }; };
+const mac = m => ({ connections: [['mac', m]] });
+const own = cam('camera.own', 'reolink', { serial_number: 'SN12345678', ...mac('ec:71:db:00:12:34') }), nvr = cam('camera.nvr', 'unifiprotect', mac('EC71DB001234'));
+const nvr2 = cam('camera.nvr2', 'unifiprotect', mac('ec:71:db:00:12:34')), other = cam('camera.other', 'my_cam', { serial_number: '00000000', ...mac('00:00:00:00:00:00') });
+const zero = cam('camera.zero', 'onvif', { serial_number: '00000000' }), bySerial = cam('camera.serial', 'onvif', { serial_number: 'sn12345678' }), lamp = { device: own.device, parts: [{ id: 'light.x', kind: 'lights' }] };
+const all = [own, nvr, nvr2, other, zero, bySerial, lamp], twins = r => ctx.zoneDeviceTwins(all, r).map(t => t.parts[0].id).join(' ');
+assert.deepEqual([own, nvr, other, zero, lamp].map(ctx.zoneDeviceSource), ['Reolink', 'UniFi Protect', 'My Cam', 'ONVIF', '']);
+assert.deepEqual([twins(own), twins(nvr), twins(other), twins(zero), twins(lamp)], ['camera.nvr camera.nvr2 camera.serial', 'camera.own', '', '', ''], 'same hardware from another integration; never by filler numbers or within one integration');
 console.log('Zone device list tests passed');

@@ -164,6 +164,8 @@ A door's picture waits 4 seconds, because nobody is in view when it opens; a per
 
 **D-080 Devices and their parts look different** (2026-12-24, the owner approved a mock-up; builds on D-070). In a zone's device list, a device is known by an icon and stands under a heading for its kind; the kind is that of its most telling part, so a camera with its detections is a camera. Its parts are set in, named without the device's name, and sensors are small buttons, because a camera can have more than a dozen. Entity IDs are shown on request only. A sensor of a device added by hand is removed, not ignored, by its button: ignoring counts everywhere, also in the zone the device comes from.
 
+**D-087 A camera says where it comes from** (2026-12-25; builds on D-080). Home Assistant can have one camera several times, from its own integration and from a recorder's, often under one name, and the rows could not be told apart. A camera's row starts with its integration. Rows are called the same camera only when a serial number or network address matches and the integrations differ, because the channels of one recorder can share its serial number. A camera that a bridge gives a new identity is not recognised, and nothing is merged or ignored by itself: only the owner knows which one to keep.
+
 ## Deferred
 
 - Live camera video: retested and brought back in December 2026, see D-032.
