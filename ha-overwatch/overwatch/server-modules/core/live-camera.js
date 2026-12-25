@@ -6,6 +6,7 @@ const { jsonFile } = require("./json-file");
 require("./camera-merges");
 
 S.liveCamera = liveCamera;
+S.smallStreamOf = smallStreamOf;
 S.startLiveCamera = startLiveCamera;
 S.alertCamera = alertCamera;
 
@@ -21,11 +22,13 @@ const streams = id => (Number(attrs(id).supported_features) & STREAMS) !== 0;
  * the phone gets one picture after another. The camera chosen in the Zone Editor, else the smaller one of the same device. */
 function liveCamera(main) {
   main = S.cameraMerges.live(main);
-  const mapped = (lowResMap.load() || {})[main];
-  const low = [mapped, smallerSibling(main)].find(id => id && usable(id));
+  const low = smallStreamOf(main);
   if (low) return { entity: low, slow: streams(low) ? null : "no video" };
   return { entity: main, slow: !streams(main) ? "no video" : attrs(main).width > 1920 || attrs(main).height > 1920 ? "large" : null };
 }
+
+// The camera chosen as low-res in the Zone Editor, else the smaller stream of the same device, or undefined. For this very copy of a merged camera.
+function smallStreamOf(id) { return [(lowResMap.load() || {})[id], smallerSibling(id)].find(x => x && usable(x)); }
 
 function smallerSibling(main) {
   const all = S.haRegistry.entities || [];

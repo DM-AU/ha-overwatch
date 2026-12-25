@@ -67,6 +67,7 @@ node scripts/test-camera-merges.js
 
 echo "== Camera layout tests"
 node scripts/test-cam-layout.js
+node scripts/test-camera-snapshots.js
 
 echo "== Camera order tests"
 node scripts/test-cam-order.js
