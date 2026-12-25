@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.11] - 2026-12-25
+### Added
+- Zone Editor: each camera in a zone's device list says where it comes from, such as UniFi Protect or Reolink. If Home Assistant has the same camera from more than one integration, its rows say "Same camera as" and the other one (D-087).
+
 ## [0.05.37.10] - 2026-12-25
 ### Added
 - Alarm editor, "What it reacts to": Sound, with Alarm, Report or Nothing like the other kinds (D-086). It covers what a camera or sensor hears, such as talking, barking, crying or glass breaking. It is on Nothing for every alarm until you change it.

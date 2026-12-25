@@ -39,7 +39,7 @@ function zoneDevices(zone) {
     const key = `${fromArea ? 'area' : 'hand'}|${device?.id || part.id || part.pin.id}`;
     if (!rows.has(key)) {
       const area = (_haRegistry.areas || []).find(a => a.area_id === (entry?.area_id || device?.area_id));
-      rows.set(key, { key, fromArea, area: area?.name || '', deviceName: device?.name_by_user || device?.name || '', parts: [] });
+      rows.set(key, { key, fromArea, area: area?.name || '', device, deviceName: device?.name_by_user || device?.name || '', parts: [] });
     }
     rows.get(key).parts.push(part);
   }
@@ -47,6 +47,29 @@ function zoneDevices(zone) {
   return [...rows.values()]
     .map(row => ({ ...row, kind: row.parts[0].kind, name: (row.parts.length === 1 && row.parts[0].pin?.name) || row.deviceName || row.parts[0].name }))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+}
+
+/* ── Where a camera comes from (D-087) ──
+ * A camera can be in Home Assistant more than once, by its own integration and by a recorder's, often with one name. */
+const ZDEV_SOURCES = { unifiprotect: 'UniFi Protect', onvif: 'ONVIF', mqtt: 'MQTT', ffmpeg: 'FFmpeg', generic: 'Generic camera', tplink: 'TP-Link', synology_dsm: 'Synology', motioneye: 'motionEye', hikvisioncam: 'Hikvision', dlink: 'D-Link' };
+function _zdevPlatform(row) {
+  const id = row.parts.find(p => p.kind === 'cameras')?.id;
+  return (id && (_haRegistry.entities || []).find(e => e.entity_id === id)?.platform) || '';
+}
+function zoneDeviceSource(row) {
+  const platform = _zdevPlatform(row);
+  return ZDEV_SOURCES[platform] || platform.split('_').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+// What the hardware says it is: its serial number and network addresses. Fillers such as 0000 and unknown say nothing.
+function _zdevHardware(device) {
+  return [device?.serial_number, ...(device?.connections || []).filter(c => c[0] === 'mac').map(c => c[1])]
+    .map(v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')).filter(v => v.length >= 6 && /\d/.test(v) && new Set(v).size > 2);
+}
+// The other rows that are the same camera. Only from another integration: the channels of one recorder can share its serial number.
+function zoneDeviceTwins(rows, row) {
+  const mine = _zdevHardware(row.device), from = _zdevPlatform(row);
+  if (!from || !mine.length) return [];
+  return rows.filter(r => r !== row && _zdevPlatform(r) && _zdevPlatform(r) !== from && _zdevHardware(r.device).some(v => mine.includes(v)));
 }
 
 // What a new entity is added as. A switch can work a light or a siren, so that has to be chosen.
@@ -199,11 +222,12 @@ function _zdevBodyHtml(zone, row) {
       ${ids ? row.parts.map(p => `<div class="zdev-id">${escapeHtml(p.id || 'No sensor chosen')}</div>`).join('') : ''}</section></div>`;
 }
 
-function _zdevRowHtml(zone, row, known) {
+function _zdevRowHtml(zone, row, known, rows) {
+  const source = zoneDeviceSource(row), twins = zoneDeviceTwins(rows, row).map(t => `${t.name} (${zoneDeviceSource(t)})`);
   const opens = row.parts.length > 1 || row.kind === 'cameras' || row.kind === 'doors', open = opens && _zdevOpen.has(row.key);
   const used = row.parts.some(p => !_zdevGhosted(zone, p.id)), mapped = row.parts.map((_, i) => _zdevMapButton(row, i)).filter(Boolean);
   const face = `<span class="zdev-tile ${row.kind}">${_zdevIcon(row.kind)}</span><span class="zdev-name"><b>${escapeHtml(row.name)}</b>
-      <span><span data-zdev-state="${escapeHtml(row.key)}">${_zdevStateHtml(zone, row)}</span>${row.fromArea || !row.area ? '' : ` · from the ${escapeHtml(row.area)} area`}</span></span>`;
+      <span>${source ? `${escapeHtml(source)} · ` : ''}<span data-zdev-state="${escapeHtml(row.key)}">${_zdevStateHtml(zone, row)}</span>${row.fromArea || !row.area ? '' : ` · from the ${escapeHtml(row.area)} area`}</span>${twins.length ? `<span class="zdev-twin">Same camera as ${escapeHtml(twins.join(', '))}</span>` : ''}</span>`;
   return `<div class="zdev-row${used ? '' : ' ignored'}${open ? ' open' : ''}"><div class="zdev-top">
     ${opens ? `<button type="button" class="zdev-face" data-zdev="open" data-key="${escapeHtml(row.key)}" aria-expanded="${open}">${face}${_zdevIcon(open ? 'open' : 'closed')}</button>`
     : `<div class="zdev-face" title="${escapeHtml(row.parts[0].id)}">${face}</div>`}
@@ -220,7 +244,7 @@ function zoneDevicesHtml(zone) {
   // A few devices added by hand need no headings: their icons say what they are.
   const section = (title, note, list) => `<h4>${escapeHtml(title)}</h4><p>${note}</p>${ZDEV_ORDER.map(kind => {
     const mine = list.filter(r => r.kind === kind);
-    return mine.length ? `${list === hand && list.length < 5 ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${mine.map(r => _zdevRowHtml(zone, r, known)).join('')}` : '';
+    return mine.length ? `${list === hand && list.length < 5 ? '' : `<h5>${ZDEV_TITLES[kind]} (${mine.length})</h5>`}${mine.map(r => _zdevRowHtml(zone, r, known, rows)).join('')}` : '';
   }).join('')}`;
   return `<div id="zoneDevices">
     ${zone.ha_area_id && known ? section(`From the ${areaName} area`, area.length ? 'Turn off the ones this zone should ignore. Tap a device to see its parts.' : 'Nothing yet. New devices show under "You decide" first.', area) : ''}
