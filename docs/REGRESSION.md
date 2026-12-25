@@ -80,6 +80,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] History (sidebar, inside Home Assistant): a triggered alarm is listed at once, and after disarming it has its pictures, who disarmed it and who got the report; "Open the PDF" opens, also in the phone app
 - [ ] History: "Send again" on an old report sends it again; a paired tablet has no History button
 - [ ] While one alarm with a report stays triggered, another that goes off and clears more than two minutes later still sends its own report about two minutes after it cleared
+- [ ] With a door left open in a Disarmed zone whose sensors are in a Home Assistant group, an alarm in another zone still sends its report
 - [ ] In that report, a siren outside its "Only run" hours is "not sounded", and staying in front of a camera for over a minute adds a picture a minute and one from just before you left
 - [ ] In that report, every door opened and closed and every detection has its own line with the time Home Assistant's history gives, also for sensors in a group and in disarmed zones, and the pictures are as wide as the page
 - [ ] In that report, the line of the detection that triggered the alarm has a picture from within a second or two; the add-on log has a "Report picture from" line for each picture with its delays
