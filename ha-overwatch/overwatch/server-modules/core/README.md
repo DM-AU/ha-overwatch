@@ -25,6 +25,9 @@
 | `event-path.js` | The path of an event through the zones, and whether it was probably two people (D-094). No I/O |
 | `joined-events.js` | Joins the two to what a person chose, remembers what every zone detected lately and the way to an alarm, suggests stairs |
 | `pdf-path.js` | Draws the path on the floor plan for `incident-pdf.js` |
+| `night-summary.js` | The overnight summary (D-095): collects the night, sends it in the morning, its settings |
+| `night-email.js` | What the summary says, as an email and as the content of its PDF. No I/O |
+| `night-pdf.js` | Draws the summary for `incident-pdf.js` |
 | `who-changed.js` | Who or what turned an alarm or zone switch (D-065). No I/O; `ha-listener.js` feeds it, `incident-reports.js` uses it |
 | `ha-email.js` | Sends a message to an HA notify entity or action, with HTML and pictures for SMTP (D-055) |
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |

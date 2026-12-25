@@ -41,6 +41,7 @@ S.eventJoin = () => ({ near: (a, b) => links().steps(a, b) <= reach(), gapMs: se
 S.eventPath = (events, now = Date.now()) => withPlan(eventPaths(events, { steps: links().steps, gapMs: settings.gap_s * 1000, reach: reach(), now }));
 S.getsOwnPart = target => settings.own_part.includes(target);
 S.walkTo = walkTo;
+S.recentDetections = () => all();
 S.walkPicture = addPicture;
 S.recentWalkShot = recentShot;
 S.zoneLinkSettings = zoneLinkSettings;
@@ -75,10 +76,13 @@ S.alarmWatchers.push((rows, zoneOn) => {
     seen.set(id, e);
     if (t - at > FRESH_MS) continue;
     noteStairs(e);
-    if (!wants.length || e.armed || !SHOWS.includes(e.type)) continue;
+    S.nightEvent?.(e);
+    if (!SHOWS.includes(e.type)) continue;
+    const night = S.nightWants?.(e.zoneId);
+    if (!night && (!wants.length || e.armed)) continue;
     armed ||= new Set(S.zoneCameraIds(S.loadZones().filter(z => zoneOn(z.id) !== false).map(z => z.id)));
-    // After the detection reports, which may take a picture of it themselves.
-    setImmediate(() => { if (!S.reportsDetection?.(e.key)) S.detectingCameraIds(e.zoneId, e.entity).filter(c => !armed.has(c)).slice(0, 2).forEach(c => shoot(c, e)); });
+    // After the reports, which may take a picture of it themselves. In an Armed zone it did not set off an alarm that reports then.
+    setImmediate(() => { if (!S.reportsDetection?.(e.key) && !S.recordsDetection?.(e.entity)) S.detectingCameraIds(e.zoneId, e.entity).filter(c => e.armed || !armed.has(c)).slice(0, 2).forEach(c => shoot(c, e)); });
   }
   for (const [id, e] of seen) {
     if (e.until || now.has(id) || S.isDetecting(e.entity) === null) continue;   // null: unavailable for a moment
@@ -109,6 +113,8 @@ function shoot(camera, e) {
     picture.then(p => { own.set(p.file, shot); addPicture(e.key, p); }, error => { shots.delete(camera); log(`No picture from ${camera}, on the way to an alarm that is on: ${error.message}`); });
   }
 }
+// A picture of what a sensor detected, taken for an alarm's report.
+S.walkPictureOf = (entity, at, picture) => { for (const e of all()) if (e.entity === entity && Math.abs(e.at - at) < 5000) addPicture(e.key, picture); };
 // A picture a camera took a moment ago, instead of asking it again too soon.
 function recentShot(camera) {
   const last = shots.get(camera);

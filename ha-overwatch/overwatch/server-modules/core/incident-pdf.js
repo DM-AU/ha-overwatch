@@ -6,6 +6,7 @@ const fs   = require("fs");
 const path = require("path");
 const { ensureTextDecoder } = require("./text-decoder");
 const { pathDrawing } = require("./pdf-path");
+const { drawNight } = require("./night-pdf");
 const { plain, perLine, TONES, ZONE } = require("./incident-email");
 
 const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
@@ -118,9 +119,9 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     if (report.note) { room(30); write(report.note, "text", 8.5, SOFT, MARGIN, width); }
   }
 
+  if (report.night) drawNight(doc, report.night, { left: MARGIN, width, room, write, height, open, get y() { return y; }, set y(to) { y = to; } });
   y += 14;
-  room(90);
-  write("Timeline", "bold", 14, INK, MARGIN, width);
+  if (report.rows.length) { room(90); write("Timeline", "bold", 14, INK, MARGIN, width); }
   y += 8;
   const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH - 8;
   const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;

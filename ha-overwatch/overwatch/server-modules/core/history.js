@@ -11,6 +11,7 @@ const S = require("./shared");
 const { createHistoryStore } = require("./history-store");
 const { buildIncidentEmail, incidentHeadline, plain } = require("./incident-email");
 const { headline, detectionPdfReport } = require("./detection-email");
+const { nightContent } = require("./night-email");
 
 const store = createHistoryStore({ dir: path.join(S.DATA_DIR, "config", "history") });
 const PAGE = 60;
@@ -24,6 +25,8 @@ S.historyVisits = noteVisits;
 S.historyJoined = noteJoined;
 S.historyDetectionReport = noteDetectionReport;
 S.historyDaily = noteDaily;
+S.historyNight = noteNight;
+S.historyAlarms = alarmsBetween;
 S.historyAlarmAlert = noteAlarmAlert;
 S.historySent = noteSent;
 S.historyPdf = (id, file) => { if (store.get(id)) store.put(id, { pdf: file }); };
@@ -121,6 +124,25 @@ function noteDaily({ day, target, what, text, error = "" }) {
   });
 }
 
+/* ── The overnight summary (D-095) ── */
+function noteNight(night, targets) {
+  const id = `night-${night.to}`;
+  safely(() => {
+    const n = night.groups.length;
+    store.put(id, { kind: "night", at: night.to, ended: night.to, title: "Overnight summary", what: n ? `${n} event${n === 1 ? "" : "s"}` : "Nothing was seen" }, { type: "night", night });
+    for (const target of targets) noteSent(id, { target, channel: "report", state: "waiting" });
+  });
+  return id;
+}
+// The alarms that were triggered between two times, as night-email.js wants them.
+function alarmsBetween(from, to) {
+  return safely(() => store.find({ after: from, before: to, limit: 50, fits: e => e.kind === "alarm" }).entries.reverse().map(e => {
+    const incident = detailOf(e)?.incident, first = incident?.events.filter(x => x.kind === "detected").sort((a, b) => a.at - b.at)[0], disarmed = incident?.events.filter(x => x.kind === "disarmed").at(-1);
+    const way = incident?.walk ? incident.walk.path.tracks[0].slice(0, incident.walk.alarm).map(s => s.zone) : [];
+    return { at: e.at, title: /alarms?$/i.test(e.title) ? e.title : `${e.title} alarm`, what: e.what || "It is not known what set it off", way: [...new Set(way)], entity: first?.entity || "", seen: first?.at || 0, disarmed: disarmed?.at || null, by: disarmed?.by || "", reported: e.sent.some(s => s.channel === "report" && s.state === "sent") };
+  })) || [];
+}
+
 /* ── What was sent ── */
 // "Alex's iPhone" for notify.mobile_app_alex_s_iphone, or the name of a notify entity.
 function targetName(target) {
@@ -151,7 +173,7 @@ const isGoing = e => !!e.ongoing && !!liveOf(e);
 const shown = e => ({ id: e.id, kind: e.kind, at: e.at, ended: e.ended || null, ongoing: isGoing(e), title: e.title, what: e.what, reason: e.reason || "", missed: e.sent.some(missed), sent: e.sent });
 
 function list({ kind = "", before = Infinity } = {}) {
-  const fits = { alarm: e => e.kind === "alarm", seen: e => e.kind === "seen", daily: e => e.kind === "daily", missed: e => e.sent.some(missed) }[kind], after = Date.now() - MISSED_MS;
+  const fits = { alarm: e => e.kind === "alarm", seen: e => e.kind === "seen", daily: e => ["daily", "night"].includes(e.kind), missed: e => e.sent.some(missed) }[kind], after = Date.now() - MISSED_MS;
   const { entries, more } = store.find({ fits, before, limit: PAGE, ...(kind === "missed" && { after }) });
   const { keep_days, history_months } = S.incidentSettings();
   return { entries: entries.map(shown), more, missed: store.find({ after, fits: e => e.sent.some(missed), limit: 99 }).entries.length, keep_days, history_months };
@@ -162,7 +184,7 @@ function detailOf(e) {
   if (live) return e.kind === "alarm" ? { type: "incident", incident: live } : { type: "detection", report: live };
   return store.detail(e.id);
 }
-const picturesOf = d => (d?.type === "incident" ? d.incident.pictures : d?.type === "detection" ? Object.values(d.report.pictures || {}).flat() : []);
+const picturesOf = d => (d?.type === "incident" ? d.incident.pictures : d?.type === "detection" ? Object.values(d.report.pictures || {}).flat() : d?.type === "night" ? d.night.groups.flatMap(g => g.events.flatMap(x => x.pictures)) : []);
 const there = file => !!file && fs.existsSync(file);
 function pdfOf(e) {
   const files = e.pdf ? [e.pdf] : e.kind === "alarm" && !e.id.endsWith("-q") ? ["report", "report-so-far"].map(n => S.mediaPath(`incidents/${incidentKey(e.id)[0]}/${n}.pdf`)) : [];
@@ -170,7 +192,8 @@ function pdfOf(e) {
 }
 const recipients = e => [...new Set(e.sent.filter(s => s.channel === "report").map(s => s.target))];
 const without = files => p => !files.has(p.file);
-const canSend = (e, d, gone) => ["alarm", "seen"].includes(e.kind) && !!d && !isGoing(e) && !gone && recipients(e).length > 0;
+const withoutPictures = (night, files) => ({ ...night, groups: night.groups.map(g => ({ ...g, events: g.events.map(x => ({ ...x, pictures: x.pictures.filter(without(files)) })) })) });
+const canSend = (e, d, gone) => ["alarm", "seen", "night"].includes(e.kind) && !!d && !isGoing(e) && !gone && recipients(e).length > 0;
 
 // Everything about one entry, in words and pictures. null: there is none.
 async function entry(id) {
@@ -186,6 +209,12 @@ async function entry(id) {
   } else if (d?.type === "detection") {
     const r = detectionPdfReport({ ...d.report, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(missing))])), notes: gone ? null : d.report.notes }, options);
     report = { ...r, pictures: [...(r.stops || []).map(s => s.picture).filter(Boolean), ...r.rows.flatMap(x => x.pictures)] };
+  }
+  else if (d?.type === "night") {
+    const c = nightContent(withoutPictures(d.night, missing), options);
+    const pictures = c.paths.flatMap(p => p.stops.filter(s => s.picture).map(s => ({ ...s.picture, caption: `${s.time}, ${s.zone}` })));
+    report = { summary: `${c.when}. ${c.summary}`, open: "", facts: c.quiet.length ? [["Nothing seen", c.quiet.join(", ")]] : [], pictures,
+      rows: [...c.look.map(l => ({ time: l.time, head: l.head, devices: l.text })), ...c.paths.map(p => ({ time: p.time, head: p.title, devices: p.note }))] };
   }
   return {
     ...shown(e), text: d?.text || "", summary: plain(report.summary), open: report.open || "",
@@ -214,6 +243,7 @@ function sendAgain(id) {
   for (const target of targets) noteSent(id, { target, channel: "report", state: "waiting" });
   const files = new Set(all.map(p => p.file).filter(f => !there(f)));
   if (d.type === "incident") S.queueIncidentReport({ ...d.incident, pictures: d.incident.pictures.filter(without(files)) }, targets);
+  else if (d.type === "night") S.queueNightSummary(withoutPictures(d.night, files), targets, id);
   else S.queueDetectionReport({ ...d.report, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(files))])) }, targets);
   return { targets: targets.map(targetName) };
 }

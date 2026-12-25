@@ -23,6 +23,7 @@ const MAX_BODY_BYTES = 5e6;                // pictures in the email itself, whic
 const MIN_BODY_BYTES = 1.5e6;
 const ENCODING = 1.37;                     // files grow by this much in an email
 const MAX_FOLDER_BYTES = 2 * 1024 ** 3;    // all reports together, so that they never fill the disk
+const CAMERA_REST_MS = 8000;              // UniFi Protect refuses quicker requests
 const NEAR_MS = 5000;                      // a dashboard's press and HA's report of the switch belong together
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 
@@ -100,9 +101,15 @@ const incidents = createAlarmIncidents({
       const add = picture => {
         if (!held) log(`Report picture from ${camera}${picture.small ? " (small)" : ""}${cause ? ", which set the alarm off" : ""}: asked ${s(asked - (at || asked))} s after the detection, taken ${s(picture.at - asked)} s later, here after ${s(Date.now() - asked)} s`);
         incidents.addPicture(incidentId, eventId, picture);
+        const event = !held && incidents.open().find(i => i.id === incidentId)?.events.find(e => e.id === eventId);
+        if (event?.entity) S.walkPictureOf(event.entity, event.at, picture);
         return picture;
       };
-      const now = () => (!held && S.recentWalkShot(camera)) || S.saveCameraPicture(camera, folder, PICTURE_SIZE, !!cause);
+      const take = () => S.saveCameraPicture(camera, folder, PICTURE_SIZE, !!cause);
+      // One it took a moment ago for another report, and a new one as soon as the camera allows it.
+      const earlier = !held && S.recentWalkShot(camera);
+      if (earlier) setTimeout(() => take().then(add).catch(e => log(`No second picture from ${camera}: ${e.message}`)), CAMERA_REST_MS).unref?.();
+      const now = () => earlier || take();
       const sharp = () => S.saveStreamPicture(camera, folder);
       // A held picture may come from the live video, which then runs already.
       if (held) { (smallCameras.has(camera) ? sharp().catch(now) : now()).then(add).catch(e => log(`No picture for the report from ${camera}: ${e.message}`)); continue; }
@@ -151,6 +158,9 @@ function openIncident(id, quiet) {
   if (!quiet) addWalk(copy);
   return copy;
 }
+
+// Whether a report of an alarm is recording what this sensor detects now.
+S.recordsDetection = entity => incidents.open().some(i => i.detecting?.[entity]?.on);
 
 /* ── The way to it (D-094) ── */
 const walks = new Map();   // incident id -> the way to it, as it was when the alarm went off

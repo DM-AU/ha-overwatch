@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.20] - 2026-12-25
+### Added
+- Overnight summary (D-095): one email each morning about the night, with a PDF. It says how many events there were and when, which zones saw nothing, and shows each path as a strip of pictures. The same path taken more than once is shown once, with its times.
+- "Needs a look" at the top names alarms that were triggered, who disarmed them, cameras that were offline and any time Overwatch itself was not running.
+- It is off until you turn it on, on the page "Joined reports": who gets it, from and until when (8:00 pm to 6:30 am at first), which zones, and whether it is also sent when nothing happened. Indoor zones are only in it when you tick them. "Send one now" sends one about the last hour.
+- The summary is in History, where it can be sent again.
+### Changed
+- While the summary is on, the cameras of its zones take a picture when they detect a person, animal or vehicle at night, at most one in 30 seconds.
+
 ## [0.05.37.18] - 2026-12-25
 ### Added
 - One report for one walk (D-094). When someone goes from one zone to the next, also when the zones belong to different alarms, the detections become one event and one Detection Report. Its title names the zones in order, for example "Person: Carport, Driveway, Street Gate and back".
