@@ -10,11 +10,10 @@ const { jsonFile } = require("./json-file");
 const { cleanDetectionReports, limitsHold, createDetectionVisits } = require("./detection-visits");
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require("./detection-email");
 const { incidentPdf, paperFor } = require("./incident-pdf");
-const { firstPicture } = require("./first-picture");
+const { createDetectionPictures } = require("./detection-pictures");
 
 const FOLDER = "detections";
 const PICTURE_SIZE = { width: 1920, height: 1080 };
-const CAMERA_GAP_MS = 8000;                // UniFi Protect refuses quicker requests
 const MAX_BODY_BYTES = 5e6;                // pictures in the email itself; the rest of the email is for the PDF
 const PDF_WORDS_BYTES = 3e5;               // what a PDF needs besides its pictures
 const MAX_FOLDER_BYTES = 1024 ** 3;
@@ -35,8 +34,8 @@ const visits = createDetectionVisits({
 });
 
 const file = jsonFile("detection_reports.json");
-// pictures: event key -> its pictures; outbox: emails to send [{ target, report, tries, next, since }]
-const state = { pictures: {}, outbox: [], ...(file.load() || {}) };
+// pictures: event key -> its pictures; notes: event key -> why it has none of its own; outbox: emails to send [{ target, report, tries, next, since }]
+const state = { pictures: {}, notes: {}, outbox: [], ...(file.load() || {}) };
 const save = () => file.save(state);
 const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
 const folderToday = () => `${FOLDER}/${new Date().toISOString().slice(0, 10)}`;
@@ -68,6 +67,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   pictures.forEach(takePicture);
   for (const { targets, ...report } of emails) {
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
+    report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
     for (const target of targets) state.outbox.push({ target, report, tries: 0, next: 0, since: Date.now() });
   }
   if (emails.length) { forgetPictures(); save(); sendWaiting(); }
@@ -84,26 +84,20 @@ const byZone = events => [...new Set(events.map(e => e.zoneId))].map(id => {
 });
 
 /* ── Pictures ── */
-const cameraAt = new Map(), smallCameras = new Set();
-function takePicture({ key, entity, zoneId }) {
-  for (const camera of S.detectingCameraIds(zoneId, entity).slice(0, 3)) {
-    if (Date.now() - cameraAt.get(camera) < CAMERA_GAP_MS) continue;
-    cameraAt.set(camera, Date.now());
-    const now = () => S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE, true);
-    const sharp = () => S.saveStreamPicture(camera, folderToday());
-    const add = p => {
-      if (p.small) smallCameras.add(camera);
-      state.pictures[key] = [...(state.pictures[key] || []), { name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, file: p.file, content_type: p.content_type, ...(p.small && { small: true }) }];
-      save();
-      return p;
-    };
-    // A camera that only gives small stills is asked for one from its live video at once.
-    firstPicture({ now, sharp, add, log: text => log(`${text} (${camera})`), slowMs: smallCameras.has(camera) ? 0 : 1000 });
-  }
-}
+const keep = p => ({ name: p.name, at: p.at, bytes: p.bytes, media_id: p.media_id, file: p.file, content_type: p.content_type, ...(p.small && { small: true }) });
+const shooter = createDetectionPictures({
+  log,
+  camerasOf: S.detectingCameraIds, backupsOf: S.backupCameraIds, nameOf: S.cameraName, remove: S.deleteCameraPicture,
+  offline: id => ["unavailable", undefined].includes(S.serverHaStates[id]?.state),
+  still: camera => S.saveCameraPicture(camera, folderToday(), PICTURE_SIZE, true),
+  video: camera => S.saveStreamPicture(camera, folderToday()),
+  add(key, p, backup) { state.pictures[key] = [...(state.pictures[key] || []), keep(p)]; if (!backup) delete state.notes[key]; save(); },
+  note(key, text) { if (state.pictures[key]?.length) return; state.notes[key] = text; save(); },   // an earlier round may have had one
+});
+const takePicture = p => shooter.take(p).catch(e => console.error("[HA-Overwatch] Picture for a detection report failed:", e));
 function forgetPictures() {
   const used = new Set(visits.open().flatMap(v => v.events.map(e => e.key)));
-  for (const key of Object.keys(state.pictures)) if (!used.has(key)) delete state.pictures[key];
+  for (const of of [state.pictures, state.notes]) for (const key of Object.keys(of)) if (!used.has(key)) delete of[key];
 }
 function deleteOldPictures() {
   const keep = S.incidentSettings().keep_days * 86400000;
@@ -136,7 +130,7 @@ async function compose(report, test) {
   return [
     ...(pdf ? [{ ...build(pdf), files: [pdf.file] }] : []),
     build("failed"),
-    buildDetectionEmail({ ...report, pictures: {} }, { ...options, pdf: "failed" }),
+    buildDetectionEmail({ ...report, pictures: {}, notes: null }, { ...options, pdf: "failed" }),
   ];
 }
 
