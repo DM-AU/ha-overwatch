@@ -180,6 +180,10 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
     if (same) { same.names.push(e.name); same.ids.push(e.id); }
     else lines.push({ at: e.at, kind: e.kind, why, names: [e.name], ids: [e.id] });
   }
+  for (const c of incident.changes || []) {   // other alarms, because of something in this incident
+    const kind = c.on ? "armed" : "disarmed", same = lines.findLast(l => l.kind === kind && l.why === c.by && Math.abs(c.at - l.at) <= 1000);
+    if (same) same.names.push(c.name); else lines.push({ at: c.at, kind, why: c.by, names: [c.name], ids: [] });
+  }
   for (const d of detections) if (d.delay_s) lines.push({ at: d.at, head: `Entry delay started, ${d.delay_s} seconds`, ids: [] });
   for (const e of events) if (e.kind === "around") lines.push({ at: e.at, kind: e.kind, head: "Other cameras at the time", around: true, ids: [e.id] });
   const ORDER = l => (l.of ? 0 : l.kind === "triggered" ? 2 : l.around ? 3 : 1);
@@ -313,4 +317,4 @@ ${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:
   return { subject, text, html, pictures: shown, report };
 }
 
-module.exports = { PATH_NOTE, PATHS_NOTE, Z, buildIncidentEmail, incidentHeadline, plain, rich, perLine, TONES, ZONE };
+module.exports = { alarmTitle, PATH_NOTE, PATHS_NOTE, Z, buildIncidentEmail, incidentHeadline, plain, rich, perLine, TONES, ZONE };

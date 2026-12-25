@@ -42,4 +42,9 @@ now += 60000;
 assert.strictEqual(who.followed(["z1", "z2"], false).by, "because all its zones were turned off", "not a change from long ago");
 who.noteZone("z1", false, null);
 assert.strictEqual(who.followed(["z1", "z2"], false), null);
+// The sensor that started an automation (D-104)
+who.noteSensor("binary_sensor.gate", { id: "g1" });
+who.onRun("automation", "Gate opened", { id: "g2", parent_id: "g1" });
+assert.deepStrictEqual(who.sourceOf({ id: "g2", parent_id: "g1" }), { by: 'by the automation "Gate opened"', sure: true, entity: "binary_sensor.gate" });
+assert.ok(!("entity" in who.sourceOf({ id: "b599" })), "started by something else");
 console.log("Who changed tests passed");

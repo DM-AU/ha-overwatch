@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.34] - 2026-12-26
+### Added
+- Detection and Alarm Reports show when something in them armed or disarmed another alarm, and why: "Outside alarm disarmed for 15 minutes, because Side Door opened". A Detection Report also shows when its own alarms were armed or disarmed meanwhile (D-104).
+- A Detection Report shows where someone probably came from and went to, also when no alarm reports that zone: what the zone next to it detected just before or after, in a fainter colour. It never causes a report or an alert by itself.
+### Changed
+- An alarm that paused says so in its report: "disarmed - for 15 minutes, because Side Door opened".
+- A report with a path and only one picture shows that picture once, large.
+
 ## [0.05.37.33] - 2026-12-25
 ### Added
 - The Daily Report starts with Problems: what went wrong in the last day with your alarms, your automations and Overwatch itself. Each problem is listed once, with how often it happened and what you can do about it (D-103).

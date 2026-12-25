@@ -125,6 +125,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] In a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
 - [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone under "Before the alarm"
+- [ ] Go out through a door that is reported and pauses another alarm: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
 - [ ] With the overnight summary on, one email comes when its hours end, with the paths of the night; "Send one now" sends one at once
 - [ ] "Joined reports" asks nothing more about stairs between two floors that are already joined
 - [ ] "Joined reports" shows the right neighbours for a few zones, and unticking one stays after a refresh
