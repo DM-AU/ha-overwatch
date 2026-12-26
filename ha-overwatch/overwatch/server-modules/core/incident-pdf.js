@@ -154,7 +154,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   y += 8;
   const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
   for (const row of report.rows) {
-    const x = MARGIN + (row.wide ? 14 : TIME_WIDTH), w = width - (x - MARGIN) - 8;   // wide: no column for the time
+    const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH - 8;
     if (row.section) { y += 10; room(90); write(row.section, "bold", 14, INK, MARGIN, width); y += 8; }
     const pictures = row.pictures.map(open).filter(Boolean);
     // Those that stand beside each other. With row.large the first is as wide as the page, and the others are small, as all are with row.half.
