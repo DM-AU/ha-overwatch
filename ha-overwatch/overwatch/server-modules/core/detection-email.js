@@ -179,6 +179,20 @@ function pictureNote(report, l, lines, time) {
   return where ? `The picture is ${where}.` : "";
 }
 
+const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
+const picture = (p, large) => `<td valign="top"${large ? ' colspan="2"' : ' width="50%"'} style="${FONT}padding:4px;font-size:13px;line-height:18px;color:#454a50"><img src="cid:${p.cid}" alt="${esc(p.name)}" width="${large ? 584 : 290}" style="display:block;width:100%;height:auto;border:0">${esc(p.caption)}</td>`;
+// large: the first one as wide as the email. The others are two beside each other below it.
+function pictureRows(all, large) {
+  const pairs = (large ? all.slice(1) : all).reduce((rows, p, i) => (i % 2 ? rows.at(-1).push(p) : rows.push([p]), rows), []);
+  return `${large ? `<tr>${picture(all[0], true)}</tr>` : ""}${pairs.map(r => `<tr>${r.map(p => picture(p, false)).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}`;
+}
+// A line of the timeline, also of the Alarm Summary.
+function rowHtml(r, large) {
+  const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, label = labelOf(r), cell = `border-top:1px solid #ffffff;background:${back};`;
+  return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${label ? `${labelHtml(label)} ${rich(label.rest)}` : r.tone === "alarm" ? `<b>${rich(r.head)}</b>` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${
+    r.pictures.length ? `<tr><td colspan="2" style="padding:4px 0 10px">${table(pictureRows(r.pictures, large))}</td></tr>` : ""}`;
+}
+
 /* report: { name: the alarm's, events: the oldest first, started, ended, part, pictures: { event key: [{ name, at, bytes, media_id, file, content_type, small, around: from another camera nearby }] },
  *           notes: { event key: why it has no picture of its own, or "" } }
  * pdf: { pictures: how many it has } when a PDF goes with it, "failed" when it could not be made
@@ -196,18 +210,9 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
     stops.length && (report.path.two ? PATHS_NOTE : PATH_NOTE),
     pdf === "failed" && "The PDF copy of this report could not be attached. The reason is in the add-on's log.",
   ].filter(Boolean).join(" ");
-  const picture = (p, large) => `<td valign="top"${large ? ' colspan="2"' : ' width="50%"'} style="${FONT}padding:4px;font-size:13px;line-height:18px;color:#454a50"><img src="cid:${p.cid}" alt="${esc(p.name)}" width="${large ? 584 : 290}" style="display:block;width:100%;height:auto;border:0">${esc(p.caption)}</td>`;
-  // One as wide as the email, the others two beside each other below it.
-  const pictureRows = ([large, ...rest]) => `${isStrip(stops) ? "" : `<tr>${picture(large, true)}</tr>`}${(isStrip(stops) ? [large, ...rest] : rest).reduce((rows, p, i) => (i % 2 ? rows.at(-1).push(p) : rows.push([p]), rows), [])
-    .map(r => `<tr>${r.map(p => picture(p, false)).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}`;
   const pairs = xs => xs.reduce((rows, x, i) => (i % 2 ? rows.at(-1).push(x) : rows.push([x]), rows), []);
   const atStop = s => `<td valign="top" width="50%" style="${FONT}padding:4px;font-size:14px;line-height:20px;color:#17191c"><img src="cid:${s.picture.cid}" alt="${esc(s.zone)}" width="290" style="display:block;width:100%;height:auto;border:0"><b>${s.n}. ${esc(s.zone)}</b><br><span style="font-size:13px;color:#454a50">${esc(time(s.picture.at))}, ${esc(s.picture.name)}</span>${s.by ? `<br><span style="font-size:13px;color:#454a50">Alarm: ${esc(s.by)}</span>` : ""}</td>`;
-  const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`, h2 = text => `<h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">${text}</h2>`;
-  const row = r => {
-    const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, label = labelOf(r), cell = `border-top:1px solid #ffffff;background:${back};`;
-    return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${label ? `${labelHtml(label)} ${rich(label.rest)}` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${
-      r.pictures.length ? `<tr><td colspan="2" style="padding:4px 0 10px">${table(pictureRows(r.pictures))}</td></tr>` : ""}`;
-  };
+  const h2 = text => `<h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">${text}</h2>`;
   const alarmRow = a => `<tr><td valign="top" style="${FONT}border-top:1px solid #e3e5e8;padding:8px 8px 8px 0;font-size:16px;line-height:22px;color:#17191c"><b>${esc(a.name)}</b></td><td valign="top" style="${FONT}border-top:1px solid #e3e5e8;padding:8px 8px 8px 0;font-size:14px;line-height:22px;color:#454a50">${labelHtml(a.state)}${a.note ? `<br>Then ${esc(a.note)}` : ""}</td><td valign="top" style="${FONT}border-top:1px solid #e3e5e8;padding:8px 0;font-size:14px;line-height:22px;color:#454a50">${esc(a.zones)}</td></tr>`;
   const alarmTable = alarms.rows.length ? `<tr><td style="padding:0 24px 16px">${h2("Alarms")}${table(`<tr>${["Alarm", "Status", "Detected in"].map(x => `<td style="${FONT}padding:0 8px 6px 0;font-size:13px;line-height:18px;color:#555b61">${x}</td>`).join("")}</tr>${alarms.rows.map(alarmRow).join("")}`)}${alarms.others ? `<p style="${FONT}margin:8px 0 0;font-size:14px;line-height:20px;color:#454a50">${esc(alarms.others)}</p>` : ""}</td></tr>` : "";
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
@@ -216,7 +221,7 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
 <tr><td style="${FONT}padding:18px 24px 14px;font-size:16px;line-height:23px;color:#17191c">${esc(day)}, ${esc(span)}${words ? `<br><b>Path:</b> ${esc(words)}` : ""}</td></tr>
 ${alarmTable}
 ${stops.some(s => s.picture) ? `<tr><td style="padding:0 20px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${pairs(stops.filter(s => s.picture)).map(r => `<tr>${r.map(atStop).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}</table></td></tr>` : ""}
-<tr><td style="padding:0 24px 12px">${h2("Timeline")}${table(shown.map(row).join("\n"))}</td></tr>
+<tr><td style="padding:0 24px 12px">${h2("Timeline")}${table(shown.map(r => rowHtml(r, !isStrip(stops))).join("\n"))}</td></tr>
 ${notes ? `<tr><td style="${FONT}padding:4px 24px 10px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
@@ -240,4 +245,12 @@ function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = fa
   };
 }
 
-module.exports = { headline, detectionText, buildDetectionEmail, detectionPdfReport };
+/* The lines of one event for the Alarm Summary (D-108), as in its own report, with all pictures and without cids. report: as for
+ * buildDetectionEmail(), without states. The first line also says the path. */
+function eventRows(report, time) {
+  const { lines } = timeline(report, Infinity), stops = stopsOf(report, lines, time), rows = rowsOf(report, lines, time), way = stops.length > 1 && pathWords(report, stops), first = rows.find(r => r.kind);
+  if (way && first) first.devices += `${first.devices ? "\n" : ""}Path: ${way}`;
+  return rows;
+}
+
+module.exports = { eventRows, rowHtml, headline, detectionText, buildDetectionEmail, detectionPdfReport };

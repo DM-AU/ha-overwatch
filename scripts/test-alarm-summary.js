@@ -4,6 +4,7 @@ const assert = require("assert");
 const fs = require("fs"), os = require("os"), path = require("path");
 const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
 const { joinEvents, summaryContent, buildSummaryEmail, summaryPdfReport } = require(path.join(core, "summary-email"));
+const { plain } = require(path.join(core, "incident-email"));
 const { eventPaths } = require(path.join(core, "event-path"));
 const { incidentPdf } = require(path.join(core, "incident-pdf"));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "ow-summary-"));
@@ -16,6 +17,7 @@ let n = 0;
 const ev = (zone, min, sec = 20, type = "person", more) => ({ key: `k${++n}`, entity: `s.${zone}.${type}`, type, name: `${zone} camera`, zoneId: zone, zone: `Zone ${zone.toUpperCase()}`, at: from + min * MIN, until: from + min * MIN + sec * 1000,
   pictures: [{ name: "Cam", at: from + min * MIN + 1000, bytes: 100, file: `/x/${n}.jpg`, media_id: `m${n}`, content_type: "image/jpeg" }], ...more });
 
+const armed = { alarms: ["y"], armed: true };
 const events = [ev("a", 30), ev("b", 30.5), ev("a", 34), ev("d", 30.2, 10, "animal"), ev("a", 200, 20, "animal"), ev("b", 201, 20, "animal"), ev("a", 300, 20, "animal"), ev("b", 301, 20, "animal"), ev("c", 374)];
 const groups = joinEvents(events, join);
 assert.deepStrictEqual(groups.map(g => g.map(e => e.zoneId).join("")), ["adba", "ab", "ab", "c"], "next to each other, or back in the same zone within 5 minutes");
@@ -24,21 +26,28 @@ assert.strictEqual(joinEvents(Array.from({ length: 60 }, (_, i) => ev("a", i)), 
 const at = min => from + min * MIN, off = (a, b) => ({ name: "Yard cam", zones: ["Zone D"], from: at(a), to: at(b) });
 const summary = { from, to: from + DAY, test: false, off: [{ from: at(100), to: at(110) }], offline: [off(320, 334), off(400, 410)],
   alarms: [{ name: "Night", state: "disarmed", triggered: 1, seen: 0 }, { name: "Yard <1>", state: "partial", triggered: 0, seen: 3 }],
-  triggered: [{ at: at(500), ended: at(504), title: "Night alarm", what: "Person detected in Zone C", way: ["Zone A"], disarmed: at(504), by: "by Alex", reported: true, picture: { ...ev("c", 500).pictures[0], media_id: "main" } }],
+  triggered: [{ at: at(500), ended: at(504), title: "Night alarm", what: "Person detected in Zone C", way: ["Zone A"], disarmed: at(504), by: "by Alex", reported: true, pictures: [{ ...ev("c", 500).pictures[0], media_id: "main" }] }],
   changes: [{ name: "Night", on: true, at: at(400), by: "by Sam" }, { name: "Yard", on: true, at: at(400) + 500, by: "by Sam" }, { name: "Yard", on: false, at: at(450), by: "for 15 minutes, because Side Door opened" }],
-  groups: groups.map((events, i) => ({ events, by: i === 3 ? [] : ["Yard <1>"], path: eventPaths(events, { steps, gapMs: 60000 }) })) };
-const opts = { timeZone: "Australia/Adelaide", locale: "en-AU" }, c = summaryContent(summary, opts), rows = Object.fromEntries(c.sections.map(s => [s.title, s.rows]));
-assert.strictEqual(c.line, "1 alarm triggered, 4 other detections");
-assert.deepStrictEqual(Object.keys(rows), ["Triggered", "Other detections", "Needs a look"]);
-assert.deepStrictEqual([rows.Triggered[0].time, rows.Triggered[0].head, rows.Triggered[0].text], ["3:20 pm, for 4 min", "Night alarm: person detected in Zone C", "Someone came through Zone A. It was disarmed at 3:24 pm by Alex. The full report was sent then."]);
-assert.deepStrictEqual(rows["Other detections"].map(r => [r.time, r.times]), [["7:30 am to 7:34 am", 1], ["2 times", 2], ["1:14 pm", 1]]);
-assert.ok(/^Yard <1> alarm\. .*At 10:20 am and 12:00 pm\. The pictures are of one/.test(rows["Other detections"][1].text) && rows["Other detections"][2].text === "No alarm reports this.", rows["Other detections"][1].text);
-assert.deepStrictEqual(rows["Needs a look"].map(l => [l.time, l.head]), [["8:40 am to 8:50 am", "Overwatch was not running"], ["2 times", "Yard cam was offline for 24 min in all"]]);
-assert.deepStrictEqual(c.changes.map(x => x.text), ["Night and Yard armed by Sam", "Yard disarmed for 15 minutes, because Side Door opened"]);
+  groups: groups.map((events, i) => ({ events: events.map(e => ({ ...e, ...(i < 3 ? armed : { armed: false }) })), alarms: i === 3 ? [] : [{ id: "y", name: "Yard <1>" }], path: eventPaths(events, { steps, gapMs: 60000 }) })) };
+const opts = { timeZone: "Australia/Adelaide", locale: "en-AU" }, c = summaryContent(summary, opts), words = r => plain(r.head), line = (time, text) => c.rows.find(r => r.time === time && words(r).startsWith(text));
+assert.strictEqual(c.line, "1 alarm triggered, 9 other detections");
+assert.ok(c.rows.every((r, i) => !i || r.at >= c.rows[i - 1].at), "one timeline, the oldest first");
+assert.deepStrictEqual(c.rows.filter(r => r.section).map(r => r.section), ["Tuesday 12 May"]);
+assert.strictEqual(c.rows.filter(r => r.kind && r.tone === "bad").length, 9, "every detection has its own line");
+assert.ok(c.rows.filter(r => r.tone === "bad").every(r => r.pictures.length === 1), "with its own picture");
+assert.strictEqual(line("7:30:00 am", "Person detected in Zone A (zone on)").devices, "a camera\nAlarm: Yard <1>\nPath: Zone A and Zone B. Also: Zone D. Also: Zone A");
+assert.ok(line("7:30:20 am", "Person cleared in Zone A"));
+assert.ok(line("1:14:00 pm", "Person detected in Zone C").devices.endsWith("No alarm reports this."));
+assert.strictEqual(line("3:20:00 pm", "Night alarm triggered").devices, "Person detected in Zone C\nSomeone came through Zone A.\nLasted 4 min. Disarmed at 3:24 pm by Alex.\nThe full report was sent then.");
+assert.ok(line("8:40:00 am", "Overwatch was not running for 10 min") && line("12:20:00 pm", "Yard cam was offline for 24 min in all, 2 times"));
+assert.deepStrictEqual(c.rows.filter(r => r.state).map(words), ["Night and Yard alarms armed by Sam", "Yard alarm disarmed for 15 minutes, because Side Door opened"]);
+const near = { ...ev("d", 600), alarms: ["y"], armed: false, note: "" }, other = { ...near.pictures[0], name: "Other", media_id: "o", around: true };
+const picturesOf = pictures => summaryContent({ ...summary, groups: [{ ...summary.groups[0], events: [{ ...near, pictures }] }] }, opts).rows.find(r => r.kind);
+assert.deepStrictEqual([picturesOf([other, near.pictures[0]]).pictures.map(p => p.name), picturesOf([other]).pictures.map(p => p.name), /No picture was received/.test(picturesOf([]).devices)], [["Cam"], ["Other"], true], "a camera nearby only when there is no other");
 
 const mail = buildSummaryEmail(summary, opts);
 assert.ok(mail.html.includes("Yard &#60;1&#62;") && !mail.html.includes("<1>") && !/undefined|NaN|null/.test(mail.html + mail.text), mail.text);
-assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, 4 other detections, ") && /Yard <1>: Partial\. Triggered: 0\. Detections: 3/.test(mail.text), mail.subject);
+assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, 9 other detections, ") && /Yard <1>: Partial\. Triggered: 0\. Detections: 3/.test(mail.text), mail.subject);
 assert.ok(mail.pictures.length > 4 && mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)));
 const less = buildSummaryEmail(summary, { ...opts, maxBytes: 300, pdf: { pictures: 9 } });
 assert.ok(less.pictures.length === 3 && less.pictures[0].media_id === "main" && /This email shows 3 of \d+ pictures\. The attached PDF has more/.test(less.text), "the alarm's first, then one of each line");
@@ -97,7 +106,7 @@ const settle = () => new Promise(r => setTimeout(r, 80)), tick = async to => { n
   const kept = JSON.parse(fs.readFileSync(path.join(root, "config", "summary_log.json"), "utf8")); assert.strictEqual(kept.events.length, 1, "a restart finds the day");
   assert.strictEqual(sent.length, 0);
   await tick(from + DAY); await settle(); await settle();
-  assert.deepStrictEqual([sent.length, sent[0][0], sent[0][1].files.length, history[0].triggered.length, history[0].groups.map(g => g.by), history[0].offline.map(o => (o.to - o.from) / MIN), history[0].off.length, history[0].from, history[0].to], [1, "notify.sam", 1, 0, [["Yard"], ["Yard"]], [12], 0, from, from + DAY]);
+  assert.deepStrictEqual([sent.length, sent[0][0], sent[0][1].files.length, history[0].triggered.length, history[0].groups.map(g => g.alarms.map(a => a.name)), history[0].offline.map(o => (o.to - o.from) / MIN), history[0].off.length, history[0].from, history[0].to], [1, "notify.sam", 1, 0, [["Yard"], ["Yard"]], [12], 0, from, from + DAY]);
   await tick(from + DAY + MIN); await settle(); assert.strictEqual(sent.length, 1, "once");
   // One that ended just before, and was ready just after it, is in the next.
   seen.push(visit("late", 1439));

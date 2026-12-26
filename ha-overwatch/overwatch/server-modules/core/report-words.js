@@ -8,7 +8,7 @@ const KINDS = {
   motion: { word: "Motion", colour: "#4d5760" }, door: { word: "Door", colour: "#33475b" }, window: { word: "Window", colour: "#33475b" },
   smoke: { word: "Smoke", colour: "#17191c" }, gas: { word: "Gas", colour: "#17191c" }, sound: { word: "Sound", colour: "#0f6b6b" },
 };
-const zoneWord = armed => (armed ? "zone on" : "zone off");
+const zoneWord = armed => (armed === undefined ? "zone not known" : armed ? "zone on" : "zone off");
 // The colours of the chart in docs/DEFINITIONS.md, "with white text on it", the same as on the Home Assistant card (D-107).
 const ALARM_STATES = {
   armed: { word: "Armed", colour: "#c62828" }, partial: { word: "Partial", colour: "#b45309" }, arming: { word: "Arming", colour: "#b45309" },
