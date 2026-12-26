@@ -543,16 +543,15 @@ function makeDoorPin(pin, isEdit, scale, px) {
 
   const rootCS     = getComputedStyle(document.documentElement);
   const colOnDoor  = rootCS.getPropertyValue('--color-door-open').trim()  || '#ff6b35';
-  const colOffDoor = rootCS.getPropertyValue('--color-door-closed').trim() || '#ffcc00';
 
   // Zone arm state — find the zone this pin belongs to
   const linkedZones = doorPinZoneIds(pin).map(zid => zones.find(z => z.id === zid)).filter(Boolean);
   const zoneArmed   = linkedZones.length ? linkedZones.some(z => getZoneState(z) !== 'disabled') : true;
 
-  // Open door: use armed colour if zone armed, disarmed colour if zone disarmed
+  // Open door: the chosen "zone on" colour, also when its zone is off, so that it never looks closed (D-107)
   // Closed door: always green (safe, shut)
   const colNone = isEntityFaulted(pin.sensor_entity) ? '#ff9500' : '#888';
-  const colOpen = noSensor ? colNone : zoneArmed ? colOnDoor : colOffDoor;
+  const colOpen = noSensor ? colNone : colOnDoor;
   // A lock used as the door's sensor has the lock's colours: red when locked, green when unlocked.
   const col     = noSensor ? colNone : lockView(pin.sensor_entity)?.color || (isOpen ? colOpen : '#34c759');
 

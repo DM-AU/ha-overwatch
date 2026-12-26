@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.43] - 2026-12-26
+### Changed
+- Settings, Zones: "Zone Colours" is now "Detection colours", with "Detection, zone on" and "Detection, zone off", because these are the colours of what is detected, not of the zones themselves. Your colours are kept.
+### Fixed
+- An open door on the floor plan always has the "Detection, zone on" colour for doors. In a zone that is off it had the other one, which could be the same green as a closed door (D-107).
+
 ## [0.05.37.42] - 2026-12-26
 ### Changed
 - Fault is orange everywhere: also in a zone's device list, for merged cameras, in the door log, for a door on the floor plan, and on the Home Assistant card. It was yellow, red or grey there. A door without a sensor stays grey.
