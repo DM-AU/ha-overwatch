@@ -131,6 +131,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Go out through a door that is reported and pauses another alarm: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
 - [ ] Settings > Alarm > Reports: turn on the Alarm Summary, choose who gets it, "Send one now": the email has what the alarms reported since yesterday, their status and when they were armed and disarmed
 - [ ] In a report and in the Alarm Summary, email and PDF, Armed is red, Disarmed green and Partial orange
+- [ ] With "Send a link that opens without signing in" ticked, a report that is too big has a link that opens on a phone that is not signed in, and not any more once it is unticked
 - [ ] The Alarm Summary is one timeline, the oldest first, and every detection with a camera has its own picture
 - [ ] An alarm whose other detections are "Summary only" sends no Detection Report email, still alerts phones, and is in the next summary
 - [ ] An alarm that is triggered still emails at once with "Both" or "Email at once"

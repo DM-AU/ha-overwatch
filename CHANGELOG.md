@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.40] - 2026-12-26
+### Added
+- Reports page: "Send a link that opens without signing in", off until you tick it. A report that is too big to email then has some of its pictures and a link to the full report, which anyone who has the link can open. The link has a long random code, opens only that report at the address of Home Assistant, and is deleted with the report. Unticking it stops all links at once (D-109). Restart Home Assistant once after this update, or the page says that links do not work yet.
+
 ## [0.05.37.39] - 2026-12-26
 ### Added
 - Each alarm has three levels, one tap each, on the Home Assistant card and in the status overlay: Armed with zones on, Disarmed with zones on, and Disarmed with zones off (D-106). Choose the middle one when you are home but not in that area: the alarm is not triggered, but its zones stay on and its choices for "Disarmed, zone on" count.

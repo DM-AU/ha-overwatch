@@ -19,7 +19,7 @@ const OFF_MS = 3 * MIN;                 // not running for longer than this is t
 const CAMERA_OFF_MS = 5 * MIN;          // shorter than this is a restart
 const LATE_MS = 2 * 60 * MIN;           // a report that ends just before the summary is sent may only be ready after it: then it is in the next
 const SAME_SCHEDULE_MS = 3 * 60 * MIN;  // clocks that change do not send it twice
-const MAX_EVENTS = 1500, MAX_BODY_BYTES = 5e6, PDF_WORDS_BYTES = 4e5;
+const MAX_EVENTS = 1500, MAX_BODY_BYTES = 5e6, PDF_WORDS_BYTES = 4e5, ALL_PICTURES = 1500;
 const RETRY_MIN = [1, 5, 15, 60], GIVE_UP_MS = 12 * 3600000;
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 
@@ -146,25 +146,36 @@ function withPictures(summary, made) {
   const change = list => (made ? list.map(p => made.get(p.file) || p) : []);
   return { ...summary, triggered: summary.triggered.map(a => ({ ...a, picture: null, pictures: change(a.pictures || (a.picture ? [a.picture] : [])) })), groups: summary.groups.map(g => ({ ...g, events: g.events.map(e => ({ ...e, pictures: change(e.pictures), ...(!made && { note: null }) })) })) };
 }
-// The email and what to send instead when it is refused, best first.
+// The email and what to send instead when it is refused, best first. One can be a function that makes it.
 async function compose(full, id) {
   const options = await S.mailOptions(), summary = withPictures(full, await smallerPictures(summaryContent(full, options).rows.flatMap(r => r.pictures))), room = S.incidentSettings().max_email_mb * 1e6 / 1.37 - 1e5, maxBytes = Math.min(MAX_BODY_BYTES, room / 3);
-  const build = pdf => buildSummaryEmail(summary, { ...options, maxBytes, pdf });
+  const build = (pdf, of = summary) => buildSummaryEmail(of, { ...options, maxBytes, pdf }), bare = withPictures(summary, null), left = room - build(null).bytes;
+  const { file, media_id } = await S.mediaFile(`detections/${new Date().toISOString().slice(0, 10)}/summary-${summary.to}.pdf`), paper = paperFor(options.locale);
+  // With everything and a link to it, or null when there are no links.
+  const linked = async () => {
+    if (!S.incidentSettings().public_links) return null;
+    await incidentPdf(summaryPdfReport(summary, { ...options, max: ALL_PICTURES }), { paper, file });
+    return S.shareReport(file, options);
+  };
   let pdf = null;
   try {
-    const content = summaryPdfReport(summary, { ...options, maxBytes: room - build(null).bytes - PDF_WORDS_BYTES });
-    const { file, media_id } = await S.mediaFile(`detections/${new Date().toISOString().slice(0, 10)}/summary-${summary.to}.pdf`);
-    await incidentPdf(content, { paper: paperFor(options.locale), file });
+    const content = summaryPdfReport(summary, { ...options, maxBytes: left - PDF_WORDS_BYTES });
+    await incidentPdf(content, { paper, file });
     if (id) S.historyPdf(id, file);
-    if (fs.statSync(file).size > room - build(null).bytes) throw new Error("it is too big to email");
+    const big = fs.statSync(file).size > left;
+    if ((big || content.count < summaryPdfReport(summary, options).count)) {
+      const link = await linked();
+      if (link) return [build(link), build(link, bare)];
+      await incidentPdf(content, { paper, file });
+    }
+    if (big) throw new Error("it is too big to email");
     pdf = { pictures: content.count, file: { media_id, content_type: "application/pdf", filename: reportFileName("Alarm Summary", "", summary.from, summary.to, options) } };
   } catch (e) { console.error("[HA-Overwatch] The PDF of the Alarm Summary could not be made:", e); }
-  const bare = withPictures(summary, null);
-  return [...(pdf ? [{ ...build(pdf), files: [pdf.file] }] : []), build("failed"), buildSummaryEmail(bare, { ...options, pdf: "failed" })];
+  return [...(pdf ? [{ ...build(pdf), files: [pdf.file] }] : []), async () => build((pdf && await linked()) || "failed"), build("failed", bare)];
 }
 async function send(target, emails) {
   for (const [i, email] of emails.entries()) {
-    try { return await S.sendHaMessage(target, email); }
+    try { return await S.sendHaMessage(target, typeof email === "function" ? await (emails[i] = email()) : await email); }
     catch (e) {
       if (i === emails.length - 1) throw e;
       console.warn(`[HA-Overwatch] Alarm Summary refused, trying a simpler one: ${e.message}`);
@@ -203,14 +214,15 @@ const recipients = (alarm, kind) => {
   const from = kind === "triggered" ? (alarm.report?.enabled === true ? alarm.report.targets : []) : alarm.detection_reports?.emails;
   return (Array.isArray(from) ? from : []).filter(t => typeof t === "string");
 };
-/* What the page shows: the settings, the addresses to choose from, each alarm with both of its choices, and who would get no email about
+/* What the page shows: the settings, links: about links without a sign-in (shared-reports.js), the addresses to choose from, each alarm with both of its choices, and who would get no email about
  * an alarm any more. can: an email at once is set up for it. any: something is set to be reported. */
 async function summarySettings() {
+  const { public_links, keep_days } = S.incidentSettings(), links = { on: public_links, keep_days, problem: public_links ? await S.sharingProblem() : "" };
   const { modes, ...rest } = settings, alarms = S.loadAlarms(), known = (await S.messageTargets()).filter(t => t.email).map(({ id, name }) => ({ id, name })), missing = new Map();
   for (const a of alarms) for (const kind of ["triggered", "seen"]) if (!S.summaryTakes(a.id, kind).now) for (const t of recipients(a, kind)) if (!settings.targets.includes(t)) missing.set(t, new Set([...(missing.get(t) || []), a.name || a.id]));
   const reported = a => ["armed", "disarmed", "off"].some(k => a.detection_reports?.[k]?.length);
   return {
-    ...rest, targets_known: known,
+    ...rest, links, targets_known: known,
     alarms_known: alarms.map(a => ({ id: a.id, name: a.name || a.id, triggered: { mode: modeOf(a.id, "triggered"), can: recipients(a, "triggered").length > 0, any: true }, seen: { mode: modeOf(a.id, "seen"), can: recipients(a, "seen").length > 0, any: reported(a) } })),
     missing: [...missing].map(([t, names]) => ({ name: S.notifyTargetName(t), alarms: [...names] })),
   };
@@ -232,6 +244,7 @@ function saveSummarySettings(input = {}) {
     next.modes = { ...next.modes };
     for (const a of some) next.modes[a.id] = { ...next.modes[a.id], [kind]: value };
   }
+  if (input.public_links !== undefined) S.saveIncidentSettings({ public_links: input.public_links });   // for all reports, not only this one
   if (next.at !== settings.at) state.due = null;   // the next one is at the new time
   Object.assign(settings, next);
   settingsFile.save(settings);

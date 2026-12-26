@@ -6,4 +6,4 @@ Everything about reports that is set once for the whole home (D-105). Administra
 | --- | --- |
 | `ow-reports.js` | `openReports()` opens the page, from Settings > Alarm (`settingsReportsHtml(c)`) and from the detection reports in the alarm editor. The Alarm Summary (when, which alarms, who, extra zones), per alarm whether it emails at once or is only in the summary, the Daily Report (its fields are in `features/device-changes/`) and a button to "Joining detections" (`features/zone-links/`). Every choice is saved at once, except the Daily Report, which has a Save button |
 
-The server side is `server-modules/core/alarm-summary.js` and `summary-email.js`, with the route in `routes/zone-links.js`. Styles are in `styles/18-reports.css`; ticks, fields and the page itself share `styles/17-zone-links.css`.
+The server side is `server-modules/core/alarm-summary.js` and `summary-email.js`, with the route in `routes/zone-links.js`. Styles are in `styles/18-reports.css`; ticks, fields and the page itself share `styles/17-zone-links.css`. "Reports that are too big to email" turns on links without a sign-in for all reports (`core/shared-reports.js`, D-109).

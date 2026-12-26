@@ -22,12 +22,14 @@ const NOTES = {
   plain: "The full report, with its pictures, is in Home Assistant, which asks you to sign in.",
   test: "A report that is too big to email has a link like this one instead of the PDF. It opens Home Assistant, which asks you to sign in.",
   link: "The full report, with every picture, is too big to email. The link opens Home Assistant, which asks you to sign in.",
+  shared: "The full report, with every picture, is too big to email.",
 };
 const PATH_NOTE = "The path is worked out from the times and from which zones are next to each other. That suggests one person, but does not prove it.";
 const PATHS_NOTE = "The paths are worked out from the times and from which zones are next to each other. Two people is a guess, because someone was seen in two places at once.";
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+const linkButton = (link, colour = "#b3141d") => `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:${colour};color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open the full report</a><br>`;
 const perLine = (count, small) => (small ? 4 : count > 2 ? 2 : 1);   // pictures beside each other
 const unique = xs => [...new Set(xs)];
 
@@ -68,7 +70,7 @@ function incidentHeadline(incident) {
 /* incident: as recorded, with `by` text on armed and disarmed events, and open: [names of doors still open]
  * options: { part, test, timeZone, locale }
  * pdf: "attached", "link" (with `link`, its address), "no_link" (too big, and no address for it yet), "test_no_link" (attached, but there is no link to try), "failed", "test" (attached,
- *      and a link to try) or "plain" (a message without pictures, with a link if there is one)
+ *      and a link to try), "shared" (too big, with a link that needs no sign-in) or "plain" (a message without pictures, with a link if there is one)
  * linkNote: why there is no link, or where it does not work
  * maxBytes: how much the pictures in the email may be together
  * Returns { subject, text, html, pictures: [{ ...picture, cid }], report }. report holds everything for the PDF; the
@@ -300,7 +302,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
 <tr><td style="${FONT}background:#b3141d;color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:28px;line-height:34px;color:#ffffff">${esc(test ? `Test: ${title}` : title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${rich(summary, "#ffffff")}</p></td></tr>
 ${incident.open?.length ? `<tr><td style="${FONT}background:#fff3d1;padding:14px 24px;font-size:16px;line-height:23px;color:#3d2c00"><b>Still open when this was sent:</b> ${esc(list(incident.open))}</td></tr>` : ""}
 ${facts.length ? `<tr><td style="padding:18px 24px 10px">${table(facts.map(([k, v]) => `<tr><td valign="top" style="${FONT}width:104px;padding:5px 0;font-size:14px;line-height:22px;color:#555b61">${esc(k)}</td><td style="${FONT}padding:5px 0;font-size:16px;line-height:22px;color:#17191c">${rich(v)}</td></tr>`).join(""))}</td></tr>` : ""}
-${notes ? `<tr><td style="${FONT}padding:6px 24px 14px;font-size:14px;line-height:21px;color:#454a50">${link ? `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:#b3141d;color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open the full report</a><br>` : ""}${esc(notes)}</td></tr>` : ""}
+${notes ? `<tr><td style="${FONT}padding:6px 24px 14px;font-size:14px;line-height:21px;color:#454a50">${link ? linkButton(link) : ""}${esc(notes)}</td></tr>` : ""}
 ${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
 ${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">Before the alarm</h2>${table(grid(before, false, 2))}</td></tr>` : ""}
 <tr><td style="padding:20px 24px 24px"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">Timeline</h2>${table(rows.map(lineOf).join("\n"))}</td></tr>
@@ -318,4 +320,4 @@ ${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:
   return { subject, text, html, pictures: shown, report };
 }
 
-module.exports = { alarmTitle, PATH_NOTE, PATHS_NOTE, Z, buildIncidentEmail, incidentHeadline, plain, rich, perLine, TONES, ZONE };
+module.exports = { alarmTitle, linkButton, PATH_NOTE, PATHS_NOTE, Z, buildIncidentEmail, incidentHeadline, plain, rich, perLine, TONES, ZONE };

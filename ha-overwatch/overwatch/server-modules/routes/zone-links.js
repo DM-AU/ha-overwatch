@@ -6,7 +6,7 @@
  *   GET  /ow/zone-links    { pairs, touching, stairs, gap_s, skip_one, ask_stairs, people }
  *   POST /ow/zone-links    any of { zones: [id, id], linked }, { gap_s }, { skip_one }, { ask_stairs }, { target, own_part }. Answers like the GET
  *   GET  /ow/alarm-summary   the settings of the Alarm Summary (D-105), the email addresses to choose from, and each alarm's choices
- *   POST /ow/alarm-summary   any of { enabled, targets, at, span, night_from, alarms, zones, empty, mode }. Answers like the GET
+ *   POST /ow/alarm-summary   any of { enabled, targets, at, span, night_from, alarms, zones, empty, mode, public_links }. Answers like the GET
  *   POST /ow/alarm-summary/test   sends one about the time until now */
 const S = require("../core/shared");
 
