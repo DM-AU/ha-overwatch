@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.38] - 2026-12-26
+### Changed
+- The Alarm Summary is one timeline, the oldest first, and looks like the other reports: triggered alarms, detections and alarms being armed or disarmed in the order they happened, with the same coloured words and zone names (D-108).
+- Every detection in it has its own line and its own pictures. Detections that were alike are no longer put together, and a triggered alarm has up to four pictures.
+- Pictures in the Alarm Summary are smaller copies, so that a busy day fits in one email. The full-size ones stay in the History.
+### Fixed
+- The Daily Report's last line says where its settings are now.
+
 ## [0.05.37.37] - 2026-12-26
 ### Added
 - A colour chart in `docs/DEFINITIONS.md`: which colour every alarm status, zone state and detection has. A test keeps it the same as the app (D-107).

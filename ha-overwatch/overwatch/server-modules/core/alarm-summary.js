@@ -8,7 +8,8 @@
 const fs = require("fs");
 const S = require("./shared");
 const { jsonFile } = require("./json-file");
-const { joinEvents, buildSummaryEmail, summaryPdfReport } = require("./summary-email");
+const { joinEvents, summaryContent, buildSummaryEmail, summaryPdfReport } = require("./summary-email");
+const { smallerPictures } = require("./small-pictures");
 const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 
 const KINDS = ["person", "animal", "vehicle", "door"];      // in zones that no alarm reports: motion alone is too often a tree
@@ -103,7 +104,7 @@ function summaryOf(from, to, { test = false, last = null } = {}) {
   // What the reports have is not told twice.
   const told = [...seen.flatMap(r => r.events), ...triggered.map(a => ({ entity: a.entity, at: a.seen }))];
   const rest = state.events.filter(e => e.at >= from && e.at < to && !told.some(x => x.entity === e.entity && Math.abs(x.at - e.at) < 5000)).map(({ used, ...e }) => ({ ...e, until: e.until || Math.min(to, e.at + MIN) }));
-  const groups = [...seen.map(r => ({ events: r.events, path: r.path, by: r.alarms.map(id => names.get(id)) })), ...joinEvents(rest, S.eventJoin()).map(events => ({ events, path: S.eventPath(events, to).path, by: [] }))];
+  const groups = [...seen.map(r => ({ events: r.events, path: r.path, alarms: r.alarms.map(id => ({ id, name: names.get(id) })) })), ...joinEvents(rest, S.eventJoin()).map(events => ({ events, path: S.eventPath(events, to).path, alarms: [] }))];
   const times = (list, least) => list.map(o => ({ ...o, from: Math.max(o.from, from), to: Math.min(o.to || to, to) })).filter(o => o.to - o.from >= least), byName = new Map();
   for (const o of times(state.offline, CAMERA_OFF_MS)) {   // two streams of one camera are one
     const key = `${o.name} ${o.zones} ${Math.round(o.from / 120000)}`;
@@ -114,7 +115,7 @@ function summaryOf(from, to, { test = false, last = null } = {}) {
     ids: seen.map(r => r.id),
     summary: {
       from, to, test, triggered: triggered.map(({ entity, seen, alarms, ...a }) => a), groups, offline: [...byName.values()], off: times(state.off, MIN),
-      alarms: alarms.map(a => ({ name: names.get(a.id), state: states.get(a.id) || "", triggered: triggered.filter(x => x.alarms.includes(a.id)).length, seen: seen.filter(r => r.alarms.includes(a.id)).length })),
+      alarms: alarms.map(a => ({ name: names.get(a.id), state: states.get(a.id) || "", triggered: triggered.filter(x => x.alarms.includes(a.id)).length, seen: seen.flatMap(r => r.events).filter(e => (e.alarms || []).includes(a.id)).length })),
       changes: S.alarmChanges(from, to, id => names.has(id)).map(({ name, on, at, by }) => ({ name, on, at, by })),
     },
   };
@@ -140,9 +141,14 @@ function queueSummary(summary, targets, id) {
   save();
   setImmediate(sendWaiting);
 }
+// The same with other pictures. made: a Map of file to picture, or null for none.
+function withPictures(summary, made) {
+  const change = list => (made ? list.map(p => made.get(p.file) || p) : []);
+  return { ...summary, triggered: summary.triggered.map(a => ({ ...a, picture: null, pictures: change(a.pictures || (a.picture ? [a.picture] : [])) })), groups: summary.groups.map(g => ({ ...g, events: g.events.map(e => ({ ...e, pictures: change(e.pictures), ...(!made && { note: null }) })) })) };
+}
 // The email and what to send instead when it is refused, best first.
-async function compose(summary, id) {
-  const options = await S.mailOptions(), room = S.incidentSettings().max_email_mb * 1e6 / 1.37 - 1e5, maxBytes = Math.min(MAX_BODY_BYTES, room / 3);
+async function compose(full, id) {
+  const options = await S.mailOptions(), summary = withPictures(full, await smallerPictures(summaryContent(full, options).rows.flatMap(r => r.pictures))), room = S.incidentSettings().max_email_mb * 1e6 / 1.37 - 1e5, maxBytes = Math.min(MAX_BODY_BYTES, room / 3);
   const build = pdf => buildSummaryEmail(summary, { ...options, maxBytes, pdf });
   let pdf = null;
   try {
@@ -153,7 +159,7 @@ async function compose(summary, id) {
     if (fs.statSync(file).size > room - build(null).bytes) throw new Error("it is too big to email");
     pdf = { pictures: content.count, file: { media_id, content_type: "application/pdf", filename: reportFileName("Alarm Summary", "", summary.from, summary.to, options) } };
   } catch (e) { console.error("[HA-Overwatch] The PDF of the Alarm Summary could not be made:", e); }
-  const bare = { ...summary, triggered: summary.triggered.map(a => ({ ...a, picture: null })), groups: summary.groups.map(g => ({ ...g, events: g.events.map(e => ({ ...e, pictures: [] })) })) };
+  const bare = withPictures(summary, null);
   return [...(pdf ? [{ ...build(pdf), files: [pdf.file] }] : []), build("failed"), buildSummaryEmail(bare, { ...options, pdf: "failed" })];
 }
 async function send(target, emails) {
