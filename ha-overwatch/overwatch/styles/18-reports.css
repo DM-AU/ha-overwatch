@@ -2,18 +2,10 @@
 .reports-panes { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
 .reports-panes section { margin-bottom: 20px; padding: 18px; border: 1px solid #2c3034; border-radius: 14px; background: #17191b; }
 .reports-panes summary { min-height: 44px; display: flex; align-items: center; font-size: var(--text-small); color: #8fc1ea; cursor: pointer; }
-.reports-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #2c3034; font-size: var(--text-small); line-height: 1.35; }
-.reports-row div small { display: none; }
-.reports-top { margin-top: 10px; border-top: 0; color: #c4c8cc; font-size: var(--text-note); }
-.reports-row select { width: 100%; min-height: 44px; padding: 0 8px; border: 1px solid #4a4e53; border-radius: 9px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); }
-.reports-none { color: #c4c8cc; font-size: var(--text-note); }
 .reports-panes textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; border: 1px solid #4a4e53; border-radius: 9px; background: #26292c; color: #fff; font: inherit; font-size: var(--text-note); }
 .reports-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 @media (max-width: 899px) {
   .reports-panes { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .reports-top { display: none; }
-  .reports-row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0; }
-  .reports-row div small { display: block; margin-bottom: 4px; }
 }
 
 /* What the automatic rules did (D-111). The colours are those in docs/DEFINITIONS.md. */

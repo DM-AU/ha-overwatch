@@ -128,14 +128,14 @@ function _histLasted(e) {
   return s < 60 ? `${s} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 const _histUnique = names => [...new Set(names)];
-const _HIST_REASON = { summary: 'Only in the Alarm Summary', off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there' };
+const _HIST_REASON = { summary: 'No email: none is ticked in the alarm. It is in the Alarm Summary', off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there' };
 // One line for the list: { text, tone }.
 function _histSent(e) {
   const missed = _histUnique(e.sent.filter(s => ['failed', 'trying'].includes(s.state)).map(s => s.name));
   if (missed.length) return { text: `Not sent to ${_histAnd(missed)}`, tone: 'bad' };
   const names = channel => _histUnique(e.sent.filter(s => s.channel === channel && s.state === 'sent').map(s => s.name));
   const parts = [names('report').length && `emailed to ${_histAnd(names('report'))}`, names('alert').length && `alert to ${_histAnd(names('alert'))}`].filter(Boolean);
-  if (parts.length) { const text = parts.join(', '); return { text: text.charAt(0).toUpperCase() + text.slice(1), tone: 'good' }; }
+  if (parts.length) { const text = parts.join(', ') + (e.reason === 'summary' && !names('report').length ? `. ${_HIST_REASON.summary}` : ''); return { text: text.charAt(0).toUpperCase() + text.slice(1), tone: 'good' }; }
   if (e.sent.some(s => s.state === 'waiting')) return { text: 'Being sent', tone: '' };
   return { text: _HIST_REASON[e.reason] || (e.ongoing ? 'Its report is sent when it is over' : 'Nothing was sent'), tone: '' };
 }

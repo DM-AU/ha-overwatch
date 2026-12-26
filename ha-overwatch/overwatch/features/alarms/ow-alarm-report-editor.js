@@ -1,7 +1,7 @@
 /* HA Overwatch: the "Report when triggered" section of the alarm editor (D-054). It edits draft.report:
  * { enabled, targets: [notify entity or action], disarmed_zones: false to leave those out,
  * area_cameras: true for a picture from the other cameras nearby when the alarm is triggered, lead_min: minutes before the alarm that are included }. The server records and sends (server-modules/core/incident-reports.js).
- * How long pictures are kept, the largest email and the address for links are settings for every alarm, saved as soon as they are changed.
+ * What counts for every alarm (the largest email, the address for links) is on the Reports page, and how long reports are kept in the History (D-112).
  * Classic script; loaded before modules/ow-alarms.js, which calls it. */
 const OW_AlarmReportEditor = (() => {
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -16,9 +16,7 @@ const OW_AlarmReportEditor = (() => {
       <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportAround" ${draft.report?.area_cameras ? "checked" : ""}><span>Also show the other cameras in the area</span></label>
       <p class="owa-muted">One small picture from each, at the moment the alarm is triggered. The area is the zone group where it was triggered, as far as this alarm covers it. After that, those cameras only take a picture when they detect something themselves.</p>
       <label class="owa-field" style="margin-top:10px"><span>Minutes before the alarm to include from its other zones. 0 leaves out anything before the alarm, except the way someone came.</span><input id="owaReportLead" class="owa-input" type="number" min="0" max="60" value="${esc(draft.report?.lead_min ?? 1)}"></label>
-      <label class="owa-field" style="margin-top:10px"><span>Days to keep the pictures and PDFs, for every alarm</span><input id="owaReportDays" class="owa-input" type="number" min="1" max="365" disabled></label>
-      <label class="owa-field" style="margin-top:10px"><span>Largest email in MB, for every alarm. A bigger report is sent as a link. Gmail accepts 25 MB, many others 20.</span><input id="owaReportMax" class="owa-input" type="number" min="5" max="50" disabled></label>
-      <label class="owa-field" style="margin-top:10px"><span>Address of Home Assistant for that link, if it is not the one in Home Assistant's own settings</span><input id="owaReportLink" class="owa-input" type="url" placeholder="https://home.example.com" disabled></label>
+      <button type="button" class="owa-btn" id="owaReportHome" style="margin:10px 0 0">Reports, set once for the whole home</button>
       <button type="button" class="owa-btn" id="owaReportTest" style="margin:10px 0">Send a test report</button>
       <p class="owa-muted" id="owaReportStatus" role="status"></p>`;
 
@@ -47,6 +45,7 @@ const OW_AlarmReportEditor = (() => {
       report().lead_min = e.target.value === "" || !(min >= 0) ? 1 : Math.min(min, 60);
       e.target.value = report().lead_min;
     };
+    $("#owaReportHome").onclick = () => openReports();
     $("#owaReportTest").onclick = async e => {
       const button = e.currentTarget;
       button.disabled = true;
@@ -74,18 +73,6 @@ const OW_AlarmReportEditor = (() => {
     });
     $("[data-part-summary]").textContent = summary(draft);
 
-    const setting = (id, key, saved) => {
-      const input = $(id);
-      input.value = data[key];
-      input.disabled = false;
-      input.onchange = async () => {
-        try { input.value = (await api("ow/alarm-reports", { [key]: input.value }))[key]; say(saved(input.value)); }
-        catch (err) { say(`Not saved: ${err.message}`); }
-      };
-    };
-    setting("#owaReportDays", "keep_days", v => `Pictures and PDFs are kept for ${v} days.`);
-    setting("#owaReportMax", "max_email_mb", v => `Reports up to ${v} MB are emailed whole.`);
-    setting("#owaReportLink", "link_url", v => v ? `Links go to ${v}.` : "Links go to the address in Home Assistant's settings.");
     if (data.last && !data.last.ok) say(`The last report could not be sent (${new Date(data.last.at).toLocaleString()}): ${data.last.error}${data.waiting ? " Overwatch keeps trying for a day." : ""}`);
     else if (data.last) say(`Last report sent ${new Date(data.last.at).toLocaleString()}.`);
   }

@@ -1,16 +1,15 @@
 /* HA Overwatch: the Reports page (D-105), administrators only: everything about reports that is set once for the whole home. The
- * Alarm Summary, which alarms email at once, the Daily Report (its fields are in features/device-changes/) and the way to
+ * Alarm Summary, the size of report emails, the Daily Report (its fields are in features/device-changes/) and the way to
  * "Joining detections" (features/zone-links/). Every choice is saved as it is made, except in the Daily Report, which has a button.
  * Classic script: functions are global. Names come from people, so everything goes through escapeHtml. */
 
 let _reports = null;       // what the server answered: the settings of the Alarm Summary, see core/alarm-summary.js
 let _reportsSaid = '';
-const _REPORT_MODES = [['now', 'Email at once'], ['sum', 'Summary only'], ['both', 'Both']];
 
 // The way in: the first thing on the Alarm tab in Settings, for administrators.
 const settingsReportsHtml = ({ isAdmin }) => (!isAdmin ? '' : `<div class="settings-section">
           <div class="settings-section-title">Reports <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">The daily Alarm Summary, which alarms email at once, the Daily Report on devices and problems, and joining detections.</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">The daily Alarm Summary, the size of report emails, the Daily Report on devices and problems, and joining detections.</div>
           <div class="settings-field"><button class="settings-btn" id="openReportsBtn">Open Reports</button></div>
         </div>`);
 
@@ -22,7 +21,7 @@ async function openReports() {
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-label', 'Reports');
   page.innerHTML = `<div class="links-head"><div><h2 tabindex="-1">Reports</h2><p>These settings are for the whole home. What each alarm reports, and to whom, is in the alarm itself.</p></div><button class="inbox-btn" data-reports="close">Close</button></div>
-    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsAlarms"></div><div id="reportsAuto"></div><div id="reportsLinks"></div>
+    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsAuto"></div><div id="reportsLinks"></div>
       <section>${dailyReportHtml()}</section>
       <section><h3>Joining detections</h3><p>Someone who walks from zone to zone gives one report instead of several. Overwatch reads from the floor plan which zones are next to each other.</p><button class="inbox-btn" data-reports="zones">Check the zones</button></section></div></div>
     <p role="status" class="links-said" id="reportsSaid"></p>`;
@@ -65,14 +64,13 @@ async function _reportsTest() {
 }
 
 /* ── Drawing ── */
-const _reportsList = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 const _reportsTick = (attrs, on, text) => `<label class="links-tick"><input type="checkbox" ${attrs} ${on ? 'checked' : ''}><span>${escapeHtml(text)}</span></label>`;
 
 function _reportsSummaryHtml() {
   const s = _reports, known = s.targets_known, gone = s.targets.filter(t => !known.some(k => k.id === t)).map(id => ({ id, name: `${id} (not found)` })), option = (v, on, text) => `<option value="${v}" ${v === on ? 'selected' : ''}>${text}</option>`;
   const zoneTicks = zones.filter(z => !z.hidden).sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id)).map(z => _reportsTick(`data-reports-zone="${escapeHtml(z.id)}"`, s.zones.includes(z.id), z.name || z.id)).join('');
   return `<section><h3>Alarm Summary</h3>
-    <p>One email a day about your alarms: what was triggered, what was detected, and when they were armed and disarmed. With pictures and a PDF.</p>
+    <p>One email a day about your alarms: what was triggered, what was detected, and when they were armed and disarmed. With pictures and a PDF. It is extra: each alarm still sends its own emails, to the people ticked in that alarm.</p>
     ${_reportsTick('data-reports-set="enabled"', s.enabled, 'Send an Alarm Summary')}
     ${!s.enabled ? '' : `${s.targets.length ? '' : '<p class="links-warn">Choose who gets it.</p>'}
       <div class="links-times"><label class="links-field">Send it at<input type="time" data-reports-set="at" value="${s.at}"></label>
@@ -85,23 +83,6 @@ function _reportsSummaryHtml() {
         <p>People, animals, vehicles and doors in these zones are in the summary as well. Tick an indoor zone only if you want people at home in it.</p><div class="links-zones">${zoneTicks}</div></details>
       ${_reportsTick('data-reports-set="empty"', s.empty, 'Send it also when nothing happened')}
       <button class="inbox-btn" data-reports="test" ${s.targets.length ? '' : 'disabled'}>Send one now</button>`}</section>`;
-}
-
-function _reportsAlarmsHtml() {
-  const s = _reports, works = s.enabled && s.targets.length > 0, inIt = a => !s.alarms || s.alarms.includes(a.id);
-  const choice = (a, kind, label) => {
-    const c = a[kind];
-    if (!c.any) return '<span class="reports-none">Nothing is set to Report</span>';
-    if (!c.can) return `<span class="reports-none">${works && inIt(a) ? `Summary only${kind === 'triggered' ? ', without pictures' : ''}. ` : ''}No email is set up in this alarm</span>`;
-    if (!works || !inIt(a)) return '<span class="reports-none">Email at once</span>';
-    return `<select aria-label="${escapeHtml(a.name)}, ${label.toLowerCase()}" data-reports-mode="${kind}" data-reports-of="${escapeHtml(a.id)}">${_REPORT_MODES.map(([v, text]) => `<option value="${v}" ${v === c.mode ? 'selected' : ''}>${text}</option>`).join('')}</select>`;
-  };
-  const some = works && s.alarms_known.some(a => inIt(a) && a.seen.can && a.seen.mode !== 'sum');
-  return `<section><h3>Emails from each alarm</h3><p>Which alarms email about each event, and which are only in the summary. Phone alerts stay as they are.${works ? '' : ' You can choose this when the Alarm Summary is on and someone gets it.'}</p>
-    ${s.missing.map(m => `<p class="links-warn">${escapeHtml(m.name)} gets no emails about ${escapeHtml(_reportsList(m.alarms))} any more. Add them to the Alarm Summary, or let the alarm email at once.</p>`).join('')}
-    ${some ? '<button class="inbox-btn" data-reports="quiet">Other detections: summary only, for all alarms</button>' : ''}
-    <div class="reports-row reports-top"><span>Alarm</span><span>When triggered</span><span>Other detections</span></div>
-    ${s.alarms_known.map(a => `<div class="reports-row"><b>${escapeHtml(a.name)}</b><div><small>When triggered</small>${choice(a, 'triggered', 'When triggered')}</div><div><small>Other detections</small>${choice(a, 'seen', 'Other detections')}</div></div>`).join('') || '<p>There are no alarms yet.</p>'}</section>`;
 }
 
 // What the automatic rules of the alarms did, or would have done (D-111).
@@ -119,11 +100,15 @@ async function _reportsAuto(all = false) {
 }
 
 function _reportsLinksHtml() {
-  const { on, problem, keep_days: days } = _reports.links;
+  const { on, problem, max_email_mb: mb, link_url: url } = _reports.links;
   return `<section><h3>Reports that are too big to email</h3>
+    <label class="links-field">Largest email in MB<input type="number" min="5" max="50" data-reports-set="max_email_mb" value="${Number(mb)}"></label>
+    <p>A bigger report is sent as a link. Gmail accepts 25 MB, many others 20.</p>
+    <label class="links-field">Address of Home Assistant for that link<input type="url" placeholder="https://home.example.com" data-reports-set="link_url" value="${escapeHtml(url || '')}"></label>
+    <p>Only if it is not the one in Home Assistant's own settings.</p>
     ${_reportsTick('data-reports-set="public_links"', on, 'Send a link that opens without signing in')}
     <p>The email then has some of the pictures and a link to the full report. Only for a report that is too big, and the link opens only that report, at the address of Home Assistant.</p>
-    <p>Anyone who has the link can see its pictures, also when the email is forwarded. It is deleted with the report, after ${days === 1 ? '1 day' : `${Number(days)} days`}. When you untick this, all links stop working at once.</p>
+    <p>Anyone who has the link can see its pictures, also when the email is forwarded. It is deleted with the report. How long reports are kept is under "What is kept" in the History. When you untick this, all links stop working at once.</p>
     ${problem ? `<p class="links-warn">${escapeHtml(problem)}</p>` : ''}</section>`;
 }
 
@@ -132,7 +117,6 @@ function _reportsDraw() {
   if (!page || !_reports) return;
   const top = page.scrollTop, active = document.activeElement, attrs = active && page.contains(active) ? [...active.attributes].filter(a => a.name.startsWith('data-reports')) : [];
   document.getElementById('reportsSummary').innerHTML = _reportsSummaryHtml();
-  document.getElementById('reportsAlarms').innerHTML = _reportsAlarmsHtml();
   document.getElementById('reportsLinks').innerHTML = _reportsLinksHtml();
   document.getElementById('reportsSaid').textContent = _reportsSaid;
   page.scrollTop = top;
@@ -147,7 +131,6 @@ function _reportsClick(e) {
   else if (action === 'zones') openZoneLinks();
   else if (action === 'auto') _reportsAuto(true);
   else if (action === 'test') _reportsTest();
-  else if (action === 'quiet') _reportsSave({ mode: { kind: 'seen', value: 'sum' } });
 }
 function _reportsChange({ target: t }) {
   const d = t.dataset, chosen = (list, id) => (t.checked ? [...list, id] : list.filter(x => x !== id));
@@ -156,5 +139,4 @@ function _reportsChange({ target: t }) {
   else if ('reportsAlarm' in d) _reportsSave({ alarms: chosen(_reports.alarms, d.reportsAlarm) });
   else if ('reportsTo' in d) _reportsSave({ targets: chosen(_reports.targets, d.reportsTo) });
   else if ('reportsZone' in d) _reportsSave({ zones: chosen(_reports.zones, d.reportsZone) });
-  else if ('reportsMode' in d) _reportsSave({ mode: { alarm: d.reportsOf, kind: d.reportsMode, value: t.value } });
 }

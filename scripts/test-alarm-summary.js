@@ -64,7 +64,7 @@ const alarms = [{ id: "n", name: "Night", report: { enabled: true, targets: ["no
 Object.assign(S, {
   DATA_DIR: root, haListenerConnected: true, serverHaStates: { get "camera.d"() { return { state: camera }; } }, cameraMerges: { working: id => id }, cameraName: id => id, zoneCameraIds: ids => ids.map(id => `camera.${id}`),
   loadZones: () => ["a", "b", "d", "in"].map(id => ({ id, name: `Zone ${id}` })), loadGroups: () => [], loadFloors: () => [], loadAlarms: () => alarms, alarmSelectedZones: (a, zones) => zones.filter(z => (a.id === "y" ? ["d"] : ["b"]).includes(z.id)),
-  mailOptions: async () => opts, messageTargets: async () => [{ id: "notify.sam", name: "Sam", email: true }], incidentSettings: () => ({ max_email_mb: 20 }), notifyTargetName: t => t.slice(7),
+  mailOptions: async () => opts, messageTargets: async () => [{ id: "notify.sam", name: "Sam", email: true }], incidentSettings: () => ({ max_email_mb: 20 }), notifyTargetName: t => t.slice(7), saveIncidentSettings: x => { if (x.max_email_mb > 50) throw new Error("Choose between 5 and 50 MB"); },
   eventJoin: () => join, eventPath: (events, now) => ({ path: eventPaths(events, { steps, gapMs: 60000, now }), plan: [] }), buildAlarmEffectiveState: () => ({ alarms: [{ raw_id: "n", state: "armed" }] }),
   alarmChanges: (a, b, wanted) => [{ id: "n", name: "Night", on: true, at: a + MIN, by: "by Sam" }].filter(x => wanted(x.id)),
   historyAlarms: (a, b, chosen) => went.filter(x => x.at >= a && x.at < b && x.alarms.some(id => chosen.has(id))), historyDetections: (a, b, chosen) => seen.filter(x => x.ended > a && x.ended <= b && x.alarms.some(id => chosen.has(id))),
@@ -84,16 +84,14 @@ const settle = () => new Promise(r => setTimeout(r, 80)), tick = async to => { n
   await tick(from + 13.5 * 60 * MIN); assert.ok(S.summaryWants("a") && !S.summaryWants("b"), "in the evening, only the chosen zones");
 
   // A whole day, for one alarm.
-  for (const bad of [{ at: "25:00" }, { span: "week" }, { mode: { alarm: "x", kind: "seen", value: "sum" } }, { mode: { kind: "seen", value: "x" } }]) assert.throws(() => S.saveSummarySettings(bad), e => e.status === 400);
+  for (const bad of [{ at: "25:00" }, { span: "week" }, { max_email_mb: 99 }]) assert.throws(() => S.saveSummarySettings(bad), e => e.status === 400);
   S.saveSummarySettings({ enabled: false }); await settle();
-  assert.deepStrictEqual(S.summaryTakes("y", "seen"), { now: true, summary: false }, "off: every alarm emails at once");
-  S.saveSummarySettings({ mode: { kind: "seen", value: "sum" } });
-  assert.strictEqual(S.summaryTakes("y", "seen").now, true, "summary only, but there is no summary");
+  assert.strictEqual(S.summaryTakes("y"), false, "off");
   now = from - 30 * MIN;
   S.saveSummarySettings({ enabled: true, targets: ["notify.sam", "bad"], span: "day", at: "07:00", alarms: ["y", "gone"], empty: false }); await settle();
-  assert.deepStrictEqual([S.summaryTakes("y", "seen"), S.summaryTakes("y", "triggered"), S.summaryTakes("n", "seen")], [{ now: false, summary: true }, { now: true, summary: true }, { now: true, summary: false }], "an alarm that is not in it emails at once");
+  assert.deepStrictEqual([S.summaryTakes("y"), S.summaryTakes("n")], [true, false], "only the chosen alarms");
   set = await S.summarySettings();
-  assert.deepStrictEqual([set.missing, set.alarms_known.map(a => [a.triggered.can, a.seen.can, a.seen.any]), set.targets], [[{ name: "kim", alarms: ["Yard"] }], [[true, false, false], [false, true, true]], ["notify.sam"]]);
+  assert.deepStrictEqual([set.modes, set.alarms_known.map(a => a.name), set.targets], [undefined, ["Night", "Yard"], ["notify.sam"]]);
 
   for (let m = -30; m < 0; m += 2) await tick(from + m * MIN);
   assert.strictEqual(sent.length, 0);

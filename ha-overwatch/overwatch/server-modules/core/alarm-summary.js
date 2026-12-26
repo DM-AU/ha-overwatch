@@ -13,7 +13,6 @@ const { smallerPictures } = require("./small-pictures");
 const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 
 const KINDS = ["person", "animal", "vehicle", "door"];      // in zones that no alarm reports: motion alone is too often a tree
-const MODES = ["both", "now", "sum"];   // an email at once and in the summary, only at once, only in the summary
 const TICK_MS = 30000, MIN = 60000, DAY = 1440 * MIN;
 const OFF_MS = 3 * MIN;                 // not running for longer than this is told
 const CAMERA_OFF_MS = 5 * MIN;          // shorter than this is a restart
@@ -25,9 +24,9 @@ const log = text => console.log(`[HA-Overwatch] ${text}`);
 
 const settingsFile = jsonFile("alarm_summary.json"), logFile = jsonFile("summary_log.json");
 /* at: when it is sent. span: "day", or "night" from night_from on. alarms: ids, or null for all, also those added later.
- * zones: ids of zones that are in it although no alarm reports them. empty: send it also when nothing happened.
- * modes: { alarm id: { triggered, seen } }, each one of MODES; none is "both" */
-const settings = { enabled: false, targets: [], at: "07:00", span: "day", night_from: "20:00", alarms: null, zones: [], empty: false, modes: {}, ...(settingsFile.load() || fromOvernight()) };
+ * zones: ids of zones that are in it although no alarm reports them. empty: send it also when nothing happened. */
+const settings = { enabled: false, targets: [], at: "07:00", span: "day", night_from: "20:00", alarms: null, zones: [], empty: false, ...(settingsFile.load() || fromOvernight()) };
+delete settings.modes;   // until 0.05.37.44 it could turn off the emails of an alarm (D-105)
 function fromOvernight() {   // the settings of the overnight summary, from before 0.05.37.35
   const old = jsonFile("night_summary.json").load();
   return old ? { enabled: old.enabled === true && old.targets?.length > 0, targets: old.targets || [], at: old.until || "06:30", span: "night", night_from: old.from || "20:00", zones: old.zones || [], empty: old.empty === true } : {};
@@ -39,13 +38,9 @@ const state = { due: null, to: null, done: [], alive: null, events: [], offline:
 const save = () => logFile.save(state);
 const on = () => settings.enabled && settings.targets.length > 0;
 const covers = id => !settings.alarms || settings.alarms.includes(id);
-const modeOf = (id, kind) => settings.modes[id]?.[kind] || "both";
 
-// Whether an alarm's report ("triggered") or its detections ("seen") are emailed at once, and whether they are in the summary.
-S.summaryTakes = (id, kind) => {
-  const mode = on() && covers(id) ? modeOf(id, kind) : "now";
-  return { now: mode !== "sum", summary: mode !== "now" };
-};
+// Whether what an alarm reports is in the summary too. It never changes who gets the alarm's own emails.
+S.summaryTakes = id => on() && covers(id);
 let inHours = true;   // between night_from and the time it is sent, or always
 S.summaryWants = zoneId => on() && inHours && settings.zones.includes(zoneId);
 S.summaryEvent = e => {
@@ -97,10 +92,10 @@ function noteCameras(now) {
 /* ── What is in it ── */
 // last: when the last summary ended. Reports that it could not have yet, although they ended before that, are in this one.
 function summaryOf(from, to, { test = false, last = null } = {}) {
-  const alarms = S.loadAlarms().filter(a => covers(a.id)), taking = kind => new Set(alarms.filter(a => modeOf(a.id, kind) !== "now").map(a => a.id));
+  const alarms = S.loadAlarms().filter(a => covers(a.id)), taking = new Set(alarms.map(a => a.id));
   const done = new Set(test ? [] : state.done.map(d => d.id)), names = new Map(alarms.map(a => [a.id, a.name || a.id]));
-  const triggered = S.historyAlarms(from, to, taking("triggered"));
-  const seen = [...(last ? S.historyDetections(last - LATE_MS, Math.min(last, from), taking("seen")) : []), ...S.historyDetections(from, to, taking("seen"))].filter(r => !done.has(r.id));
+  const triggered = S.historyAlarms(from, to, taking);
+  const seen = [...(last ? S.historyDetections(last - LATE_MS, Math.min(last, from), taking) : []), ...S.historyDetections(from, to, taking)].filter(r => !done.has(r.id));
   // What the reports have is not told twice.
   const told = [...seen.flatMap(r => r.events), ...triggered.map(a => ({ entity: a.entity, at: a.seen }))];
   const rest = state.events.filter(e => e.at >= from && e.at < to && !told.some(x => x.entity === e.entity && Math.abs(x.at - e.at) < 5000)).map(({ used, ...e }) => ({ ...e, until: e.until || Math.min(to, e.at + MIN) }));
@@ -211,24 +206,12 @@ async function sendWaiting() {
 }
 
 /* ── Settings ── */
-const recipients = (alarm, kind) => {
-  const from = kind === "triggered" ? (alarm.report?.enabled === true ? alarm.report.targets : []) : alarm.detection_reports?.emails;
-  return (Array.isArray(from) ? from : []).filter(t => typeof t === "string");
-};
-/* What the page shows: the settings, links: about links without a sign-in (shared-reports.js), the addresses to choose from, each alarm with both of its choices, and who would get no email about
- * an alarm any more. can: an email at once is set up for it. any: something is set to be reported. */
+// What the page shows: the settings, links: about links without a sign-in (shared-reports.js), and the addresses and alarms to choose from.
 async function summarySettings() {
-  const { public_links, keep_days } = S.incidentSettings(), links = { on: public_links, keep_days, problem: public_links ? await S.sharingProblem() : "" };
-  const { modes, ...rest } = settings, alarms = S.loadAlarms(), known = (await S.messageTargets()).filter(t => t.email).map(({ id, name }) => ({ id, name })), missing = new Map();
-  for (const a of alarms) for (const kind of ["triggered", "seen"]) if (!S.summaryTakes(a.id, kind).now) for (const t of recipients(a, kind)) if (!settings.targets.includes(t)) missing.set(t, new Set([...(missing.get(t) || []), a.name || a.id]));
-  const reported = a => ["armed", "disarmed", "off"].some(k => a.detection_reports?.[k]?.length);
-  return {
-    ...rest, links, targets_known: known,
-    alarms_known: alarms.map(a => ({ id: a.id, name: a.name || a.id, triggered: { mode: modeOf(a.id, "triggered"), can: recipients(a, "triggered").length > 0, any: true }, seen: { mode: modeOf(a.id, "seen"), can: recipients(a, "seen").length > 0, any: reported(a) } })),
-    missing: [...missing].map(([t, names]) => ({ name: S.notifyTargetName(t), alarms: [...names] })),
-  };
+  const { public_links, max_email_mb, link_url } = S.incidentSettings(), links = { on: public_links, max_email_mb, link_url, problem: public_links ? await S.sharingProblem() : "" };
+  const targets_known = (await S.messageTargets()).filter(t => t.email).map(({ id, name }) => ({ id, name }));
+  return { ...settings, links, targets_known, alarms_known: S.loadAlarms().map(a => ({ id: a.id, name: a.name || a.id })) };
 }
-// mode: { alarm: its id, or "" for all, kind: "triggered" or "seen", value: one of MODES }
 function saveSummarySettings(input = {}) {
   const bad = text => { throw Object.assign(new Error(text), { status: 400 }); };
   const next = { ...settings }, clock = /^([01]\d|2[0-3]):[0-5]\d$/, ids = (list, known) => { const all = new Set(known.map(x => x.id)); return [...new Set((Array.isArray(list) ? list : []).map(String).filter(id => all.has(id)))]; };
@@ -239,13 +222,8 @@ function saveSummarySettings(input = {}) {
   if (input.alarms !== undefined) next.alarms = input.alarms === null ? null : ids(input.alarms, S.loadAlarms());
   if (input.zones !== undefined) next.zones = ids(input.zones, S.loadZones());
   for (const key of ["empty", "enabled"]) if (input[key] !== undefined) next[key] = input[key] === true;
-  if (input.mode !== undefined) {
-    const { alarm = "", kind, value } = input.mode || {}, some = S.loadAlarms().filter(a => !alarm || a.id === alarm);
-    if (!some.length || !["triggered", "seen"].includes(kind) || !MODES.includes(value)) bad("That choice is not known");
-    next.modes = { ...next.modes };
-    for (const a of some) next.modes[a.id] = { ...next.modes[a.id], [kind]: value };
-  }
-  if (input.public_links !== undefined) S.saveIncidentSettings({ public_links: input.public_links });   // for all reports, not only this one
+  const { public_links, max_email_mb, link_url } = input;   // for all reports, not only this one
+  if ([public_links, max_email_mb, link_url].some(v => v !== undefined)) try { S.saveIncidentSettings({ public_links, max_email_mb, link_url }); } catch (e) { bad(e.message); }
   if (next.at !== settings.at) state.due = null;   // the next one is at the new time
   Object.assign(settings, next);
   settingsFile.save(settings);
