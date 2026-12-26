@@ -7,6 +7,7 @@ const { createAlarmRules } = require("./alarm-rules");
 const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
+const { startAlarmAuto } = require("./alarm-auto-run");
 const { createZoneTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
 const { createDoorLog, doorEntities } = require("./door-log");
@@ -172,10 +173,12 @@ function startHAListener() {
       const { entity_id, new_state, old_state } = msg.event.data || {};
       if (!entity_id || !new_state) return;
       const source = entity_id.startsWith("switch.overwatch_") ? who.sourceOf(new_state.context) : null;
+      byHand = byPerson(new_state.context);
       noteZoneSwitch(entity_id, new_state.state, source);
       logDoor(entity_id, old_state ? old_state.state : null, new_state);
       // Before the new state is stored, so a door that pauses an alarm does not set it off first.
       alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
+      alarmAuto.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       // Keep full state cache up to date
       const previous = S.serverHaStates[entity_id]?.state;
       S.serverHaStates[entity_id] = new_state;
@@ -191,6 +194,8 @@ function startHAListener() {
       // Cascade switch state changes server-side so /ow/states stays consistent
       // without relying on any browser being connected
       who.during(source, () => cascadeSwitchState(entity_id, new_state.state || "", old_state ? old_state.state : null, byPerson(new_state.context)));
+      byHand = false;
+      if (alarmAuto.ruledBy(entity_id)) alarmAuto.evaluate();
     }
 
     // Log a heartbeat every 50 events so we can confirm events are flowing
@@ -221,12 +226,14 @@ function startHAListener() {
     const s = String(S.serverHaStates[entityId]?.state || '').toLowerCase();
     return s === 'on' || s === 'off' ? s : null;
   };
+  let byHand = false;   // while a change that a person made in Home Assistant or on a dashboard is being dealt with
   const heldFile = jsonFile("alarm_held.json");
   const alarmRules = createAlarmRules({
     listAlarms,
     loadHeld: () => { const saved = heldFile.load(); return Array.isArray(saved) ? saved : []; },
     saveHeld: heldFile.save,
     getState: switchState,
+    onHand: zones => alarmAuto.onHand(zones),
     onCommand: (alarm, on, person) => {
       alarmTimers.onCommand(alarm.id);
       // Arming or disarming an alarm is newer than a zone's own timer (#83).
@@ -273,6 +280,9 @@ function startHAListener() {
   S.zoneTimers = zoneTimers;
   setInterval(() => who.during({ by: "by the zone's timer", sure: true }, zoneTimers.tick), TICK_MS);
 
+  // Alarms that change by themselves, and Guests (alarm-auto.js, D-111).
+  const alarmAuto = startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who: { during: (...args) => who.during(...args) } });
+
   // Pause when someone goes out (alarm-pause.js, D-047).
   const alarmPause = createAlarmPause({
     listAlarms: () => S.loadAlarms().map(a => ({ id: a.id, pause: a.pause, on: switchState(S.alarmSwitchEntityIds(a)[0]) === 'on' })),
@@ -285,6 +295,7 @@ function startHAListener() {
     movementIn: S.movementSensorsIn,
     notPaused: (id, door) => console.log(`[HA-Overwatch] ${door} opened: alarm ${id} does not pause, no chosen movement sensor saw anyone in the last minute`),
     pauseFor: (id, minutes, door) => {
+      if (alarmAuto.ownsDoor(id, door)) return;
       const name = S.serverHaStates[door]?.attributes?.friendly_name || door;
       console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} pauses for ${minutes} min`);
       who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`));
@@ -292,13 +303,14 @@ function startHAListener() {
   });
 
   // A timer button pressed in Home Assistant (the integration's services).
-  function onTimerCommand({ alarm_id, action, minutes, by, at, level }, person) {
+  function onTimerCommand({ alarm_id, action, minutes, by, at, level, on, until }, person) {
+    if (action === "guests") { S.setGuests(on === true, until, by).catch(e => console.warn(`[HA-Overwatch] Guests not changed: ${e.message}`)); return; }
     const alarm = S.loadAlarms().find(a => (S.nameSlug(a.name) || a.id) === alarm_id);
     try {
       if (!alarm) throw new Error("no such alarm");
       if (action === "add") alarmTimers.add(alarm.id, minutes, by);
       else if (action === "stop") alarmTimers.stop(alarm.id);
-      else if (action === "stay") alarmTimers.stay(alarm.id);
+      else if (action === "stay") { alarmTimers.stay(alarm.id); if (person) alarmAuto.onHand(listAlarms().find(a => a.id === alarm.id).zones); }
       else if (action === "level") { if (!alarmRules.setLevel(S.alarmSwitchEntityIds(alarm)[0], level, person)) throw new Error("Home Assistant has not reported all its zones yet"); }
       else if (action === "acknowledge") S.alarmTriggers.dismiss(alarm.id, at);
     } catch (e) { console.warn(`[HA-Overwatch] Timer command for ${alarm_id} refused: ${e.message}`); }
@@ -348,6 +360,7 @@ function startHAListener() {
     const on = state === 'on';
     if (isZone) {
       who.noteZone(entityId, on, source);
+      if (byHand) alarmAuto.onHand([entityId]);
       S.noteZoneFlip(entityId, on);
     } else S.noteAlarmFlip(entityId, on, source || who.followed(listAlarms().find(a => a.entity === entityId)?.zones || [], on));
     S.scheduleAlarmTriggerCheck();   // disarming stops an alarm's sirens, so do not wait for the next poll

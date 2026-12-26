@@ -22,7 +22,7 @@ async function openReports() {
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-label', 'Reports');
   page.innerHTML = `<div class="links-head"><div><h2 tabindex="-1">Reports</h2><p>These settings are for the whole home. What each alarm reports, and to whom, is in the alarm itself.</p></div><button class="inbox-btn" data-reports="close">Close</button></div>
-    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsAlarms"></div><div id="reportsLinks"></div>
+    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsAlarms"></div><div id="reportsAuto"></div><div id="reportsLinks"></div>
       <section>${dailyReportHtml()}</section>
       <section><h3>Joining detections</h3><p>Someone who walks from zone to zone gives one report instead of several. Overwatch reads from the floor plan which zones are next to each other.</p><button class="inbox-btn" data-reports="zones">Check the zones</button></section></div></div>
     <p role="status" class="links-said" id="reportsSaid"></p>`;
@@ -35,6 +35,7 @@ async function openReports() {
   _reports = null;
   _reportsSaid = '';
   bindDailyReport(page);
+  _reportsAuto();
   try { _reports = await _reportsAsk(); _reportsDraw(); }
   catch (e) { const box = document.getElementById('reportsSummary'); if (box) box.innerHTML = `<section><p>The Alarm Summary could not be loaded: ${escapeHtml(e.message)}</p></section>`; }
 }
@@ -103,6 +104,20 @@ function _reportsAlarmsHtml() {
     ${s.alarms_known.map(a => `<div class="reports-row"><b>${escapeHtml(a.name)}</b><div><small>When triggered</small>${choice(a, 'triggered', 'When triggered')}</div><div><small>Other detections</small>${choice(a, 'seen', 'Other detections')}</div></div>`).join('') || '<p>There are no alarms yet.</p>'}</section>`;
 }
 
+// What the automatic rules of the alarms did, or would have done (D-111).
+const _AUTO_LEVELS = { armed: ['Armed', 'red'], partial: ['Partial', 'orange'], zones_on: ['Disarmed, zones on', 'green'], zones_off: ['Disarmed, zones off', 'green'], mixed: ['Disarmed, some zones on', 'green'] };
+async function _reportsAuto(all = false) {
+  let data;
+  try { const r = await fetch(apiPath('ow/alarm-auto'), { cache: 'no-store' }); if (!r.ok) return; data = await r.json(); } catch { return; }
+  const host = document.getElementById('reportsAuto');
+  if (!host || !(data.alarms.length || data.log.length)) return;
+  const shown = all ? data.log : data.log.slice(0, 20), pill = level => `<b class="auto-${_AUTO_LEVELS[level][1]}">${_AUTO_LEVELS[level][0]}</b>`;
+  host.innerHTML = `<section><h3>Automatic levels</h3><p>What the rules of each alarm did, or would have done where they are set to Only report. You set them in the alarm itself.</p>
+    ${shown.map(e => `<div class="reports-auto"><time>${escapeHtml(new Date(e.at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</time>
+      <div><span><b>${escapeHtml(e.name)}</b> ${e.did ? 'changed to' : 'would be'}</span> ${pill(e.level)}<small>Because ${escapeHtml(e.why)}. ${e.was === e.level ? 'It was that already' : `It was ${_AUTO_LEVELS[e.was][0]}`}.</small></div></div>`).join('') || '<p>Nothing yet.</p>'}
+    ${shown.length < data.log.length ? `<button class="inbox-btn" data-reports="auto">Show all ${data.log.length}</button>` : ''}</section>`;
+}
+
 function _reportsLinksHtml() {
   const { on, problem, keep_days: days } = _reports.links;
   return `<section><h3>Reports that are too big to email</h3>
@@ -130,6 +145,7 @@ function _reportsClick(e) {
   const action = e.target.closest('[data-reports]')?.dataset.reports;
   if (action === 'close') _reportsClose();
   else if (action === 'zones') openZoneLinks();
+  else if (action === 'auto') _reportsAuto(true);
   else if (action === 'test') _reportsTest();
   else if (action === 'quiet') _reportsSave({ mode: { kind: 'seen', value: 'sum' } });
 }

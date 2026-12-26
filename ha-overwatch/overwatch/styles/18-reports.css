@@ -15,3 +15,12 @@
   .reports-row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0; }
   .reports-row div small { display: block; margin-bottom: 4px; }
 }
+
+/* What the automatic rules did (D-111). The colours are those in docs/DEFINITIONS.md. */
+.reports-auto { display: flex; gap: 14px; padding: 10px 0; border-top: 1px solid #2a2c2f; }
+.reports-auto time { flex: 0 0 118px; color: #a9adb2; font-size: var(--text-small); }
+.reports-auto small { display: block; margin-top: 4px; color: #c4c8cc; font-size: var(--text-small); }
+.reports-auto [class^="auto-"] { display: inline-block; padding: 2px 9px; border-radius: 8px; color: #fff; font-size: var(--text-small); }
+.auto-red { background: #c62828; }
+.auto-orange { background: #b45309; }
+.auto-green { background: #2e7d32; }

@@ -77,6 +77,7 @@ function zoneToYaml(z) {
   out += `name: "${(z.name || "").replace(/"/g, '\\"')}"\n`;
   out += `color: "${z.colorHex || "#0096ff"}"\n`;
   out += `enabled: ${z.enabled !== false}\n`;
+  if (z.outside) out += `outside: true\n`;
   out += `hidden: ${z.hidden === true}\n`;
   if (z.floor_id)    out += `floor_id: ${z.floor_id}\n`;
   if (z.ha_area_id)  out += `ha_area_id: ${z.ha_area_id}\n`;
@@ -143,6 +144,7 @@ function parseZoneYaml(text) {
       else if (key === "name")              z.name            = val;
       else if (key === "enabled")           z.enabled         = val !== "false";
       else if (key === "hidden")            z.hidden          = val === "true";
+      else if (key === "outside")           z.outside         = val === "true";
       else if (key === "floor_id")          z.floor_id        = val;
       else if (key === "ha_area_id")        z.ha_area_id      = val;
       else if (key === "map_light")         z.map_light       = val;

@@ -188,3 +188,6 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm with a light under "Disarmed, zone on" and another under "Zone off", with Person set to Actions in both: with the alarm Disarmed, a person turns on the first when the zone is on and the second when it is off, and each goes out as set. Restarting the add-on turns neither off
 - [ ] Zone pop-up: On and Off change the zone, "If a person walks in now" says what each alarm would do and changes with the zone and the alarms, and Arm or Disarm beside an alarm works. A siren there says Silent or Sounding, and its button Sound or Silence
 - [ ] No screen, phone notification or report says that a zone is Armed or Disarmed, or that an alarm "goes off"
+- [ ] Automatic level, Only report: the Reports page lists what would have been done at sunset, on leaving and on coming home, and the alarm did not change
+- [ ] Automatic level, On, for an alarm outside: Armed at night; going out through a chosen door turns it to Disarmed with zones off, and it is Armed again after the set time without movement; a change by hand stays until sunrise
+- [ ] Guests: on from the overlay, the alarm card and Home Assistant shows the same end everywhere; an alarm that may not be armed then stays Disarmed when everyone leaves

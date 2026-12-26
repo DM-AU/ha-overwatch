@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.44] - 2026-12-26
+### Added
+- An alarm can change its own level (D-111). Under "Automatic level" in the alarm editor you choose a level for four situations: everyone is out, someone is in the area, someone is home at night, and someone is home by day. It is Off for every alarm until you change it, and "Only report" lists what it would have done, and why, on the Reports page without changing anything.
+- Someone is in the area when a door you chose opens just after movement inside, or when they just came home. Movement in the area alone never lowers the level. It goes back up after 15 minutes without movement there, or the time you set.
+- A change you make by hand holds until everyone leaves, someone arrives, or night starts or ends. The status overlay says so, and says why an alarm is at its level.
+- Guests: one switch for the whole home, for 3 hours, until 11 pm tonight or tomorrow, until a time you choose, or until you turn it off. While it is on, the rules go no higher than Disarmed with zones on, except for alarms you allow to be armed. It is in the status overlay and on the Home Assistant card once an alarm has automatic rules, and in Home Assistant as the switch "Guests" with the action `ha_overwatch.guests_until`. Restart Home Assistant once after this update to get them.
+- Zone Editor: "Outside", a tick for a garden, driveway or other zone outside. An alarm with only such zones starts with the levels for outside. One that also has zones inside starts with the levels for inside.
+
 ## [0.05.37.43] - 2026-12-26
 ### Changed
 - Settings, Zones: "Zone Colours" is now "Detection colours", with "Detection, zone on" and "Detection, zone off", because these are the colours of what is detected, not of the zones themselves. Your colours are kept.

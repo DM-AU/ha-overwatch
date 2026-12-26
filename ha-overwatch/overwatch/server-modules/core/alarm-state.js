@@ -72,6 +72,8 @@ function buildAlarmEffectiveState() {
         })),
       };
     }),
+    // used: false while no alarm has automatic rules, so Guests changes nothing yet.
+    guests: { ...(S.alarmAuto?.guests() || { on: false, until: null }), used: !!S.alarmAuto?.status().length },
     generated_at: new Date().toISOString(),
   };
 }

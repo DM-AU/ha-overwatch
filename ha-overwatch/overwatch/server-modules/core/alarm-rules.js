@@ -12,6 +12,7 @@ const LEVELS = ["armed", "partial", "zones_on", "zones_off"]; // the last two ar
 /* deps: listAlarms() -> [{ id, entity, zones: [zone switch entity], zonesArm }], zonesArm false: only arming it turns it on
  *       getState(entity) -> "on" | "off" | null (null: HA has not reported it)
  *       write(entities, on), onCommand(alarm, on, person) when someone arms or disarms an alarm, now(), setTimer(fn, ms), clearTimer(handle)
+ *       onHand([zone switch]) when a person arms or disarms an alarm, or chooses its level: the zones it was about
  *       loadHeld() -> [alarm id], saveHeld([alarm id]): alarms kept Disarmed with their zones on (D-106) */
 function createAlarmRules(deps) {
   const now = deps.now || Date.now;
@@ -33,8 +34,8 @@ function createAlarmRules(deps) {
     if (held.size !== before && deps.saveHeld) deps.saveHeld([...held]);
   }
   // These zones are turned on to arm something, so the alarms that have only these may follow them again.
-  function release(zones) {
-    if (held.size) hold(deps.listAlarms().filter(a => held.has(a.id) && a.zones.every(z => zones.includes(z))).map(a => a.id), false);
+  function release(zones, except = []) {
+    if (held.size) hold(deps.listAlarms().filter(a => held.has(a.id) && !except.includes(a.id) && a.zones.every(z => zones.includes(z))).map(a => a.id), false);
   }
 
   function takeOwn(map, entity, on) {
@@ -50,6 +51,7 @@ function createAlarmRules(deps) {
     if (!alarm) return false;
     lastCommand.set(entity, { on, at: now() });
     if (deps.onCommand) deps.onCommand(alarm, on, person);
+    if (person && deps.onHand) deps.onHand(alarm.zones);
     if (on) release(alarm.zones);
     if (alarm.zones.length) deps.write(alarm.zones, on);
     scheduleEvaluate();
@@ -113,25 +115,29 @@ function createAlarmRules(deps) {
 
   // Someone chose one of the LEVELS for an alarm (D-106). Moving between the two Disarmed ones leaves its timer running.
   // Returns false, changing nothing, while HA has not reported the alarm and all its zones.
-  function setLevel(entity, level, person) {
+  // keep: ids of other alarms that stay as they are, with their zones (the automatic rules, D-111).
+  function setLevel(entity, level, person, keep = []) {
     const alarm = deps.listAlarms().find(a => a.entity === entity);
     const states = alarm ? alarm.zones.map(deps.getState) : [];
     if (!LEVELS.includes(level) || !states.length || states.includes(null) || deps.getState(entity) === null) return false;
     const wasOn = deps.getState(entity) === "on", on = level === "armed" || level === "partial";
+    const kept = keep.length ? new Set(deps.listAlarms().filter(a => keep.includes(a.id)).flatMap(a => a.zones)) : new Set();
+    const zones = alarm.zones.filter(z => !kept.has(z));
     if ((on || wasOn) && deps.onCommand) deps.onCommand(alarm, on, person);
-    if (on) release(alarm.zones);
+    if (person && deps.onHand) deps.onHand(alarm.zones);
+    if (on) release(alarm.zones, keep);
     if (level === "zones_on") {
-      const others = deps.listAlarms().filter(a => a.id !== alarm.id && a.zones.some(z => alarm.zones.includes(z)));
+      const others = deps.listAlarms().filter(a => a.id !== alarm.id && !keep.includes(a.id) && a.zones.some(z => alarm.zones.includes(z)));
       // Disarming an alarm also disarms those that have only its zones, as it does when the zones are turned off.
       const inside = wasOn ? others.filter(a => deps.getState(a.entity) === "on" && a.zones.every(z => alarm.zones.includes(z))) : [];
       inside.forEach(a => writeAlarm(a, false));
       // Its zones must not arm the other Disarmed alarms that have them.
       hold([alarm, ...others.filter(a => deps.getState(a.entity) === "off" || inside.includes(a))].map(a => a.id), true);
-      alarm.zones.forEach(z => ownCommands.set(z, { on: true, until: now() + OWN_WRITE_MS }));
+      zones.forEach(z => ownCommands.set(z, { on: true, until: now() + OWN_WRITE_MS }));
     }
     // The alarm first: turning zones off or on must not look like a change to an Armed alarm.
     if (wasOn !== on) writeAlarm(alarm, on);
-    if (level !== "partial" || !states.includes("on")) deps.write(alarm.zones, level !== "zones_off");
+    if (zones.length && (level !== "partial" || !states.includes("on"))) deps.write(zones, level !== "zones_off");
     scheduleEvaluate();
     return true;
   }

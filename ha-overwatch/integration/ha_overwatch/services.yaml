@@ -68,3 +68,31 @@ acknowledge_trigger:
     entity:
       integration: ha_overwatch
       domain: alarm_control_panel
+guests_until:
+  name: Turn on Guests until
+  description: >-
+    Turn on the Guests switch with a time at which it ends. While it is on,
+    alarms with automatic rules go no higher than Disarmed with their zones on,
+    except those that may still be armed.
+  target:
+    entity:
+      integration: ha_overwatch
+      domain: switch
+  fields:
+    until:
+      name: Until
+      description: >-
+        3h, tonight (11 pm), tomorrow (11 pm), or a date and time such as
+        2026-12-31T18:00.
+      required: true
+      example: tonight
+      selector:
+        select:
+          custom_value: true
+          options:
+            - label: For 3 hours
+              value: 3h
+            - label: Until 11 pm tonight
+              value: tonight
+            - label: Until 11 pm tomorrow
+              value: tomorrow

@@ -232,3 +232,15 @@
 .ow-pin button:disabled { opacity: 0.45; cursor: default; }
 #statusTimer.pending { color: #ffb340; font-weight: 700; }
 #statusTimer { margin-left: 8px; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+
+/* Guests, and what the automatic rules say (features/alarms/ow-guests.js) */
+.ow-guests { margin-top: 12px; padding: 12px 14px; border: 1px solid #2a2c2f; border-radius: 12px; background: #141617; }
+.ow-guests-head { display: flex; align-items: center; gap: 12px; }
+.ow-guests-head > div { flex: 1; min-width: 0; font-size: var(--text-main); }
+.ow-guests-head small { display: block; color: #a9adb2; font-size: var(--text-small); }
+.ow-guests .ow-alarm-steps { margin-top: 10px; }
+.ow-guests .ow-alarm-steps button { flex: 1 1 auto; padding: 0 10px; }
+.ow-guests-until { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; font-size: var(--text-small); color: #c4c8cc; }
+.ow-guests-until input { display: block; min-height: 44px; margin-top: 4px; padding: 0 10px; border: 1px solid #50545a; border-radius: 8px; background: #26292c; color: #fff; font: inherit; color-scheme: dark; }
+.ow-guests-until button { min-height: 44px; padding: 0 18px; border: 1px solid #50545a; border-radius: 8px; background: #26292c; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.ow-alarm-auto { padding: 0 14px 10px; color: #c4c8cc; font-size: var(--text-small); }

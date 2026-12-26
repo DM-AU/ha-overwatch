@@ -43,6 +43,9 @@ const OW_AlarmPauseEditor = (() => {
     return all.sort((a, b) => chosen.includes(b) - chosen.includes(a) || nameOf(states, a).localeCompare(nameOf(states, b), undefined, { numeric: true }));
   }
 
+  const sensors = (states, test, chosen) => candidates(states, test, chosen).map(id => ({ id, name: nameOf(states, id) }));
+
+  // Also for the "Automatic level" section (ow-alarm-auto-editor.js).
   const pickList = (key, title, rows, chosen, empty) => `
     <fieldset class="owa-pick">
       <legend>${title}</legend>
@@ -54,13 +57,12 @@ const OW_AlarmPauseEditor = (() => {
 
   function html(draft, alarms, states) {
     const p = draft.pause || {};
-    const sensors = (test, chosen) => candidates(states, test, chosen).map(id => ({ id, name: nameOf(states, id) }));
     const doors = p.doors || [], motion = p.motion || [], notWhile = p.not_while || [];
     return `
       <p class="owa-muted">When one of these doors opens within a minute of movement inside, the alarm is disarmed for this long, then arms again. Someone coming from outside does not pause it, and neither does a door that opens while the alarm is triggered.</p>
       <label class="owa-field"><span>Minutes, 0 is off</span><input id="owaPauseMinutes" class="owa-input" type="number" min="0" max="1440" placeholder="0" value="${Number(p.minutes) || ""}"></label>
-      ${pickList("doors", "Doors people go out by", sensors(isDoor, doors), doors, "No door sensors found in Home Assistant.")}
-      ${pickList("motion", "Movement sensors inside, near those doors", sensors(isMovement, motion), motion, "No movement sensors found in Home Assistant.")}
+      ${pickList("doors", "Doors people go out by", sensors(states, isDoor, doors), doors, "No door sensors found in Home Assistant.")}
+      ${pickList("motion", "Movement sensors inside, near those doors", sensors(states, isMovement, motion), motion, "No movement sensors found in Home Assistant.")}
       <div data-pause-problems>${problemsHtml(draft, states)}</div>
       ${pickList("not_while", "Don't pause while one of these alarms is Armed", alarms.filter(a => a.id !== draft.id).map(a => ({ id: a.id, name: a.name || a.id })), notWhile, "No other alarms.")}`;
   }
@@ -72,6 +74,9 @@ const OW_AlarmPauseEditor = (() => {
       box.onchange = () => { pause()[box.dataset.pause] = [...root.querySelectorAll(`[data-pause="${box.dataset.pause}"]:checked`)].map(x => x.value); };
     });
     root.addEventListener("change", () => { root.querySelector("[data-pause-problems]").innerHTML = problemsHtml(draft, states); });
+    wireFilters(root);
+  }
+  function wireFilters(root) {
     root.querySelectorAll("[data-pause-filter]").forEach(input => {
       input.oninput = () => {
         const q = input.value.trim().toLowerCase();
@@ -89,6 +94,6 @@ const OW_AlarmPauseEditor = (() => {
     return `${p.minutes} min: ${doors.slice(0, 2).join(", ")}${doors.length > 2 ? ` and ${doors.length - 2} more` : ""}`;
   }
 
-  return { html, wire, summary, isMovement, isDoor, problems };
+  return { html, wire, summary, isMovement, isDoor, problems, sensors, pickList, wireFilters };
 })();
 if (typeof module !== "undefined") module.exports = OW_AlarmPauseEditor;

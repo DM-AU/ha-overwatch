@@ -469,6 +469,7 @@ document.head.appendChild(s);
       ].filter(Boolean);
       return parts.join(', ') || 'None';
     },
+    auto: () => OW_AlarmAutoEditor.summary(draft),
     pause: () => OW_AlarmPauseEditor.summary(draft, haStates()),
     report: () => OW_AlarmReportEditor.summary(draft),
     pin: () => draft.ask_pin ? 'Asked for when disarming on a dashboard' : 'Not asked for',
@@ -546,6 +547,7 @@ document.head.appendChild(s);
         ${sectionHtml('filters', 'What it reacts to', OW_AlarmReactEditor.html())}
         ${sectionHtml('detections', 'Reports when not triggered', OW_AlarmReactEditor.reportsHtml())}
         ${sectionHtml('timing', 'Delays', timingHtml())}
+        ${sectionHtml('auto', 'Automatic level', OW_AlarmAutoEditor.html())}
         ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
         ${sectionHtml('pin', 'PIN', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
           <p class="owa-muted">Also for turning off its zones while the alarm is Armed, and for "disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
@@ -568,6 +570,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaAskPin').onchange = e => { draft.ask_pin = e.target.checked; };
     panel.querySelector('#owaZonesArm').onchange = e => { draft.zones_arm = e.target.checked; };
     wireTiming();
+    OW_AlarmAutoEditor.wire(panel.querySelector('[data-part=auto]'), draft, () => resolveAlarmZones(draft), haStates());
     OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft, haStates());
     OW_AlarmAlertEditor.wire(panel.querySelector('[data-part=alert]'), draft, () => resolveAlarmZones(draft).map(z => z.id));
     OW_AlarmReportEditor.wire(panel.querySelector('[data-part=report]'), draft);

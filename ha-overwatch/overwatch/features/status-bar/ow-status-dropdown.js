@@ -258,7 +258,7 @@ function renderStatusDropdown() {
 
   body.innerHTML = `
     <div class="status-dd-zones">
-      <section class="ow-dd-alarms"><h2>Alarms</h2><div id="statusDdAlarms"></div></section>
+      <section class="ow-dd-alarms"><h2>Alarms</h2><div id="statusDdAlarms"></div><div id="statusDdGuests"></div></section>
       <section class="ow-dd-areas"><h2>Areas</h2>
       <div class="status-dd-master">
         <div id="masterStateDot" class="zone-list-dot${masterMon.state === 'triggered' ? ' flashing' : ''}" style="background:${masterMon.colour};width:8px;height:8px;border-radius:50%;flex-shrink:0;opacity:${masterMon.state === 'disarmed' ? 0.85 : 1};"></div>
