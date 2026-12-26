@@ -83,7 +83,7 @@
 
   const STYLE = `
     /* Fixed colours, dark enough for the white text in every theme. */
-    .on { --tone: #c62828; } .alert { --tone: #d50000; } .part, .pend { --tone: #b45309; } .off { --tone: #2e7d32; } .fault { --tone: #5f6368; }
+    .on { --tone: #c62828; } .alert { --tone: #d50000; } .part, .pend { --tone: #b45309; } .off { --tone: #2e7d32; } .fault { --tone: #b45309; }
     ha-card { padding: 8px 0; }
     .title { padding: 2px 14px 8px; font-size: 18px; line-height: 1.2; color: var(--ha-card-header-color, var(--primary-text-color)); }
     .alarm { margin: 0 8px; border: 2px solid var(--tone); border-radius: 12px; overflow: hidden; container-type: inline-size; }
@@ -115,7 +115,7 @@
     .levels [aria-pressed="true"] { background: #2e7d32; border-color: var(--primary-text-color); color: #fff; }
     .levels .arm[aria-pressed="true"] { background: #c62828; }
     .levels span { display: block; width: fit-content; margin: 3px auto 0; padding: 1px 8px; border-radius: 9px; font-size: 12px; font-weight: 600; white-space: nowrap; color: #fff; }
-    .zon { background: #1f6fb5; } .zoff { background: #555a60; }
+    .zon { background: #1f6fb5; } .zoff { background: #555a60; } .zfault { background: #b45309; } .zfault:disabled { opacity: 1; }
     .ask { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 2px solid #b45309; border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
     .ask b { font-size: 16px; }
     .ask .yes { background: #c62828; border-color: #ff6b61; color: #fff; }
@@ -248,7 +248,7 @@
 
     _zoneRow(id, z) {
       const known = z.state === "on" || z.state === "off";
-      return `<div class="zone"><span>${esc(z.name)}</span><button type="button" class="${z.on ? "zon" : "zoff"}" data-id="${esc(id)}" data-act="zone" data-min="" data-zone="${esc(z.entity_id)}"
+      return `<div class="zone"><span>${esc(z.name)}</span><button type="button" class="${z.on ? "zon" : known ? "zoff" : "zfault"}" data-id="${esc(id)}" data-act="zone" data-min="" data-zone="${esc(z.entity_id)}"
         aria-label="${esc(z.name)} is ${z.on ? "on, turn it off" : "off, turn it on"}" ${known ? "" : "disabled"}>${z.on ? "On" : known ? "Off" : "Fault"}</button></div>`;
     }
 

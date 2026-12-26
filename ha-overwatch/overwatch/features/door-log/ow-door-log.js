@@ -34,7 +34,7 @@ function doorLogShown(shown) {
   if (!shown && _doorLogTimer) { clearInterval(_doorLogTimer); _doorLogTimer = null; }
 }
 
-const _DOOR_LOG_COLOUR = { opened: '#ff9f0a', unlocked: '#ff9f0a', open: '#ff9f0a', closed: '#32d74b', locked: '#32d74b', jammed: '#ff3b30', offline: '#ff3b30' };
+const _DOOR_LOG_COLOUR = { opened: '#ff9f0a', unlocked: '#32d74b', open: '#ff9f0a', closed: '#32d74b', locked: '#ff6b61', jammed: '#ff9f0a', offline: '#ff9f0a' };
 
 function _doorLogWhen(iso) {
   const d = new Date(iso), today = new Date();

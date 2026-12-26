@@ -52,6 +52,18 @@ for (const s of states) {
 }
 const card = read(root, "ha-overwatch", "integration", "ha_overwatch", "www", "overwatch-alarm-card.js"), css = read(app, "styles", "09-layout.css");
 for (const s of ["Armed", "Partial", "Disarmed", "Triggered"]) { has(card, at("Alarms", s, WHITE), "the Home Assistant card"); has(css, `.status-dot.ow-${s.toLowerCase()} { background: ${at("Alarms", s, DOT)}`, "the status bar"); }
+// Fault is orange wherever it is shown, and the floor picker's "on" is blue.
+has(card, `.fault { --tone: ${at("Alarms", "Fault", WHITE)}`, "Fault on the Home Assistant card"); has(card, `.zfault { background: ${at("Zones", "Fault", WHITE)}`, "a zone in Fault on the card");
+has(read(app, "styles", "14-zone-devices.css"), `.zdev-dot.unavailable { background: ${at("Zones", "Fault", DOT)}`, "the device list"); has(read(app, "styles", "15-camera-merges.css"), `.merge-offline { color: ${at("Zones", "Fault", DARK)}`, "merged cameras");
+has(read(app, "features", "door-log", "ow-door-log.js"), `offline: '${at("Zones", "Fault", DARK)}'`, "the door log"); has(read(app, "modules", "ow-pins.js"), `? '${at("Zones", "Fault", DOT)}' : '#888'`, "a door on the floor plan");
+has(read(app, "core", "ow-app-init.js"), `hasFault ? "${at("Zones", "Fault", DOT)}" : allDisabled ? "#555" : "${at("Zones", "On", DOT)}"`, "the floor picker");
+// Locks: red when locked, green when unlocked.
+const LOCKS = tables.Locks.rows, pinsJs = read(app, "modules", "ow-door-pins.js"), logJs = read(app, "features", "door-log", "ow-door-log.js");
+for (const l of Object.keys(LOCKS)) { has(pinsJs, `${l}: '${at("Locks", l, DOT)}'`, `${l} on the floor plan`); has(logJs, `${l.toLowerCase()}: '${at("Locks", l, DARK)}'`, `${l} in the door log`); }
+for (const l of ["Locked", "Unlocked"]) has(read(app, "features", "zones", "ow-zone-popup.js"), `${l}: '${at("Locks", l, DARK)}'`, `${l} in the zone pop-up`);
+const lockView = new Function("haStates", "isEntityFaulted", `${/const LOCK_COLOURS[\s\S]*?\n}\n/.exec(pinsJs)[0]}return lockView;`)({ "lock.a": { state: "locked" }, "lock.b": { state: "unlocked" }, "lock.c": { state: "unavailable" }, "lock.d": { state: "jammed" }, "lock.e": { state: "locking" },
+  "binary_sensor.l": { state: "off", attributes: { device_class: "lock" } }, "binary_sensor.d": { state: "off", attributes: { device_class: "door" } }, "lock.u": { state: "unknown" } }, id => id === "lock.c" || id === "lock.gone");
+for (const [id, text] of [["lock.a", "Locked"], ["lock.b", "Unlocked"], ["lock.c", "Fault"], ["lock.gone", "Fault"], ["lock.u", "Unknown"], ["lock.d", "Jammed"], ["lock.e", "Unlocked"], ["binary_sensor.l", "Locked"], ["binary_sensor.d", undefined], [undefined, undefined]]) assert.strictEqual(lockView(id)?.text, text, `lock ${id}`);
 const popup = read(app, "features", "zones", "ow-zone-popup.js"), buttons = read(app, "styles", "07-zone-controls.css");
 for (const z of ["On", "Off", "Detecting", "Fault"]) has(popup, `${z}: '${at("Zones", z, DARK)}'`, "the zone pop-up");
 for (const z of ["On", "Off"]) has(buttons, at("Zones", z, WHITE), "the zone pop-up's buttons");
