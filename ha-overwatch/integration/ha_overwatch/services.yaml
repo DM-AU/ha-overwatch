@@ -20,6 +20,31 @@ add_alarm_time:
           max: 1440
           unit_of_measurement: min
           mode: box
+set_alarm_level:
+  name: Set alarm level
+  description: >-
+    Arm an alarm, or disarm it and choose whether its zones stay on. Moving
+    between the two Disarmed levels leaves a running timer as it is.
+  target:
+    entity:
+      integration: ha_overwatch
+      domain: alarm_control_panel
+  fields:
+    level:
+      name: Level
+      description: What the alarm and its zones should be.
+      required: true
+      selector:
+        select:
+          options:
+            - label: Armed, all zones on
+              value: armed
+            - label: Armed, zones that are off stay off (Partial)
+              value: partial
+            - label: Disarmed, all zones on
+              value: zones_on
+            - label: Disarmed, all zones off
+              value: zones_off
 stop_alarm_timer:
   name: Stop alarm timer
   description: End the timer and put the alarm back as it was before.

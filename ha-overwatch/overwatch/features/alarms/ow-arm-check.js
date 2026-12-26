@@ -13,14 +13,52 @@ async function armCheckProblems(alarm) {
   return (await r.json()).problems || [];
 }
 
-// Arms the alarm, asking first when something is open or offline. Resolves to whether it was armed.
+// Arms the alarm, asking first when only some of its zones are off (D-106) and when something is open or offline.
+// Resolves to whether it was armed.
 async function armAlarmChecked(alarm) {
   let problems = [];
+  const eff = window.OW_Alarms.getAlarmEffectiveState(alarm);
+  const off = zones.filter(z => eff.selectedZoneIds.includes(z.id) && !zoneIsArmed(z));
+  const level = eff.state === "disarmed" && off.length && off.length < eff.selectedZoneIds.length ? await askZonesOff(alarm, off) : "armed";
+  if (!level) return false;
   // Not being able to ask must not keep someone from arming.
-  try { problems = await armCheckProblems(alarm); } catch (e) { console.warn("[OW] arm check:", e.message); }
+  try {
+    problems = await armCheckProblems(alarm);
+    if (level === "partial") problems = problems.filter(p => !off.some(z => (z.name || z.id) === p.zone));
+  } catch (e) { console.warn("[OW] arm check:", e.message); }
   const arm = !problems.length || await askArmAnyway(alarm, problems);
-  if (arm) owArmByPerson([alarmSwitchOf(alarm)]);
-  return arm;
+  if (!arm) return false;
+  if (level === "partial") return sendAlarmLevel(alarm.id, "partial");
+  owArmByPerson([alarmSwitchOf(alarm)]);
+  return true;
+}
+
+// Resolves to "armed" (turn them on), "partial" (leave them off) or null.
+function askZonesOff(alarm, off) {
+  return new Promise(resolve => {
+    const back = document.activeElement;
+    const dlg = document.createElement("dialog");
+    dlg.className = "ow-arm-check ow-zones-off";
+    dlg.setAttribute("aria-labelledby", "owZonesOffTitle");
+    dlg.innerHTML = `
+      <h2 id="owZonesOffTitle">${off.length} zone${off.length === 1 ? " is" : "s are"} off in ${escapeHtml(alarm.name || alarm.id)}</h2>
+      <ul>${off.map(z => `<li><span>${escapeHtml(z.name || z.id)}</span></li>`).join("")}</ul>
+      <div>
+        <button type="button" data-arm="yes">Turn ${off.length === 1 ? "it" : "them"} on and arm</button>
+        <button type="button" data-arm="partial">Arm and leave ${off.length === 1 ? "it" : "them"} off (Partial)</button>
+        <button type="button" data-arm="no">Cancel</button>
+      </div>`;
+    const close = level => { dlg.close(); dlg.remove(); back?.focus?.(); resolve(level); };
+    dlg.addEventListener("click", e => {
+      const act = e.target.closest("[data-arm]")?.dataset.arm;
+      if (act) close({ yes: "armed", partial: "partial", no: null }[act]);
+    });
+    dlg.addEventListener("cancel", e => { e.preventDefault(); close(null); }); // Escape
+    dlg.addEventListener("keydown", e => { if (e.key === "Escape") e.stopPropagation(); }); // keeps the overlay below open
+    document.body.appendChild(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); // very old browsers
+    dlg.querySelector('[data-arm="yes"]').focus();
+  });
 }
 
 function armProblemsHtml(problems) {

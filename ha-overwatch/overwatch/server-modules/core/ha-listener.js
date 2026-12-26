@@ -156,7 +156,7 @@ function startHAListener() {
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === TIMER_EVENT) {
-      who.during(who.sourceOf(msg.event.context), () => onTimerCommand(msg.event.data || {}));
+      who.during(who.sourceOf(msg.event.context), () => onTimerCommand(msg.event.data || {}, byPerson(msg.event.context)));
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === S.NOTIFY_BUTTON_EVENT) {
@@ -221,8 +221,11 @@ function startHAListener() {
     const s = String(S.serverHaStates[entityId]?.state || '').toLowerCase();
     return s === 'on' || s === 'off' ? s : null;
   };
+  const heldFile = jsonFile("alarm_held.json");
   const alarmRules = createAlarmRules({
     listAlarms,
+    loadHeld: () => { const saved = heldFile.load(); return Array.isArray(saved) ? saved : []; },
+    saveHeld: heldFile.save,
     getState: switchState,
     onCommand: (alarm, on, person) => {
       alarmTimers.onCommand(alarm.id);
@@ -289,13 +292,14 @@ function startHAListener() {
   });
 
   // A timer button pressed in Home Assistant (the integration's services).
-  function onTimerCommand({ alarm_id, action, minutes, by, at }) {
+  function onTimerCommand({ alarm_id, action, minutes, by, at, level }, person) {
     const alarm = S.loadAlarms().find(a => (S.nameSlug(a.name) || a.id) === alarm_id);
     try {
       if (!alarm) throw new Error("no such alarm");
       if (action === "add") alarmTimers.add(alarm.id, minutes, by);
       else if (action === "stop") alarmTimers.stop(alarm.id);
       else if (action === "stay") alarmTimers.stay(alarm.id);
+      else if (action === "level") { if (!alarmRules.setLevel(S.alarmSwitchEntityIds(alarm)[0], level, person)) throw new Error("Home Assistant has not reported all its zones yet"); }
       else if (action === "acknowledge") S.alarmTriggers.dismiss(alarm.id, at);
     } catch (e) { console.warn(`[HA-Overwatch] Timer command for ${alarm_id} refused: ${e.message}`); }
   }
@@ -357,7 +361,7 @@ function startHAListener() {
   const lastFlip = new Map(); // zone scope switch -> { on, at }
   function onSwitchCommand(entityId, on, person) {
     if (isAlarmSwitch(entityId)) { alarmRules.onAlarmCommand(entityId, on, person); return; }
-    if (!isZoneScopeSwitch(entityId)) return;
+    if (!isZoneScopeSwitch(entityId)) { alarmRules.onZoneCommand(entityId, on); return; }
     const flip = lastFlip.get(entityId);
     if (flip && flip.on === on && Date.now() - flip.at < 1000) return;
     cascadeSwitchState(entityId, on ? 'on' : 'off', on ? 'off' : 'on');

@@ -1,5 +1,6 @@
 /* Overwatch alarm card for Home Assistant dashboards (D-043).
- * Shows chosen Overwatch alarms with Arm / Disarm, "plus" timer buttons, the countdown and Stop, and a tick that
+ * Shows chosen Overwatch alarms with their three levels (Armed, Disarmed with zones on, Disarmed with zones off, D-106),
+ * their zones, "plus" timer buttons, the countdown and Stop, and a tick that
  * clears "Last triggered" everywhere. It talks only to
  * the alarm panel entities and actions in Home Assistant, so a person needs no Overwatch dashboard to use it, and
  * Home Assistant records who pressed what. The integration loads this file on every dashboard (card.py).
@@ -36,6 +37,7 @@
   const TRIGGER_ORDER = Object.keys(TRIGGERS);
   const MAX_TRIGGERS = 5;
   const FADE_MS = 500;
+  const LIST_MAX = 6;   // more zones than this open as a pop-up
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
   const parseSteps = value => {
@@ -72,6 +74,10 @@
     const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, "0");
     return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
   };
+  const zonesText = zones => {
+    const on = zones.filter(z => z.on).length, all = zones.length === 1 ? "1 zone" : `All ${zones.length} zones`;
+    return on === zones.length ? `${all} on` : on ? `${on} of ${zones.length} zones on, ${zones.length - on} off` : `${all} off`;
+  };
   const alarmName = (st, id) => (st?.attributes.friendly_name || id).replace(/^.*?Alarm: /, "");
   const isOverwatchPanel = st => st.entity_id.startsWith("alarm_control_panel.overwatch_alarm_");
 
@@ -97,17 +103,36 @@
     .reasons ha-icon { --mdc-icon-size: 26px; color: var(--error-color); }
     .reasons b { display: block; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
     .reasons span { font-size: 13px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
-    .main { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+    .levels { display: flex; gap: 6px; }
     /* Greys that stand out from the card in any theme; a theme's own background colours may not. */
     button { min-height: 44px; padding: 0 6px; border: 1px solid rgba(127,127,127,0.7); border-radius: 8px;
       background: rgba(127,127,127,0.22); color: var(--primary-text-color); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: default; }
     button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-    /* The colour of the state the press leads to. */
-    .main button { flex: 1 1 100px; border: 2px solid; font-size: 17px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .main button ha-icon { --mdc-icon-size: 22px; }
-    .main .arm { background: #c62828; border-color: #ff6b61; }
-    .main .disarm { background: #2e7d32; border-color: #66bb6a; }
+    /* A border in the colour of the state the press leads to, filled for the level it is on. The label has the colour of its zones. */
+    .levels button { flex: 1 1 0; min-width: 0; min-height: 54px; padding: 4px 2px; border: 2px solid #66bb6a; font-size: 16px; font-weight: 800; line-height: 1.2; }
+    .levels .arm { border-color: #ff6b61; }
+    .levels [aria-pressed="true"] { background: #2e7d32; border-color: var(--primary-text-color); color: #fff; }
+    .levels .arm[aria-pressed="true"] { background: #c62828; }
+    .levels span { display: block; width: fit-content; margin: 3px auto 0; padding: 1px 8px; border-radius: 9px; font-size: 12px; font-weight: 600; white-space: nowrap; color: #fff; }
+    .zon { background: #1f6fb5; } .zoff { background: #555a60; }
+    .ask { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 2px solid #b45309; border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
+    .ask b { font-size: 16px; }
+    .ask .yes { background: #c62828; border-color: #ff6b61; color: #fff; }
+    .list { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 12px; text-align: left; }
+    .zone { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 15px; }
+    .zone > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .zone button { flex: none; width: 76px; color: #fff; }
+    dialog { box-sizing: border-box; width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0 16px 16px; border: 1px solid var(--divider-color);
+      border-radius: 14px; background: var(--ha-card-background, var(--card-background-color)); color: var(--primary-text-color); }
+    dialog::backdrop { background: rgba(0,0,0,0.65); }
+    dialog header { position: sticky; top: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0; background: inherit; }
+    dialog h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+    dialog header button { padding: 0 16px; }
+    .both { display: flex; gap: 8px; margin: 10px 0; }
+    .both button { flex: 1; }
+    .floor { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--divider-color); font-size: 16px; font-weight: 700; }
+    .floor button { padding: 0 12px; }
     .steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .steps button { flex: 1 1 auto; white-space: nowrap; }
     .steps .stay { flex: 0 1 44px; --mdc-icon-size: 22px; }
@@ -115,7 +140,6 @@
     .prompt { font-size: 13px; color: var(--secondary-text-color); }
     /* "+15 m" where "+15 min" would push a button to a second line. */
     @container (max-width: 340px) { .unit { display: none; } }
-    .main .running { flex: 3 1 200px; }
     .running { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--secondary-text-color); font-size: 13px; line-height: 1.3; }
     .running > div { min-width: 0; }
     .by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -137,7 +161,7 @@
       const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time" };
       const help = {
         steps: "Up to six, such as 15, 30, 60",
-        timed_disarm_only: "Hides Disarm and Stay Disarmed, so the alarm always arms again. This changes this card only: people can still disarm elsewhere in Home Assistant.",
+        timed_disarm_only: "Hides the Disarmed buttons of an alarm that is Armed, and Stay Disarmed, so the alarm always arms again. This changes this card only: people can still disarm elsewhere in Home Assistant.",
       };
       return {
         schema: [
@@ -163,8 +187,16 @@
       this._busy = new Map();    // entity id -> its state object when Arm, Disarm, Stop or Stay was pressed
       this._adding = new Map();  // entity id -> { min, ends }: time pressed but not yet in the countdown
       this._acked = new Map();   // entity id -> the time of the "Last triggered" notice that was ticked
+      this._open = new Set();    // entity ids whose zones are listed in the card
+      this._asking = null;       // entity id: asked what to do with the zones that are off
+      this._popup = null;        // entity id whose zones are in the pop-up
       this._key = null;
       this._render();
+    }
+
+    // The zones of an alarm, each with its switch in Home Assistant. Empty until Home Assistant has restarted after the update.
+    _zones(id) {
+      return (this._hass.states[id]?.attributes.zones || []).map(z => ({ ...z, state: this._hass.states[z.entity_id]?.state, on: this._hass.states[z.entity_id]?.state === "on" }));
     }
 
     set hass(hass) {
@@ -192,20 +224,44 @@
       for (const [id, before] of this._busy) if (this._hass.states[id] !== before) this._busy.delete(id);
       for (const [id, add] of this._adding) if ((this._hass.states[id]?.attributes.timer_ends_at ?? null) !== add.ends) this._adding.delete(id);
       // Home Assistant sets hass on every change of any entity: draw only when one of ours changed.
-      const key = JSON.stringify([ids.map(id => [this._hass.states[id]?.state, this._hass.states[id]?.attributes]), [...this._busy.keys()], [...this._adding], [...this._acked]]);
+      const key = JSON.stringify([ids.map(id => [this._hass.states[id]?.state, this._hass.states[id]?.attributes, this._zones(id).map(z => z.state)]), [...this._open], this._asking, this._popup, [...this._busy.keys()], [...this._adding], [...this._acked]]);
       if (key === this._key) return;
       this._key = key;
       if (!this.shadowRoot) {
         this.attachShadow({ mode: "open" });
+        this.shadowRoot.innerHTML = `<style>${STYLE}</style><div></div><dialog aria-labelledby="zones-title"></dialog>`;
         this.shadowRoot.addEventListener("click", e => this._press(e.target.closest("button")));
+        this.shadowRoot.querySelector("dialog").addEventListener("close", () => { this._popup = null; this._render(); });
       }
       const focus = this.shadowRoot.activeElement?.dataset;
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-        <ha-card>
+      this.shadowRoot.querySelector("div").innerHTML = `<ha-card>
           ${this._config.title ? `<div class="title" role="heading" aria-level="2">${esc(this._config.title)}</div>` : ""}
           ${ids.map(id => this._alarm(id)).join("") || `<div class="empty">Choose one or more Overwatch alarms in this card's settings.</div>`}
         </ha-card>`;
-      if (focus?.act) this.shadowRoot.querySelector(`button[data-id="${focus.id}"][data-act="${focus.act}"][data-min="${focus.min || ""}"]`)?.focus();
+      const dialog = this.shadowRoot.querySelector("dialog");
+      if (this._popup) {
+        dialog.innerHTML = this._popupHtml(this._popup);
+        if (!dialog.open) dialog.showModal();
+      } else if (dialog.open) dialog.close();
+      if (focus?.act) [...this.shadowRoot.querySelectorAll(`button[data-act="${focus.act}"]`)].find(b => b.dataset.id === focus.id && b.dataset.min === focus.min && b.dataset.zone === focus.zone)?.focus();
+    }
+
+    _zoneRow(id, z) {
+      const known = z.state === "on" || z.state === "off";
+      return `<div class="zone"><span>${esc(z.name)}</span><button type="button" class="${z.on ? "zon" : "zoff"}" data-id="${esc(id)}" data-act="zone" data-min="" data-zone="${esc(z.entity_id)}"
+        aria-label="${esc(z.name)} is ${z.on ? "on, turn it off" : "off, turn it on"}" ${known ? "" : "disabled"}>${z.on ? "On" : known ? "Off" : "Fault"}</button></div>`;
+    }
+
+    _popupHtml(id) {
+      const zones = this._zones(id), floors = [...new Set(zones.map(z => z.floor))];
+      const all = (on, floor, label) => `<button type="button" data-id="${esc(id)}" data-act="zones" data-min="${on ? "on" : "off"}" data-zone="${esc(floor ?? "*")}">${label}</button>`;
+      return `<header><h2 id="zones-title">${esc(alarmName(this._hass.states[id], id))} zones</h2><button type="button" data-act="close" data-id="${esc(id)}" data-min="">Close</button></header>
+        <div>${zonesText(zones)}</div>
+        <div class="both">${all(true, null, "Turn all on")}${all(false, null, "Turn all off")}</div>
+        ${floors.map(floor => {
+          const own = zones.filter(z => z.floor === floor), off = own.some(z => !z.on);
+          return (floors.length > 1 ? `<div class="floor"><span>${esc(floor || "Other zones")}</span>${all(off, floor, off ? "Turn all on" : "Turn all off")}</div>` : "") + own.map(z => this._zoneRow(id, z)).join("");
+        }).join("")}`;
     }
 
     _alarm(id) {
@@ -222,8 +278,18 @@
       const timer = a.timer && a.timer_ends_at;
       const adding = this._adding.get(id);
       const timedOnly = this._config.timed_disarm_only === true;
-      const main = (off || st.state === "armed_custom_bypass" ? button("arm", `<ha-icon icon="mdi:shield-lock"></ha-icon>Arm`, "arm") : "")
-        + (off || timedOnly ? "" : button("disarm", `<ha-icon icon="mdi:shield-off"></ha-icon>Disarm`, "disarm"));
+      const zones = this._zones(id);
+      const level = !off ? "armed" : zones.some(z => z.on) ? "zones_on" : "zones_off";
+      const levelButton = (value, word, zonesOn) => `<button type="button" class="${value === "armed" ? "arm" : ""}" data-id="${esc(id)}" data-act="level" data-min="${value}"
+        aria-pressed="${level === value}" ${lock}>${word}<span class="${zonesOn ? "zon" : "zoff"}">zones ${zonesOn ? "on" : "off"}</span></button>`;
+      // On a card that disarms only for a set time, the Disarmed levels are there once the alarm is Disarmed.
+      const levels = levelButton("armed", "Armed", true) + (timedOnly && !off ? "" : levelButton("zones_on", "Disarmed", true) + levelButton("zones_off", "Disarmed", false));
+      const zonesOffNow = zones.filter(z => !z.on);
+      const ask = this._asking === id && off && zonesOffNow.length ? `<div class="ask" role="group" aria-label="Zones that are off"><b>${zonesOffNow.length} zone${zonesOffNow.length === 1 ? " is" : "s are"} off</b><div>${esc(zonesOffNow.map(z => z.name).join(", "))}</div>
+          ${button("ask", `Turn ${zonesOffNow.length === 1 ? "it" : "them"} on and arm`, "yes", "armed")}${button("ask", `Arm and leave ${zonesOffNow.length === 1 ? "it" : "them"} off (Partial)`, "", "partial")}${button("ask", "Cancel", "", "no")}</div>` : "";
+      const listed = this._open.has(id) && zones.length <= LIST_MAX;
+      const list = zones.length ? `<button type="button" class="list" data-id="${esc(id)}" data-act="list" data-min="" ${zones.length > LIST_MAX ? `aria-haspopup="dialog"` : `aria-expanded="${listed}"`}><span>${zonesText(zones)}</span><span>${zones.length > LIST_MAX ? "Choose" : listed ? "Hide" : "Show"}</span></button>
+          ${listed ? `<div>${zones.map(z => this._zoneRow(id, z)).join("")}</div>` : ""}` : "";
       // Stopping a countdown to arm would leave the alarm Disarmed with no end.
       const canStop = timer && !(timedOnly && a.timer === "arm");
       const countdown = (label, endsAt, by = "") =>
@@ -237,13 +303,16 @@
           ${a.not_watched?.length ? `<div class="open">Not watched until closed: ${esc(a.not_watched.join(", "))}</div>` : ""}
           ${a.pending_ends_at ? countdown("Triggered in", a.pending_ends_at) : ""}
           ${st.state === "triggered" || st.state === "pending" ? this._reasons(a.triggered_by) : ""}
-          ${main || running ? `<div class="main">${main}${running}</div>` : ""}
+          <div class="levels">${levels}</div>
+          ${ask}
+          ${running}
           <div class="steps">
             ${timer ? "" : `<span class="prompt">${off ? "Arm in" : "Disarm for"}</span>`}
             ${this._steps.map(min => button("add", stepLabel(min), "", min)).join("")}
             ${timer && a.timer === "disarm" && !timedOnly ? button("stay", `<ha-icon icon="mdi:infinity"></ha-icon>`, "stay", "", "Stay Disarmed with no timer") : ""}
             ${canStop ? button("stop", "Stop", "stop") : ""}
           </div>
+          ${list}
           ${st.state === "triggered" || st.state === "pending" ? "" : this._last(id, a.last_triggered, button)}`);
     }
 
@@ -318,11 +387,45 @@
     async _press(btn) {
       if (!btn || btn.disabled) return;
       const { id, act, min } = btn.dataset;
+      if (act === "close") return this.shadowRoot.querySelector("dialog").close();
+      if (act === "list") {
+        if (this._zones(id).length > LIST_MAX) this._popup = id;
+        else if (!this._open.delete(id)) this._open.add(id);
+        return this._render();
+      }
+      if (act === "zone" || act === "zones") return this._switchZones(id, btn.dataset.zone, act === "zones" ? min : null);
+      if (act === "level" || act === "ask") return this._level(id, act, min);
+      return this._send(btn, id, act, min);
+    }
+
+    // One zone the other way, or every zone of a floor ("*": of the alarm) on or off.
+    _switchZones(id, which, to) {
+      const zones = this._zones(id), own = to ? zones.filter(z => which === "*" || z.floor === which) : zones.filter(z => z.entity_id === which);
+      const on = to ? to === "on" : !own[0]?.on, change = own.filter(z => z.on !== on).map(z => z.entity_id);
+      if (change.length) this._hass.callService("switch", on ? "turn_on" : "turn_off", {}, { entity_id: change }).catch(() => {}); // shows its own error message
+    }
+
+    _level(id, act, level) {
+      const st = this._hass.states[id], off = st.state === "disarmed", zones = this._zones(id), on = zones.filter(z => z.on).length;
+      const some = on && on < zones.length;
+      if (act === "level" && level === "armed" && off && some) { this._asking = id; return this._render(); }
+      this._asking = null;
+      this._render();
+      if (level === "no") return;
+      if (act === "level" && (level === "armed" ? !off && st.state !== "armed_custom_bypass" : off && zones.length && (level === "zones_on" ? on === zones.length : !on))) return;   // it is so already
+      // Home Assistant's own actions where they do the same: they also work before the restart after an update.
+      if (level === "armed") return this._send(null, id, "arm");
+      if (level === "zones_off" && (!off || !zones.length)) return this._send(null, id, "disarm");
+      return this._send(null, id, "level", level);
+    }
+
+    async _send(btn, id, act, min) {
       if (act === "ack") return this._acknowledge(btn, id);
       const [domain, service, data] = {
         arm:    ["alarm_control_panel", "alarm_arm_away"],
         disarm: ["alarm_control_panel", "alarm_disarm"],
         add:    ["ha_overwatch", "add_alarm_time", { minutes: Number(min) }],
+        level:  ["ha_overwatch", "set_alarm_level", { level: min }],
         stop:   ["ha_overwatch", "stop_alarm_timer"],
         stay:   ["ha_overwatch", "stay_disarmed"],
       }[act];

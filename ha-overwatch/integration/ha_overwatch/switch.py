@@ -196,6 +196,10 @@ class OverwatchGroupSwitch(OWSwitch):
 
 
 class OverwatchZoneSwitch(OWSwitch):
+    # Turning on every zone arms an alarm that was left Disarmed with its zones
+    # on (D-106), and then no zone changes state.
+    _announce_commands = True
+
     def __init__(self, c, z):
         zid = z["id"]
         super().__init__(c,

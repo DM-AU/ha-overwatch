@@ -69,6 +69,8 @@ async function sendZoneTimer(zoneId, action, minutes) {
 }
 const sendAlarmTimer = (alarmId, action, minutes) =>
   postAlarmChange("ow/alarms/timer", { alarm_id: alarmId, action, minutes }, "Alarm timer not changed");
+const sendAlarmLevel = (alarmId, level) =>
+  postAlarmChange("ow/alarms/level", { alarm_id: alarmId, level }, "Alarm not changed");
 const dismissAlarmNotice = alarmId =>
   postAlarmChange("ow/alarms/notice/dismiss", { alarm_id: alarmId }, "Not dismissed");
 
@@ -150,6 +152,13 @@ function owZonesOffText(eff) {
   return `${names.length} zone${names.length === 1 ? "" : "s"} off: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
 }
 
+// The three levels of an alarm (D-106). on: how many of its zones are on.
+function alarmLevelsHtml(eff, on, lock) {
+  const now = eff.state !== "disarmed" ? "armed" : on ? "zones_on" : "zones_off";
+  const button = (level, word, zonesOn) => `<button type="button" class="${level === "armed" ? "armed" : "disarmed"}" data-alarm-act="level" data-level="${level}" aria-pressed="${now === level}" ${lock}>${word}<span class="${zonesOn ? "on" : "off"}">zones ${zonesOn ? "on" : "off"}</span></button>`;
+  return `<div class="ow-alarm-levels">${button("armed", "Armed", true)}${button("zones_on", "Disarmed", true)}${button("zones_off", "Disarmed", false)}</div>`;
+}
+
 const ALARM_ROW_COLOURS = { armed: "#ff6b61", partial: "#ff9f0a", disarmed: "#32d74b", arming: "#ff9f0a", pending: "#ff9f0a", triggered: "#ff6b61" };
 
 // With inPopup the row is for the zone pop-up: its name opens the timer, and its zones and last
@@ -169,6 +178,8 @@ function alarmRowHtml(alarm, inPopup) {
   const open = (inPopup ? owZonePopupAlarmOpen : owAlarmOpen).has(alarm.id);
   const zonesOpen = !inPopup && owAlarmZonesOpen.has(alarm.id);
   const total = eff.selectedZoneIds.length;
+  const zonesOn = zones.filter(z => eff.selectedZoneIds.includes(z.id) && zoneIsArmed(z)).length;
+  const levels = alarmLevelsHtml(eff, zonesOn, lock);
   const detail = trigger?.state === "arming"
     ? `Armed in <span data-alarm-goes-off="${id}">${alarmTimeLeft(trigger)}</span>`
     : trigger?.state === "pending"
@@ -177,9 +188,9 @@ function alarmRowHtml(alarm, inPopup) {
     : timer
     ? `${timer.kind === "disarm" ? "Arms again in" : "Arms in"} <span data-alarm-left="${id}">${alarmTimeLeft(timer)}</span>`
     : eff.state === "partial" ? escapeHtml(owZonesOffText(eff))
-    : `${total} zone${total === 1 ? "" : "s"}`;
+    : `${off && zonesOn && zonesOn < total ? `${zonesOn} of ` : ""}${total} zone${total === 1 ? "" : "s"}${off && total ? zonesOn ? " on" : " off" : ""}`;
   const panel = !open ? "" : `
-    <div class="ow-alarm-timer">
+    ${inPopup ? levels : ""}<div class="ow-alarm-timer">
       ${timer
         ? `<div class="ow-alarm-running">${timer.kind === "disarm" ? "Disarmed, arms again in" : "Arms in"}<b data-alarm-left="${id}">${alarmTimeLeft(timer)}</b></div>`
         : `<div class="ow-alarm-prompt">${off ? "Arm in" : "Disarm for"}</div>`}
@@ -209,7 +220,7 @@ function alarmRowHtml(alarm, inPopup) {
           <input type="checkbox" data-alarm-toggle aria-label="Arm ${name}" ${off ? "" : "checked"} ${lock}>
           <span class="zone-toggle-track"></span>
         </label>`}
-      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger && !inPopup ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
+      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger && !inPopup ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? levels + alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
     </div>`;
 }
 
@@ -282,6 +293,21 @@ async function toggleAlarmRow(alarm, box) {
   setTimeout(pollAlarmTimers, 800); // arming or disarming by hand ends a timer
 }
 
+async function chooseAlarmLevel(alarm, level) {
+  if (level === "armed") {
+    if (window.OW_Alarms.getAlarmEffectiveState(alarm).state !== "armed") toggleAlarmRow(alarm, { checked: true });
+    return;
+  }
+  if (!await sendAlarmLevel(alarm.id, level)) return;
+  // Show it at once, as the switches do; Home Assistant reports the same a moment later.
+  const eff = window.OW_Alarms.getAlarmEffectiveState(alarm);
+  const show = (id, on) => { haStates[id] = { ...(haStates[id] || {}), state: on ? "on" : "off" }; };
+  show(alarmSwitchOf(alarm), false);
+  zones.filter(z => eff.selectedZoneIds.includes(z.id)).forEach(z => show(`switch.overwatch_zone_${zoneSlug(z)}`, level === "zones_on"));
+  renderAlarmRows();
+  if (typeof refreshZonePopupIfOpen === "function") refreshZonePopupIfOpen();
+}
+
 // The dropdown rebuilds its body on opening; this fills in the alarms part and handles its buttons.
 function mountAlarmRows() {
   bindAlarmRows(document.getElementById("statusDdAlarms"), owAlarmOpen);
@@ -311,6 +337,9 @@ function bindAlarmRows(host, timersOpen) {
     } else if (["arm", "disarm"].includes(btn.dataset.alarmAct)) {
       const alarm = owAlarmList.find(a => a.id === id);
       if (alarm && canArmDisarm()) toggleAlarmRow(alarm, { checked: btn.dataset.alarmAct === "arm" });
+    } else if (btn.dataset.alarmAct === "level") {
+      const alarm = owAlarmList.find(a => a.id === id);
+      if (alarm && canArmDisarm()) chooseAlarmLevel(alarm, btn.dataset.level);
     } else if (canArmDisarm()) {
       sendAlarmTimer(id, btn.dataset.alarmAct, Number(btn.dataset.min) || undefined);
     }
