@@ -534,7 +534,7 @@ function makeDoorPin(pin, isEdit, scale, px) {
 
   const sensorState  = haStates[pin.sensor_entity]?.state;
   const isOpen       = ['on','open','opening','detected','unlocked'].includes(String(sensorState || '').toLowerCase());
-  // No sensor, or a sensor HA can't read, is a Fault (grey): never shown as closed.
+  // A sensor HA can't read is a Fault (orange), and a door without a sensor is grey: never shown as closed.
   const noSensor     = !pin.sensor_entity || ['unavailable','unknown'].includes(String(sensorState || 'unavailable').toLowerCase());
   const controlState = pin.control_entity ? haStates[pin.control_entity]?.state : null;
   const isLocked     = controlState === 'locked' || controlState === 'off';
@@ -551,8 +551,10 @@ function makeDoorPin(pin, isEdit, scale, px) {
 
   // Open door: use armed colour if zone armed, disarmed colour if zone disarmed
   // Closed door: always green (safe, shut)
-  const colOpen = noSensor ? '#888' : zoneArmed ? colOnDoor : colOffDoor;
-  const col     = noSensor ? '#888' : isOpen ? colOpen : '#34c759';
+  const colNone = isEntityFaulted(pin.sensor_entity) ? '#ff9500' : '#888';
+  const colOpen = noSensor ? colNone : zoneArmed ? colOnDoor : colOffDoor;
+  // A lock used as the door's sensor has the lock's colours: red when locked, green when unlocked.
+  const col     = noSensor ? colNone : lockView(pin.sensor_entity)?.color || (isOpen ? colOpen : '#34c759');
 
   const mk = (tag, attrs) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -652,8 +654,8 @@ function makeDoorPin(pin, isEdit, scale, px) {
       const glowId = `dg-${pin.id}`;
       const defs = mk('defs', {});
       const grad = mk('radialGradient', { id:glowId, cx:'50%', cy:'50%', r:'50%' });
-      grad.appendChild(mk('stop', { offset:'0%', 'stop-color':colOpen, 'stop-opacity':'0.3' }));
-      grad.appendChild(mk('stop', { offset:'100%', 'stop-color':colOpen, 'stop-opacity':'0' }));
+      grad.appendChild(mk('stop', { offset:'0%', 'stop-color':col, 'stop-opacity':'0.3' }));
+      grad.appendChild(mk('stop', { offset:'100%', 'stop-color':col, 'stop-opacity':'0' }));
       defs.appendChild(grad);
       iconG.insertBefore(mk('circle', { cx:0, cy:0, r:glowR, fill:`url(#${glowId})` }), iconG.firstChild);
       iconG.insertBefore(defs, iconG.firstChild);
@@ -669,16 +671,16 @@ function makeDoorPin(pin, isEdit, scale, px) {
     }));
   }
 
-  // Lock badge
-  if (hasControl && controlState) {
-    const br = Math.max(2.5, W*0.1);
-    const bx = W/2+br*1.5;
-    const by = -H/2;
-    const lc = isLocked ? '#ff3b30' : '#34c759';
-    iconG.appendChild(mk('circle', { cx:bx, cy:by, r:br, fill:'rgba(10,10,10,0.9)', stroke:lc, 'stroke-width':0.8 }));
-    const sym = mk('text', { x:bx, y:by+br*0.38, 'text-anchor':'middle', 'font-size':br*1.3, fill:lc, 'font-family':'sans-serif', style:'pointer-events:none;user-select:none' });
-    sym.textContent = isLocked ? '🔒' : '🔓';
-    iconG.appendChild(sym);
+  // Lock badge: a padlock, always upright, at least 5 pixels in radius on the screen. A relay that works a lock is on when unlocked.
+  const lock = lockView(pin.control_entity) || (/^(switch|input_boolean)\./.test(pin.control_entity || '') && (isLocked || isUnlocked)
+    ? { text: isLocked ? 'Locked' : 'Unlocked', color: LOCK_COLOURS[isLocked ? 'Locked' : 'Unlocked'] } : null);
+  if (lock) {
+    const br = Math.max(W * 0.16, 5 / ppu), u = br / 10;
+    const badge = mk('g', { 'data-lock': lock.text, transform: `translate(${W/2 + br*1.3},${-H/2}) rotate(${-rot}) scale(${u})` });
+    badge.appendChild(mk('circle', { cx:0, cy:0, r:10, fill:lock.color, stroke:'#101214', 'stroke-width':1.5 }));
+    badge.appendChild(mk('path', { d: lock.text === 'Unlocked' ? 'M -3 -0.5 V -3.5 A 3 3 0 0 1 2.6 -5' : 'M -3 -0.5 V -3 A 3 3 0 0 1 3 -3 V -0.5', fill:'none', stroke:'#101214', 'stroke-width':1.8, 'stroke-linecap':'round' }));
+    badge.appendChild(mk('rect', { x:-4.6, y:-0.8, width:9.2, height:6.6, rx:1.2, fill:'#101214' }));
+    iconG.appendChild(badge);
   }
 
   g.appendChild(iconG);

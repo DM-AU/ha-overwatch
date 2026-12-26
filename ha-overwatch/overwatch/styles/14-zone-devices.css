@@ -31,7 +31,7 @@
 .zdev-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }
 .zdev-dot.on { background: var(--color-triggered-default); }
 .zdev-dot.lit { background: #8fc1ea; }
-.zdev-dot.unavailable { background: #ffcc00; }
+.zdev-dot.unavailable { background: #ff9500; }
 .zdev-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #zoneDevices .zdev-btn { min-height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid #4a4e53; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); cursor: pointer; }
 #zoneDevices .zdev-btn.icon { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; padding: 0; }

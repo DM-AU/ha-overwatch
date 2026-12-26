@@ -18,7 +18,7 @@
 .merge-btn.quiet { padding: 0 2px; border: 0; background: none; color: #8fc1ea; font-weight: 400; }
 .merge-field { display: block; margin-bottom: 8px; font-size: var(--text-note); color: #c4c8cc; }
 .merge-field input, .merge-field select { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 0 10px; box-sizing: border-box; border-radius: 9px; border: 1px solid #4a4e53; background: #26292c; color: #fff; font: inherit; font-size: var(--text-small); }
-.merge-offline { color: #ffcc00; }
+.merge-offline { color: #ff9f0a; }
 [data-zdev-state] > .merge-offline { display: block; }
 .merge-copy { display: flex; justify-content: space-between; gap: 12px; min-height: 30px; align-items: center; font-size: var(--text-small); }
 .merge-copy > span { min-width: 0; overflow-wrap: anywhere; }

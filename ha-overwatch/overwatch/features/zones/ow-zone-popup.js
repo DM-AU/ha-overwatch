@@ -165,14 +165,20 @@ function _zpDoorName(pin) {
 // Fault (D-012): an unavailable entity shows Fault in orange, never on/off or closed.
 const ZP_FAULT_COLOUR = '#ff9500';
 const ZP_OPENING = ['door', 'garage_door', 'opening', 'window'];
+// A lock is red when locked and green when unlocked (D-107), in the shades for text.
+const _zpLockText = lock => ({ text: lock.text, color: { Locked: '#ff6b61', Unlocked: '#32d74b', Unknown: '#c3c7cc' }[lock.text] || '#ff9f0a' });
 function _zpSensorView(e) {
   if (isEntityFaulted(e)) return { color: ZP_FAULT_COLOUR, text: 'Fault' };
+  const lock = lockView(e);
+  if (lock) return _zpLockText(lock);
   const status = owStatusWords(haStates[e]), triggered = !status && isEntityTriggered(e), state = String(haStates[e]?.state || '—');
   const words = status ? { on: status[0], off: status[1] } : ZP_OPENING.includes(haStates[e]?.attributes?.device_class) ? { on: 'Open', off: 'Closed' } : { on: 'Detecting', off: 'Clear' };
   return { color: triggered ? '#ff6b61' : '#32d74b', text: words[state] || state.charAt(0).toUpperCase() + state.slice(1) };
 }
 function _zpDoorView(pin) {
   if (isEntityFaulted(pin.sensor_entity) || isEntityFaulted(pin.control_entity)) return { color: ZP_FAULT_COLOUR, text: 'Fault' };
+  const lock = lockView(pin.sensor_entity || pin.control_entity);
+  if (lock) return _zpLockText(lock);
   const open = pin.sensor_entity ? doorPinIsOpen(pin) : false;
   const text = String(doorPinDisplayState(pin)).toLowerCase();
   return { color: open ? '#ff9f0a' : '#32d74b', text: text.charAt(0).toUpperCase() + text.slice(1) };

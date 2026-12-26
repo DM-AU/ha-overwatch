@@ -32,6 +32,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Zoomed out, lights, sirens and cameras that touch show as one icon with a count and split when zooming in; tapping merged lights switches them all, merged cameras give a list; every icon can still be picked in the Zone Editor
 - [ ] A zone set to "One light for the zone" shows one light icon, lit when any of its lights is on, and a tap switches all of them; "Every light" brings the others back
 - [ ] The zone pop-up shows device names, not ids, with a centred header band for each section; its Arm, Disarm, light, siren, door and View buttons work; the status overlay fits on the tablet and a phone
+- [ ] A lock is red when locked and green when unlocked: the padlock beside its door on the floor plan, the zone pop-up and Log panel > Doors
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
 - [ ] A zone-triggered light automation turns its lights on within about a second of the sensor, every time
 - [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone

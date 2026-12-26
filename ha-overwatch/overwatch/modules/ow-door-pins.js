@@ -168,6 +168,17 @@ function doorPinIsOpen(pin) {
   const state = String(haStates[pin?.sensor_entity]?.state || '').toLowerCase();
   return ['on','open','opening','detected','unlocked'].includes(state);
 }
+// How a lock is shown: red when locked, green when unlocked, orange when jammed or in Fault, grey until its state is known (D-107). Null when the entity is not a lock.
+// Home Assistant's own rule for a sensor of the kind "lock": on is unlocked.
+const LOCK_COLOURS = { Locked: '#ff3b30', Unlocked: '#34c759', Jammed: '#ff9500', Fault: '#ff9500' };
+function lockView(entityId) {
+  const st = haStates[entityId], sensor = st?.attributes?.device_class === 'lock' && String(entityId).startsWith('binary_sensor.');
+  if (!sensor && !String(entityId || '').startsWith('lock.')) return null;
+  const state = String(st?.state || 'unknown').toLowerCase();
+  const text = isEntityFaulted(entityId) ? 'Fault' : ['unavailable', 'unknown'].includes(state) ? 'Unknown' : state === 'jammed' ? 'Jammed'
+    : ['locked', 'unlocking'].includes(state) || (sensor && state === 'off') ? 'Locked' : 'Unlocked';
+  return { text, color: LOCK_COLOURS[text] || '#888' };
+}
 function doorPinDisplayState(pin) {
   if (!pin?.sensor_entity) return '—';
   const raw = String(haStates[pin.sensor_entity]?.state || '—').toLowerCase();

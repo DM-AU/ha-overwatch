@@ -114,6 +114,7 @@ An alarm's colour is only about the alarm and never about its zones.
 | **Pending** | `#ff9f0a` |  | `#b45309` | Orange, flashing on the card |
 | **Triggered** | `#ff6b61` | `#ff3b30` | `#d50000` | Red, flashing |
 | **Disarmed** | `#32d74b` | `#32d74b` | `#2e7d32` | Green |
+| **Fault** |  |  | `#b45309` | Orange, on the card when Overwatch does not answer |
 
 "With white text" is for the Home Assistant card, emails and PDFs.
 
@@ -126,7 +127,17 @@ Zones are blue or grey, so that they cannot be taken for alarms.
 | **On** | `#7cc0ff` | `#7cc0ff` | `#1f6fb5` | Blue |
 | **Off** | `#c3c7cc` |  | `#555a60` | Grey. Its dot is the zone's own colour, faint |
 | **Detecting** | `#ff6b61` | `#ff3b30` |  | Red, flashing |
-| **Fault** | `#ff9f0a` | `#ff9500` |  | Orange |
+| **Fault** | `#ff9f0a` | `#ff9500` | `#b45309` | Orange, for devices too |
+
+### Locks
+
+Green means go: you can walk in. A door's own symbol on the floor plan is about the door, open or closed; its lock is the padlock beside it.
+
+| State | Text on dark pages | Dot | Colour |
+|-------|--------------------|-----|--------|
+| **Locked** | `#ff6b61` | `#ff3b30` | Red |
+| **Unlocked** | `#32d74b` | `#34c759` | Green |
+| **Jammed** | `#ff9f0a` | `#ff9500` | Orange, as a Fault |
 
 ### Detections on the floor plan
 
