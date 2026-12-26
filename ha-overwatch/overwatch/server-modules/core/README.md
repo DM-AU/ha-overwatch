@@ -31,6 +31,7 @@
 | `summary-email.js` | What the summary says, as an email and as the content of its PDF. No I/O |
 | `small-pictures.js` | Smaller copies of pictures for the Alarm Summary, with djpeg and cjpeg (D-108) |
 | `shared-reports.js` | Links that open one report without a sign-in, for a report that is too big to email (D-109) |
+| `report-reason.js` | "Why you got this" in every report: what sent it and where to change that (D-110) |
 | `who-changed.js` | Who or what turned an alarm or zone switch (D-065). No I/O; `ha-listener.js` feeds it, `incident-reports.js` uses it |
 | `ha-email.js` | Sends a message to an HA notify entity or action, with HTML and pictures for SMTP (D-055) |
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |

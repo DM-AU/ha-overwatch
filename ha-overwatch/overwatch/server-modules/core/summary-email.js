@@ -1,11 +1,13 @@
 /* HA Overwatch server: the Alarm Summary (D-105) as an email and as the content of its PDF. No I/O, tested by
  * scripts/test-alarm-summary.js. The look is that of the detection report. Names come from Home Assistant: esc() for all. */
+const { summaryReason, reasonText, reasonHtml } = require("./report-reason");
 const { eventRows, rowHtml } = require("./detection-email");
-const { alarmTitle, plain, linkButton } = require("./incident-email");
-const { stateOf, labelHtml, shortWhen } = require("./report-words");
+const { alarmTitle, plain, linkButton, TONES } = require("./incident-email");
+const { stateOf, labelHtml, shortWhen, clockText } = require("./report-words");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;", BLUE = "#0b3d78", INK = "#17191c", DARK = "#454a50";
-const MAX_ROWS = 400, MAX_EMAIL_PICTURES = 60, MAX_PICTURES = 400;
+const LOOK = TONES.look;
+const MAX_LOOK = 12, MAX_ROWS = 400, MAX_EMAIL_PICTURES = 60, MAX_PICTURES = 400;
 const SAME_ZONE_MS = 5 * 60000, LONGEST_MS = 30 * 60000, SAME_MOMENT_MS = 2000;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -74,16 +76,20 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
     return { at: c.at, tone: "seen", state, rest: `${alarmTitle(c.names)} ${by}`, head: `${alarmTitle(c.names)} ${state} ${by}`, devices: "", pictures: [] };
   });
 
-  const rows = [...seen, ...triggered, ...look, ...armed].sort((a, b) => a.at - b.at || !!b.off - !!a.off).map(r => ({ ...r, time: time(r.at) }));
+  const rows = [...seen, ...triggered, ...look, ...armed].sort((a, b) => a.at - b.at || !!b.off - !!a.off).map(r => ({ ...r, time: time(r.at), short: short(r.at) }));
   let last = "";
   for (const r of rows) { const d = day(r.at); if (d !== last) r.section = last = d; }
   const total = summary.groups.reduce((sum, g) => sum + g.events.length, 0), n = summary.triggered.length;
   return {
     title: `${summary.test ? "Test: " : ""}Alarm Summary`, short: shortWhen(summary.from, summary.to, { timeZone, locale }), when: `${day(summary.from)}, ${short(summary.from)} to ${day(summary.to)}, ${short(summary.to)}`,
     line: first([n ? `${n} alarm${n === 1 ? "" : "s"} triggered` : "no alarm was triggered", total ? `${total}${n ? " other" : ""} detection${total === 1 ? "" : "s"}` : `no ${n ? "other " : ""}detections`].join(", "), "toUpperCase"),
-    at: short(summary.to), alarms: summary.alarms.map(a => ({ ...a, state: stateOf(a.state) })), rows,
+    reason: summaryReason({ ...summary.sent, test: summary.test, again: summary.again, at: clockText(summary.sent?.at, locale) || short(summary.to) }),
+    look: needsLook(triggered, look), at: short(summary.to), alarms: summary.alarms.map(a => ({ ...a, state: stateOf(a.state) })), rows,
   };
 }
+
+// What to look at first, the oldest first, without pictures: those are in the timeline.
+const needsLook = (triggered, look) => [...triggered.map(r => ({ at: r.at, head: r.head, text: r.devices.split("\n")[0] })), ...look.map(r => ({ at: r.at, head: r.head, text: r.devices }))].sort((a, b) => a.at - b.at);
 
 // The pictures that fit in maxBytes: those of triggered alarms, then the first of every line, then the others.
 function choose(rows, maxBytes, max) {
@@ -100,13 +106,17 @@ function choose(rows, maxBytes, max) {
   const rowsWith = rows.map(r => ({ ...r, pictures: r.pictures.filter(p => cids.has(p.media_id)).map(p => ({ ...p, cid: cids.get(p.media_id) })) }));
   return { rows: rowsWith, total: cids.size + left.size, count: cids.size, bytes, chosen };
 }
+const lookLines = ({ look, rows }) => {
+  const lines = look.slice(0, MAX_LOOK).map(l => ({ ...l, time: rows.find(r => r.at === l.at)?.short || "" }));
+  return look.length > MAX_LOOK ? [...lines, { time: "", head: `${look.length - MAX_LOOK} more in the timeline`, text: "" }] : lines;
+};
 const NOT_SHOWN = (left, where) => `${left} more picture${left === 1 ? "" : "s"} did not fit in ${where}. ${left === 1 ? "It is" : "They are"} in the History.`;
 
 /* pdf: { pictures: how many it has } when a PDF goes with it, { link, text } for a link to it instead (shared-reports.js),
  * "failed" when it could not be made, null for neither
  * Returns { subject, text, html, pictures, bytes }. */
 function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, ...options } = {}) {
-  const c = summaryContent(summary, options), pics = choose(c.rows, maxBytes, MAX_EMAIL_PICTURES), rows = pics.rows.slice(0, MAX_ROWS), left = pics.rows.length - rows.length, less = pics.count < pics.total;
+  const c = summaryContent(summary, options), pics = choose(c.rows, maxBytes, MAX_EMAIL_PICTURES), rows = pics.rows.slice(0, MAX_ROWS), lookAt = lookLines(c), left = pics.rows.length - rows.length, less = pics.count < pics.total;
   const notes = [left && `${left} more lines are not shown.`, less && `This email shows ${pics.count} of ${pics.total} pictures.`, pdf?.link && `The full report is too big to email. ${pdf.text}`,
     (left || less) && pdf?.pictures > 0 && (pdf.pictures >= pics.total ? "The attached PDF has everything." : "The attached PDF has more."),
     pdf === "failed" && "The PDF copy of this summary could not be attached. The reason is in the add-on's log."].filter(Boolean).join(" ");
@@ -116,12 +126,15 @@ function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, ...option
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td bgcolor="${BLUE}" style="${FONT}background:${BLUE};color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:26px;line-height:32px;color:#ffffff">${esc(c.title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(c.line)}<br>${esc(c.when)}</p></td></tr>
+${reasonHtml(c.reason)}
 ${notes ? `<tr><td ${words(14, DARK, "padding:14px 24px 0")}>${pdf?.link ? linkButton(pdf.link, BLUE) : ""}${esc(notes)}</td></tr>` : ""}
+${lookAt.length ? section("Needs a look", table(lookAt.map(l => `<tr><td bgcolor="${LOOK.back}" ${words(15, INK, `border-left:4px solid ${LOOK.bar};border-top:1px solid #ffffff;background:${LOOK.back};padding:8px 12px`)}><b>${esc(l.time)}</b> ${esc(plain(l.head))}${l.text ? `<br><span ${words(14, DARK)}>${esc(l.text)}</span>` : ""}</td></tr>`).join(""))) : ""}
 ${c.alarms.length ? section("Alarms", table(`<tr>${["Alarm", `At ${esc(c.at)}`, "Triggered", "Detections"].map(top).join("")}</tr>${c.alarms.map(a => `<tr>${cell(`<b>${esc(a.name)}</b>`)}${cell(labelHtml(a.state))}${cell(a.triggered)}${cell(a.seen)}</tr>`).join("")}`)) : ""}
 ${rows.length ? `<tr><td style="padding:18px 24px 12px">${table(rows.map((r, i) => `${r.section ? `<tr><td colspan="2" style="padding:${i ? 18 : 0}px 0 0">${h2(r.section)}</td></tr>` : ""}${rowHtml(r, false)}`).join("\n"))}</td></tr>` : ""}
-<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. When it is sent, which alarms are in it and who gets it are in Settings, Alarm, Reports.</td></tr>
+<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
-  const text = [c.title, c.line, c.when, notes, pdf?.link,
+  const text = [c.title, c.line, c.when, reasonText(c.reason), notes, pdf?.link,
+    ...(lookAt.length ? ["", "Needs a look:", ...lookAt.map(l => `${l.time} ${plain(l.head)}. ${l.text}`)] : []),
     ...(c.alarms.length ? ["", `Alarms at ${c.at}:`, ...c.alarms.map(a => `${a.name}: ${a.state.word}. Triggered: ${a.triggered}. Detections: ${a.seen}`)] : []),
     ...rows.flatMap(r => [...(r.section ? ["", `${r.section}:`] : []), `${[`${r.time} ${plain(r.head)}`, ...r.devices.split("\n")].filter(Boolean).map(x => x.replace(/\.$/, "")).join(". ")}.`])].filter((x, i, all) => x || all[i - 1]).join("\n").trim();
   return { subject: `${c.title}: ${c.line}, ${c.short}`, text, html, pictures: pics.chosen, bytes: pics.bytes };
@@ -131,7 +144,7 @@ ${rows.length ? `<tr><td style="padding:18px 24px 12px">${table(rows.map((r, i) 
 function summaryPdfReport(summary, { maxBytes = Infinity, max = MAX_PICTURES, ...options } = {}) {
   const c = summaryContent(summary, options), pics = choose(c.rows, maxBytes, max);
   return {
-    title: c.title, summary: `${c.line}\n${c.when}`, colour: BLUE, count: pics.count, facts: pics.count < pics.total ? [["Note", NOT_SHOWN(pics.total - pics.count, "this PDF")]] : [],
+    title: c.title, summary: `${c.line}\n${c.when}`, colour: BLUE, count: pics.count, reason: c.reason, facts: pics.count < pics.total ? [["Note", NOT_SHOWN(pics.total - pics.count, "this PDF")]] : [], look: lookLines(c),
     alarms: { heads: ["Alarm", `At ${c.at}`, "Triggered and detections"], rows: c.alarms.map(a => ({ name: a.name, state: a.state, zones: `${a.triggered ? `Triggered ${a.triggered === 1 ? "once" : `${a.triggered} times`}` : "Not triggered"}, ${a.seen || "no"} detection${a.seen === 1 ? "" : "s"}` })) },
     rows: pics.rows.map(r => ({ ...r, half: true, pictures: r.pictures.map(p => ({ file: p.file, caption: p.caption })) })),
   };

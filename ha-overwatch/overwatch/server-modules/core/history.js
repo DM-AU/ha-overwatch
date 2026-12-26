@@ -271,9 +271,9 @@ function sendAgain(id) {
   const late = e.sent.filter(s => s.channel === "report" && !s.part && missed(s)).map(s => s.target), targets = late.length ? late : recipients(e);
   for (const target of targets) noteSent(id, { target, channel: "report", state: "waiting" });
   const files = new Set(all.map(p => p.file).filter(f => !there(f)));
-  if (d.type === "incident") S.queueIncidentReport({ ...d.incident, pictures: d.incident.pictures.filter(without(files)) }, targets);
-  else if (d.type === "summary") S.queueAlarmSummary(withoutPictures(d.summary, files), targets, id);
-  else S.queueDetectionReport({ ...d.report, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(files))])) }, targets);
+  if (d.type === "incident") S.queueIncidentReport({ ...d.incident, again: true, pictures: d.incident.pictures.filter(without(files)) }, targets);
+  else if (d.type === "summary") S.queueAlarmSummary({ ...withoutPictures(d.summary, files), again: true }, targets, id);
+  else S.queueDetectionReport({ ...d.report, again: true, pictures: Object.fromEntries(Object.entries(d.report.pictures || {}).map(([k, ps]) => [k, ps.filter(without(files))])) }, targets);
   return { targets: targets.map(targetName) };
 }
 

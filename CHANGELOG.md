@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.41] - 2026-12-26
+### Added
+- Every report starts with "Why you got this": its daily time, the alarm that was triggered, which alarm is set to report what was detected, or that someone pressed "Send one now", "Send a test report" or "Send again". It also says where to change that. The PDF says it as "Why sent" (D-110).
+- The Alarm Summary has a "Needs a look" list before the timeline, as the Overnight Summary had: alarms that were triggered, cameras that were offline, and times that Overwatch was not running.
+
 ## [0.05.37.40] - 2026-12-26
 ### Added
 - Reports page: "Send a link that opens without signing in", off until you tick it. A report that is too big to email then has some of its pictures and a link to the full report, which anyone who has the link can open. The link has a long random code, opens only that report at the address of Home Assistant, and is deleted with the report. Unticking it stops all links at once (D-109). Restart Home Assistant once after this update, or the page says that links do not work yet.

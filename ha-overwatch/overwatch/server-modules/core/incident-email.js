@@ -3,6 +3,7 @@
  * tables with inline styles. Names come from Home Assistant and people, so everything goes through esc(). */
 
 const { pathStops } = require("./event-path");
+const { incidentReason, reasonText, reasonHtml } = require("./report-reason");
 const { KINDS, zoneWord, labelOf, labelHtml, shortWhen } = require("./report-words");
 
 const DETECTED = {
@@ -87,6 +88,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const wentOff = recs.filter(r => r.triggered).map(r => r.name);
   const title = `Alarm Report: ${list(wentOff.length ? wentOff : recs.map(r => r.name))}`;
   // Two cameras may detect at the same second: keep the order in which they were noted.
+  const reason = pdf === "plain" ? null : incidentReason(wentOff.length ? wentOff : recs.map(r => r.name), { test, part, again: incident.again });
   const events = incident.events.filter(e => e.of || !["still", "around"].includes(e.kind) || incident.pictures.some(p => p.event === e.id)).map((e, i) => [e, i]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([e]) => e);
   const detections = events.filter(e => e.kind === "detected");
   const first = detections[0];
@@ -276,7 +278,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
     title, "", plain(summary), incident.open?.length ? `\nStill open: ${list(incident.open)}` : "", "",
     ...facts.map(([k, v]) => `${k}: ${plain(v)}`), "", "Timeline:",
     ...rows.map(r => `${r.time || "..."}  ${plain(r.head)}${r.devices ? `\n    ${r.devices.replace(/\n/g, "\n    ")}` : ""}`),
-    "", notes, link, "", "Sent by HA Overwatch.",
+    "", notes, link, "", reasonText(reason), "", "Sent by HA Overwatch.",
   ].join("\n").replace(/\n{3,}/g, "\n\n");
 
   const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(p.caption || caption(p))}</p>`;
@@ -300,6 +302,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td style="${FONT}background:#b3141d;color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:28px;line-height:34px;color:#ffffff">${esc(test ? `Test: ${title}` : title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${rich(summary, "#ffffff")}</p></td></tr>
+${reasonHtml(reason)}
 ${incident.open?.length ? `<tr><td style="${FONT}background:#fff3d1;padding:14px 24px;font-size:16px;line-height:23px;color:#3d2c00"><b>Still open when this was sent:</b> ${esc(list(incident.open))}</td></tr>` : ""}
 ${facts.length ? `<tr><td style="padding:18px 24px 10px">${table(facts.map(([k, v]) => `<tr><td valign="top" style="${FONT}width:104px;padding:5px 0;font-size:14px;line-height:22px;color:#555b61">${esc(k)}</td><td style="${FONT}padding:5px 0;font-size:16px;line-height:22px;color:#17191c">${rich(v)}</td></tr>`).join(""))}</td></tr>` : ""}
 ${notes ? `<tr><td style="${FONT}padding:6px 24px 14px;font-size:14px;line-height:21px;color:#454a50">${link ? linkButton(link) : ""}${esc(notes)}</td></tr>` : ""}
@@ -311,7 +314,7 @@ ${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:
 
   const subject = `${test ? "[Test] " : ""}${title}${test ? "" : `, ${shortWhen(started, null, { timeZone, locale })}${part ? " (still active)" : ""}`}`;
   const report = {
-    title: test ? `Test: ${title}` : title, summary, facts,
+    title: test ? `Test: ${title}` : title, summary, facts, reason,
     open: incident.open?.length ? `Still open when this was sent: ${list(incident.open)}` : "",
     main: main && { ...main, caption: caption(main) },
     ...(stops.length && { stops, plan: incident.walk.plan, note: PATH_NOTE }),

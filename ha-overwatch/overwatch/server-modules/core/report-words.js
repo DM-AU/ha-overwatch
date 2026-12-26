@@ -25,6 +25,9 @@ function labelOf(row) {
 }
 const labelHtml = ({ word, colour }) => `<span style="display:inline-block;background:${colour};color:#ffffff;border-radius:4px;padding:0 7px;font-size:13px;line-height:20px;font-weight:bold">${word}</span>`;
 
+// "07:00" as people there write it.
+const clockText = (at, locale) => (at ? new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(Date.parse(`2000-01-01T${at}:00Z`)).replace(/\u202f/g, " ") : "");
+
 /* When it was, as short as it can be read, for subjects and file names: "8:34-8:47pm 25 Dec". The year is in the report itself.
  * to: null when there is no end (yet). */
 function shortWhen(from, to, { timeZone, locale = "en" } = {}) {
@@ -39,4 +42,4 @@ function shortWhen(from, to, { timeZone, locale = "en" } = {}) {
   return `${a.half === b.half ? a.time : start}-${end}`;
 }
 
-module.exports = { KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen };
+module.exports = { clockText, KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen };

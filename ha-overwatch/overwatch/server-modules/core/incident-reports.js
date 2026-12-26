@@ -205,6 +205,7 @@ function addChanges(incident) {
   const seen = [...incident.events.filter(e => e.kind === "detected"), ...(incident.aside || [])];
   incident.changes = S.alarmChanges(Math.min(incident.started, ...seen.map(e => e.at)) - 1000, Date.now(), (id, entity, at) => !incident.alarms[id] && seen.some(e => e.entity === entity && at >= e.at - 1000));
 }
+// incident.again: someone sends it again from the History.
 function queueReport(incident, targets, part = false) {
   state.outbox = state.outbox.filter(x => !(x.incident.id === incident.id && x.part === part && targets.includes(x.target)));
   for (const target of targets) state.outbox.push({ target, part, incident, tries: 0, next: 0, since: Date.now() });
@@ -352,7 +353,7 @@ async function sendWaiting() {
     for (const item of [...state.outbox]) {
       if (item.next > Date.now()) continue;
       try {
-        const plain = !S.isEmailTarget(item.target), key = `${item.incident.id}/${item.part}/${plain}`;
+        const plain = !S.isEmailTarget(item.target), key = `${item.incident.id}/${item.part}/${plain}/${!!item.incident.again}`;
         await send(item.target, await (made[key] ||= compose(item.incident, { part: item.part, plain })));
         state.outbox = state.outbox.filter(x => x !== item);
         state.last = { at: Date.now(), ok: true, target: item.target };

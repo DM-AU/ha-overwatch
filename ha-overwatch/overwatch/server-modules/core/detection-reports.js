@@ -9,6 +9,7 @@ const S = require("./shared");
 const { jsonFile } = require("./json-file");
 const { cleanDetectionReports, isReported, alarmTellsAll, limitsHold, createDetectionVisits, listNames } = require("./detection-visits");
 const { detectionText, buildDetectionEmail, detectionPdfReport } = require("./detection-email");
+const { detectionReason } = require("./report-reason");
 const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 const { createDetectionPictures } = require("./detection-pictures");
 
@@ -205,7 +206,8 @@ function deleteOldPictures() {
 // The report as a PDF in the media folder: { file, pictures: how many it has }. The same report always has the same file name,
 // so that trying again does not fill the disk.
 // Or { link, text } when it does not fit in an email and there are links without a sign-in (shared-reports.js).
-async function makePdf(report, options, maxBytes) {
+async function makePdf(report, { ...options }, maxBytes) {
+  options.reason = detectionReason(report, { test: options.test, again: report.again });
   const content = detectionPdfReport(report, { ...options, maxBytes: maxBytes - PDF_WORDS_BYTES }), paper = paperFor(options.locale);
   const id = crypto.createHash("sha256").update(JSON.stringify(report)).digest("hex").slice(0, 12);
   const { file, media_id } = await S.mediaFile(`${folderToday()}/report-${id}.pdf`);
