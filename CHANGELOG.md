@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.37] - 2026-12-26
+### Added
+- A colour chart in `docs/DEFINITIONS.md`: which colour every alarm status, zone state and detection has. A test keeps it the same as the app (D-107).
+### Changed
+- Reports and the Alarm Summary show an alarm's status in the app's colours: Armed is red, Disarmed green, and Partial, Arming and Pending orange. They were blue, grey and brown.
+- Lines about an alarm that was armed or disarmed start with that word in its colour.
+### Fixed
+- In the zone list, the dot of a zone that is on turned from blue to red after a moment, also when nothing was detected. It stays blue now.
+
 ## [0.05.37.35] - 2026-12-26
 ### Added
 - Alarm Summary: one email a day about all your alarms, or the ones you choose. It shows what was triggered, what else was detected, each alarm's status and when alarms were armed and disarmed, with pictures and a PDF. It covers the last 24 hours or only the night, and is off until you turn it on (D-105).

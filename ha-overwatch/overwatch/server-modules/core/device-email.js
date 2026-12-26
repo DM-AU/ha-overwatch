@@ -119,7 +119,7 @@ ${base && overwatch ? `<tr><td style="${FONT}padding:8px 24px 6px"><a href="${es
 ${body}
 ${notes ? `<tr><td style="${FONT}padding:10px 24px 6px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
 <tr><td style="padding:14px 0 0"></td></tr>
-<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. The time and who gets it are in Settings, Zones, Daily report and device changes.</td></tr>
+<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. The time and who gets it are in Settings, Alarm, Reports.</td></tr>
 </table></body></html>`;
 }
 

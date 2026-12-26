@@ -2,21 +2,24 @@
  * and the short time in its name.
  * In one place, so that they are the same everywhere and easy to change. No I/O. */
 
-// What was detected. Red and green are not used: they say detected and cleared, or that an alarm was triggered.
+// What was detected. Red and green are not used: they say detected and cleared, and Armed and Disarmed.
 const KINDS = {
   person: { word: "Person", colour: "#6a2c91" }, animal: { word: "Animal", colour: "#8a4b08" }, vehicle: { word: "Vehicle", colour: "#0b5c8a" },
   motion: { word: "Motion", colour: "#4d5760" }, door: { word: "Door", colour: "#33475b" }, window: { word: "Window", colour: "#33475b" },
   smoke: { word: "Smoke", colour: "#17191c" }, gas: { word: "Gas", colour: "#17191c" }, sound: { word: "Sound", colour: "#0f6b6b" },
 };
 const zoneWord = armed => (armed ? "zone on" : "zone off");
+// The colours of the chart in docs/DEFINITIONS.md, "with white text on it", the same as on the Home Assistant card (D-107).
 const ALARM_STATES = {
-  armed: { word: "Armed", colour: "#0b3d78" }, partial: { word: "Partial", colour: "#8a4b08" }, arming: { word: "Arming", colour: "#8a4b08" },
-  pending: { word: "Pending", colour: "#8a4b08" }, triggered: { word: "Triggered", colour: "#b3141d" }, disarmed: { word: "Disarmed", colour: "#555b61" },
+  armed: { word: "Armed", colour: "#c62828" }, partial: { word: "Partial", colour: "#b45309" }, arming: { word: "Arming", colour: "#b45309" },
+  pending: { word: "Pending", colour: "#b45309" }, triggered: { word: "Triggered", colour: "#d50000" }, disarmed: { word: "Disarmed", colour: "#2e7d32" },
 };
-const stateOf = state => ALARM_STATES[state] || { word: "Not known", colour: "#555b61" };
+const stateOf = state => ALARM_STATES[state] || { word: "Not known", colour: "#5f6368" };
 
-// The start of a line as a label: { word, colour, rest }, or null for a line that does not begin with what was detected.
+/* The start of a line as a label: { word, colour, rest }, or null for a line that does not begin with what was detected.
+ * A line about an alarm that was armed or disarmed has that state as its label: row.state, and row.rest without the word. */
 function labelOf(row) {
+  if (row.state) return { ...stateOf(row.state), rest: row.rest };
   const kind = KINDS[row.kind];
   return kind && row.head.startsWith(`${kind.word} `) ? { ...kind, rest: row.head.slice(kind.word.length + 1) } : null;
 }

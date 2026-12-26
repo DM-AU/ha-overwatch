@@ -86,6 +86,70 @@ Arming an alarm turns all its zones on, and disarming it turns them all off, als
 | **Fault** | It can't be reached, or reports an error. | Unavailable |
 | **Ignored** | You told Overwatch not to use it in this zone. | Ghosted |
 
+## Colours
+
+The same thing has the same colour everywhere: in the app, on the Home Assistant card, in emails and in PDFs (D-107). A colour has more than one shade, because it must be readable where it stands. The word is always there as well, so nobody has to tell red from green.
+
+![The colours below, as they look](colours.svg)
+
+### Alarms
+
+An alarm's colour is only about the alarm and never about its zones.
+
+| Status | Text on dark pages | Dot | With white text | Colour |
+|--------|--------------------|-----|-----------------|--------|
+| **Armed** | `#ff6b61` | `#ff3b30` | `#c62828` | Red |
+| **Partial** | `#ff9f0a` | `#ff9500` | `#b45309` | Orange |
+| **Arming** | `#ff9f0a` |  | `#b45309` | Orange |
+| **Pending** | `#ff9f0a` |  | `#b45309` | Orange, flashing on the card |
+| **Triggered** | `#ff6b61` | `#ff3b30` | `#d50000` | Red, flashing |
+| **Disarmed** | `#32d74b` | `#32d74b` | `#2e7d32` | Green |
+
+"With white text" is for the Home Assistant card, emails and PDFs.
+
+### Zones
+
+Zones are blue or grey, so that they cannot be taken for alarms.
+
+| State | Text on dark pages | Dot | With white text | Colour |
+|-------|--------------------|-----|-----------------|--------|
+| **On** | `#7cc0ff` | `#7cc0ff` | `#1f6fb5` | Blue |
+| **Off** | `#c3c7cc` |  | `#555a60` | Grey. Its dot is the zone's own colour, faint |
+| **Detecting** | `#ff6b61` | `#ff3b30` |  | Red, flashing |
+| **Fault** | `#ff9f0a` | `#ff9500` |  | Orange |
+
+### Detections on the floor plan
+
+A zone that detects something flashes in these colours. They are what the app starts with; Settings, Zones can change them.
+
+| Detection | Dot, zone on | Dot, zone off |
+|-----------|---------|----------|
+| **Person** | `#ff3b30` | `#4cd964` |
+| **Motion** | `#ff9500` | `#5ac8fa` |
+| **Door** | `#ff6b35` | `#ffcc00` |
+| **Window** | `#ff9f0a` | `#ffcc00` |
+| **Animal** | `#ff6b00` | `#aad400` |
+| **Vehicle** | `#ff3b80` | `#00c7be` |
+| **Smoke** | `#ff2d55` | `#ff6b6b` |
+
+### Detections in reports
+
+No red or green here, because in a report those say Armed and Disarmed, or that a detection started (red line) and ended (green line).
+
+| Detection | With white text |
+|-----------|-----------------|
+| **Person** | `#6a2c91` |
+| **Animal** | `#8a4b08` |
+| **Vehicle** | `#0b5c8a` |
+| **Motion** | `#4d5760` |
+| **Door** | `#33475b` |
+| **Window** | `#33475b` |
+| **Smoke** | `#17191c` |
+| **Gas** | `#17191c` |
+| **Sound** | `#0f6b6b` |
+
+To change a colour, change it here and in the code. `scripts/test-colours.js` fails when the two differ.
+
 ## Names in Home Assistant and in the code
 
 Entity ids, attributes and stored settings keep their names, so automations that use them keep working. Some of those names have an older word: a zone's switch is `on` or `off`, but attributes such as `disarmed_zones` list the zones that are off, and `triggered_disarmed` means that something was detected while the alarm was Disarmed or the zone off.

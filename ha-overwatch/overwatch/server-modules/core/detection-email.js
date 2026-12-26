@@ -156,7 +156,7 @@ function rowsOf(report, lines, time) {
     if (!e.ended) rows.push({ ...row, at: e.at, tone: "bad_soft", head: `${EVENT[e.type]} in ${Z(e.zone)} (${zoneWord(e.armed)})` });
     if (e.until) rows.push({ ...row, at: e.until, tone: "good_soft", off: true, head: `${word(e)} ${isDoor(e) ? "closed" : "cleared"} in ${Z(e.zone)}`, devices: e.ended ? row.devices : device(e) });
   }
-  for (const c of report.changes || []) rows.push({ at: c.at, tone: "seen", head: `${alarmTitle([c.name])} ${c.on ? "armed" : "disarmed"} ${c.by}`, devices: "", pictures: [] });
+  for (const c of report.changes || []) rows.push({ at: c.at, tone: "seen", state: c.on ? "armed" : "disarmed", rest: `${alarmTitle([c.name])} ${c.by}`, head: `${alarmTitle([c.name])} ${c.on ? "armed" : "disarmed"} ${c.by}`, devices: "", pictures: [] });
   return rows.sort((a, b) => a.at - b.at || !!b.off - !!a.off).map(r => ({ ...r, time: time(r.at) }));
 }
 const device = e => String(e.name || "").replace(/(\S)\s+detected$/i, "$1");
