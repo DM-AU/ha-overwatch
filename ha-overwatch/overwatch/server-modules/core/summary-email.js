@@ -2,7 +2,7 @@
  * scripts/test-alarm-summary.js. The look is that of the detection report. Names come from Home Assistant: esc() for all. */
 const { headline } = require("./detection-email");
 const { alarmTitle, TONES } = require("./incident-email");
-const { stateOf, shortWhen } = require("./report-words");
+const { stateOf, labelHtml, shortWhen } = require("./report-words");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;", BLUE = "#0b3d78", INK = "#17191c", DARK = "#454a50";
 const LIVING = ["person", "animal", "vehicle"];
@@ -92,7 +92,10 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
     line: first([n ? `${n} alarm${n === 1 ? "" : "s"} triggered` : "no alarm was triggered", total ? `${total}${n ? " other" : ""} detection${total === 1 ? "" : "s"}` : `no ${n ? "other " : ""}detections`].join(", "), "toUpperCase"),
     at: time(summary.to), alarms: summary.alarms.map(a => ({ ...a, state: stateOf(a.state) })),
     sections: [{ title: "Triggered", rows: triggered }, { title: n ? "Other detections" : "Detections", rows: all.slice(0, MAX_ROWS) }, { title: "Needs a look", rows: look }].filter(s => s.rows.length),
-    changes: changes.slice(0, MAX_CHANGES).map(c => ({ at: c.at, time: time(c.at), text: `${list(c.names)} ${c.on ? "armed" : "disarmed"} ${c.names.length > 1 ? c.by.replace("all its zones", "all their zones") : c.by}` })),
+    changes: changes.slice(0, MAX_CHANGES).map(c => {
+      const state = c.on ? "armed" : "disarmed", by = c.names.length > 1 ? c.by.replace("all its zones", "all their zones") : c.by;
+      return { at: c.at, time: time(c.at), state, rest: `${list(c.names)} ${by}`, text: `${list(c.names)} ${state} ${by}` };
+    }),
     more: all.length > MAX_ROWS ? `${all.length - MAX_ROWS} more kinds of detection are not shown.` : "",
   };
 }
@@ -130,13 +133,12 @@ function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, ...option
     return `<tr><td>${table(`<tr>${text}${beside}</tr>`)}${some.length > 1 ? table(pairs.map(p => `<tr>${[0, 1].map(i => `<td valign="top" width="50%" ${words(12, DARK, "padding:6px 6px 4px 0")}>${p[i] ? image(p[i], 290) : ""}</td>`).join("")}</tr>`).join("")) : ""}</td></tr><tr><td style="height:6px;font-size:0;line-height:0"></td></tr>`;
   };
   const cell = (inner, more = "") => `<td valign="top" ${words(15, INK, `border-top:1px solid #e1e5e9;padding:8px 10px 8px 0;${more}`)}>${inner}</td>`, top = t => `<td ${words(14, DARK, "padding:0 10px 6px 0")}>${t}</td>`;
-  const badge = s => `<span style="display:inline-block;padding:2px 8px;border-radius:4px;background:${s.colour};color:#ffffff;font-size:13px;line-height:18px;font-weight:bold">${esc(s.word)}</span>`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td bgcolor="${BLUE}" style="${FONT}background:${BLUE};color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:26px;line-height:32px;color:#ffffff">${esc(c.title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(c.line)}<br>${esc(c.when)}</p></td></tr>
 ${c.sections.map(s => section(s.title, table(s.rows.map(row).join("\n")))).join("\n")}
-${c.alarms.length ? section("Alarms", table(`<tr>${["Alarm", `At ${esc(c.at)}`, "Triggered", "Detections"].map(top).join("")}</tr>${c.alarms.map(a => `<tr>${cell(`<b>${esc(a.name)}</b>`)}${cell(badge(a.state))}${cell(a.triggered)}${cell(a.seen)}</tr>`).join("")}`)) : ""}
-${c.changes.length ? section("Armed and disarmed", table(c.changes.map(x => `<tr><td valign="top" width="84" ${words(15, DARK, "padding:2px 10px 2px 0")}>${esc(x.time)}</td><td ${words(15, INK, "padding:2px 0")}>${esc(x.text)}</td></tr>`).join(""))) : ""}
+${c.alarms.length ? section("Alarms", table(`<tr>${["Alarm", `At ${esc(c.at)}`, "Triggered", "Detections"].map(top).join("")}</tr>${c.alarms.map(a => `<tr>${cell(`<b>${esc(a.name)}</b>`)}${cell(labelHtml(a.state))}${cell(a.triggered)}${cell(a.seen)}</tr>`).join("")}`)) : ""}
+${c.changes.length ? section("Armed and disarmed", table(c.changes.map(x => `<tr><td valign="top" width="84" ${words(15, DARK, "padding:2px 10px 2px 0")}>${esc(x.time)}</td><td ${words(15, INK, "padding:2px 0")}>${labelHtml(stateOf(x.state))} ${esc(x.rest)}</td></tr>`).join(""))) : ""}
 ${notes ? `<tr><td ${words(14, DARK, "padding:10px 24px")}>${esc(notes)}</td></tr>` : ""}
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. When it is sent, which alarms are in it and who gets it are under Settings, Reports.</td></tr>
 </table></body></html>`;
@@ -153,7 +155,7 @@ function summaryPdfReport(summary, { maxBytes = Infinity, ...options } = {}) {
   return {
     title: c.title, summary: `${c.line}\n${c.when}`, colour: BLUE, count: pics.count, facts: c.more ? [["Note", c.more]] : [],
     alarms: { heads: ["Alarm", `At ${c.at}`, "Triggered and detections"], rows: c.alarms.map(a => ({ name: a.name, state: a.state, zones: `${a.triggered ? `Triggered ${a.triggered === 1 ? "once" : `${a.triggered} times`}` : "Not triggered"}, ${a.seen || "no"} detection${a.seen === 1 ? "" : "s"}` })) },
-    rows: [...rows, ...c.changes.map((x, i) => ({ time: x.time, tone: "", head: x.text, devices: "", section: i ? "" : "Armed and disarmed", pictures: [] }))],
+    rows: [...rows, ...c.changes.map((x, i) => ({ time: x.time, tone: "", head: x.text, state: x.state, rest: x.rest, devices: "", section: i ? "" : "Armed and disarmed", pictures: [] }))],
   };
 }
 

@@ -127,6 +127,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone under "Before the alarm"
 - [ ] Go out through a door that is reported and pauses another alarm: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
 - [ ] Settings > Alarm > Reports: turn on the Alarm Summary, choose who gets it, "Send one now": the email has what the alarms reported since yesterday, their status and when they were armed and disarmed
+- [ ] In a report and in the Alarm Summary, email and PDF, Armed is red, Disarmed green and Partial orange
 - [ ] An alarm whose other detections are "Summary only" sends no Detection Report email, still alerts phones, and is in the next summary
 - [ ] An alarm that is triggered still emails at once with "Both" or "Email at once"
 - [ ] "Joining detections" asks nothing more about stairs between two floors that are already joined

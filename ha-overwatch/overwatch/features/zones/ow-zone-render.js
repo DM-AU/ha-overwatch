@@ -196,7 +196,7 @@ setInterval(() => {
           ? resolveColour(entityTypeColourOff(detectEntityType(activeEntity || "door")))
           : st === "fault" ? "#ff9500"
           : isOff ? (zone.colorHex || "#0096ff")  // disarmed + clear → zone colour dimmed
-          :          "#ff3b30";                     // armed + clear → red
+          :          "#7cc0ff";                     // on + clear → blue
         dot.style.opacity = (isOff && !isDisarmedActive) ? "0.3" : "1";
       });
 
@@ -228,12 +228,11 @@ setInterval(() => {
         const someArmed     = !allArmed && !allDisarmed; // mixed
 
         // Colour logic:
-        // All armed            → red (solid or flashing if triggered)
-        // Mixed armed/disarmed → orange (solid or flashing if triggered)
-        // All disarmed         → group colour (dimmed)
-        const colour  = allDisarmed ? groupHex
-                      : someArmed   ? "#ff9500"  // orange = mixed
-                      :               "#ff3b30";  // red = all armed
+        // Detecting → red, flashing. All on → blue. Some on → orange. All off → group colour (dimmed)
+        const colour  = allDisarmed  ? groupHex
+                      : anyTriggered ? "#ff3b30"
+                      : someArmed    ? "#ff9500"
+                      :                "#7cc0ff";
         const opacity = allDisarmed ? 0.35 : 1;
         const flash   = anyTriggered && !allDisarmed;
 

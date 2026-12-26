@@ -27,7 +27,7 @@ Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for
 
 ## Terminology (locked, see D-099)
 
-`docs/DEFINITIONS.md` has every word and its meaning. Use those words in the app, messages, docs and replies.
+`docs/DEFINITIONS.md` has every word and its meaning. Use those words in the app, messages, docs and replies. It also has the colour chart: use only those colours for alarms, zones and detections (D-107).
 
 - Alarm states: **Disarmed, Arming** (exit delay), **Armed, Partial** (Armed, but some of its zones are off), **Pending** (entry delay), **Triggered**.
 - Zones: **On, Off**. A zone that sees something is **Detecting**, otherwise **Clear**.

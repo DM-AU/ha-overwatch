@@ -194,6 +194,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
       at: l.at, kind: l.of && KINDS[l.of[0].type] ? l.of[0].type : "", soft: l.soft, ids: l.ids, small: !!l.around,
       tone: l.of ? `${l.how === "off" ? "good" : "bad"}${l.soft ? "_soft" : ""}` : ALARM_TONE[l.kind] || "",
       head: l.head || (l.of ? says(l, zoneWord(!(l.soft && l.of[0].disarmed))) : ALARM[l.kind](unique(l.names)) + (l.why ? ` - ${l.why}` : "")),
+      ...(["armed", "disarmed"].includes(l.kind) ? { state: l.kind, rest: `${alarmTitle(unique(l.names))}${l.why ? ` ${l.why}` : ""}` } : {}),
       devices: l.of ? unique(l.of.map(device)).join("\n") : "",
     };
   });

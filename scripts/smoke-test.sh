@@ -52,6 +52,7 @@ node scripts/test-detection-reports.js
 node scripts/test-history.js
 node scripts/test-joined-events.js
 node scripts/test-alarm-summary.js
+node scripts/test-colours.js
 node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js
 node scripts/test-automation-sync.js
