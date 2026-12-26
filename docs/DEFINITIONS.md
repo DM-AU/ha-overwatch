@@ -141,7 +141,7 @@ Green means go: you can walk in. A door's own symbol on the floor plan is about 
 
 ### Detections on the floor plan
 
-A zone that detects something flashes in these colours. They are what the app starts with; Settings, Zones can change them.
+A zone that detects something flashes in these colours. They are what the app starts with; Settings, Zones, Detection colours can change them. An open door's symbol has the Door colour for a zone that is on, also when its zone is off, so that it never looks closed.
 
 | Detection | Dot, zone on | Dot, zone off |
 |-----------|---------|----------|

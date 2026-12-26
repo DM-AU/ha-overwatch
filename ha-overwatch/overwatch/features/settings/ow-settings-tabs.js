@@ -310,12 +310,12 @@ function settingsZonesTabHtml(c) {
         <div class="settings-section">
           <div class="settings-section-title" id="zoneColourToggle"
             style="cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;">
-            <span>Zone Colours ${perDeviceBadge}</span>
+            <span>Detection colours ${perDeviceBadge}</span>
             <span id="zoneColourChevron" style="font-size:var(--text-note);color:#a9adb2;transition:transform 0.2s;">▼</span>
           </div>
           <div id="zoneColourBody" style="display:none;">
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">Admin sets server defaults. Browser saves locally and overrides them per device.</div>
-          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:4px;">Zone on</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">The colours of a zone that detects something, and of an open door on the floor plan. An open door always has the first Door colour. Admin sets server defaults. Browser saves locally and overrides them per device.</div>
+          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:4px;">Detection, zone on</div>
           <div class="settings-color-grid">
             <div class="settings-color-item"><label>Person</label><input type="color" id="cfgColOnPerson" value="${eff('ow_color_on_person','color_on_person','#ff3b30')}"></div>
             <div class="settings-color-item"><label>Motion</label><input type="color" id="cfgColOnMotion" value="${eff('ow_color_on_motion','color_on_motion','#ff9500')}"></div>
@@ -326,7 +326,7 @@ function settingsZonesTabHtml(c) {
             <div class="settings-color-item"><label>Smoke</label><input type="color" id="cfgColOnSmoke" value="${eff('ow_color_on_smoke','color_on_smoke','#ff2d55')}"></div>
             <div class="settings-color-item"><label>CO/Gas</label><input type="color" id="cfgColOnCo" value="${eff('ow_color_on_co','color_on_co','#bf5af2')}"></div>
           </div>
-          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:10px;">Zone off</div>
+          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:10px;">Detection, zone off</div>
           <div class="settings-color-grid">
             <div class="settings-color-item"><label>Person</label><input type="color" id="cfgColOffPerson" value="${eff('ow_color_off_person','color_off_person','#4cd964')}"></div>
             <div class="settings-color-item"><label>Motion</label><input type="color" id="cfgColOffMotion" value="${eff('ow_color_off_motion','color_off_motion','#5ac8fa')}"></div>

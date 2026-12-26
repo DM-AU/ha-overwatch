@@ -79,7 +79,6 @@ function applyConfig() {
     "--color-zone-bypassed":     "color_zone_bypassed",
     "--color-zone-armed":        "color_zone_armed",
     "--color-door-open":         "color_on_door",
-    "--color-door-closed":       "color_off_door",
   };
   for (const [cssVar, cfgKey] of Object.entries(colorMap)) {
     // Check localStorage override first (set by settings colour pickers)
