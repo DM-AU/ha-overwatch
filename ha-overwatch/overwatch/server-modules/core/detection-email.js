@@ -2,13 +2,14 @@
  * tested by scripts/test-detection-reports.js. The look is that of the daily report: tables with inline styles, because mail
  * programs ignore style sheets, and blue, because red means an alarm. Names come from Home Assistant: esc() for all. */
 
-const { Z, PATH_NOTE, PATHS_NOTE, TONES, rich, plain, alarmTitle } = require("./incident-email");
+const { Z, PATH_NOTE, PATHS_NOTE, TONES, rich, plain, alarmTitle, linkButton } = require("./incident-email");
 const { KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen } = require("./report-words");
 const { pathStops } = require("./event-path");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const BLUE = "#0b3d78";
 const MAX_PICTURES = 10, MAX_PDF_PICTURES = 20, MAX_ROWS = 80;
+const TOO_BIG = "The full report is too big to email.";
 const WHAT = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas", sound: "Sound" };
 const EVENT = { person: "Person detected", animal: "Animal detected", motion: "Motion detected", door: "Door opened", window: "Window opened", vehicle: "Vehicle detected", smoke: "Smoke detected", gas: "Gas detected", sound: "Sound detected" };
 const LIVING = ["person", "animal", "vehicle"];
@@ -195,7 +196,7 @@ function rowHtml(r, large) {
 
 /* report: { name: the alarm's, events: the oldest first, started, ended, part, pictures: { event key: [{ name, at, bytes, media_id, file, content_type, small, around: from another camera nearby }] },
  *           notes: { event key: why it has no picture of its own, or "" } }
- * pdf: { pictures: how many it has } when a PDF goes with it, "failed" when it could not be made
+ * pdf: { pictures: how many it has } when a PDF goes with it, { link, text } for a link to it instead (shared-reports.js), "failed" when it could not be made
  * Returns { subject, text, html, pictures: [{ media_id, content_type, cid }], bytes: of the pictures }. */
 function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity, pdf = null } = {}) {
   const { time, short, day, title, status, span, subject } = heading(report, { timeZone, locale, test });
@@ -219,22 +220,23 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td bgcolor="${BLUE}" style="${FONT}background:${BLUE};color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:26px;line-height:32px;color:#ffffff">${esc(title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(status)}.</p></td></tr>
 <tr><td style="${FONT}padding:18px 24px 14px;font-size:16px;line-height:23px;color:#17191c">${esc(day)}, ${esc(span)}${words ? `<br><b>Path:</b> ${esc(words)}` : ""}</td></tr>
+${pdf?.link ? `<tr><td style="${FONT}padding:0 24px 16px;font-size:14px;line-height:21px;color:#454a50">${linkButton(pdf.link, BLUE)}${esc(TOO_BIG)} ${esc(pdf.text)}</td></tr>` : ""}
 ${alarmTable}
 ${stops.some(s => s.picture) ? `<tr><td style="padding:0 20px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${pairs(stops.filter(s => s.picture)).map(r => `<tr>${r.map(atStop).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}</table></td></tr>` : ""}
 <tr><td style="padding:0 24px 12px">${h2("Timeline")}${table(shown.map(r => rowHtml(r, !isStrip(stops))).join("\n"))}</td></tr>
 ${notes ? `<tr><td style="${FONT}padding:4px 24px 10px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
-  const text = [title, `${status}.`, `${day}, ${span}`, words && `Path: ${words}`, "", ...alarms.rows.map(a => `${a.name} alarm: ${a.state.word}${a.note ? `, then ${a.note}` : ""}${a.zones ? `. Detected in ${a.zones}` : ""}.`), alarms.others, alarms.rows.length ? "" : null,
+  const text = [title, `${status}.`, `${day}, ${span}`, words && `Path: ${words}`, ...(pdf?.link ? ["", `${TOO_BIG} ${pdf.text}`, pdf.link] : []), "", ...alarms.rows.map(a => `${a.name} alarm: ${a.state.word}${a.note ? `, then ${a.note}` : ""}${a.zones ? `. Detected in ${a.zones}` : ""}.`), alarms.others, alarms.rows.length ? "" : null,
     ...shown.map(r => `${[`${r.time} ${plain(r.head)}`, ...r.devices.split("\n")].filter(Boolean).map(x => x.replace(/\.$/, "")).join(". ")}.`), notes].filter(x => x !== null && x !== false).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return { subject, text, html, pictures: files, bytes };
 }
 
 /* The same report for incident-pdf.js, with every detection and more pictures, as far as they are not more than maxBytes together.
  * `count`: how many pictures it has. */
-function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity } = {}) {
+function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity, max = MAX_PDF_PICTURES } = {}) {
   const { time, short, day, title, status, span } = heading(report, { timeZone, locale, test });
-  const { lines, files, total } = timeline(report, maxBytes, MAX_PDF_PICTURES), stops = stopsOf(report, lines, time), words = pathWords(report, stops), alarms = alarmsOf(report, short);
+  const { lines, files, total } = timeline(report, maxBytes, max), stops = stopsOf(report, lines, time), words = pathWords(report, stops), alarms = alarmsOf(report, short);
   return {
     title, summary: `${status}.`, colour: BLUE, count: files.length,
     name: nameOf(report.events), alarms,

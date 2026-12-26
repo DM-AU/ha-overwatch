@@ -22,7 +22,7 @@ async function openReports() {
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-label', 'Reports');
   page.innerHTML = `<div class="links-head"><div><h2 tabindex="-1">Reports</h2><p>These settings are for the whole home. What each alarm reports, and to whom, is in the alarm itself.</p></div><button class="inbox-btn" data-reports="close">Close</button></div>
-    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsAlarms"></div>
+    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsAlarms"></div><div id="reportsLinks"></div>
       <section>${dailyReportHtml()}</section>
       <section><h3>Joining detections</h3><p>Someone who walks from zone to zone gives one report instead of several. Overwatch reads from the floor plan which zones are next to each other.</p><button class="inbox-btn" data-reports="zones">Check the zones</button></section></div></div>
     <p role="status" class="links-said" id="reportsSaid"></p>`;
@@ -103,12 +103,22 @@ function _reportsAlarmsHtml() {
     ${s.alarms_known.map(a => `<div class="reports-row"><b>${escapeHtml(a.name)}</b><div><small>When triggered</small>${choice(a, 'triggered', 'When triggered')}</div><div><small>Other detections</small>${choice(a, 'seen', 'Other detections')}</div></div>`).join('') || '<p>There are no alarms yet.</p>'}</section>`;
 }
 
+function _reportsLinksHtml() {
+  const { on, problem, keep_days: days } = _reports.links;
+  return `<section><h3>Reports that are too big to email</h3>
+    ${_reportsTick('data-reports-set="public_links"', on, 'Send a link that opens without signing in')}
+    <p>The email then has some of the pictures and a link to the full report. Only for a report that is too big, and the link opens only that report, at the address of Home Assistant.</p>
+    <p>Anyone who has the link can see its pictures, also when the email is forwarded. It is deleted with the report, after ${days === 1 ? '1 day' : `${Number(days)} days`}. When you untick this, all links stop working at once.</p>
+    ${problem ? `<p class="links-warn">${escapeHtml(problem)}</p>` : ''}</section>`;
+}
+
 function _reportsDraw() {
   const page = document.getElementById('reportsPage');
   if (!page || !_reports) return;
   const top = page.scrollTop, active = document.activeElement, attrs = active && page.contains(active) ? [...active.attributes].filter(a => a.name.startsWith('data-reports')) : [];
   document.getElementById('reportsSummary').innerHTML = _reportsSummaryHtml();
   document.getElementById('reportsAlarms').innerHTML = _reportsAlarmsHtml();
+  document.getElementById('reportsLinks').innerHTML = _reportsLinksHtml();
   document.getElementById('reportsSaid').textContent = _reportsSaid;
   page.scrollTop = top;
   // The same control again after a redraw, for a keyboard.

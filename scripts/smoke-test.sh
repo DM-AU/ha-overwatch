@@ -50,6 +50,7 @@ node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
 node scripts/test-detection-reports.js
 node scripts/test-history.js
+node scripts/test-shared-reports.js
 node scripts/test-joined-events.js
 node scripts/test-alarm-summary.js
 node scripts/test-colours.js

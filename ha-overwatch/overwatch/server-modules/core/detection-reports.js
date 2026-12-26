@@ -204,18 +204,29 @@ function deleteOldPictures() {
 /* ── Email ── */
 // The report as a PDF in the media folder: { file, pictures: how many it has }. The same report always has the same file name,
 // so that trying again does not fill the disk.
+// Or { link, text } when it does not fit in an email and there are links without a sign-in (shared-reports.js).
 async function makePdf(report, options, maxBytes) {
-  const content = detectionPdfReport(report, { ...options, maxBytes: maxBytes - PDF_WORDS_BYTES });
+  const content = detectionPdfReport(report, { ...options, maxBytes: maxBytes - PDF_WORDS_BYTES }), paper = paperFor(options.locale);
   const id = crypto.createHash("sha256").update(JSON.stringify(report)).digest("hex").slice(0, 12);
   const { file, media_id } = await S.mediaFile(`${folderToday()}/report-${id}.pdf`);
-  await incidentPdf(content, { paper: paperFor(options.locale), file });
+  await incidentPdf(content, { paper, file });
   if (report.id && !report.part) S.historyPdf(`seen-${report.id}`, file);
   const { size } = await fs.promises.stat(file);
+  const linked = async () => {
+    if (!S.incidentSettings().public_links) return null;
+    await incidentPdf(detectionPdfReport(report, { ...options, max: Infinity }), { paper, file });
+    return S.shareReport(file, options);
+  };
+  if (size > maxBytes || content.count < detectionPdfReport(report, options).count) {
+    const link = await linked();
+    if (link) return link;
+    await incidentPdf(content, { paper, file });
+  }
   if (size > maxBytes) throw new Error(`it is too big to email (${(size / 1e6).toFixed(1)} MB)`);
-  return { file: { media_id, content_type: "application/pdf", filename: reportFileName("Detection Report", content.name, report.started, report.ended, { ...options, part: report.part }) }, pictures: content.count };
+  return { linked, file: { media_id, content_type: "application/pdf", filename: reportFileName("Detection Report", content.name, report.started, report.ended, { ...options, part: report.part }) }, pictures: content.count };
 }
 
-// The email and what to send instead when it is refused, best first.
+// The email and what to send instead when it is refused, best first. One can be a function that makes it.
 async function compose(report, test) {
   const options = { ...await S.mailOptions(), test };
   const room = S.incidentSettings().max_email_mb * 1e6 / 1.37 - 1e5, maxBytes = Math.min(MAX_BODY_BYTES, room / 3);
@@ -223,10 +234,11 @@ async function compose(report, test) {
   let pdf = null;
   try { pdf = await makePdf(report, options, room - build(null).bytes); }
   catch (e) { console.error("[HA-Overwatch] The PDF of the detection report could not be made:", e); }
+  const link = pdf?.link ? pdf : null;
   return [
-    ...(pdf ? [{ ...build(pdf), files: [pdf.file] }] : []),
-    build("failed"),
-    buildDetectionEmail({ ...report, pictures: {}, notes: null }, { ...options, pdf: "failed" }),
+    ...(pdf ? [{ ...build(pdf), files: link ? [] : [pdf.file] }] : []),
+    ...(link ? [] : [async () => build((pdf && await pdf.linked()) || "failed")]),
+    buildDetectionEmail({ ...report, pictures: {}, notes: null }, { ...options, pdf: link || "failed" }),
   ];
 }
 
@@ -237,7 +249,7 @@ async function send(target, report, test = false, made = new Map()) {
   const emails = made.get(report);
   // The words matter more than the PDF and the pictures, one of which may have been deleted.
   for (const [i, email] of emails.entries()) {
-    try { return await S.sendHaMessage(target, email); }
+    try { return await S.sendHaMessage(target, typeof email === "function" ? await (emails[i] = email()) : await email); }
     catch (e) {
       if (i === emails.length - 1) throw e;
       console.warn(`[HA-Overwatch] Detection report refused, trying a simpler one: ${e.message}`);

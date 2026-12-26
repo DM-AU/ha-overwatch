@@ -40,8 +40,9 @@ S.openIncident = openIncident;
 const file = jsonFile("incident_reports.json");
 const settingsFile = jsonFile("incident_settings.json");
 // max_email_mb: the whole email. Gmail takes 25 MB, Outlook.com and iCloud about 20. link_url: "" to use Home Assistant's own.
+// public_links: a report that is too big gets a link that needs no sign-in (shared-reports.js).
 // history_months: how long the history lists them (history.js).
-const settings = { keep_days: 30, history_months: 12, max_email_mb: 20, link_url: "", ...(settingsFile.load() || {}) };
+const settings = { keep_days: 30, history_months: 12, max_email_mb: 20, link_url: "", public_links: false, ...(settingsFile.load() || {}) };
 // flips: alarm id -> its last changes [{ on, at, by, sure }]; uses: presses on dashboards; outbox: emails to send
 const state = { flips: {}, uses: [], outbox: [], last: null, ...(file.load() || {}) };
 const save = () => file.save(state);
@@ -60,6 +61,7 @@ function saveIncidentSettings(input) {
     next.link_url = String(input.link_url).trim().replace(/\/+$/, "");
     if (next.link_url && !/^https?:\/\/[^\s/?#@]+$/.test(next.link_url)) throw new Error("Enter an address such as https://home.example.com");
   }
+  if (input?.public_links !== undefined) next.public_links = input.public_links === true;
   Object.assign(settings, next);
   settingsFile.save(settings);
   deleteOldPictures();
@@ -315,14 +317,17 @@ async function compose(incident, { part = false, test = false, plain = false } =
   if (note) log(note);
   if (plain) return build("plain", link, link || test ? note : "");
 
-  const linked = () => build(link ? "link" : "no_link", link, note);
+  const linked = async () => {
+    const shared = await S.shareReport(file.file, { locale, timeZone });
+    return shared ? build("shared", shared.link, shared.text) : build(link ? "link" : "no_link", link, note);
+  };
   const left = room - fs.statSync(file.file).size;
-  if (left < MIN_BODY_BYTES) { log(`The report is too big to attach: ${link ? "sent with a link" : "there is no link to it yet"}`); return linked(); }
+  if (left < MIN_BODY_BYTES) { log(`The report is too big to attach: ${link ? "sent with a link" : "there is no link to it that asks for a sign-in"}`); return linked(); }
   const recs = Object.values(incident.alarms), names = (recs.some(r => r.triggered) ? recs.filter(r => r.triggered) : recs).map(r => r.name).join(" ");
   return {
     ...build(!test ? "attached" : link ? "test" : "test_no_link", test ? link : "", test ? note : "", Math.min(MAX_BODY_BYTES, left)),
     files: [{ media_id: file.media_id, content_type: "application/pdf", filename: reportFileName("Alarm Report", names, incident.triggeredAt || incident.started, incident.endedAt || null, { timeZone, locale, part }) }],
-    simpler: () => (link ? build("link", link, note) : build("failed")),
+    simpler: async () => { const email = await linked(); return email.sent === "no_link" ? build("failed") : email; },
   };
 }
 
@@ -331,7 +336,7 @@ async function send(target, email) {
   try { await S.sendHaMessage(target, email); return email.sent; }
   catch (e) {
     if (!email.simpler) throw e;
-    const simpler = email.simpler();
+    const simpler = await email.simpler();
     await S.sendHaMessage(target, simpler);
     console.warn(`[HA-Overwatch] Incident report sent without its PDF attached: ${e.message}`);
     return simpler.sent;
@@ -393,6 +398,7 @@ function deleteOldPictures() {
   const keep = settings.keep_days * 86400000, busy = new Set([...incidents.open().map(i => i.id), ...state.outbox.map(x => x.incident.id)]);
   S.deleteAlarmPictures(FOLDER, (name, modified) => !busy.has(name) && Date.now() - modified > keep);
   S.trimMediaFolder(FOLDER, MAX_FOLDER_BYTES, name => busy.has(name));
+  S.tidySharedReports?.();
 }
 
 if (!process.env.OW_NO_TIMERS) {
