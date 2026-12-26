@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.45] - 2026-12-26
+### Changed
+- Who gets emails about an alarm is now decided only in that alarm, by the email addresses ticked there (D-112). The Alarm Summary is one extra email about the whole home and never turns off another one. "Emails from each alarm" on the Reports page, with its "Summary only" choice, is gone.
+- If you had chosen "Summary only", those alarms send their own emails again to everyone ticked in them. For only the summary, untick the email addresses in the alarm.
+- The largest email and the address for links are set once, on the Reports page. They were in every alarm, although they count for all of them. How long reports are kept is set only in the History, under "What is kept".
+### Fixed
+- History: a detection that nobody is emailed about says that no email address is ticked in the alarm and that it is in the Alarm Summary. It said "Nothing was sent", or "Its report is sent when it is over" while it was going on.
+
 ## [0.05.37.44] - 2026-12-26
 ### Added
 - An alarm can change its own level (D-111). Under "Automatic level" in the alarm editor you choose a level for four situations: everyone is out, someone is in the area, someone is home at night, and someone is home by day. It is Off for every alarm until you change it, and "Only report" lists what it would have done, and why, on the Reports page without changing anything.

@@ -88,14 +88,15 @@ function putReport(report, fields) {
   store.put(id, less ? fields : { ...visitFields(report), ...fields }, less ? null : { type: "detection", report });
 }
 const asReport = v => ({ id: v.id, name: v.name, events: v.events, started: v.started, ended: v.lastSeen, part: false, pictures: {}, notes: null, ...S.eventPath?.(v.events) });
-// open: visits going on, over: those that just ended.
-function noteVisits(open, over) {
+// open: visits going on, over: those that just ended. onlySummary(visit): whether it is only in the Alarm Summary.
+function noteVisits(open, over, onlySummary = () => false) {
+  const reason = v => (onlySummary(v) ? "summary" : "");
   safely(() => {
-    for (const v of over) { noted.delete(reportId(v)); putReport(asReport(v), { ongoing: open.some(o => o.id === v.id), ended: v.lastSeen }); }
+    for (const v of over) { noted.delete(reportId(v)); putReport(asReport(v), { ongoing: open.some(o => o.id === v.id), ended: v.lastSeen, reason: reason(v) }); }
     for (const v of open) {
       if (noted.get(reportId(v)) >= v.events.length) continue;
       noted.set(reportId(v), v.events.length);
-      putReport({ ...asReport(v), ended: null, part: true }, { ongoing: true, ended: null });
+      putReport({ ...asReport(v), ended: null, part: true }, { ongoing: true, ended: null, reason: reason(v) });
     }
   });
 }

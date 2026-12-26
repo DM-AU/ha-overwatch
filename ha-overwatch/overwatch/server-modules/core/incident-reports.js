@@ -139,9 +139,9 @@ const incidents = createAlarmIncidents({
     addWalk(incident);
     addChanges(incident);
     if (!part) walks.delete(incident.id);
-    const targets = new Set(S.loadAlarms().filter(a => incident.alarms[a.id]).filter(a => S.summaryTakes?.(a.id, "triggered").now !== false).flatMap(a => a.report?.targets || []));
-    const summary = Object.keys(incident.alarms).some(id => S.summaryTakes?.(id, "triggered").summary);
-    if (!targets.size) log(summary ? "This alarm is in the Alarm Summary only" : "No report sent: nobody is chosen to get it");
+    const targets = new Set(S.loadAlarms().filter(a => incident.alarms[a.id]).flatMap(a => a.report?.targets || []));
+    const summary = Object.keys(incident.alarms).some(id => S.summaryTakes?.(id));
+    if (!targets.size) log(summary ? "No report sent: nobody is chosen to get it. It is in the Alarm Summary" : "No report sent: nobody is chosen to get it");
     S.historyIncident(incident, { part, targets: [...targets], summary });
     queueReport(incident, [...targets], part);
     deleteOldPictures();

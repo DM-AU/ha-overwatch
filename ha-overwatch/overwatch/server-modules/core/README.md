@@ -27,7 +27,7 @@
 | `event-path.js` | The path of an event through the zones, and whether it was probably two people (D-094). No I/O |
 | `joined-events.js` | Joins the two to what a person chose, remembers what every zone detected lately and the way to an alarm, suggests stairs |
 | `pdf-path.js` | Draws the path on the floor plan for `incident-pdf.js` |
-| `alarm-summary.js` | The Alarm Summary (D-105): its settings, which alarms email at once, collecting what no alarm reports, sending it |
+| `alarm-summary.js` | The Alarm Summary (D-105): its settings, collecting what no alarm reports, sending it |
 | `summary-email.js` | What the summary says, as an email and as the content of its PDF. No I/O |
 | `small-pictures.js` | Smaller copies of pictures for the Alarm Summary, with djpeg and cjpeg (D-108) |
 | `shared-reports.js` | Links that open one report without a sign-in, for a report that is too big to email (D-109) |

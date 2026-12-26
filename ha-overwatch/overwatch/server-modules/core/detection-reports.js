@@ -40,10 +40,7 @@ const file = jsonFile("detection_reports.json");
 const state = { pictures: {}, notes: {}, alarms: {}, outbox: [], ...(file.load() || {}) };
 const save = () => file.save(state);
 const SUMMARY = "summary";   // stands for the Alarm Summary among those who get a report by email (alarm-summary.js, D-105)
-const takes = (id, kind) => S.summaryTakes?.(id, kind) || { now: true, summary: false };
-const forSummary = (alarm, set) => { const t = takes(alarm.id, "seen"); return [...(t.now ? set.emails : []), ...(t.summary ? [SUMMARY] : [])]; };
-// An alarm that only the summary tells about tells nobody by email now.
-const tellingNow = rows => rows.map(r => (takes(r.alarm.id, "triggered").now ? r : { ...r, alarm: { ...r.alarm, report: null } }));
+const forSummary = (alarm, set) => [...set.emails, ...(S.summaryTakes?.(alarm.id) ? [SUMMARY] : [])];
 const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
 const folderToday = () => `${FOLDER}/${new Date().toISOString().slice(0, 10)}`;
 
@@ -61,11 +58,13 @@ S.alarmWatchers.push((rows, zoneOn) => {
       if (armed === null) return [];   // not known while Home Assistant starts: looked at again once it is
       return S.zoneDetections(zone).map(m => ({
         entity: m.entity_id, type: m.type, name: m.name || m.entity_id, zoneId: zone.id, zone: zone.name || zone.id, armed,
-        at: Date.parse(m.last_changed) || Date.now(), report: isReported(set, m.type, armed, on, () => alarmTellsAll(tellingNow(rows), m.entity_id, set)),
+        at: Date.parse(m.last_changed) || Date.now(), report: isReported(set, m.type, armed, on, () => alarmTellsAll(rows, m.entity_id, set)),
       })).filter(d => d.report !== null);
     }),
   })), S.eventJoin());
-  S.historyVisits(visits.open(), over);
+  // Those that nobody gets an email about: their alarms have no email address ticked, and the Alarm Summary has them.
+  const emailsOf = new Map(mine.map(r => [r.alarm.id, r.emails])), told = v => Object.keys(v.alarms).flatMap(id => emailsOf.get(id) || []);
+  S.historyVisits(visits.open(), over, v => told(v).includes(SUMMARY) && told(v).every(t => t === SUMMARY));
   S.historyJoined(merged);
   for (const a of alerts) {
     S.sendPhoneMessage({
