@@ -18,6 +18,16 @@ What each word means in HA Overwatch: in the app, its messages and its documenta
 | **Pending** | Something was detected. Time to disarm before it is Triggered. |  |
 | **Triggered** | A detection in a zone that is on has triggered an Armed alarm. Its alerts and actions run. | Goes off, set off |
 
+### The three levels
+
+An alarm is at one of these, and one tap changes it (D-106).
+
+| Level | When to use it | What a detection does |
+|---|---|---|
+| **Armed, zones on** | Most security: nobody is there. | Triggers the alarm, or what you chose for that kind. |
+| **Disarmed, zones on** | Cautious: you are home, but not in that area. | What you chose for "Disarmed, zone on". The alarm is not triggered. |
+| **Disarmed, zones off** | You are probably in that area. | What you chose for "Zone off", if anything. |
+
 ## Zones
 
 | Word | Meaning | Replaces |
@@ -51,7 +61,7 @@ Each alarm decides for itself, by its own state and that of the zone.
 | **Choices for each kind of detection** | Trigger, Report or Nothing | Report, Actions, both or neither | Report, Actions, both or neither |
 | **Automations** | Can start | Can start | Can start |
 
-Arming an alarm turns all its zones on, and disarming it turns them all off, also zones it shares with other alarms (D-038). A single zone can be turned on or off by itself. An alarm is also Armed when all its zones have been turned on, unless that is unticked for the alarm (D-102); then its zones can be on while it is Disarmed.
+Arming an alarm turns all its zones on, and disarming it turns them all off, also zones it shares with other alarms (D-038). A single zone can be turned on or off by itself. An alarm is also Armed when all its zones have been turned on, unless that is unticked for the alarm (D-102); then its zones can be on while it is Disarmed. Putting an alarm on "Disarmed, zones on" does the same for once, until it is armed again, its zones are all turned on by something else, or its last zone is turned off (D-106).
 
 ## Devices
 

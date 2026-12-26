@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.39] - 2026-12-26
+### Added
+- Each alarm has three levels, one tap each, on the Home Assistant card and in the status overlay: Armed with zones on, Disarmed with zones on, and Disarmed with zones off (D-106). Choose the middle one when you are home but not in that area: the alarm is not triggered, but its zones stay on and its choices for "Disarmed, zone on" count.
+- The alarm card shows how many zones are on. Press it to turn single zones on or off: in the card for up to six zones, otherwise in a pop-up by floor.
+- Arming an alarm when only some of its zones are off asks what to do with them: turn them on, or leave them off (Partial).
+- Home Assistant action `ha_overwatch.set_alarm_level`, for automations. Restart Home Assistant once after this update to use the new level and the zone list on the card.
+### Changed
+- An alarm you put on Disarmed with zones on stays Disarmed, also with "Arm this alarm when all its zones are turned on" ticked. Arming it, or an automation that turns on all its zones, still arms it.
+- Moving between the two Disarmed levels keeps a running timer. Disarming in any other way works as before and turns the zones off.
+
 ## [0.05.37.38] - 2026-12-26
 ### Changed
 - The Alarm Summary is one timeline, the oldest first, and looks like the other reports: triggered alarms, detections and alarms being armed or disarmed in the order they happened, with the same coloured words and zone names (D-108).

@@ -31,6 +31,9 @@ from . import AlarmEffectiveCoordinator, AlarmTriggeredCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
+# Must match LEVELS in the add-on (server-modules/core/alarm-rules.js).
+LEVELS = ["armed", "partial", "zones_on", "zones_off"]
+
 # Seconds the add-on gets to change the zones after a press.
 REFRESH_DELAY = 1
 
@@ -73,6 +76,8 @@ async def async_setup_entry(
         "add_alarm_time",
         {vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440))},
         "async_add_alarm_time")
+    platform.async_register_entity_service(
+        "set_alarm_level", {vol.Required("level"): vol.In(LEVELS)}, "async_set_alarm_level")
     platform.async_register_entity_service("stop_alarm_timer", None, "async_stop_alarm_timer")
     platform.async_register_entity_service("stay_disarmed", None, "async_stay_disarmed")
     platform.async_register_entity_service("acknowledge_trigger", None, "async_acknowledge_trigger")
@@ -85,6 +90,8 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
     """One Overwatch alarm as a Home Assistant alarm panel."""
 
     _attr_should_poll = False
+    # The same for months: no need to keep it with every state in the history.
+    _unrecorded_attributes = frozenset({"zones"})
     _attr_code_arm_required = False
     # One way to be armed. "Away" is the one HA's cards, voice assistants and
     # automations expect first.
@@ -209,6 +216,8 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
         return {
             "partial": bool(disarmed),
             "disarmed_zones": disarmed,
+            # Every zone of the alarm, [{name, entity_id, floor}], on or off.
+            "zones": alarm.get("zones", []),
             "triggered_zones": triggered,
             "triggered_by": triggered_by,
             # {at, count, reasons}, until someone acknowledges it here or dismisses it on an Overwatch dashboard.
@@ -238,6 +247,9 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
 
     async def async_add_alarm_time(self, minutes: int) -> None:
         await self._timer("add", minutes=minutes)
+
+    async def async_set_alarm_level(self, level: str) -> None:
+        await self._timer("level", level=level)
 
     async def async_stop_alarm_timer(self) -> None:
         await self._timer("stop")

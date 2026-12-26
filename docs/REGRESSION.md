@@ -11,6 +11,9 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Turning on a Partial alarm in HA arms its Disarmed zones (after HA has restarted once on this version)
 - [ ] An automation that arms every zone, group and floor switch leaves every alarm Armed, except those with "Arm this alarm when all its zones are turned on" unticked
 - [ ] With that unticked for an alarm with one zone: turning the zone on leaves the alarm Disarmed, a detection runs its "Disarmed, zone on" choices, and arming the alarm still works
+- [ ] "Disarmed, zones on" on the alarm card and in the overlay: the alarm is Disarmed, its zones are on, and it stays so; a detection runs its "Disarmed, zone on" choices and does not trigger the alarm
+- [ ] From there, an automation that turns on every zone switch arms the alarm, and so does pressing Armed
+- [ ] Arming with only some zones off asks; "leave off" makes the alarm Partial. On the card, an alarm with more than six zones opens them in a pop-up
 - [ ] "Pause when someone goes out": movement at a chosen sensor and then a chosen door within a minute pauses the alarm; a sensor group with only doors in it is not offered as movement
 - [ ] A new device added to an HA area is included in alarms that select its parent, without a restart
 - [ ] Moving a device into or out of a zone's HA area shows in the event log (Devices) and in Settings > Zones > Device changes; with an email service set, Send test email arrives

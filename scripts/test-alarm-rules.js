@@ -15,9 +15,10 @@ const AF = sw("alarm_front"), AP = sw("alarm_property");
 
 // A pretend HA: switches hold their state, and report changes (and, with the current integration,
 // commands) back to the rules only after the write has returned, as the real one does.
-function home({ commands = true } = {}) {
+function home({ commands = true, heldBefore = [] } = {}) {
   const ha = {}, cache = {}, events = [], timers = [];
-  let clock = 0, writes = 0;
+  let clock = 0, writes = 0, saved = heldBefore;
+  const told = [];
   const alarms = [
     { id: "front", entity: AF, zones: FRONT },
     { id: "property", entity: AP, zones: ALL },
@@ -31,11 +32,13 @@ function home({ commands = true } = {}) {
       rules.scheduleEvaluate();
       if (entity.includes("_alarm_") && old) rules.onAlarmFlip(entity, on);
     });
-    if (commands && entity.includes("_alarm_")) events.push(() => rules.onAlarmCommand(entity, on));
+    if (commands) events.push(() => (entity.includes("_alarm_") ? rules.onAlarmCommand(entity, on) : rules.onZoneCommand(entity, on)));
   };
   const rules = createAlarmRules({
     listAlarms: () => alarms,
     getState: e => cache[e] || null,
+    loadHeld: () => saved, saveHeld: list => { saved = list; },
+    onCommand: (alarm, on) => told.push(`${alarm.id} ${on}`),
     write: (entities, on) => {
       assert(++writes < 50, "alarm rules keep writing: loop");
       entities.forEach(e => { cache[e] = on ? "on" : "off"; });
@@ -52,7 +55,8 @@ function home({ commands = true } = {}) {
   const armed = entity => ha[entity] === "on";
   const stateOf = a => alarmStateOf(armed(a.entity), a.zones.length, a.zones.filter(armed).length);
   return {
-    ha, cache, alarms, rules, settle,
+    ha, cache, alarms, rules, settle, told, held: () => saved, on: () => ALL.filter(armed).length,
+    level(entity, level) { assert(rules.setLevel(entity, level, true)); settle(); return this; },
     set(entities, on) { [].concat(entities).forEach(e => turn(e, on)); settle(); return this; },
     expect(front, property, note) {
       assert.deepStrictEqual(alarms.map(stateOf), [front, property], note);
@@ -86,6 +90,42 @@ for (const commands of [true, false]) {
   h().set(AF, true).set(FRONT[0], false).set(FRONT[0], true).expect("armed", "disarmed", "stays on when a zone is turned on again");
   h().set(AF, true).set(FRONT, false).expect("disarmed", "disarmed", "last zone off disarms it");
   h().set(AF, true).set(AF, false).set(FRONT, true).expect("disarmed", "disarmed", "disarmed, then its zones on");
+}
+
+// The three levels (D-106): Disarmed with its zones on is kept, although its zones are all on.
+for (const commands of [true, false]) {
+  const h = () => home({ commands });
+  const kept = () => h().set(AF, true).level(AF, "zones_on").expect("disarmed", "disarmed", "Armed, then Disarmed with zones on");
+  assert.strictEqual(kept().on(), 2, "its zones stay on");
+  assert.deepStrictEqual(kept().told, ["front true", "front false"]);
+  const off = h().level(AF, "zones_on").expect("disarmed", "disarmed", "from Disarmed with zones off");
+  assert.strictEqual(off.on(), 2, "its zones are turned on");
+  assert.deepStrictEqual(off.told, [], "from Disarmed nobody armed or disarmed it, so a timer keeps running");
+  kept().set(FRONT[0], false).set(FRONT[0], true).expect("disarmed", "disarmed", "one zone off and on again");
+  kept().set(AF, true).expect("armed", "disarmed", "armed after it");
+  kept().level(AF, "armed").expect("armed", "disarmed", "armed as a level");
+  kept().set(AP, true).expect("armed", "armed", "arming a larger alarm");
+  kept().set(FRONT, false).set(FRONT, true).expect("armed", "disarmed", "zones off, later on: as before");
+  assert.strictEqual(kept().level(AF, "zones_off").expect("disarmed", "disarmed", "zones off").on(), 0);
+  h().level(AP, "zones_on").expect("disarmed", "disarmed", "its zones do not arm another Disarmed alarm");
+  h().set(AF, true).level(AP, "zones_on").expect("armed", "disarmed", "an Armed alarm stays Armed");
+  h().set(AP, true).level(AP, "zones_on").expect("disarmed", "disarmed", "and the alarms inside it, as disarming does");
+  h().set(AP, true).level(AF, "zones_on").expect("disarmed", "armed", "nor does it change a larger Armed one");
+  h().set(FRONT[0], true).level(AF, "partial").expect("partial", "disarmed", "armed, leaving a zone off");
+  h().level(AF, "partial").expect("armed", "disarmed", "no zone on: all are turned on");
+  h().set(AF, true).level(AF, "partial").expect("armed", "disarmed", "nothing off");
+}
+{
+  // An automation that turns on every zone still arms it, although no zone changes; one zone does not.
+  const h = home().set(AP, true).level(AP, "zones_on").expect("disarmed", "disarmed", "kept");
+  h.set(FRONT[0], true).expect("disarmed", "disarmed", "one zone told to turn on");
+  h.set(ALL, true).expect("armed", "armed", "every zone told to turn on");
+  // It outlives a restart, and is not guessed when HA has not reported everything.
+  const again = home({ heldBefore: ["front"] }).set(ALL.slice(0, 1), true);
+  again.set(FRONT[1], true).expect("disarmed", "disarmed", "kept over a restart");
+  again.cache[FRONT[0]] = null;
+  assert.strictEqual(again.rules.setLevel(AF, "zones_off"), false, "not while a zone is unknown");
+  assert.strictEqual(again.rules.setLevel(AF, "loud"), false);
 }
 
 // Arming a Partial alarm: HA reports no state change, only the integration's command event.

@@ -180,6 +180,17 @@
 .ow-alarm-steps .ow-alarm-stop { border-color: #8fc1ea; }
 .ow-alarm-stay { min-height: 40px; border: 0; background: none; color: #c4c8cc; font-size: var(--text-small); font-family: inherit; text-decoration: underline; cursor: pointer; }
 .ow-alarm-timer button:disabled { opacity: 0.4; cursor: default; }
+/* The three levels (D-106): the alarm's colour on the button in use, and the colour of its zones on the label. */
+.ow-alarm-levels { display: flex; gap: 8px; padding: 6px 14px 10px; }
+.ow-alarm-levels button { flex: 1 1 0; min-width: 0; min-height: 58px; padding: 6px 2px; border-radius: 8px; border: 2px solid #50545a; background: #26292c; color: #fff; font: inherit; font-size: var(--text-main); font-weight: 700; cursor: pointer; }
+.ow-alarm-levels button[aria-pressed="true"] { border-color: #fff; background: #2e7d32; }
+.ow-alarm-levels button.armed[aria-pressed="true"] { background: #c62828; }
+.ow-alarm-levels button:disabled { opacity: 0.4; cursor: default; }
+.ow-alarm-levels span { display: block; width: fit-content; margin: 4px auto 0; padding: 1px 8px; border-radius: 9px; font-size: var(--text-note); font-weight: 600; white-space: nowrap; }
+.ow-alarm-levels .on { background: #1f6fb5; }
+.ow-alarm-levels .off { background: #555a60; }
+.ow-zones-off div { flex-direction: column; }
+.ow-zones-off button { flex: none; }
 .ow-alarm-notice { display: flex; align-items: center; gap: 10px; margin: 0 14px 8px; padding: 6px 6px 6px 10px; border-left: 3px solid #ff6b61; border-radius: 4px; background: rgba(255,107,97,0.08); font-size: var(--text-small); line-height: 1.4; color: #e4e6e8; }
 .ow-alarm-notice span { flex: 1; min-width: 0; }
 .ow-alarm-notice button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: #c4c8cc; font: inherit; text-decoration: underline; cursor: pointer; }

@@ -3,6 +3,7 @@
  * Split from the request handler in server.js. init(ctx) runs once, on the first request, with the
  * server's shared helpers and state; handle() returns true when it answered the request. */
 const S = require("../core/shared");
+const { LEVELS } = require("../core/alarm-rules");
 let ctx;
 let automationProblems, buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, readBody, saveAlarms, setManagedAutomationEnabled, syncAlarmResponseAutomations;
 
@@ -142,6 +143,27 @@ async function handle(req, res, pathname, requestSearch, who) {
         S.notePinUse(who, person, S.alarmSwitchEntityIds(alarm).slice(0, 1), action === "stay" ? " until armed again" : first ? ` for ${minutes} min` : ` for ${minutes} min more`);
       }
       json(res, { ok: true, ...alarmLiveState() });
+    } catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); }
+    return true;
+  }
+
+  // One of the levels of an alarm (D-106). Same rules as arming and disarming it, or its zones, from a dashboard.
+  if (pathname === "/ow/alarms/level" && req.method === "POST") {
+    if (who.role !== "admin" && !canArm(who)) { err(res, "This device is not on the arm/disarm allow-list", 403); return true; }
+    if (!S.alarmRules) { err(res, "Not connected to Home Assistant", 503); return true; }
+    try {
+      const { alarm_id, level, pin } = await readBody(req) || {};
+      const alarm = loadAlarms().find(a => a.id === String(alarm_id || ""));
+      if (!alarm) { err(res, "No such alarm", 404); return true; }
+      if (!LEVELS.includes(level)) { err(res, `level must be ${LEVELS.join(", ")}`, 400); return true; }
+      const entity = S.alarmSwitchEntityIds(alarm)[0];
+      const zones = S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors()).map(z => S.zoneSwitchEntityIds(z)[0]);
+      const disarms = level === "zones_off" ? [entity, ...zones] : level === "zones_on" && S.serverHaStates[entity]?.state !== "off" ? [entity] : [];
+      const person = disarms.length ? await S.pinForDisarm(who, disarms, pin) : null;
+      if (!S.alarmRules.setLevel(entity, level, true)) { err(res, "Home Assistant has not reported all zones of this alarm yet", 503); return true; }
+      S.noteDashboardUse(who, person);
+      if (person) S.notePinUse(who, person, [entity], level === "zones_on" ? " and left its zones on" : "");
+      json(res, { ok: true, person, ...alarmLiveState() });
     } catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); }
     return true;
   }

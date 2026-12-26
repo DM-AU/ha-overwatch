@@ -62,6 +62,7 @@ function buildAlarmEffectiveState() {
         selected_zones: selectedZones.length,
         active_zones: activeCount,
         suppressed_zones: disarmedZones.length,
+        zones: selectedZones.map(zone => ({ name: zone.name || zone.id, entity_id: S.zoneSwitchEntityIds(zone)[0], floor: (floors.find(f => f.id === zone.floor_id) || floors[0])?.name || "" })),
         suppression_reasons: disarmedZones.map(zone => ({
           zone_id: S.nameSlug(zone.name) || zone.id,
           zone_raw_id: zone.id,
