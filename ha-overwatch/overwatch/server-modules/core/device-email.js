@@ -3,6 +3,7 @@
  * incident report (incident-email.js): tables with inline styles, because mail programs ignore style sheets and most
  * layout. Names come from Home Assistant, so everything goes through esc(). */
 
+const { reasonHtml } = require("./report-reason");
 const { AREAS } = require("./report-problems");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
@@ -49,7 +50,7 @@ function devicesByZone(unavailable) {
  *              report, "" for the first time, undefined when not known
  * base: address of Home Assistant for the links, "" for none. overwatch: path of the dashboard in Home Assistant.
  * linkNote: why there are no links, or where they do not work */
-function buildDeviceEmail({ problems = [], changes = [], actions = [], unavailable = [], unlinked = [], zoneCount = 0, base = "", overwatch = "", linkNote = "", test = false, now = new Date(), timeZone = "UTC", locale = "en" }) {
+function buildDeviceEmail({ problems = [], changes = [], actions = [], unavailable = [], unlinked = [], zoneCount = 0, base = "", overwatch = "", linkNote = "", reason = null, test = false, now = new Date(), timeZone = "UTC", locale = "en" }) {
   const day = new Intl.DateTimeFormat(locale, { timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
   const short = iso => new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00Z`));
   const of = kind => changes.filter(c => c.kind === kind);
@@ -114,12 +115,13 @@ function buildDeviceEmail({ problems = [], changes = [], actions = [], unavailab
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td bgcolor="${BLUE}" style="${FONT}background:${BLUE};color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:28px;line-height:34px;color:#ffffff">${esc(title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(day)}. ${esc(summary)}.</p></td></tr>
+${reasonHtml(reason)}
 <tr><td style="padding:18px 24px 6px">${table(facts.map(([k, v]) => `<tr><td valign="top" style="${FONT}width:104px;padding:5px 0;font-size:14px;line-height:22px;color:#555b61">${esc(k)}</td><td style="${FONT}padding:5px 0;font-size:16px;line-height:22px;color:#17191c">${esc(v)}</td></tr>`).join(""))}</td></tr>
 ${base && overwatch ? `<tr><td style="${FONT}padding:8px 24px 6px"><a href="${esc(base + overwatch)}" style="display:inline-block;padding:13px 22px;border-radius:6px;background:${BLUE};color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open Overwatch</a></td></tr>` : ""}
 ${body}
 ${notes ? `<tr><td style="${FONT}padding:10px 24px 6px;font-size:14px;line-height:21px;color:#454a50">${esc(notes)}</td></tr>` : ""}
 <tr><td style="padding:14px 0 0"></td></tr>
-<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch. The time and who gets it are in Settings, Alarm, Reports.</td></tr>
+<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
 }
 

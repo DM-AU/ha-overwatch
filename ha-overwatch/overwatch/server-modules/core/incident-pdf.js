@@ -7,6 +7,7 @@ const path = require("path");
 const { ensureTextDecoder } = require("./text-decoder");
 const { pathDrawing } = require("./pdf-path");
 const { plain, perLine, TONES, ZONE } = require("./incident-email");
+const { reasonFacts } = require("./report-reason");
 const { labelOf, shortWhen } = require("./report-words");
 
 const INK = "#17191c", SOFT = "#555b61", DARK = "#454a50", RED = "#b3141d", LINE = "#d5d8dc";
@@ -96,12 +97,30 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   }
   y += 18;
 
-  for (const [name, value] of report.facts) {
+  for (const [name, value] of [...reasonFacts(report.reason), ...report.facts]) {
     const h = richHeight(value, 11, width - 110);
     room(h + 6);
     doc.font("text").fontSize(9.5).fillColor(SOFT).text(name, MARGIN, y + 1, { width: 105, height: 14 });
     writeRich(value, "text", 11, INK, MARGIN + 110, width - 110);
     y += 6;
+  }
+  if (report.look?.length) {   // the Alarm Summary: what to look at first
+    y += 8;
+    room(60);
+    write("Needs a look", "bold", 14, INK, MARGIN, width);
+    y += 6;
+    for (const l of report.look) {
+      const w = width - TIME_WIDTH - 8, head = plain(l.head), h = height(head, "bold", 10.5, w) + (l.text ? height(l.text, "text", 9, w) + 2 : 0) + 10;
+      room(h);
+      doc.rect(MARGIN, y, width, h).fill(TONES.look.back);
+      doc.rect(MARGIN, y, 3, h).fill(TONES.look.bar);
+      const top = y;
+      doc.font("text").fontSize(9.5).fillColor(DARK).text(l.time, MARGIN + 9, top + 5, { width: TIME_WIDTH - 10, lineBreak: false });
+      y = top + 5; write(head, "bold", 10.5, INK, MARGIN + TIME_WIDTH, w);
+      if (l.text) { y += 2; write(l.text, "text", 9, DARK, MARGIN + TIME_WIDTH, w); }
+      y = top + h + 1;
+    }
+    y += 8;
   }
   if (report.alarms?.rows.length) {
     const cols = [[0, width * 0.38], [width * 0.4, width * 0.22], [width * 0.64, width * 0.36]];

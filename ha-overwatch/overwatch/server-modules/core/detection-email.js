@@ -5,6 +5,7 @@
 const { Z, PATH_NOTE, PATHS_NOTE, TONES, rich, plain, alarmTitle, linkButton } = require("./incident-email");
 const { KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen } = require("./report-words");
 const { pathStops } = require("./event-path");
+const { detectionReason, reasonText, reasonHtml } = require("./report-reason");
 
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const BLUE = "#0b3d78";
@@ -203,7 +204,7 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
   const { lines, files, total, bytes } = timeline(report, maxBytes, MAX_PICTURES), stops = stopsOf(report, lines, time), words = pathWords(report, stops), alarms = alarmsOf(report, short), rows = rowsOf(report, lines, time);
 
   const shown = rows.slice(0, MAX_ROWS), left = rows.slice(MAX_ROWS).filter(r => r.kind && !r.off).length;
-  const more = total - files.length;
+  const more = total - files.length, reason = detectionReason(report, { test, again: report.again });
   const notes = [
     left && `${left} more detection${left === 1 ? "" : "s"} not shown.`,
     more && `${more} more picture${more === 1 ? "" : "s"} not shown, to keep this email short.`,
@@ -219,6 +220,7 @@ function buildDetectionEmail(report, { timeZone = "UTC", locale = "en", test = f
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
 <tr><td bgcolor="${BLUE}" style="${FONT}background:${BLUE};color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:26px;line-height:32px;color:#ffffff">${esc(title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${esc(status)}.</p></td></tr>
+${reasonHtml(reason)}
 <tr><td style="${FONT}padding:18px 24px 14px;font-size:16px;line-height:23px;color:#17191c">${esc(day)}, ${esc(span)}${words ? `<br><b>Path:</b> ${esc(words)}` : ""}</td></tr>
 ${pdf?.link ? `<tr><td style="${FONT}padding:0 24px 16px;font-size:14px;line-height:21px;color:#454a50">${linkButton(pdf.link, BLUE)}${esc(TOO_BIG)} ${esc(pdf.text)}</td></tr>` : ""}
 ${alarmTable}
@@ -228,17 +230,17 @@ ${notes ? `<tr><td style="${FONT}padding:4px 24px 10px;font-size:14px;line-heigh
 <tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch.</td></tr>
 </table></body></html>`;
   const text = [title, `${status}.`, `${day}, ${span}`, words && `Path: ${words}`, ...(pdf?.link ? ["", `${TOO_BIG} ${pdf.text}`, pdf.link] : []), "", ...alarms.rows.map(a => `${a.name} alarm: ${a.state.word}${a.note ? `, then ${a.note}` : ""}${a.zones ? `. Detected in ${a.zones}` : ""}.`), alarms.others, alarms.rows.length ? "" : null,
-    ...shown.map(r => `${[`${r.time} ${plain(r.head)}`, ...r.devices.split("\n")].filter(Boolean).map(x => x.replace(/\.$/, "")).join(". ")}.`), notes].filter(x => x !== null && x !== false).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    ...shown.map(r => `${[`${r.time} ${plain(r.head)}`, ...r.devices.split("\n")].filter(Boolean).map(x => x.replace(/\.$/, "")).join(". ")}.`), notes, "", reasonText(reason)].filter(x => x !== null && x !== false).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return { subject, text, html, pictures: files, bytes };
 }
 
 /* The same report for incident-pdf.js, with every detection and more pictures, as far as they are not more than maxBytes together.
- * `count`: how many pictures it has. */
-function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity, max = MAX_PDF_PICTURES } = {}) {
+ * reason: why it is sent, from report-reason.js. `count`: how many pictures it has. */
+function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = false, maxBytes = Infinity, max = MAX_PDF_PICTURES, reason = null } = {}) {
   const { time, short, day, title, status, span } = heading(report, { timeZone, locale, test });
   const { lines, files, total } = timeline(report, maxBytes, max), stops = stopsOf(report, lines, time), words = pathWords(report, stops), alarms = alarmsOf(report, short);
   return {
-    title, summary: `${status}.`, colour: BLUE, count: files.length,
+    title, summary: `${status}.`, colour: BLUE, count: files.length, reason,
     name: nameOf(report.events), alarms,
     facts: [...(alarms.rows.length ? [] : [["Alarm", report.name]]), ["Date", day], ["Time", span], ...(words ? [["Path", words]] : []), ...(total > files.length ? [["Pictures", `${files.length} of ${total}, to keep this report short`]] : [])],
     ...(stops.length && { stops, plan: report.plan || [], two: report.path.two, note: report.path.two ? PATHS_NOTE : PATH_NOTE }),

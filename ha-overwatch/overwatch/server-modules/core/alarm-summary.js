@@ -114,7 +114,7 @@ function summaryOf(from, to, { test = false, last = null } = {}) {
   return {
     ids: seen.map(r => r.id),
     summary: {
-      from, to, test, triggered: triggered.map(({ entity, seen, alarms, ...a }) => a), groups, offline: [...byName.values()], off: times(state.off, MIN),
+      from, to, test, sent: { at: settings.at, night: settings.span === "night", on: on() }, triggered: triggered.map(({ entity, seen, alarms, ...a }) => a), groups, offline: [...byName.values()], off: times(state.off, MIN),
       alarms: alarms.map(a => ({ name: names.get(a.id), state: states.get(a.id) || "", triggered: triggered.filter(x => x.alarms.includes(a.id)).length, seen: seen.flatMap(r => r.events).filter(e => (e.alarms || []).includes(a.id)).length })),
       changes: S.alarmChanges(from, to, id => names.has(id)).map(({ name, on, at, by }) => ({ name, on, at, by })),
     },
@@ -191,8 +191,9 @@ async function sendWaiting() {
     for (const item of [...state.outbox]) {
       if (item.next > Date.now()) continue;
       try {
-        if (!made.has(item.id)) made.set(item.id, await compose(item.summary, item.id));
-        await send(item.target, made.get(item.id));
+        const key = `${item.id} ${!!item.summary.again}`;   // one that is sent again says so
+        if (!made.has(key)) made.set(key, await compose(item.summary, item.id));
+        await send(item.target, made.get(key));
         state.outbox = state.outbox.filter(x => x !== item);
         S.historySent(item.id, { target: item.target, channel: "report", state: "sent" });
         log(`Alarm Summary sent through ${item.target}`);

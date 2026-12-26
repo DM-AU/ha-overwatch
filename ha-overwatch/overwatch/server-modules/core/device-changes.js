@@ -21,6 +21,8 @@ const fs   = require("fs");
 const path = require("path");
 const S = require("./shared");
 const { buildDeviceEmail } = require("./device-email");
+const { dailyReason } = require("./report-reason");
+const { clockText } = require("./report-words");
 const { collectProblems, AREAS } = require("./report-problems");
 const pauseEditor = require("../../features/alarms/ow-alarm-pause-editor");
 const { HA_AREA_FILTERS } = require("../../core/ow-ha-filters")(entityId => (S.serverHaStates || {})[entityId]);
@@ -447,7 +449,7 @@ async function sendDeviceChangesEmail({ test = false } = {}) {
   if (!changes.length && !unavailable.length && !actions.length && !problems.length && !test) return { sent: false, reason: "nothing to report" };
   const fill = tpl => renderDeviceChangesTemplate(tpl, changes, date, unavailable, report);
   const message = { subject: (test ? "[Test] " : "") + fill(settings.email_subject), text: fill(settings.email_body) };
-  if (S.isEmailTarget(settings.email_service)) message.html = buildDeviceEmail({ ...report, ...await _links(), test, now, timeZone, locale });
+  if (S.isEmailTarget(settings.email_service)) message.html = buildDeviceEmail({ ...report, ...await _links(), test, now, timeZone, locale, reason: dailyReason({ test, at: clockText(settings.email_time, locale) }) });
   const note = error => { if (!test) S.historyDaily({ day: date, target: settings.email_service, text: message.text, error, what: `${problems.length} problem${problems.length === 1 ? "" : "s"}, ${changes.length} changed, ${unavailable.length} in fault, ${actions.length} to sort out` }); };
   try { await S.sendHaMessage(settings.email_service, message); }
   catch (e) { note(e.message); throw e; }
