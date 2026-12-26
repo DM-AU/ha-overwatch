@@ -147,6 +147,7 @@ function parseZoneYaml(text) {
     else if (key === "name")     z.name     = val;
     else if (key === "hidden")   z.hidden   = val.toLowerCase() === "true";
     else if (key === "enabled")  z.enabled  = val.toLowerCase() !== "false";
+    else if (key === "outside")  z.outside  = val.toLowerCase() === "true";
     else if (key === "floor_id") z.floor_id = val;
     else if (key === "ha_area_id") z.ha_area_id = val;
   }

@@ -7,17 +7,20 @@ Entity IDs are set explicitly to ensure predictable naming.
 """
 from __future__ import annotations
 import logging
+import voluptuous as vol
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_platform, entity_registry as er
 from homeassistant.core import callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from .const import DOMAIN, EVENT_COMMAND
-from . import ZoneCoordinator
+from .const import DOMAIN, EVENT_COMMAND, EVENT_TIMER
+from . import AlarmEffectiveCoordinator, ZoneCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,6 +85,11 @@ async def async_setup_entry(
     # Initial add
     _sync_entities()
 
+    async_add_entities([OverwatchGuestsSwitch(hass.data[DOMAIN][entry.entry_id]["alarm_effective_coordinator"])])
+    # guests_until is for the Guests switch only; the other switches refuse it.
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        "guests_until", {vol.Required("until"): str}, "async_guests_until")
+
     # Re-run on every coordinator refresh so new/deleted zones appear without HA restart
     entry.async_on_unload(coordinator.async_add_listener(_sync_entities))
 
@@ -137,6 +145,9 @@ class OWSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):
         if state is not None and state.state in ("on", "off"):
             self._is_on = state.state == "on"
 
+    async def async_guests_until(self, until: str) -> None:
+        raise ServiceValidationError("Choose the Guests switch of HA Overwatch")
+
     async def async_turn_on(self, **kwargs) -> None:
         self._is_on = True
         self.async_write_ha_state()
@@ -156,6 +167,67 @@ class OWSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):
     def _handle_coordinator_update(self) -> None:
         # Do not republish state on coordinator refresh — state is authoritative in HA
         pass
+
+
+class OverwatchGuestsSwitch(CoordinatorEntity, SwitchEntity):
+    """Guests are here: alarms with automatic rules may then do less (D-111).
+
+    Unlike the other switches this one is kept by the add-on, because it can have
+    a time at which it ends. Turned on here it has none.
+    """
+    _attr_should_poll = False
+    _attr_icon = "mdi:account-group"
+    _attr_name = "Guests"
+    _attr_unique_id = "overwatch_guests"
+
+    def __init__(self, coordinator: AlarmEffectiveCoordinator) -> None:
+        super().__init__(coordinator)
+        self.entity_id = "switch.overwatch_guests"
+        self._attr_device_info = _dev(coordinator)
+        self._cancel_refresh = None
+
+    @property
+    def _guests(self) -> dict:
+        return (self.coordinator.data or {}).get("guests") or {}
+
+    @property
+    def is_on(self) -> bool:
+        return self._guests.get("on") is True
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        # used: at least one alarm has automatic rules, so the switch does something.
+        return {"until": self._guests.get("until"), "used": self._guests.get("used") is True}
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self._send(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self._send(False)
+
+    async def async_guests_until(self, until: str) -> None:
+        self._send(True, until)
+
+    def _send(self, on: bool, until: str | None = None) -> None:
+        self.hass.bus.async_fire(
+            EVENT_TIMER, {"action": "guests", "on": on, "until": until}, context=self._context)
+        self._stop_refresh()
+
+        async def _refresh(_now) -> None:
+            self._cancel_refresh = None
+            await self.coordinator.async_refresh()
+
+        # Show the add-on's answer now rather than at the next poll.
+        self._cancel_refresh = async_call_later(self.hass, 0.7, _refresh)
+
+    def _stop_refresh(self) -> None:
+        if self._cancel_refresh:
+            self._cancel_refresh()
+            self._cancel_refresh = None
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._stop_refresh()
+        await super().async_will_remove_from_hass()
 
 
 class OverwatchMasterSwitch(OWSwitch):

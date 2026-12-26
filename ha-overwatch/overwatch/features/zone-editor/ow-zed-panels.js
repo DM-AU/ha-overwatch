@@ -371,6 +371,11 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
             : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M1 12C1 12 5 5 12 5s11 7 11 7-4 7-11 7S1 12 1 12z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/></svg>`
           }</button>
           </div>
+          <div class="zones-editor-row" style="align-items:center;" title="Alarms that change by themselves treat zones outside differently from zones inside.">
+            <label style="flex:0 0 auto;" for="zoneOutside">Outside</label>
+            <input type="checkbox" id="zoneOutside" ${selectedZone.outside ? "checked" : ""} style="flex:none;width:20px;height:20px;margin:0;">
+            <span style="flex:1;font-size:var(--text-note);color:#a9adb2;">Tick it for a garden, driveway or other zone outside. Not ticked is inside.</span>
+          </div>
           ${floors.length > 1 ? `
           <div class="zones-editor-row" style="align-items:center;">
             <label style="flex:0 0 auto;">Floor</label>

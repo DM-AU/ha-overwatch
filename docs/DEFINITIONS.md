@@ -28,6 +28,17 @@ An alarm is at one of these, and one tap changes it (D-106).
 | **Disarmed, zones on** | Cautious: you are home, but not in that area. | What you chose for "Disarmed, zone on". The alarm is not triggered. |
 | **Disarmed, zones off** | You are probably in that area. | What you chose for "Zone off", if anything. |
 
+### Automatic level
+
+| Word | Meaning |
+|---|---|
+| **Automatic level** | Rules by which an alarm changes its own level (D-111). Off, Only report or On, for each alarm. |
+| **Only report** | The rules change nothing. The Reports page lists what they would have done, and why. |
+| **In the area** | Someone went out through a chosen door just after movement inside, or just came home, and there was movement there since. |
+| **Night** | Sunset to sunrise. |
+| **By hand** | A person changed the alarm or one of its zones, on a dashboard or in Home Assistant. |
+| **Guests** | One switch for the whole home: people are staying who are not in Home Assistant. The rules then go no higher than Disarmed, zones on, unless the alarm may still be armed. |
+
 ## Zones
 
 | Word | Meaning | Replaces |
@@ -38,6 +49,7 @@ An alarm is at one of these, and one tap changes it (D-106).
 | **Detecting** | A device in the zone is seeing or hearing something now. | Triggered |
 | **Clear** | Nothing is detected now. | Cleared |
 | **Fault** | A device can't be reached, so the zone may miss something. |  |
+| **Outside, Inside** | Where the zone is: a tick in the Zone Editor. Not ticked is inside. |  |
 
 ## What happens
 

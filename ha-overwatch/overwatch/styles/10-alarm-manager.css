@@ -64,3 +64,12 @@
   .owr-seg button { padding: 0 10px; }
   .owr-two { grid-template-columns: 1fr; }
 }
+
+/* "Automatic level" (features/alarms/ow-alarm-auto-editor.js) */
+[data-auto] .owa-field { margin-top: 14px; }
+[data-auto] .owa-field + p { margin-top: 6px; }
+.owa-auto-lines { margin-top: 14px; font-size: var(--text-main); }
+.owa-auto-lines label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-top: 1px solid #2a2c2f; }
+.owa-auto-lines label > span { flex: 1 1 240px; }
+.owa-auto-lines small { display: block; color: #a9adb2; font-size: var(--text-small); }
+.owa-auto-lines select { flex: 0 1 220px; min-height: 44px; }

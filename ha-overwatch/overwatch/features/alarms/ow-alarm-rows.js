@@ -36,6 +36,7 @@ function applyAlarmTimers(data) {
   owZoneTimers = new Map((data.zone_timers || []).map(t => [t.zone_id, t]));
   owAlarmTriggers = new Map((data.triggers || []).map(t => [t.alarm_id, t]));
   owAlarmNotWatched = data.not_watched || {};
+  applyGuests(data);
   owAlarmNotices = new Map((data.notices || []).map(n => [n.alarm_id, n]));
   // Count down once a second only while there is something to count.
   const counting = owAlarmTimers.size || owZoneTimers.size || alarmsCounting().length;
@@ -220,7 +221,7 @@ function alarmRowHtml(alarm, inPopup) {
           <input type="checkbox" data-alarm-toggle aria-label="Arm ${name}" ${off ? "" : "checked"} ${lock}>
           <span class="zone-toggle-track"></span>
         </label>`}
-      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger && !inPopup ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? levels + alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
+      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger && !inPopup ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? levels + alarmAutoHtml(alarm.id) + alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
     </div>`;
 }
 
@@ -311,6 +312,7 @@ async function chooseAlarmLevel(alarm, level) {
 // The dropdown rebuilds its body on opening; this fills in the alarms part and handles its buttons.
 function mountAlarmRows() {
   bindAlarmRows(document.getElementById("statusDdAlarms"), owAlarmOpen);
+  mountGuests();
   loadAlarmRows();
   pollAlarmTimers();
 }

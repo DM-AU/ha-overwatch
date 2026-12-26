@@ -4,6 +4,7 @@
  * server's shared helpers and state; handle() returns true when it answered the request. */
 const S = require("../core/shared");
 const { LEVELS } = require("../core/alarm-rules");
+const { modeOf } = require("../core/alarm-auto");
 let ctx;
 let automationProblems, buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, readBody, saveAlarms, setManagedAutomationEnabled, syncAlarmResponseAutomations;
 
@@ -11,6 +12,8 @@ function init(c) {
   ctx = c;
   ({ automationProblems, buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, readBody, saveAlarms, setManagedAutomationEnabled, syncAlarmResponseAutomations } = c);
 }
+
+const zoneSwitchesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors()).map(z => S.zoneSwitchEntityIds(z)[0]);
 
 // What the dashboards poll: timers, alarms that are Pending or Triggered, and undismissed notices.
 function alarmLiveState() {
@@ -27,7 +30,7 @@ function alarmLiveState() {
     if (a.notice) notices.push({ alarm_id: a.raw_id, ...a.notice });
   }
   const not_watched = Object.fromEntries(S.buildAlarmEffectiveState().alarms.filter(a => a.not_watched.length).map(a => [a.raw_id, a.not_watched]));
-  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], zone_timers: S.zoneTimers?.list() || [], triggers, notices, not_watched, pins: S.pinsInUse() };
+  return { now: new Date().toISOString(), timers: S.alarmTimers?.list() || [], zone_timers: S.zoneTimers?.list() || [], triggers, notices, not_watched, pins: S.pinsInUse(), auto: S.alarmAuto?.status() || [], guests: S.alarmAuto?.guests() || null };
 }
 
 // An alarm that lost a siren or an alert is found in the log: "Alarm Front Yard saved: actions siren, notify -> none".
@@ -137,6 +140,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       else if (action === "stop") S.alarmTimers.stop(id);
       else if (action === "stay") S.alarmTimers.stay(id);
       else { err(res, "action must be add, stop or stay", 400); return true; }
+      if (action === "stay") S.alarmAuto?.onHand(zoneSwitchesOf(loadAlarms().find(a => a.id === id)));
       S.noteDashboardUse(who, person);
       if (person) {
         const alarm = loadAlarms().find(a => a.id === id);
@@ -157,7 +161,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       if (!alarm) { err(res, "No such alarm", 404); return true; }
       if (!LEVELS.includes(level)) { err(res, `level must be ${LEVELS.join(", ")}`, 400); return true; }
       const entity = S.alarmSwitchEntityIds(alarm)[0];
-      const zones = S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors()).map(z => S.zoneSwitchEntityIds(z)[0]);
+      const zones = zoneSwitchesOf(alarm);
       const disarms = level === "zones_off" ? [entity, ...zones] : level === "zones_on" && S.serverHaStates[entity]?.state !== "off" ? [entity] : [];
       const person = disarms.length ? await S.pinForDisarm(who, disarms, pin) : null;
       if (!S.alarmRules.setLevel(entity, level, true)) { err(res, "Home Assistant has not reported all zones of this alarm yet", 503); return true; }
@@ -165,6 +169,27 @@ async function handle(req, res, pathname, requestSearch, who) {
       if (person) S.notePinUse(who, person, [entity], level === "zones_on" ? " and left its zones on" : "");
       json(res, { ok: true, person, ...alarmLiveState() });
     } catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); }
+    return true;
+  }
+
+  // Guests are here (D-111): alarms with automatic rules may then do less. Like disarming, it may need a PIN and only an allowed device may do it.
+  if (pathname === "/ow/guests" && req.method === "POST") {
+    if (who.role !== "admin" && !canArm(who)) { err(res, "This device is not on the arm/disarm allow-list", 403); return true; }
+    if (!S.setGuests) { err(res, "Not connected to Home Assistant", 503); return true; }
+    try {
+      const { on, until, pin } = await readBody(req) || {};
+      const lowers = on === true ? loadAlarms().filter(a => modeOf(a.auto) === "on" && a.auto.guests !== "arm").map(a => S.alarmSwitchEntityIds(a)[0]) : [];
+      const person = lowers.length ? await S.pinForDisarm(who, lowers, pin) : null;
+      await S.setGuests(on === true, until, person || who.device?.name || who.user || "dashboard");
+      S.noteDashboardUse(who, person);
+      json(res, { ok: true, person, ...alarmLiveState() });
+    } catch (e) { json(res, { error: e.message, pin: e.pin }, e.status || 500); }
+    return true;
+  }
+  // What the automatic rules did, or would have done, administrators only. The latest first.
+  if (pathname === "/ow/alarm-auto" && req.method === "GET") {
+    const names = new Map(loadAlarms().map(a => [a.id, a.name || a.id]));
+    json(res, { log: (S.alarmAuto?.log() || []).filter(e => names.has(e.alarm_id)).map(e => ({ ...e, name: names.get(e.alarm_id) })).reverse(), alarms: (S.alarmAuto?.status() || []).map(a => ({ ...a, name: names.get(a.alarm_id) })) });
     return true;
   }
 

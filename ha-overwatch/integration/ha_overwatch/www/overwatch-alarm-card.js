@@ -9,9 +9,11 @@
  * title: Alarms                 (optional)
  * entities: [alarm_control_panel.overwatch_alarm_front_yard]
  * steps: 15, 30, 60             (optional: minutes on the plus buttons)
- * timed_disarm_only: true       (optional: leave out every button that disarms, or leaves disarmed, with no end) */
+ * timed_disarm_only: true       (optional: leave out every button that disarms, or leaves disarmed, with no end)
+ * hide_guests: true             (optional: leave out the Guests switch, D-111) */
 (() => {
   const TYPE = "overwatch-alarm-card";
+  const GUESTS = "switch.overwatch_guests";
   const DEFAULT_STEPS = [15, 30, 60];
   const STATES = {
     disarmed:            { label: "Disarmed",  tone: "off",   icon: "mdi:shield-off" },
@@ -154,13 +156,19 @@
     .last button { flex: none; width: 44px; min-height: 40px; padding: 0; border: 0; background: none; }
     .last button ha-icon { --mdc-icon-size: 20px; display: inline-flex; padding: 2px; border: 2px solid var(--secondary-text-color); border-radius: 6px; color: var(--secondary-text-color); }
     .last.gone button ha-icon { background: #2e7d32; border-color: #66bb6a; color: #fff; }
+    .guests { padding: 4px 12px 12px; border-top: 1px solid var(--divider-color); }
+    .guests small { display: block; color: var(--secondary-text-color); }
+    .guests .steps { margin-top: 6px; }
+    .guests .until { display: flex; gap: 8px; margin-top: 8px; }
+    .guests .until input { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--divider-color); border-radius: 8px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
     .empty { padding: 16px; color: var(--secondary-text-color); }`;
 
   class OverwatchAlarmCard extends HTMLElement {
     static getConfigForm() {
-      const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time" };
+      const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time", hide_guests: "Hide the Guests switch" };
       const help = {
         steps: "Up to six, such as 15, 30, 60",
+        hide_guests: "It shows once an alarm has automatic rules, because until then it changes nothing.",
         timed_disarm_only: "Hides the Disarmed buttons of an alarm that is Armed, and Stay Disarmed, so the alarm always arms again. This changes this card only: people can still disarm elsewhere in Home Assistant.",
       };
       return {
@@ -169,6 +177,7 @@
           { name: "entities", required: true, selector: { entity: { multiple: true, filter: { integration: "ha_overwatch", domain: "alarm_control_panel" } } } },
           { name: "steps", selector: { text: {} } },
           { name: "timed_disarm_only", selector: { boolean: {} } },
+          { name: "hide_guests", selector: { boolean: {} } },
         ],
         computeLabel: s => labels[s.name],
         computeHelper: s => help[s.name],
@@ -224,7 +233,8 @@
       for (const [id, before] of this._busy) if (this._hass.states[id] !== before) this._busy.delete(id);
       for (const [id, add] of this._adding) if ((this._hass.states[id]?.attributes.timer_ends_at ?? null) !== add.ends) this._adding.delete(id);
       // Home Assistant sets hass on every change of any entity: draw only when one of ours changed.
-      const key = JSON.stringify([ids.map(id => [this._hass.states[id]?.state, this._hass.states[id]?.attributes, this._zones(id).map(z => z.state)]), [...this._open], this._asking, this._popup, [...this._busy.keys()], [...this._adding], [...this._acked]]);
+      const guests = this._hass.states[GUESTS];
+      const key = JSON.stringify([guests?.state, guests?.attributes, this._choosing, ids.map(id => [this._hass.states[id]?.state, this._hass.states[id]?.attributes, this._zones(id).map(z => z.state)]), [...this._open], this._asking, this._popup, [...this._busy.keys()], [...this._adding], [...this._acked]]);
       if (key === this._key) return;
       this._key = key;
       if (!this.shadowRoot) {
@@ -237,6 +247,7 @@
       this.shadowRoot.querySelector("div").innerHTML = `<ha-card>
           ${this._config.title ? `<div class="title" role="heading" aria-level="2">${esc(this._config.title)}</div>` : ""}
           ${ids.map(id => this._alarm(id)).join("") || `<div class="empty">Choose one or more Overwatch alarms in this card's settings.</div>`}
+          ${this._guests()}
         </ha-card>`;
       const dialog = this.shadowRoot.querySelector("dialog");
       if (this._popup) {
@@ -244,6 +255,29 @@
         if (!dialog.open) dialog.showModal();
       } else if (dialog.open) dialog.close();
       if (focus?.act) [...this.shadowRoot.querySelectorAll(`button[data-act="${focus.act}"]`)].find(b => b.dataset.id === focus.id && b.dataset.min === focus.min && b.dataset.zone === focus.zone)?.focus();
+    }
+
+    // One switch for the whole home, with a time at which it ends (D-111).
+    _guests() {
+      const st = this._hass.states[GUESTS];
+      if (!st || this._config.hide_guests === true || (st.state !== "on" && !st.attributes.used)) return "";
+      const on = st.state === "on", known = on || st.state === "off", until = st.attributes.until;
+      const day = until && new Date(until).toDateString() !== new Date(now()).toDateString() ? ` ${new Date(until).toLocaleDateString(this._hass.locale?.language, { weekday: "long", day: "numeric", month: "short" })}` : "";
+      const pick = (value, label) => `<button type="button" data-act="guests" data-id="${GUESTS}" data-min="${value}">${label}</button>`;
+      return `<div class="guests"><div class="zone"><span><b>Guests</b>${on ? `<small>${until ? `Until ${esc(this._clock(until) + day)}` : "Until you turn it off"}</small>` : ""}</span><button type="button" class="${on ? "zon" : "zoff"}"
+          data-act="guests" data-id="${GUESTS}" data-min="${on ? "off" : "on"}" aria-label="Guests is ${on ? "on, turn it off" : "off, turn it on"}" ${known ? "" : "disabled"}>${on ? "On" : known ? "Off" : "Fault"}</button></div>
+        ${on ? `<div class="steps">${pick("3h", "3 hours")}${pick("tonight", "Tonight")}${pick("tomorrow", "Tomorrow")}${pick("choose", "Choose")}</div>
+          ${this._choosing ? `<div class="until"><input type="datetime-local" aria-label="Guests until">${pick("set", "Set")}</div>` : ""}` : ""}</div>`;
+    }
+
+    _setGuests(choice) {
+      if (choice === "choose") { this._choosing = !this._choosing; return this._render(); }
+      const until = choice === "set" ? this.shadowRoot.querySelector(".until input").value : choice;
+      if (!until || (until !== "on" && until !== "off" && this._missing("guests_until"))) return;
+      this._choosing = false;
+      const call = until === "on" || until === "off" ? ["switch", `turn_${until}`, {}] : ["ha_overwatch", "guests_until", { until }];
+      this._hass.callService(...call, { entity_id: GUESTS }).catch(() => {}); // shows its own error message
+      this._render();
     }
 
     _zoneRow(id, z) {
@@ -393,6 +427,7 @@
         else if (!this._open.delete(id)) this._open.add(id);
         return this._render();
       }
+      if (act === "guests") return this._setGuests(min);
       if (act === "zone" || act === "zones") return this._switchZones(id, btn.dataset.zone, act === "zones" ? min : null);
       if (act === "level" || act === "ask") return this._level(id, act, min);
       return this._send(btn, id, act, min);

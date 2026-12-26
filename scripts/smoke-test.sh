@@ -34,6 +34,7 @@ node scripts/test-ha-connection.js
 
 echo "== Alarm rules tests"
 node scripts/test-alarm-rules.js
+node scripts/test-alarm-auto.js
 node scripts/test-zone-outlook.js
 node scripts/test-alarm-timers.js
 node scripts/test-alarm-responses.js

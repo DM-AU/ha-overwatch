@@ -55,6 +55,10 @@ function zedBindZone(selectedZone) {
     });
 
     document.getElementById("zoneLinksBtn")?.addEventListener("click", () => openZoneLinks(selectedZone.id));
+    document.getElementById("zoneOutside")?.addEventListener("change", e => {
+      if (e.target.checked) selectedZone.outside = true; else delete selectedZone.outside;
+      saveZone(selectedZone);
+    });
     document.getElementById("zoneFloorSelect")?.addEventListener("change", e => {
       selectedZone.floor_id = e.target.value;
       saveZone(selectedZone);
