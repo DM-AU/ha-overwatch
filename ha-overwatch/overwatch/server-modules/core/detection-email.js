@@ -2,15 +2,14 @@
  * tested by scripts/test-detection-reports.js. The email says why it was sent and what happened, one block for each visit
  * (report-blocks.js, D-119), under a heading in the colour of how much it matters. Names come from Home Assistant: esc() for all. */
 
-const { PATH_NOTE, PATHS_NOTE, TONES, alarmTitle, linkButton } = require("./incident-email");
-const { KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen } = require("./report-words");
+const { PATH_NOTE, PATHS_NOTE, alarmTitle, linkButton } = require("./incident-email");
+const { KINDS, zoneWord, stateOf, shortWhen } = require("./report-words");
 const { pathStops } = require("./event-path");
 const { detectionReason, reasonWords } = require("./report-reason");
 const { LEVELS, levelOf, highest } = require("./severity");
 const B = require("./report-blocks");
-const { esc, list, some, unique, Z, plain, rich } = B;
+const { list, some, unique, Z } = B;
 
-const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const MAX_PICTURES = 16, MAX_PDF_PICTURES = 20, MAX_BLOCKS = 40;
 const TOO_BIG = "The full report is too big to email.";
 const WHAT = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas", sound: "Sound" };
@@ -211,32 +210,30 @@ function pictureNote(report, l, lines, time) {
   return where ? `The picture is ${where}.` : "";
 }
 
-const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
-const picture = (p, large) => `<td valign="top"${large ? ' colspan="2"' : ' width="50%"'} style="${FONT}padding:4px;font-size:13px;line-height:18px;color:#454a50"><img src="cid:${p.cid}" alt="${esc(p.name)}" width="${large ? 584 : 290}" style="display:block;width:100%;height:auto;border:0">${esc(p.caption)}</td>`;
-// large: the first one as wide as the email. The others are two beside each other below it.
-function pictureRows(all, large) {
-  const pairs = (large ? all.slice(1) : all).reduce((rows, p, i) => (i % 2 ? rows.at(-1).push(p) : rows.push([p]), rows), []);
-  return `${large ? `<tr>${picture(all[0], true)}</tr>` : ""}${pairs.map(r => `<tr>${r.map(p => picture(p, false)).join("")}${r.length < 2 ? '<td width="50%"></td>' : ""}</tr>`).join("")}`;
+/* The visits of a report (report-blocks.js), each with its events, the lines of timeline() that are its own, and its pictures. */
+function visitsWith(report, lines) {
+  const of = new Map(lines.filter(l => l.event).map(l => [l.event.key, l])), late = new Map();
+  const visits = B.visitsOf(report.events.map(e => ({ at: e.at, until: e.until, type: e.type, sensor: e.name, zones: [e.zone], group: `${e.zoneId}/${e.armed}`, e })));
+  for (const l of lines.filter(l => !l.event)) {   // pictures taken later, after other lines: they belong to the last visit in that zone before them
+    const v = visits.findLast(v => v.items[0].e.zone === l.zone && v.at <= l.at) || visits[0];
+    late.set(v, [...(late.get(v) || []), ...l.pictures]);
+  }
+  return visits.map(v => {
+    const events = v.items.map(i => i.e), own = events.map(e => of.get(e.key)).filter(Boolean);
+    return { v, events, own, pictures: [...own.flatMap(l => l.pictures), ...(late.get(v) || [])] };
+  });
 }
-// A line of the timeline, also of the Alarm Summary.
-function rowHtml(r, large) {
-  const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, label = labelOf(r), cell = `border-top:1px solid #ffffff;background:${back};`;
-  return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${label ? `${labelHtml(label)} ${rich(label.rest)}` : r.tone === "alarm" ? `<b>${rich(r.head)}</b>` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${
-    r.pictures.length ? `<tr><td colspan="2" style="padding:4px 0 10px">${table(pictureRows(r.pictures, large))}</td></tr>` : ""}`;
+// For the Alarm Summary: [{ v, events, pictures, note: why it has none }].
+function visitsIn(report, time) {
+  const { lines } = timeline(report, Infinity);
+  return visitsWith(report, lines).map(({ own, ...x }) => ({ ...x, note: !x.pictures.length && own.length ? pictureNote(report, own[0], lines, time) : "" }));
 }
 
 /* The blocks of "What happened": a visit to a zone, what is next to it, and alarms that were armed or disarmed meanwhile. */
 function blocksOf(report, lines, { time, short, top }) {
   const several = (report.alarms || []).length > 1;
-  const visits = B.visitsOf(report.events.map(e => ({ at: e.at, until: e.until, type: e.type, sensor: e.name, zones: [e.zone], group: `${e.zoneId}/${e.armed}`, e })));
-  const late = new Map();   // pictures taken later, after other lines: they belong to the last visit in that zone before them
-  for (const l of lines.filter(l => !l.event)) {
-    const v = visits.findLast(v => v.items[0].e.zone === l.zone && v.at <= l.at) || visits[0];
-    late.set(v, [...(late.get(v) || []), ...l.pictures]);
-  }
-  const blocks = visits.map(v => {
-    const events = v.items.map(i => i.e), mine = highest(events), own = lines.filter(l => l.event && events.includes(l.event)), by = byWhom(report, events);
-    const pictures = [...own.flatMap(l => l.pictures), ...(late.get(v) || [])], also = unique(events.flatMap(e => (e.also || []).map(x => `${word(x)} (${x.name})`)));
+  const blocks = visitsWith(report, lines).map(({ v, events, own, pictures }) => {
+    const mine = highest(events), by = byWhom(report, events), also = unique(events.flatMap(e => (e.also || []).map(x => `${word(x)} (${x.name})`)));
     return B.visitBlock(v, {
       time: short, level: mine.level, pictures,
       mark: top.level === "ordinary" ? null : mine.level === top.level ? { word: "Reason for this report", colour: LEVELS[mine.level].colour } : LEVELS[mine.level],
@@ -312,12 +309,4 @@ function detectionPdfReport(report, { timeZone = "UTC", locale = "en", test = fa
   };
 }
 
-/* The lines of one event for the Alarm Summary (D-108), as in its own report, with all pictures and without cids. report: as for
- * buildDetectionEmail(), without states. The first line also says the path. */
-function eventRows(report, time) {
-  const { lines } = timeline(report, Infinity), stops = stopsOf(report, lines, time), rows = rowsOf(report, lines, time), way = stops.length > 1 && pathWords(report, stops), first = rows.find(r => r.kind);
-  if (way && first) first.devices += `${first.devices ? "\n" : ""}Path: ${way}`;
-  return rows;
-}
-
-module.exports = { eventRows, rowHtml, headline, detectionText, buildDetectionEmail, detectionPdfReport };
+module.exports = { visitsIn, headline, detectionText, buildDetectionEmail, detectionPdfReport };

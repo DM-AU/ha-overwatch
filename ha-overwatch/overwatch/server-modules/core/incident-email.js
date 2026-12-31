@@ -33,13 +33,8 @@ const PATHS_NOTE = "The paths are worked out from the times and from which zones
 const linkButton = (link, colour = "#b3141d") => `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:${colour};color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open the full report</a><br>`;
 const perLine = (count, small) => (small ? 4 : count > 2 ? 2 : 1);   // pictures beside each other
 
-/* What a line is, as a colour behind it and a bar in front of it. The words say it too, for a print without colours.
- * "alarm": triggered; "bad" and "good" in an armed zone; "bad_soft" and "good_soft" in another; "seen": no alarm (detection-email.js); "look": something to check (summary-email.js). */
-const TONES = {
-  alarm: { back: "#f7cfd1", bar: "#b3141d" }, bad: { back: "#fbe3e4", bar: "#d9666c" }, bad_soft: { back: "#fef6f6", bar: "#eeb4b7" },
-  good: { back: "#dff2e4", bar: "#2e7d46" }, good_soft: { back: "#f4fbf6", bar: "#a5d3b2" },
-  seen: { back: "#eaf1f8", bar: ZONE }, look: { back: "#fff3d1", bar: "#d9a21b" },
-};
+/* A colour behind a line in the PDF and a bar in front of it. "alarm": triggered; "look": something to check (summary-email.js). */
+const TONES = { alarm: { back: "#f7cfd1", bar: "#b3141d" }, look: { back: "#fff3d1", bar: "#d9a21b" } };
 
 function duration(ms) {
   const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;

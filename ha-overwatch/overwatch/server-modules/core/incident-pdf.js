@@ -111,7 +111,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   if (report.look?.length) {   // the Alarm Summary: what to look at first
     y += 8;
     room(60);
-    write("Needs a look", "bold", 14, INK, MARGIN, width);
+    write("Look at these first", "bold", 14, INK, MARGIN, width);
     y += 6;
     for (const l of report.look) {
       const w = width - TIME_WIDTH - 8, head = plain(l.head), h = height(head, "bold", 10.5, w) + (l.text ? height(l.text, "text", 9, w) + 2 : 0) + 10;
