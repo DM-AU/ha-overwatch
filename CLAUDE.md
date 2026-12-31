@@ -14,6 +14,7 @@ HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, d
 2. Edit only the files the task needs. Make small diffs; never regenerate a whole large file.
 3. Every PR updates, in the same PR:
    - `CHANGELOG.md` (Keep a Changelog sections, plain English),
+   - `ha-overwatch/CHANGELOG.md`, the text on Home Assistant's update page: never edit it, run `node scripts/update-page-notes.js` after changing `CHANGELOG.md` or the version (after a merge conflict in it too). CI fails when it is out of date,
    - `ha-overwatch/config.yaml` `version`, but only when files under `ha-overwatch/` change (a docs-only PR does not bump it, so HA does not offer a pointless update),
    - `docs/ARCHITECTURE.md` or a feature's README when structure or behaviour changes,
    - `docs/DECISIONS.md` when a rule is made or changed.
