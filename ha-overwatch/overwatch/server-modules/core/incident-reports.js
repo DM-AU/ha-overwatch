@@ -133,6 +133,7 @@ const incidents = createAlarmIncidents({
   deletePicture: S.deleteCameraPicture,
   changedAt: id => S.detectionChangedAt(id),
   isDetecting: id => S.isDetecting(id),
+  home: () => S.whoIsHome?.() ?? null,
   discard: id => S.deleteAlarmPictures(FOLDER, name => name === id),
   finish(incident, part) {
     complete(incident);
@@ -153,6 +154,7 @@ const quietIncidents = createAlarmIncidents({
   log() {}, takePictures() {}, discard() {},
   changedAt: id => S.detectionChangedAt(id),
   isDetecting: id => S.isDetecting(id),
+  home: () => S.whoIsHome?.() ?? null,
   finish(incident, part) { complete(incident); addChanges(incident); S.historyIncident(incident, { part, quiet: true }); },
 });
 

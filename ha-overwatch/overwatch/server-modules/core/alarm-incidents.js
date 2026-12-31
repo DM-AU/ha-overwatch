@@ -255,7 +255,7 @@ function createRecorder(deps, now, save, cur, others) {
     noteOthers(alarms);
     if (!cur && !active.length) return;
     if (!cur) {
-      cur = { id: `${t}`, started: t, triggeredAt: null, endedAt: null, quietSince: null, part: false, alarms: {}, events: [], lastEvent: 0, dropped: 0, pictures: [], asked: 0, cameraAt: {}, keptAt: {}, held: {}, due: [], detecting: {}, sirens: {} };
+      cur = { id: `${t}`, started: t, triggeredAt: null, endedAt: null, quietSince: null, part: false, alarms: {}, events: [], lastEvent: 0, dropped: 0, pictures: [], asked: 0, cameraAt: {}, keptAt: {}, held: {}, due: [], detecting: {}, sirens: {}, home: deps.home?.() ?? null };
       deps.log(`Incident started: ${active.map(a => a.name).join(", ")}`);
     }
     const byId = new Map(alarms.map(a => [a.id, a]));

@@ -11,15 +11,16 @@ let check = cleanCheck(file.load()), home = null;   // home: the time zone and l
 S.checkSettings = () => check;
 S.saveCheckSettings = input => { check = cleanCheck(input, check); file.save(check); };
 
-// true when everyone is out, false when someone is home, null when nobody's place is known. People without a tracker do not count.
-function everyoneOut() {
+// The names of who is home, or null when nobody's place is known. People without a tracker do not count.
+S.whoIsHome = () => {
   const known = Object.entries(S.serverHaStates).filter(([id, s]) => id.startsWith("person.") && s?.attributes?.device_trackers?.length !== 0 && !["unknown", "unavailable", undefined].includes(s?.state));
-  return known.length ? known.every(([, s]) => s.state !== "home") : null;
-}
+  return known.length ? known.filter(([, s]) => s.state === "home").map(([id, s]) => s.attributes?.friendly_name || id.slice(7)) : null;
+};
 // { level, why } of a detection that begins now. It is kept with the detection, so that a later report says how it was then.
 S.severityNow = e => {
   if (!home) S.mailOptions?.().then(o => { home = o; }).catch(() => {});   // asked again at the next one
   const time = home ? new Intl.DateTimeFormat("en-GB", { timeZone: home.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.at) : "";
-  return severityOf(e, check, { out: everyoneOut(), time, night: home ? `${clockText(check.from, home.locale)} to ${clockText(check.to, home.locale)}` : "" });
+  const at = S.whoIsHome();
+  return severityOf(e, check, { out: at && !at.length, time, night: home ? `${clockText(check.from, home.locale)} to ${clockText(check.to, home.locale)}` : "" });
 };
 setTimeout(() => S.mailOptions?.().then(o => { home = o; }).catch(() => {}), 20000).unref?.();

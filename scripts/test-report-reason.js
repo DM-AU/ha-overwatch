@@ -16,7 +16,7 @@ assert.strictEqual(why([ev("vehicle", ["y"], true, 60)]), "The Yard alarm is set
 assert.strictEqual(why([ev("person", ["y", "h"], true), ev("motion", [], true)], [yard, home]), "The Yard and Home alarms are set to report people when it is Disarmed with the zone on.".replace("it is", "they are"));
 assert.strictEqual(why([ev("person", ["y"], undefined)]), "The Yard alarm is set to report people.", "what is not known is left out");
 assert.strictEqual(why([ev("person", [], true)], []), "An alarm is set to report this.");
-assert.match(detectionReason({ alarms: [yard], events: [ev("person", ["y"], true)] }).change, /open that alarm in Settings, Alarm\. .*open Reports there\.$/);
+assert.match(detectionReason({ alarms: [yard], events: [ev("person", ["y"], true)] }).change, /open that alarm in Settings, Alarm\. .*"Only what needs checking" there, or untick your address: the Alarm Summary has the rest\.$/);
 
 assert.strictEqual(summaryReason({ at: "7:00 am" }).why, "The Alarm Summary is sent every day at 7:00 am.");
 assert.strictEqual(summaryReason({ at: "7:00 am", test: true }).why, 'Someone pressed "Send one now" on the Reports page. The normal one is sent every day at 7:00 am.');

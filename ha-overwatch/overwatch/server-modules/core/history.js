@@ -11,6 +11,7 @@ const S = require("./shared");
 const { createHistoryStore } = require("./history-store");
 const { buildIncidentEmail, incidentHeadline, plain } = require("./incident-email");
 const { headline, detectionPdfReport } = require("./detection-email");
+const { allRows } = require("./report-blocks");
 const { summaryContent } = require("./summary-email");
 
 const store = createHistoryStore({ dir: path.join(S.DATA_DIR, "config", "history"), log: text => { console.error(text); S.noteProblem?.("save", "file", { error: text.replace("[HA-Overwatch] ", "") }); } });
@@ -87,7 +88,7 @@ function putReport(report, fields) {
   const less = before && (hasPictures(before) && !hasPictures({ report }) || before.report.events.length > report.events.length);
   store.put(id, less ? fields : { ...visitFields(report), ...fields }, less ? null : { type: "detection", report });
 }
-const asReport = v => ({ id: v.id, name: v.name, events: v.events, started: v.started, ended: v.lastSeen, part: false, pictures: {}, notes: null, ...S.eventPath?.(v.events) });
+const asReport = v => ({ id: v.id, name: v.name, events: v.events, started: v.started, ended: v.lastSeen, part: false, home: v.home, pictures: {}, notes: null, ...S.eventPath?.(v.events) });
 // open: visits going on, over: those that just ended. onlySummary(visit): whether it is only in the Alarm Summary.
 function noteVisits(open, over, onlySummary = () => false) {
   const reason = v => (onlySummary(v) ? "summary" : "");
@@ -250,8 +251,8 @@ async function entry(id) {
   }
   return {
     ...shown(e), text: d?.text || "", summary: plain(report.summary), open: report.open || "",
-    facts: report.facts.map(([k, v]) => [k, plain(v)]),
-    rows: report.rows.map(r => ({ time: r.time, text: plain(r.head), devices: r.devices || "" })),
+    facts: report.facts.map(([k, v, word]) => [k, `${word ? `${word.word}. ` : ""}${plain(v)}`]),
+    rows: (report.every ? allRows(report.rows) : report.rows).map(r => ({ time: r.time, text: plain(r.head), devices: r.devices || "" })),
     pictures: report.pictures.map(p => ({ file: path.basename(p.file), caption: p.caption })),
     gone, pdf: !!pdfOf(e), detail: !!d, can_send: canSend(e, d, gone), keep_days: S.incidentSettings().keep_days,
   };

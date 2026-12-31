@@ -40,7 +40,7 @@ function detectionReason(report, { test = false, again = false } = {}) {
   const names = parts.map(p => p.name);
   return {
     why: `${again ? AGAIN : ""}${[...same].map(([what, of]) => `${named(of).replace("the", "The")} ${of.length === 1 ? "is" : "are"} set to ${what.replace(/when IT/g, of.length === 1 ? "when it is" : "when they are")}.`).join(" ") || "An alarm is set to report this."}`,
-    change: `To change this, open ${settingsOf(names.length ? names : [""])}. To get it only in the daily Alarm Summary, open Reports there.`,
+    change: `To change this, open ${settingsOf(names.length ? names : [""])}. For fewer emails, choose "Only what needs checking" there, or untick your address: the Alarm Summary has the rest.`,
   };
 }
 
@@ -56,9 +56,10 @@ function dailyReason({ test = false, at = "" } = {}) {
   return { why: `${test ? "Someone pressed \"Send a test\" for the Daily Report. The normal one" : "The Daily Report"} is sent every day at ${at}, when there is something to tell.`, change: "To change this, open Settings, Alarm, Reports." };
 }
 
+const reasonWords = r => (r ? [r.why, r.change].filter(Boolean).join(" ") : "");
 const reasonText = r => (r ? [`Why you got this: ${r.why}`, r.change].filter(Boolean).join(" ") : "");
 // A row of the email's outer table.
 const reasonHtml = r => (r ? `<tr><td bgcolor="#eef1f4" style="font-family:Arial,Helvetica,sans-serif;background:#eef1f4;padding:12px 24px;font-size:14px;line-height:21px;color:#454a50"><b>Why you got this:</b> ${esc(r.why)}${r.change ? `<br>${esc(r.change)}` : ""}</td></tr>` : "");
 const reasonFacts = r => (r ? [["Why sent", r.why]] : []);   // in the PDF
 
-module.exports = { incidentReason, detectionReason, summaryReason, dailyReason, reasonText, reasonHtml, reasonFacts };
+module.exports = { incidentReason, detectionReason, summaryReason, dailyReason, reasonText, reasonWords, reasonHtml, reasonFacts };

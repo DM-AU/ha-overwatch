@@ -52,9 +52,9 @@ const kinds = i => i.events.map(e => e.kind);
   const m = buildIncidentEmail(i, { timeZone: "UTC", locale: "en-AU" });
   assert(/^Alarm Report: Night, 2:14am 14 Mar$/.test(m.subject), m.subject);
   assert(!/went off|set off/i.test(m.text), m.text);
-  assert.deepStrictEqual(m.report.facts.map(f => f[0]), ["Zone", "Triggered by", "Time", "Alarm status", "Duration", "Sirens"]);
+  assert.deepStrictEqual(m.report.facts.map(f => f[0]), ["Severity", "Triggered by", "Why it counts", "Alarm status", "Now", "Triggered for", "Sirens"]);
   assert(m.html.includes("Side &#60;door&#62;") && m.html.includes("by &#60;Sam&#62;") && !m.html.includes("<Sam>"), "names are escaped");
-  assert(m.text.includes("Still open: Side <door>") && m.text.includes("Siren sounded") && m.text.includes("1 min 2 s"));
+  assert(m.text.includes("Still open when this was sent: Side <door>") && m.text.includes("Why it counts: The Garage zone was on, and Door is set to Trigger this alarm. The entry delay of 30 seconds ended") && m.text.includes("Siren sounded") && m.text.includes("1 min 2 s"));
   assert.strictEqual(m.pictures.length, 1);
   assert(m.html.includes(`cid:${m.pictures[0].cid}`));
 }
@@ -86,7 +86,7 @@ const kinds = i => i.events.map(e => e.kind);
   assert.strictEqual(h.finished[0].i.events.findLast(e => e.kind === "stopped").at, T0 + 14700, "the time the sensor gave");
   const mail = buildIncidentEmail(h.finished[0].i, { locale: "en-GB" });
   assert(mail.subject.startsWith("Alarm Report: Night and Away, "), mail.subject);
-  assert(mail.text.includes("was not disarmed"));
+  assert(mail.text.includes("Not disarmed") && /Triggered the alarm: Motion in Path\n.*\n.*Triggered the Night and Away alarms\n.*Triggered 1 more time: 2:14:07/.test(mail.text), mail.text);
   assert.deepStrictEqual(mail.report.rows.slice(1).map(line), [
     "2:14:00 Motion detected in Path (zone on) | pir", "2:14:00 Night and Away alarms triggered", "2:14:05 Night and Away alarms cleared - no motion detected",
     "2:14:07 Motion detected again in Path (zone on) | pir", "2:14:07 Night and Away alarms triggered", "2:14:15 Night and Away alarms cleared - no motion detected",
@@ -152,7 +152,8 @@ const kinds = i => i.events.map(e => e.kind);
   h.t += DISARMED_MS;
   h.inc.update([alarm({ on: false })]);
   assert.deepStrictEqual(h.finished.map(f => f.part), [true, false]);
-  assert(/\d+ more not shown/.test(buildIncidentEmail(h.finished[1].i, { locale: "en" }).html));
+  const long = buildIncidentEmail(h.finished[1].i, { locale: "en" }).report;
+  assert(long.rows.length > 60 && long.blocks.length === 2, `${long.rows.length} ${long.blocks.length} ${long.blocks.map(b => b.time)}`);
 }
 
 // Turning the report off for the alarm while it is going ends it.
@@ -215,6 +216,7 @@ const kinds = i => i.events.map(e => e.kind);
   assert.deepStrictEqual(row.pictures.map(p => p.caption), ["Side", "Gate, 2:14:09"], "a late one says so");
   assert.strictEqual(report.main.name, "Yard");
   assert.strictEqual((html.match(/width="25%"/g) || []).length, 4);
+  assert(html.includes(">Nearby<"));
 
   // None wanted, or none answered: no line.
   const none = setup();
@@ -259,8 +261,10 @@ const kinds = i => i.events.map(e => e.kind);
     h.inc.update([alarm({ disarmedZones: ["Garage", "Shed"], zoneOn: z => z === "Room", phase: room.length ? "triggered" : null, since: h.t, hits: room, zones: room, others: off(...rest) })]);
   }
   const mail = buildIncidentEmail(h.finished[0].i, { locale: "en-GB" });
-  assert.deepStrictEqual(mail.report.facts.slice(0, 4).map(f => [f[0], plain(f[1]).replace("Saturday,", "Saturday")]), [
-    ["Zone", "Room"], ["Triggered by", "Room Person detected"], ["Time", "2:14:00, Saturday 14 March 2026"], ["Alarm status", "Partial, with Garage and Shed off"]]);
+  assert.deepStrictEqual(mail.report.facts.slice(0, 4).map(f => [f[0], plain(f[1])]), [
+    ["Severity", "A Partial alarm was triggered"], ["Triggered by", "Person in Room at 2:14:00, seen by Room Person"], ["Why it counts", "The Room zone was on, and Person is set to Trigger this alarm"], ["Alarm status", "Partial, with Garage and Shed off. Armed since 1:14"]]);
+  assert.deepStrictEqual(mail.report.blocks.map(b => [b.mark.word, b.time, plain(b.head)]), [
+    ["Led up to it", "2:13:50, closed 2:14:54", "Door opened in Garage"], ["Led up to it", "2:13:54 to 2:15:40", "Person in Garage"], ["Triggered the alarm", "2:14:00 to 2:15:02", "Person in Room"]], "one block for each visit, without lines for what cleared");
   assert.deepStrictEqual(mail.report.rows.map(line), [
     "1:14:00 Night alarm armed",
     "2:13:50 Door opened in Garage (zone off) | Garage door", "2:13:54 Person detected in Garage (zone off) | Garage Person",
@@ -306,13 +310,13 @@ for (const [leadMs, seen] of [[undefined, ["b", "c"]], [0, ["c"]], [120000, ["a"
   const mail = buildIncidentEmail(i, { locale: "en", maxBytes: 5e6 }), rows = mail.report.rows.filter(r => /detected/.test(r.head));
   assert(rows.length <= 45, `${rows.length} lines`);
   assert(rows.some(r => r.devices.split("\n").length === 5 && /^Person detected in Zone cam\d(, Zone cam\d){3} and Zone cam\d \(zone on\)$/.test(plain(r.head))), line(rows[0]));
-  assert.strictEqual(mail.pictures.length, 12);
-  assert.strictEqual(new Set(mail.pictures.slice(0, 5).map(p => p.name)).size, 5);
+  assert(mail.pictures.length >= 3 && mail.pictures.length <= 4, `${mail.pictures.length}`);
   assert.strictEqual(mail.report.rows.flatMap(r => r.pictures).length, i.pictures.length, "the PDF has them all");
-  assert(mail.text.includes(`This email shows 12 of ${i.pictures.length} pictures. The attached PDF has them all.`));
+  assert.strictEqual(mail.report.blocks.length, 1);
+  assert(mail.text.includes("Every single detection and all pictures are in the attached PDF."));
   const linked = buildIncidentEmail(i, { pdf: "link", link: "https://ha.example/overwatch-report/1/report" });
   const none = buildIncidentEmail(i, { test: true, pdf: "test_no_link", linkNote: "There is no link, because." });
-  assert(none.html.includes("There is no link, because.") && none.text.includes("The attached PDF has them all. There is no link, because.") && !none.html.includes("Open the full report"));
+  assert(none.html.includes("There is no link, because.") && none.text.includes("There is no link, because.") && !none.html.includes("Open the full report"));
   assert(linked.html.includes('href="https://ha.example/overwatch-report/1/report"') && linked.text.includes("https://ha.example/") && linked.text.includes("sign in"));
 }
 

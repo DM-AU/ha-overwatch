@@ -51,6 +51,7 @@ node scripts/test-incident-watch.js
 node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js
 node scripts/test-severity.js
+node scripts/test-report-blocks.js
 node scripts/test-detection-reports.js
 node scripts/test-history.js
 node scripts/test-shared-reports.js

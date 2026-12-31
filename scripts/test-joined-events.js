@@ -151,17 +151,17 @@ Date.now = () => realNow() + shift;
   assert.deepStrictEqual(S.zonesBeside([{ ...own, zoneId: "shed" }]), []);
   Date.now = realNow;
 
-  // The report: the path in the title, one picture for each stop at the top, and in the timeline as well.
+  // The report: the path in words, and each visit with its own pictures. The PDF has the stops as well.
   const events = [ev("carport", 0, 20), ev("drive", 15, 30), ev("gate", 60, 80), ev("drive", 100, 110), ev("carport", 115, 130)], pic = (id, at, more) => ({ media_id: id, file: `/${id}`, name: "Cam", at: at * S1, bytes: 10, content_type: "image/jpeg", ...more });
   const { path: way, plan } = S.eventPath(events, 200 * S1);
   const report = { id: "1", name: "Yard and Street", alarms: [{ id: "a" }, { id: "b" }], events, started: 0, ended: 130 * S1, part: false, notes: {}, path: way, plan,
     pictures: { [events[0].key]: [pic("a1", 1, { small: true }), pic("a2", 3)], [events[1].key]: [pic("b1", 16)], [events[2].key]: [pic("c1", 61)], [events[4].key]: [pic("e1", 116), pic("e2", 128)] } };
   const mail = buildDetectionEmail(report);
   assert.strictEqual(mail.subject, "Detection Report: Person - Multiple Zones, 12:00-12:02am Jan 1");
-  assert.ok(mail.text.includes("Path: Carport, Drive, Gate, Drive and Carport") && mail.text.includes("does not prove it") && !/number 2 above/.test(mail.text) && /No picture was received/.test(mail.text));
-  assert.ok(mail.pictures.filter(p => mail.html.split(`cid:${p.cid}`).length === 3).length === 4 && mail.html.indexOf(">Timeline<") > mail.html.indexOf("5. Carport"));
+  assert.ok(mail.text.includes("Path: Carport, Drive, Gate, Drive and Carport") && mail.text.includes("does not prove it"), mail.text);
+  assert.ok(mail.pictures.length === 5 && mail.html.split(`cid:${mail.pictures[0].cid}`).length === 3 && (mail.html.match(/Reason for this report/g) || []).length === 3, "one block for each zone, the best picture on top too");
   const pdf = detectionPdfReport(report);
-  assert.deepStrictEqual([pdf.stops.map(s => s.picture?.media_id || null), pdf.rows.flatMap(r => r.pictures.map(p => p.file)), pdf.facts[0][0]], [["a2", "b1", "c1", null, "e1"], ["/a2", "/b1", "/c1", "/e1", "/e2"], "Alarm"]);
+  assert.deepStrictEqual([pdf.stops.map(s => s.picture?.media_id || null), pdf.rows.flatMap(r => r.pictures.map(p => p.file)), pdf.facts[0][0]], [["a2", "b1", "c1", null, "e1"], ["/a2", "/b1", "/c1", "/e1", "/e2"], "Severity"]);
   const both = [ev("carport", 0, 60), ev("gate", 10, 40), ev("drive", 65, 70)], two = { ...report, events: both, ...S.eventPath(both, 200 * S1) };
   assert.ok(/Path: Probably two people\. One: .*\. Another: /.test(buildDetectionEmail(two).text), buildDetectionEmail(two).text);
   const one = { ...report, events: events.slice(0, 1), ...S.eventPath(events.slice(0, 1)) };
@@ -171,8 +171,8 @@ Date.now = () => realNow() + shift;
   const next = { ...ev("carport", 0, 9), key: "beside k", beside: "Drive" }, around = { ...report, events: [events[1]], pictures: { [events[1].key]: [pic("b1", 16)] }, beside: [next], changes: [{ id: "f", name: "Front", on: false, at: 16 * S1, by: "for 15 minutes, because Drive door opened" }], ...S.eventPath([next, events[1]], 200 * S1) };
   const wide = buildDetectionEmail(around);
   assert.ok(wide.subject.startsWith("Detection Report: Person - Drive,"), wide.subject);
-  for (const words of ["Person detected in Carport", "Shown because it is next to Drive", "Front alarm disarmed for 15 minutes, because Drive door opened", "Path: Carport and Drive"]) assert.ok(wide.text.includes(words), `${words}\n${wide.text}`);
-  assert.ok(detectionPdfReport(around).rows.every(r => r.large), "one picture is large, and only in the timeline");
+  for (const words of ["Next to it: Person in Carport", "Shown because it is next to Drive", "Front alarm disarmed for 15 minutes, because Drive door opened", "Path: Carport and Drive"]) assert.ok(wide.text.includes(words), `${words}\n${wide.text}`);
+  assert.ok(detectionPdfReport(around).rows.every(r => r.large), "one picture is large, and only with its detection");
   assert.strictEqual((await incidentPdf(detectionPdfReport(around))).subarray(0, 5).toString(), "%PDF-");
 
   // An alarm: the way to it, with earlier detections in zones that are not its own.
@@ -181,9 +181,9 @@ Date.now = () => realNow() + shift;
     aside: [{ ...events[0], id: "w1", walk: events[0].key, disarmed: true }, { ...events[1], id: "w2", walk: events[1].key, disarmed: true }], walk: { path: { tracks: [way.tracks[0].slice(0, 3)], two: false }, plan, alarm: 2 },
     pictures: [{ ...pic("m", 61), event: 1 }, { ...pic("w1", 1), event: "w1" }, { ...pic("w2", 16), event: "w2" }] };
   const alarm = buildIncidentEmail(incident);
-  assert.ok(alarm.html.includes("Before the alarm") && alarm.text.includes("Path: Carport and Drive, then Gate, where it was triggered") && alarm.text.includes("Person detected in Carport (zone off)"));
-  assert.ok(alarm.pictures.filter(p => p.media_id !== "m").every(p => alarm.html.split(`cid:${p.cid}`).length === 3) && !/undefined|NaN/.test(alarm.html));
-  assert.ok(!/Path|Before the alarm/.test(buildIncidentEmail({ ...incident, walk: null, aside: [] }).html));
+  assert.ok((alarm.text.match(/Led up to it/g) || []).length === 2 && alarm.text.includes("Path: Carport and Drive, then Gate, where it was triggered") && alarm.text.includes("Led up to it: Person in Carport"), alarm.text);
+  assert.ok(alarm.pictures.filter(p => p.media_id !== "m").every(p => alarm.html.split(`cid:${p.cid}`).length === 2) && !/undefined|NaN/.test(alarm.html));
+  assert.ok(!/>Path<|Led up to it/.test(buildIncidentEmail({ ...incident, walk: null, aside: [] }).html));
   for (const r of [pdf, alarm.report, detectionPdfReport(two)]) assert.strictEqual((await incidentPdf(r)).subarray(0, 5).toString(), "%PDF-");
   console.log("Joined event tests passed");
 })().catch(e => { console.error(e); process.exit(1); });
