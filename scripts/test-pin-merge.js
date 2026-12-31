@@ -28,7 +28,7 @@ assert.equal(sizes(run([item('light', null, 10, 10), item('light', null, 20, 10)
 const aside = run([item('camera', A, 100, 100), ...row], 1);
 assert.deepEqual(aside.find(g => g.type === 'camera'), { type: 'camera', n: 1, x: 100, y: 100 }, 'a lone icon keeps its place');
 
-// A group always stands on one of its own icons, and zooming out only joins groups, never splits or moves them apart (D-116).
+// A group always stands on one of its own icons, and zooming out only joins groups, never splits or moves them apart (D-117).
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let t = 0; t < 40; t++) {
   const its = Array.from({ length: 12 }, () => item(rnd() < .7 ? 'light' : 'camera', rnd() < .5 ? A : B, Math.round(rnd() * 400), Math.round(rnd() * 200)));
@@ -42,7 +42,7 @@ for (let t = 0; t < 40; t++) {
   }
 }
 
-// A place chosen in the Zone Editor (D-116): used once all of that kind in the zone merge.
+// A place chosen in the Zone Editor (D-117): used once all of that kind in the zone merge.
 const P = { ...square('p', 0, 0, 200), icon_spots: { light: { x: 30, y: 170 } } };
 const prow = [item('light', P, 20, 20), item('light', P, 50, 20), item('light', P, 80, 20)];
 assert.deepEqual(run(prow, 1), [{ type: 'light', n: 3, x: 30, y: 170 }], 'a hand-placed merged icon goes where it was put');

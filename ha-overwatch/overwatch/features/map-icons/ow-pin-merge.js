@@ -6,7 +6,7 @@ const PIN_TOUCH_PX = 28;  // icons of one kind in different zones merge only whe
 
 // items: [{ type, pin, zone }] of one floor. Returns [{ type, pins, x, y }]; a lone icon keeps its place.
 // Icons are joined by how far apart they are on screen, one pair at a time, so zooming out only ever joins
-// groups and zooming in only splits them (D-116). A group stands on one of its own icons, the one in the
+// groups and zooming in only splits them (D-117). A group stands on one of its own icons, the one in the
 // middle of the others, so it never lands where none of them is; once every icon of that kind in the zone has
 // joined, it goes where the Zone Editor put it, if it did.
 function owMergePins(items, scale) {
@@ -122,7 +122,7 @@ function askPins(title, body, buttons, onPick) {
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); // very old browsers
 }
 
-/* ─── PLACING A MERGED ICON IN THE ZONE EDITOR (D-116) ───── */
+/* ─── PLACING A MERGED ICON IN THE ZONE EDITOR (D-117) ───── */
 // For the zone being edited, one dashed marker per kind with two or more icons: where its merged icon
 // goes when all of them merge. Drag it (mouse or finger) to choose the place; tap it to go back to the usual one, the icon in the middle of the others.
 const OW_SPOT_KINDS = [['light', 'lights', () => lights, 'Lights'], ['siren', 'sirens', () => sirens, 'Sirens'], ['camera', 'cameras', () => cameraPins, 'Cameras']];

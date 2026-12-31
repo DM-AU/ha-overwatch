@@ -90,7 +90,7 @@ function zoneToYaml(z) {
   const camsOff = (z.cameras_off || []).filter(id => (z.cameras || []).includes(id));
   if (camsOff.length) out += `cameras_off: "${camsOff.join(",")}"\n`;
   if (z.map_light && (z.lights || []).includes(z.map_light)) out += `map_light: ${z.map_light}\n`;
-  // Where the Zone Editor put each kind's merged icon (D-116), on one line: "light=120,340;camera=80,60".
+  // Where the Zone Editor put each kind's merged icon (D-117), on one line: "light=120,340;camera=80,60".
   const spots = Object.entries(z.icon_spots || {}).filter(([k, p]) => /^(light|siren|camera)$/.test(k) && Number.isFinite(p?.x) && Number.isFinite(p?.y));
   if (spots.length) out += `icon_spots: "${spots.map(([k, p]) => `${k}=${Math.round(p.x)},${Math.round(p.y)}`).join(";")}"\n`;
   out += `points:\n`;

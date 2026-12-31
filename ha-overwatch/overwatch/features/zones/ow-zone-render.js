@@ -555,12 +555,12 @@ function refreshEntityStateDots(container) {
 function captureZoneEditorScrollState(container) {
   if (!container) return [];
   return Array.from(container.querySelectorAll('.zed-list, .zed-right-content, #groupMemberList'))
-    .map(el => ({ selector: el.id ? `#${CSS.escape(el.id)}` : `.${Array.from(el.classList).map(c => CSS.escape(c)).join('.')}`, scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }));
+    .map(el => ({ selector: el.id ? `#${CSS.escape(el.id)}` : `.${Array.from(el.classList).map(c => CSS.escape(c)).join('.')}`, page: _zedPhoneKey, scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }));
 }
 function restoreZoneEditorScrollState(container, state) {
   if (!container || !state?.length) return;
   // At once, not on the next frame: a second redraw before that frame would read 0 and stay at the top.
-  state.forEach(s => { const el = container.querySelector(s.selector); if (el) { el.scrollTop = s.scrollTop; el.scrollLeft = s.scrollLeft; } });
+  state.filter(s => s.page === _zedPhoneKey).forEach(s => { const el = container.querySelector(s.selector); if (el) { el.scrollTop = s.scrollTop; el.scrollLeft = s.scrollLeft; } });
 }
 // While the user scrolls inside the editor (wheel or touch, and a moment after for momentum),
 // background redraws only refresh the state dots, so the list does not jump or stop mid-swipe

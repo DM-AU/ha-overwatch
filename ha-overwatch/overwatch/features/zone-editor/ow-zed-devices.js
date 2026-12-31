@@ -328,6 +328,7 @@ function _zdevPlace(zone, part) {
   if (part?.pin) _placingExistingPinId = part.pin.id;   // move this one, do not make another
   activePinId = null; activePinType = null;
   document.querySelectorAll('#zonesSvg, .fp-svg').forEach(s => { s.style.cursor = 'crosshair'; });
+  if (zedIsPhone()) { renderZones(); renderZonesEditorStable(true); return; }   // its bar says so
   showToast(`${_zedTouchScreen() ? 'Tap' : 'Click'} the map to place ${part?.name || 'the door or window'}`, 'info');
 }
 
