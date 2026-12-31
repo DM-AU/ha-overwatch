@@ -52,6 +52,9 @@ for (const s of states) {
 }
 const card = read(root, "ha-overwatch", "integration", "ha_overwatch", "www", "overwatch-alarm-card.js"), css = read(app, "styles", "09-layout.css");
 for (const s of ["Armed", "Partial", "Disarmed", "Triggered"]) { has(card, at("Alarms", s, WHITE), "the Home Assistant card"); has(css, `.status-dot.ow-${s.toLowerCase()} { background: ${at("Alarms", s, DOT)}`, "the status bar"); }
+// Who set a timer, on the card: the same colours, in the same order.
+has(card, `WHO_HA = "${at("Who set a timer", "Home Assistant", WHITE)}"`, "the card's Home Assistant name");
+has(card, `WHO_COLOURS = [${[1, 2, 3, 4, 5].map(n => `"${at("Who set a timer", `Name ${n}`, WHITE)}"`).join(", ")}]`, "the card's names");
 // Fault is orange wherever it is shown, and the floor picker's "on" is blue.
 has(card, `.fault { --tone: ${at("Alarms", "Fault", WHITE)}`, "Fault on the Home Assistant card"); has(card, `.zfault { background: ${at("Zones", "Fault", WHITE)}`, "a zone in Fault on the card");
 has(read(app, "styles", "14-zone-devices.css"), `.zdev-dot.unavailable { background: ${at("Zones", "Fault", DOT)}`, "the device list"); has(read(app, "styles", "15-camera-merges.css"), `.merge-offline { color: ${at("Zones", "Fault", DARK)}`, "merged cameras");

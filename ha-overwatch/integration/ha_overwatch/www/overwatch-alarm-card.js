@@ -47,6 +47,17 @@
   const FADE_MS = 500;
   const LIST_MAX = 6;   // more zones than this open as a pop-up
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  // Who set a timer, in a colour of its own (D-107 chart, "Who set it"): Home Assistant always the same, any other name
+  // always the same of five, none of them a colour that says something about alarms or zones.
+  const WHO_HA = "#3949ab", WHO_COLOURS = ["#7b1fa2", "#00695c", "#ad1457", "#6d4c41", "#827717"];
+  const whoColour = name => {
+    const n = String(name).trim().toLowerCase();
+    if (n === "home assistant") return WHO_HA;
+    let h = 0;
+    for (const c of n) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    return WHO_COLOURS[h % WHO_COLOURS.length];
+  };
+  const whoChip = name => `<span class="who" style="--who:${whoColour(name)}">${esc(name)}</span>`;
 
   const parseSteps = value => {
     const list = (Array.isArray(value) ? value : String(value ?? "").split(/[\s,]+/))
@@ -148,9 +159,9 @@
     .prompt { font-size: 13px; color: var(--secondary-text-color); }
     /* "+15 m" where "+15 min" would push a button to a second line. */
     @container (max-width: 340px) { .unit { display: none; } }
-    .running { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--secondary-text-color); font-size: 13px; line-height: 1.3; }
-    .running > div { min-width: 0; }
-    .by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .running { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px 10px; color: var(--secondary-text-color); font-size: 13px; line-height: 1.3; }
+    .by { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who { display: inline-block; max-width: 100%; padding: 1px 8px; border-radius: 999px; background: var(--who); color: #fff; font-weight: 600; vertical-align: baseline; }
     .running b { font-size: 28px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .open { font-size: 13px; }
     .last { display: flex; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--divider-color); font-size: 13px; line-height: 1.35;
@@ -351,10 +362,10 @@
       // Stopping a countdown to arm would leave the alarm Disarmed with no end.
       const canStop = timer && !(timedOnly && a.timer === "arm");
       const countdown = (label, endsAt, by = "") =>
-        `<div class="running"><div>${label}${by ? `<div class="by">${by}</div>` : ""}</div><b data-ends="${esc(endsAt)}">${timeLeft(endsAt)}</b></div>`;
+        `<div class="running"><span>${label}</span><b data-ends="${esc(endsAt)}">${timeLeft(endsAt)}</b>${by ? `<span class="by">${by}</span>` : ""}</div>`;
       const running = timer
         ? countdown(a.timer === "disarm" ? "Arms again in" : "Arms in", a.timer_ends_at,
-          adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${esc(a.timer_started_by)}` : "")
+          adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${whoChip(a.timer_started_by)}` : "")
         : adding ? `<div class="running">Setting ${adding.min} min…</div>` : "";
       return this._shell(id, known, detail, `
           ${a.arming_ends_at ? countdown("Time to leave", a.arming_ends_at) : ""}

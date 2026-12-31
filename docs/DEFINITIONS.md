@@ -195,6 +195,19 @@ No red or green here, because in a report those say Armed and Disarmed.
 | **Gas** | `#17191c` |
 | **Sound** | `#0f6b6b` |
 
+### Who set a timer
+
+On the Home Assistant alarm card, the name after "set by" stands in a colour of its own, so a glance says who it was. Home Assistant always has the same one; any other name always gets the same one of the rest. None of them is red, orange, green, blue or grey, which say something about alarms and zones.
+
+| Who | With white text | Colour |
+|-----|-----------------|--------|
+| **Home Assistant** | `#3949ab` | Indigo |
+| **Name 1** | `#7b1fa2` | Purple |
+| **Name 2** | `#00695c` | Teal |
+| **Name 3** | `#ad1457` | Pink |
+| **Name 4** | `#6d4c41` | Brown |
+| **Name 5** | `#827717` | Olive |
+
 To change a colour, change it here and in the code. `scripts/test-colours.js` fails when the two differ.
 
 ## Names in Home Assistant and in the code
