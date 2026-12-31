@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.48] - 2026-12-31
+### Added
+- Alarm card in Home Assistant: options to hide the Armed button, either Disarmed button and the zone list, and to leave the "zones on" and "zones off" words off the buttons (#221). Everything shows, as before, until an option is ticked.
+- What "Disarm for" does to an alarm's zones (#222). In the alarm editor, under Timer buttons: "Disarm and turn its zones off" (as before, the default) or "Disarm and leave its zones on". It counts for every timed disarm: the plus buttons on dashboards and on the card, phone alert buttons and the pause when someone goes out. A card can choose otherwise for itself ("Disarm for: zones"). When the time is up the alarm arms again as it was, a Partial alarm with the same zones. The card's choice needs one restart of Home Assistant; until then that card asks for it.
+
 ## [0.05.37.47] - 2026-12-31
 ### Added
 - Zone Editor on a touch screen: hold a zone's point to remove it, which needed a right-click before, and tap the first point of a new zone to finish it. "Finish shape" does the same. The hint in the editor says what to do with a finger or with a mouse.

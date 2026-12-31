@@ -10,7 +10,12 @@
  * entities: [alarm_control_panel.overwatch_alarm_front_yard]
  * steps: 15, 30, 60             (optional: minutes on the plus buttons)
  * timed_disarm_only: true       (optional: leave out every button that disarms, or leaves disarmed, with no end)
- * hide_guests: true             (optional: leave out the Guests switch, D-111) */
+ * hide_guests: true             (optional: leave out the Guests switch, D-111)
+ * hide_armed, hide_disarmed_zones_on, hide_disarmed_zones_off: true   (optional: leave out that level button, #221)
+ * hide_zone_list: true          (optional: leave out the list of zones)
+ * hide_zone_words: true         (optional: leave the "zones on" and "zones off" words off the level buttons)
+ * timer_disarm: zones_on        (optional, #222: what "Disarm for" does on this card, zones_on or zones_off;
+ *                                left out, the alarm's own choice in Overwatch) */
 (() => {
   const TYPE = "overwatch-alarm-card";
   const GUESTS = "switch.overwatch_guests";
@@ -165,11 +170,15 @@
 
   class OverwatchAlarmCard extends HTMLElement {
     static getConfigForm() {
-      const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time", hide_guests: "Hide the Guests switch" };
+      const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time", hide_guests: "Hide the Guests switch",
+        timer_disarm: "Disarm for: zones", hide_armed: "Hide the Armed button", hide_disarmed_zones_on: "Hide Disarmed, zones on", hide_disarmed_zones_off: "Hide Disarmed, zones off",
+        hide_zone_list: "Hide the zone list", hide_zone_words: "Hide \"zones on\" and \"zones off\" on the buttons" };
       const help = {
         steps: "Up to six, such as 15, 30, 60",
         hide_guests: "It shows once an alarm has automatic rules, because until then it changes nothing.",
         timed_disarm_only: "Hides the Disarmed buttons of an alarm that is Armed, and Stay Disarmed, so the alarm always arms again. This changes this card only: people can still disarm elsewhere in Home Assistant.",
+        timer_disarm: "What the plus buttons do to the zones when they disarm an Armed alarm. Left empty, each alarm's own choice in Overwatch (Timer buttons).",
+        hide_zone_list: "People can then switch single zones only elsewhere.",
       };
       return {
         schema: [
@@ -178,6 +187,13 @@
           { name: "steps", selector: { text: {} } },
           { name: "timed_disarm_only", selector: { boolean: {} } },
           { name: "hide_guests", selector: { boolean: {} } },
+          { name: "timer_disarm", selector: { select: { mode: "dropdown", options: [
+            { value: "zones_off", label: "Turn the zones off" }, { value: "zones_on", label: "Leave the zones on" }] } } },
+          { name: "hide_armed", selector: { boolean: {} } },
+          { name: "hide_disarmed_zones_on", selector: { boolean: {} } },
+          { name: "hide_disarmed_zones_off", selector: { boolean: {} } },
+          { name: "hide_zone_list", selector: { boolean: {} } },
+          { name: "hide_zone_words", selector: { boolean: {} } },
         ],
         computeLabel: s => labels[s.name],
         computeHelper: s => help[s.name],
@@ -314,15 +330,19 @@
       const timedOnly = this._config.timed_disarm_only === true;
       const zones = this._zones(id);
       const level = !off ? "armed" : zones.some(z => z.on) ? "zones_on" : "zones_off";
+      const cfg = this._config, words = cfg.hide_zone_words !== true;
+      // Without the words, the two Disarmed buttons still need telling apart: their name says it.
       const levelButton = (value, word, zonesOn) => `<button type="button" class="${value === "armed" ? "arm" : ""}" data-id="${esc(id)}" data-act="level" data-min="${value}"
-        aria-pressed="${level === value}" ${lock}>${word}<span class="${zonesOn ? "zon" : "zoff"}">zones ${zonesOn ? "on" : "off"}</span></button>`;
+        aria-pressed="${level === value}" ${words ? "" : `aria-label="${word}${value === "armed" ? "" : `, zones ${zonesOn ? "on" : "off"}`}"`} ${lock}>${word}${words ? `<span class="${zonesOn ? "zon" : "zoff"}">zones ${zonesOn ? "on" : "off"}</span>` : ""}</button>`;
       // On a card that disarms only for a set time, the Disarmed levels are there once the alarm is Disarmed.
-      const levels = levelButton("armed", "Armed", true) + (timedOnly && !off ? "" : levelButton("zones_on", "Disarmed", true) + levelButton("zones_off", "Disarmed", false));
+      // Each button can be left out of the card (#221).
+      const levels = (cfg.hide_armed === true ? "" : levelButton("armed", "Armed", true))
+        + (timedOnly && !off ? "" : (cfg.hide_disarmed_zones_on === true ? "" : levelButton("zones_on", "Disarmed", true)) + (cfg.hide_disarmed_zones_off === true ? "" : levelButton("zones_off", "Disarmed", false)));
       const zonesOffNow = zones.filter(z => !z.on);
       const ask = this._asking === id && off && zonesOffNow.length ? `<div class="ask" role="group" aria-label="Zones that are off"><b>${zonesOffNow.length} zone${zonesOffNow.length === 1 ? " is" : "s are"} off</b><div>${esc(zonesOffNow.map(z => z.name).join(", "))}</div>
           ${button("ask", `Turn ${zonesOffNow.length === 1 ? "it" : "them"} on and arm`, "yes", "armed")}${button("ask", `Arm and leave ${zonesOffNow.length === 1 ? "it" : "them"} off (Partial)`, "", "partial")}${button("ask", "Cancel", "", "no")}</div>` : "";
       const listed = this._open.has(id) && zones.length <= LIST_MAX;
-      const list = zones.length ? `<button type="button" class="list" data-id="${esc(id)}" data-act="list" data-min="" ${zones.length > LIST_MAX ? `aria-haspopup="dialog"` : `aria-expanded="${listed}"`}><span>${zonesText(zones)}</span><span>${zones.length > LIST_MAX ? "Choose" : listed ? "Hide" : "Show"}</span></button>
+      const list = zones.length && cfg.hide_zone_list !== true ? `<button type="button" class="list" data-id="${esc(id)}" data-act="list" data-min="" ${zones.length > LIST_MAX ? `aria-haspopup="dialog"` : `aria-expanded="${listed}"`}><span>${zonesText(zones)}</span><span>${zones.length > LIST_MAX ? "Choose" : listed ? "Hide" : "Show"}</span></button>
           ${listed ? `<div>${zones.map(z => this._zoneRow(id, z)).join("")}</div>` : ""}` : "";
       // Stopping a countdown to arm would leave the alarm Disarmed with no end.
       const canStop = timer && !(timedOnly && a.timer === "arm");
@@ -337,7 +357,7 @@
           ${a.not_watched?.length ? `<div class="open">Not watched until closed: ${esc(a.not_watched.join(", "))}</div>` : ""}
           ${a.pending_ends_at ? countdown("Triggered in", a.pending_ends_at) : ""}
           ${st.state === "triggered" || st.state === "pending" ? this._reasons(a.triggered_by) : ""}
-          <div class="levels">${levels}</div>
+          ${levels ? `<div class="levels">${levels}</div>` : ""}
           ${ask}
           ${running}
           <div class="steps">
@@ -361,13 +381,23 @@
         ${button("ack", `<ha-icon icon="mdi:check"></ha-icon>`, "", "", "Acknowledge: hide this on every dashboard until it is triggered again")}</div>`;
     }
 
+    // The card's own choice for "Disarm for" (#222), or none: the alarm's own.
+    _timerLevel() {
+      const level = this._config.timer_disarm;
+      return level === "zones_on" || level === "zones_off" ? level : null;
+    }
+
+    _restartNeeded() {
+      this.dispatchEvent(new CustomEvent("hass-notification", { bubbles: true, composed: true,
+        detail: { message: "Overwatch was updated. Restart Home Assistant once to use this button." } }));
+      return true;
+    }
+
     // After an update Home Assistant serves the new card at once, but knows new actions only after a restart.
     _missing(service) {
       const known = this._hass.services;
       if (!known || known.ha_overwatch?.[service]) return false;
-      this.dispatchEvent(new CustomEvent("hass-notification", { bubbles: true, composed: true,
-        detail: { message: "Overwatch was updated. Restart Home Assistant once to use this button." } }));
-      return true;
+      return this._restartNeeded();
     }
 
     // Fades the notice out here at once; Home Assistant's answer then clears it on every dashboard.
@@ -459,12 +489,13 @@
       const [domain, service, data] = {
         arm:    ["alarm_control_panel", "alarm_arm_away"],
         disarm: ["alarm_control_panel", "alarm_disarm"],
-        add:    ["ha_overwatch", "add_alarm_time", { minutes: Number(min) }],
+        add:    ["ha_overwatch", "add_alarm_time", { minutes: Number(min), ...(this._timerLevel() ? { level: this._timerLevel() } : {}) }],
         level:  ["ha_overwatch", "set_alarm_level", { level: min }],
         stop:   ["ha_overwatch", "stop_alarm_timer"],
         stay:   ["ha_overwatch", "stay_disarmed"],
       }[act];
       if (domain === "ha_overwatch" && this._missing(service)) return;
+      if (act === "add" && this._timerLevel() && !this._hass.services?.ha_overwatch?.add_alarm_time?.fields?.level) return this._restartNeeded();
       // Plus buttons stay usable, so time can be added with quick taps. The others wait for the alarm to answer.
       const before = this._hass.states[id];
       let done;

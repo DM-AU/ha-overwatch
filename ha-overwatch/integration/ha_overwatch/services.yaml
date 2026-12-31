@@ -20,6 +20,19 @@ add_alarm_time:
           max: 1440
           unit_of_measurement: min
           mode: box
+    level:
+      name: Disarm to
+      description: >-
+        When this disarms an Armed alarm: turn its zones off, or leave them on.
+        Left out, the alarm's own choice in Overwatch (Timer buttons).
+      required: false
+      selector:
+        select:
+          options:
+            - label: Disarmed, zones off
+              value: zones_off
+            - label: Disarmed, zones on
+              value: zones_on
 set_alarm_level:
   name: Set alarm level
   description: >-

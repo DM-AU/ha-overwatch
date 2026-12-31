@@ -4,12 +4,13 @@ const path = require("path");
 const { createAlarmTimers } = require(path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core", "alarm-timers"));
 const MIN = 60000;
 
-function home({ on = true, armed = ["a", "b"], saved = [] } = {}) {
-  const h = { clock: 1e12, connected: true, known: true, on, armed: new Set(armed), saved, sets: [], alarm: { id: "front", zones: ["a", "b"] } };
+function home({ on = true, armed = ["a", "b"], saved = [], levels = false, timerDisarm } = {}) {
+  const h = { clock: 1e12, connected: true, known: true, on, armed: new Set(armed), saved, sets: [], levels: [], withLevels: levels, alarm: { id: "front", zones: ["a", "b"], timerDisarm } };
   h.make = () => createAlarmTimers({
     findAlarm: id => h.alarm && h.alarm.id === id ? h.alarm : null,
     stateOf: a => h.known ? { on: h.on, armedZones: a.zones.filter(z => h.armed.has(z)), zoneCount: a.zones.length } : null,
-    setAlarm: (a, val, zones) => { h.sets.push([val, zones]); h.on = val; h.armed = new Set(val ? zones || a.zones : []); },
+    setAlarm: (a, val, zones, exact) => { h.sets.push(exact ? [val, zones, true] : [val, zones]); h.on = val; h.armed = new Set(val ? zones || a.zones : []); },
+    ...(h.withLevels ? { disarmTo: (a, level) => { h.levels.push(level); h.on = false; h.armed = new Set(level === "zones_on" ? a.zones : []); } } : {}),
     connected: () => h.connected,
     load: () => JSON.parse(JSON.stringify(h.saved)),
     save: t => { h.saved = JSON.parse(JSON.stringify(t)); },
@@ -48,4 +49,15 @@ h.pass(5); assert.strictEqual(h.on, true, "one missing switch does not leave the
 // Refused.
 h = home(); for (const bad of [0, -5, NaN, "x", 5000]) assert.throws(() => h.t.add("front", bad)); assert.throws(() => h.t.add("nope", 5));
 h.connected = false; assert.throws(() => h.t.add("front", 5)); assert.deepStrictEqual(h.saved, []);
+// Which disarm a timed disarm uses (#222): the alarm's own choice, a press may override it, zones off by default.
+h = home({ levels: true }); h.t.add("front", 15); assert.deepStrictEqual([h.levels, h.t.get("front").level], [["zones_off"], "zones_off"]);
+h = home({ levels: true, timerDisarm: "zones_on" }); h.t.add("front", 15); assert.deepStrictEqual([h.levels, [...h.armed], h.kind()], [["zones_on"], ["a", "b"], "disarm"]);
+h.pass(15); assert.deepStrictEqual([h.on, h.sets], [true, [[true, null, true]]]);
+h = home({ levels: true, timerDisarm: "zones_on" }); h.t.add("front", 15, null, "zones_off"); assert.deepStrictEqual(h.levels, ["zones_off"]);
+h = home({ levels: true }); h.t.add("front", 15, null, "nonsense"); assert.deepStrictEqual(h.levels, ["zones_off"]);
+// More time does not disarm again; an "arm in" timer has no level.
+h = home({ levels: true }); h.t.add("front", 15, null, "zones_on"); h.t.add("front", 15, null, "zones_off"); assert.deepStrictEqual(h.levels, ["zones_on"]);
+h = home({ levels: true, on: false, armed: [] }); h.t.add("front", 5, null, "zones_on"); assert.deepStrictEqual([h.levels, h.t.get("front").level], [[], null]);
+// A Partial alarm disarmed with its zones on goes back to the same zones, the others off again.
+h = home({ levels: true, armed: ["b"] }); h.t.add("front", 15, null, "zones_on"); h.pass(15); assert.deepStrictEqual(h.sets, [[true, ["b"], true]]);
 console.log("alarm timers ok");

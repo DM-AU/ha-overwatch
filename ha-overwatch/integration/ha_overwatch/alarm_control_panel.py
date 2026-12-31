@@ -74,7 +74,9 @@ async def async_setup_entry(
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
         "add_alarm_time",
-        {vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440))},
+        {vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
+         # How a timed disarm leaves the zones (#222); left out, the alarm's own choice.
+         vol.Optional("level"): vol.In(["zones_on", "zones_off"])},
         "async_add_alarm_time")
     platform.async_register_entity_service(
         "set_alarm_level", {vol.Required("level"): vol.In(LEVELS)}, "async_set_alarm_level")
@@ -245,8 +247,8 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
         # Arming a Partial alarm does not change its switch, which is on already.
         self._refresh_soon()
 
-    async def async_add_alarm_time(self, minutes: int) -> None:
-        await self._timer("add", minutes=minutes)
+    async def async_add_alarm_time(self, minutes: int, level: str | None = None) -> None:
+        await self._timer("add", minutes=minutes, **({"level": level} if level else {}))
 
     async def async_set_alarm_level(self, level: str) -> None:
         await self._timer("level", level=level)
