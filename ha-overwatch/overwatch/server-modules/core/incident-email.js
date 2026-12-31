@@ -1,5 +1,5 @@
 /* HA Overwatch server: turns an incident (alarm-incidents.js) into an email: subject, plain text and HTML (D-054). It says why it was
- * sent and what happened, one block for each visit (report-blocks.js, D-116). `report` has every line, for the PDF and the History.
+ * sent and what happened, one block for each visit (report-blocks.js, D-119). `report` has every line, for the PDF and the History.
  * Pure, tested by scripts/test-alarm-incidents.js. */
 
 const { pathStops } = require("./event-path");

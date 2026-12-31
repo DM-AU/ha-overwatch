@@ -1,4 +1,4 @@
-/* HA Overwatch server: what an alarm report and a detection report have in common (D-116): "Why you got this" as a list of facts, and
+/* HA Overwatch server: what an alarm report and a detection report have in common (D-119): "Why you got this" as a list of facts, and
  * "What happened" as blocks, one for each visit, with a word that says what it had to do with the report. No I/O, tested by
  * scripts/test-report-blocks.js. Mail programs ignore style sheets and most layout, so the HTML is tables with inline styles.
  * Names come from Home Assistant and people: esc() for all. */

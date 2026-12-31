@@ -1,6 +1,6 @@
 /* HA Overwatch server: a report of detections that were not an alarm (D-076), as a phone message, an email and the PDF with it. No I/O,
  * tested by scripts/test-detection-reports.js. The email says why it was sent and what happened, one block for each visit
- * (report-blocks.js, D-116), under a heading in the colour of how much it matters. Names come from Home Assistant: esc() for all. */
+ * (report-blocks.js, D-119), under a heading in the colour of how much it matters. Names come from Home Assistant: esc() for all. */
 
 const { PATH_NOTE, PATHS_NOTE, TONES, alarmTitle, linkButton } = require("./incident-email");
 const { KINDS, zoneWord, stateOf, labelOf, labelHtml, shortWhen } = require("./report-words");

@@ -172,7 +172,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     if (report.note) { room(30); write(report.note, "text", 8.5, SOFT, MARGIN, width); }
   }
 
-  // What happened, one block for each visit (D-116). Their pictures are with the single detections below.
+  // What happened, one block for each visit (D-119). Their pictures are with the single detections below.
   if (report.blocks?.length) {
     y += 14;
     room(90);

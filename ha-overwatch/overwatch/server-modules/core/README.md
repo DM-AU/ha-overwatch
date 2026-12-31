@@ -18,7 +18,7 @@
 | `report-words.js` | The words and colours of every report for what was detected and for the state of alarms and zones (D-098). No I/O |
 | `severity.js` | How much a detection matters and why, and who is still emailed about it (D-115). No I/O |
 | `severity-now.js` | The same for the live home: the settings, who is out and the time |
-| `report-blocks.js` | What the alarm and detection reports share: the facts of "Why you got this", visits as blocks, which pictures fit, and their HTML and text (D-116). No I/O |
+| `report-blocks.js` | What the alarm and detection reports share: the facts of "Why you got this", visits as blocks, which pictures fit, and their HTML and text (D-119). No I/O |
 | `incident-email.js` | An incident as subject, text and HTML. No I/O |
 | `first-picture.js` | The picture of a detection: tried again when it fails, and from the live video too when it is slow or small |
 | `incident-pdf.js` | The same content as a PDF, drawn with `pdfkit`. Also draws the detection report's |

@@ -30,6 +30,8 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] A triggered zone shows in the armed colour when it is armed and in the disarmed colour when it is not, whatever the other zones and alarms are
 - [ ] Zoomed out, lights, sirens and cameras that touch show as one icon with a count and split when zooming in; tapping merged lights switches them all, merged cameras give a list; every icon can still be picked in the Zone Editor
+- [ ] Zoom out step by step over a part of the map with many icons: a merged icon never jumps elsewhere or splits again, and always stands on one of its own icons
+- [ ] Zone Editor: select a zone with two or more lights, drag its dashed "Lights" circle elsewhere (also with a finger); zoomed out on a dashboard the merged light icon is there. Tapping the circle puts it back
 - [ ] A zone set to "One light for the zone" shows one light icon, lit when any of its lights is on, and a tap switches all of them; "Every light" brings the others back
 - [ ] The zone pop-up shows device names, not ids, with a centred header band for each section; its Arm, Disarm, light, siren, door and View buttons work; the status overlay fits on the tablet and a phone
 - [ ] A lock is red when locked and green when unlocked: the padlock beside its door on the floor plan, the zone pop-up and Log panel > Doors
@@ -63,6 +65,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Camera order: with Zone Editor Camera order numbers set, "By zone, Camera order numbers first" keeps a left zone's cameras left of a right zone's even when the right one detects first; pinned cameras stay first; a playing tile keeps playing when the order changes; a camera in two zones keeps its place while those zones trigger and clear
 - [ ] Camera grid tiles match each camera's shape (portrait narrow, 180-degree wide) with no tile spilling off screen, beside the map and on the camera page; "Equal size camera tiles" brings back the equal grid
 - [ ] Zone Editor, editing a zone's points: tapping another zone, empty map or a map icon never leaves the zone; Done Editing does
+- [ ] Zone Editor on a phone, upright and sideways: the list, a zone, a device and a door's settings each fit the screen; Back returns to the zone; Map opens a tapped zone or icon; closing leaves the floor plan where it was
 - [ ] Zone Editor on a phone: with a finger, draw a zone, move a point, add one by tapping outside the zone, and hold one to remove it; zooming with two fingers and moving the map add no points. With a mouse, a click adds a point and a right-click removes it
 
 ## Home Assistant sync

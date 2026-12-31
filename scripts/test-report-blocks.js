@@ -1,4 +1,4 @@
-// Tests for the blocks of the alarm and detection reports (server-modules/core/report-blocks.js, D-116).
+// Tests for the blocks of the alarm and detection reports (server-modules/core/report-blocks.js, D-119).
 // Run: node scripts/test-report-blocks.js
 "use strict";
 const assert = require("assert"), path = require("path");

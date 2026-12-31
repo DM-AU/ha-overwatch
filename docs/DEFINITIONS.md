@@ -61,7 +61,7 @@ An alarm is at one of these, and one tap changes it (D-106).
 | **Severity** | How much a detection matters, always with the reason (D-115): **Alarm**, **Check** or **Ordinary**. |  |
 | **Check** | Someone has to look at it. By default a person, vehicle, door or window while everyone is out, at night, or in a zone that is on. |  |
 | **Ordinary** | It needs no checking. It is in the History and the Alarm Summary, but not emailed by itself. |  |
-| **Visit** | What one zone detected of one kind, such as a person, until five minutes passed without it. A report shows it as one block with its start, its end and up to three pictures (D-116). |  |
+| **Visit** | What one zone detected of one kind, such as a person, until five minutes passed without it. A report shows it as one block with its start, its end and up to three pictures (D-119). |  |
 | **Nothing** | This alarm does nothing with the detection. Automations still can. |  |
 | **Actions** | What an alarm does itself, such as turning on lights. It has a list for each of: Triggered, Disarmed, Zone off. | Response |
 | **Automation** | A rule made in the Automation Editor. It can start from any detection, Armed or not. |  |
