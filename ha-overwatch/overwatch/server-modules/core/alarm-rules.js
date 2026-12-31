@@ -105,10 +105,13 @@ function createAlarmRules(deps) {
   }
 
   // Arm or disarm an alarm from a timer. zones: only these zone switches (back to Partial).
-  function set(alarm, on, zones) {
+  // exact: also turn off the alarm's other zones, which a timed disarm with zones on had turned on (#222).
+  function set(alarm, on, zones, exact = false) {
     const targets = zones ? alarm.zones.filter(z => zones.includes(z)) : alarm.zones;
     if (on) release(alarm.zones);
     if (targets.length) deps.write(targets, on);
+    const rest = exact && zones ? alarm.zones.filter(z => !zones.includes(z)) : [];
+    if (rest.length) deps.write(rest, !on);
     writeAlarm(alarm, on);
     scheduleEvaluate();
   }

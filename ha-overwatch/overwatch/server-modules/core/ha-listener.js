@@ -220,6 +220,7 @@ function startHAListener() {
       entity: S.alarmSwitchEntityIds(a)[0],
       zones: S.alarmSelectedZones(a, zones, groups, floors).map(zoneSwitch),
       zonesArm: a.zones_arm !== false,
+      timerDisarm: a.timer_disarm,
     }));
   };
   const switchState = entityId => {
@@ -257,7 +258,9 @@ function startHAListener() {
       if (on === null || states.includes(null)) return null;
       return { on: on === 'on', armedZones: alarm.zones.filter((z, i) => states[i] === 'on'), zoneCount: alarm.zones.length };
     },
-    setAlarm: (alarm, on, zones) => alarmRules.set(alarm, on, zones),
+    setAlarm: (alarm, on, zones, exact) => alarmRules.set(alarm, on, zones, exact),
+    // Disarmed with its zones on, like the level button: its zones then don't arm it or another alarm (D-106).
+    disarmTo: (alarm, level) => level === "zones_on" ? alarmRules.setLevel(alarm.entity, "zones_on", false) : alarmRules.set(alarm, false, null),
     connected: () => S.haListenerConnected,
     load: () => { const saved = timersFile.load(); return Array.isArray(saved) ? saved : []; },
     save: timersFile.save,
@@ -308,7 +311,7 @@ function startHAListener() {
     const alarm = S.loadAlarms().find(a => (S.nameSlug(a.name) || a.id) === alarm_id);
     try {
       if (!alarm) throw new Error("no such alarm");
-      if (action === "add") alarmTimers.add(alarm.id, minutes, by);
+      if (action === "add") alarmTimers.add(alarm.id, minutes, by, level);
       else if (action === "stop") alarmTimers.stop(alarm.id);
       else if (action === "stay") { alarmTimers.stay(alarm.id); if (person) alarmAuto.onHand(listAlarms().find(a => a.id === alarm.id).zones); }
       else if (action === "level") { if (!alarmRules.setLevel(S.alarmSwitchEntityIds(alarm)[0], level, person)) throw new Error("Home Assistant has not reported all its zones yet"); }

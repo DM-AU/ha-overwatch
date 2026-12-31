@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.47] - 2026-12-31
+### Added
+- Alarm card in Home Assistant: options to hide the Armed button, either Disarmed button and the zone list, and to leave the "zones on" and "zones off" words off the buttons (#221). Everything shows, as before, until an option is ticked.
+- What "Disarm for" does to an alarm's zones (#222). In the alarm editor, under Timer buttons: "Disarm and turn its zones off" (as before, the default) or "Disarm and leave its zones on". It counts for every timed disarm: the plus buttons on dashboards and on the card, phone alert buttons and the pause when someone goes out. A card can choose otherwise for itself ("Disarm for: zones"). When the time is up the alarm arms again as it was, a Partial alarm with the same zones. The card's choice needs one restart of Home Assistant; until then that card asks for it.
+
 ## [0.05.37.46] - 2026-12-31
 ### Fixed
 - Pictures of detections could be gone after about a day, although they are kept for 30: when their folder was full, the oldest day was deleted whole. Now the PDFs of older days go first, which have the same pictures again, then older pictures are made smaller, and only then is a day deleted. The folder may also take more room, 1 to 5 GB, depending on the free space.

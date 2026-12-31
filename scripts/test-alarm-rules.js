@@ -113,6 +113,10 @@ for (const commands of [true, false]) {
   h().set(AP, true).level(AF, "zones_on").expect("disarmed", "armed", "nor does it change a larger Armed one");
   h().set(FRONT[0], true).level(AF, "partial").expect("partial", "disarmed", "armed, leaving a zone off");
   h().level(AF, "partial").expect("armed", "disarmed", "no zone on: all are turned on");
+  // A timer that disarmed a Partial alarm with its zones on puts back the same zones when it ends (#222).
+  const timed = h().set(FRONT[0], true).level(AF, "partial").level(AF, "zones_on").expect("disarmed", "disarmed", "Partial, then Disarmed with zones on");
+  timed.rules.set(timed.alarms[0], true, [FRONT[0]], true); timed.settle();
+  timed.expect("partial", "disarmed", "back to Partial, the other zone off again");
   h().set(AF, true).level(AF, "partial").expect("armed", "disarmed", "nothing off");
 }
 {
