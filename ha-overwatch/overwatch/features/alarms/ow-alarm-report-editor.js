@@ -9,14 +9,13 @@ const OW_AlarmReportEditor = (() => {
 
   const html = draft => `
       <label class="owa-row"><input type="checkbox" id="owaReport" ${draft.report?.enabled ? "checked" : ""}><span>Email a report when this alarm was triggered</span></label>
-      <p class="owa-muted">It says what triggered the alarm, what was detected and when, and who disarmed it, with pictures from the cameras that saw it: when each detection starts, just before it ends, and once a minute while it goes on. The email shows a selection; the attached PDF has every picture. When it is too big to email, you get a link to it that opens in Home Assistant and needs a sign-in. It is sent when the alarm is over: just after it is disarmed, or once it has been clear for two minutes. If it is still going after 15 minutes, you get what there is so far, and the full report at the end. Alarms that go off together share one report.</p>
+      <p class="owa-muted">It says what triggered the alarm, what was detected and when, and who disarmed it, with pictures from the cameras that saw it: when each detection starts, just before it ends, and once a minute while it goes on. The email shows a selection; the attached PDF has every picture. When it is too big to email, you get a link to it that opens in Home Assistant and needs a sign-in. It is sent when the alarm is over: just after it is disarmed, or once it has been clear for two minutes. If it is still going after 15 minutes, you get what there is so far, and the full report at the end. Alarms that are triggered together share one report.</p>
       <fieldset class="owa-pick"><legend>Send it to</legend><div class="owa-tree" id="owaReportTargets"><div class="owa-muted">Loading…</div></div></fieldset>
       <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportDisarmed" ${draft.report?.disarmed_zones === false ? "" : "checked"}><span>Include this alarm's zones that are off</span></label>
       <p class="owa-muted">What they detected, marked as off. The report then also shows how someone got to the alarm: the zones they came through, of any alarm, on the floor plan and with a picture of each.</p>
       <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportAround" ${draft.report?.area_cameras ? "checked" : ""}><span>Also show the other cameras in the area</span></label>
       <p class="owa-muted">One small picture from each, at the moment the alarm is triggered. The area is the zone group where it was triggered, as far as this alarm covers it. After that, those cameras only take a picture when they detect something themselves.</p>
       <label class="owa-field" style="margin-top:10px"><span>Minutes before the alarm to include from its other zones. 0 leaves out anything before the alarm, except the way someone came.</span><input id="owaReportLead" class="owa-input" type="number" min="0" max="60" value="${esc(draft.report?.lead_min ?? 1)}"></label>
-      <button type="button" class="owa-btn" id="owaReportHome" style="margin:10px 0 0">Reports, set once for the whole home</button>
       <button type="button" class="owa-btn" id="owaReportTest" style="margin:10px 0">Send a test report</button>
       <p class="owa-muted" id="owaReportStatus" role="status"></p>`;
 
@@ -45,7 +44,6 @@ const OW_AlarmReportEditor = (() => {
       report().lead_min = e.target.value === "" || !(min >= 0) ? 1 : Math.min(min, 60);
       e.target.value = report().lead_min;
     };
-    $("#owaReportHome").onclick = () => openReports();
     $("#owaReportTest").onclick = async e => {
       const button = e.currentTarget;
       button.disabled = true;

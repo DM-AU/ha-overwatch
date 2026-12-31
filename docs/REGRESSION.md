@@ -115,6 +115,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] The notification's buttons disarm the zone, disarm the alarm for the set time and silence the sirens, and the notification then says so; after arming again, the old notification's button changes nothing
 - [ ] An alarm without "Ask for a PIN" disarms on a dashboard as before, and Home Assistant and automations disarm any alarm without a PIN
 - [ ] In the alarm editor each section opens and its summary matches; a saved alarm shows the same settings when opened again; Back asks before losing changes
+- [ ] Alarm editor: each of the three tabs under "When something is detected" shows only its own column and its own sections; a choice made in one tab is still there after switching; the whole-home box opens the Reports page, Settings on Alarm, and the History
 - [ ] An alarm with a group ticked includes a zone added to that group later
 - [ ] With a group on two floors, ticking a zone or the group on one floor leaves the other floor's row as it was, in the alarm editor and in an automation's triggers, lights and Arm/Disarm
 - [ ] The zone pop-up arms and disarms its zone, and lists the alarms the zone is in; their toggles and timers work there, and a view-only device cannot change them

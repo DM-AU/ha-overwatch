@@ -433,10 +433,12 @@ document.head.appendChild(s);
 
   // Editing starts with every section closed, so the summaries give the overview; a new alarm starts at its zones.
   let openSections = new Set();
+  let editorTab = 'armed';   // the open tab of "When something is detected"
   let draftBefore = '';
   function startEditing() {
     pickSetFor = null;
     openSections = new Set(editingId === 'new' ? ['zones'] : []);
+    editorTab = 'armed';
     expanded.floors.clear();
     expanded.groups.clear();
     m(draft);
@@ -459,7 +461,7 @@ document.head.appendChild(s);
       const names = [...named(floors(), mem.floor_ids), ...mem.group_ids.map(id => OW_GroupFloors.name(home(), id)), ...named(zones(), mem.zone_ids)].filter(Boolean);
       return names.length ? `${count}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}` : 'None chosen yet';
     },
-    filters: () => OW_AlarmReactEditor.summary(draft),
+    filters: () => OW_AlarmReactEditor.summary(draft, editorTab),
     detections: () => OW_AlarmReactEditor.reportsSummary(draft),
     timing() {
       const parts = [
@@ -475,14 +477,33 @@ document.head.appendChild(s);
     pin: () => draft.ask_pin ? 'Asked for when disarming on a dashboard' : 'Not asked for',
     timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min' + (draft.timer_disarm === 'zones_on' ? ', zones stay on' : ''),
     alert: () => OW_AlarmAlertEditor.summary(draft),
-    actions() {
-      const all = Object.values(draft.responses).flatMap(set => set.actions), used = all.filter(a => a.type === 'set').length, own = all.length - used;
+    actions() {   // of the open tab, and those for every situation
+      const scope = { armed: 'triggered_armed', disarmed: 'triggered_disarmed', off: 'zone_off' }[editorTab];
+      const all = [draft.responses[scope], draft.responses.shared].flatMap(set => set?.actions || []), used = all.filter(a => a.type === 'set').length, own = all.length - used;
       return [used && plural(used, 'action set'), own && `${plural(own, 'action')}${used ? ' of its own' : ''}`].filter(Boolean).join(', ') || 'None';
     },
-    details: () => draft.description || alarmSwitchId(draft),
+    details: () => alarmSwitchId(draft) + (draft.description ? `, ${draft.description}` : ''),
+    arm: () => draft.zones_arm === false ? 'No' : 'Yes',
   };
-  const sectionHtml = (id, title, body) => `
-    <details class="owa-part" data-part="${id}" ${openSections.has(id) ? 'open' : ''}>
+  // The three situations of "When something is detected" (#196), as in "What it reacts to".
+  const TABS = [['armed', 'Armed, zone on'], ['disarmed', 'Disarmed, zone on'], ['off', 'Zone off']];
+  const tabsHtml = () => `<div class="owa-tabs" role="tablist" aria-label="When something is detected">${TABS.map(([id, name]) =>
+    `<button type="button" role="tab" data-owa-tab="${id}" aria-selected="${editorTab === id}">${name}</button>`).join('')}</div>`;
+  function showTab(id) {
+    editorTab = id;
+    panel.querySelector('.owa-tabbed').dataset.tab = id;
+    panel.querySelectorAll('[data-owa-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.owaTab === id));
+    updateSummaries();
+  }
+  const wholeHomeHtml = () => `<div class="owa-whole">
+      <b>Whole home</b><span class="owa-muted">Set once for every alarm</span>
+      <button type="button" class="owa-btn" data-owa-whole="reports">Reports page: zone links, stairs, what needs checking, email size</button>
+      <button type="button" class="owa-btn" data-owa-whole="settings">Settings, Alarm: people and their PINs</button>
+      <button type="button" class="owa-btn" data-owa-whole="history">History: how long reports are kept</button>
+    </div>`;
+  // tabs: the situations (armed, disarmed, off) a section shows in, under "When something is detected" (#196).
+  const sectionHtml = (id, title, body, tabs) => `
+    <details class="owa-part" data-part="${id}" ${tabs ? `data-tabs="${tabs}"` : ''} ${openSections.has(id) ? 'open' : ''}>
       <summary><b>${title}</b><span data-part-summary="${id}"></span></summary>
       <div class="owa-part-body">${body}</div>
     </details>`;
@@ -541,25 +562,33 @@ document.head.appendChild(s);
         <label class="owa-field"><span>Name</span><input id="owaName" class="owa-input" placeholder="Front Yard" value="${esc(draft.name)}"></label>
         ${sectionHtml('zones', 'Zones', (draft.role === 'away'
           ? '<p class="owa-muted">This alarm always covers every zone, including zones added later.</p>'
-          : '<p class="owa-muted">Tick a floor or group to include zones added to it later. Tick zones one by one to choose only those.</p><div id="owaTree" class="owa-tree"></div>')
-          + `<label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaZonesArm" ${draft.zones_arm === false ? '' : 'checked'}><span style="white-space:normal">Arm this alarm when all its zones are turned on</span></label>
-          <p class="owa-muted">Untick it to have the zones on while the alarm is Disarmed. Then the alarm is Armed only when you or an automation arm it, not by turning on zones or arming another alarm.</p>`)}
-        ${sectionHtml('filters', 'What it reacts to', OW_AlarmReactEditor.html())}
-        ${sectionHtml('detections', 'Reports when not triggered', OW_AlarmReactEditor.reportsHtml())}
-        ${sectionHtml('timing', 'Delays', timingHtml())}
-        ${sectionHtml('auto', 'Automatic level', OW_AlarmAutoEditor.html())}
-        ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
-        ${sectionHtml('pin', 'PIN', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
-          <p class="owa-muted">Also for turning off its zones while the alarm is Armed, and for "disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
-        ${sectionHtml('alert', 'Alerts', OW_AlarmAlertEditor.html())}
+          : '<p class="owa-muted">Tick a floor or group to include zones added to it later. Tick zones one by one to choose only those.</p><div id="owaTree" class="owa-tree"></div>'))}
+        <h3 class="owa-group">When something is detected</h3>
+        ${tabsHtml()}
+        <div class="owa-tabbed" data-tab="${editorTab}">
+        ${sectionHtml('filters', 'Reacts to', OW_AlarmReactEditor.html())}
+        ${sectionHtml('detections', 'Who gets reports', OW_AlarmReactEditor.reportsHtml(), 'disarmed off')}
+        <h4 class="owa-subgroup" data-tabs="armed">When it is triggered</h4>
+        ${sectionHtml('timing', 'Delays', timingHtml(), 'armed')}
+        ${sectionHtml('alert', 'Alert phones at once', OW_AlarmAlertEditor.html(), 'armed')}
         ${sectionHtml('actions', 'Actions', responseProfileHtml())}
-        ${sectionHtml('report', 'Report when triggered', OW_AlarmReportEditor.html(draft))}
-        ${sectionHtml('timer', 'Timer buttons', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>
+        ${sectionHtml('report', 'Report email afterwards', OW_AlarmReportEditor.html(draft), 'armed')}
+        </div>
+        <h3 class="owa-group">Arming and disarming</h3>
+        ${sectionHtml('arm', 'Arm when all its zones are turned on', `<label class="owa-row"><input type="checkbox" id="owaZonesArm" ${draft.zones_arm === false ? '' : 'checked'}><span style="white-space:normal">Arm this alarm when all its zones are turned on</span></label>
+          <p class="owa-muted">Untick it to have the zones on while the alarm is Disarmed. Then the alarm is Armed only when you or an automation arm it, not by turning on zones or arming another alarm.</p>`)}
+        ${sectionHtml('auto', 'Arms and disarms by itself', OW_AlarmAutoEditor.html())}
+        ${sectionHtml('pause', 'Pause when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}
+        ${sectionHtml('pin', 'PIN to disarm on a dashboard', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
+          <p class="owa-muted">Also for turning off its zones while the alarm is Armed, and for "Disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
+        ${sectionHtml('timer', 'Disarm for', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>
           <div class="owa-field"><span>When "Disarm for" disarms this alarm</span>
             <label class="owa-row"><input type="radio" name="owaTimerDisarm" value="zones_off" ${draft.timer_disarm === 'zones_on' ? '' : 'checked'}><span>Disarm and turn its zones off</span></label>
             <label class="owa-row"><input type="radio" name="owaTimerDisarm" value="zones_on" ${draft.timer_disarm === 'zones_on' ? 'checked' : ''}><span>Disarm and leave its zones on</span></label></div>
           <p class="owa-muted">For every timed disarm: the plus buttons here and on the Home Assistant card, phone alert buttons, and the pause when someone goes out. A card can choose otherwise for itself. When the time is up the alarm arms again as it was.</p>`)}
-        ${sectionHtml('details', 'Description and Home Assistant name', `<label class="owa-field"><span>Description</span><textarea id="owaDesc" class="owa-input" rows="2" placeholder="Optional">${esc(draft.description)}</textarea></label><p class="owa-muted">In Home Assistant: <span id="owaEntity">${esc(alarmSwitchId(draft))}</span></p>`)}
+        <h3 class="owa-group">In Home Assistant</h3>
+        ${sectionHtml('details', 'Name and description', `<p class="owa-muted">In Home Assistant: <span id="owaEntity">${esc(alarmSwitchId(draft))}</span>. It follows the alarm's name.</p><label class="owa-field"><span>Description</span><textarea id="owaDesc" class="owa-input" rows="2" placeholder="Optional">${esc(draft.description)}</textarea></label>`)}
+        ${wholeHomeHtml()}
       </div></div>`;
     panel.querySelectorAll('[data-part]').forEach(el => { el.ontoggle = () => el.open ? openSections.add(el.dataset.part) : openSections.delete(el.dataset.part); });
     // Any change in a field, box or button can change a summary; the handlers below run first.
@@ -567,6 +596,15 @@ document.head.appendChild(s);
     ['input', 'change', 'click'].forEach(type => body.addEventListener(type, () => setTimeout(() => draft && updateSummaries())));
     updateSummaries();
     panel.querySelector('#owaBack').onclick = leaveEditor;
+    panel.querySelectorAll('[data-owa-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.owaTab); });
+    panel.querySelector('.owa-tabs').onkeydown = e => {   // arrow keys move between the tabs, as in any tab list
+      const i = TABS.findIndex(([id]) => id === editorTab), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      showTab(TABS[(i + step + TABS.length) % TABS.length][0]);
+      panel.querySelector(`[data-owa-tab="${editorTab}"]`).focus();
+    };
+    const whole = { reports: () => openReports(), settings: () => openSettings('alarm'), history: () => openHistory() };
+    panel.querySelectorAll('[data-owa-whole]').forEach(b => { b.onclick = () => whole[b.dataset.owaWhole](); });
     panel.querySelector('#owaName').oninput = e => { draft.name = e.target.value; panel.querySelector('#owaEntity').textContent = alarmSwitchId(draft); };
     panel.querySelector('#owaDesc').oninput = e => { draft.description = e.target.value; };
     // Amounts for the plus buttons on this alarm's timer; empty means 15, 30 and 60.
@@ -736,13 +774,13 @@ function isDevCollapsed(key) { try { return sessionStorage.getItem('owa_dev_' + 
   function responseZoneDeviceRows(z, deviceKey, selected, pad, base) { const ids = responseEntityListForZone(z, deviceKey); const zKey = `${base}.zone.${z.id}`; let html = responseParentRow(zKey, base, z.name || z.id, ids, selected, pad); html += `<div data-dev-children="${esc(zKey)}" ${isDevCollapsed(zKey) ? 'style="display:none"' : ''}>`; ids.forEach(eid => html += `<label class="owa-devrow" data-response-filter-label="${esc((entityLabel(eid)+' '+(z.name||z.id)).toLowerCase())}" style="padding-left:${pad + 18}px"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(eid)}" ${selected.has(eid) ? 'checked' : ''}><span class="name">${esc(entityLabel(eid))}</span></label>`); return html + `</div>`; }
   function searchResponseHtml(scope, action, label, hint, domains) { const base = `${scope}.${action.id}`; const selected = new Set(action.entities || []); const entities = withChosen(haEntityOptions(domains), selected).map(eid => ({ entity_id:eid, label:entityLabel(eid) })); return `<div class="owa-muted" style="margin-bottom:7px">${esc(hint || '')}</div><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter ${esc(label.toLowerCase())}…"><div class="owa-devtree" data-response-selected="${base}" style="max-height:240px">${entities.map(e => `<label class="owa-devrow" data-response-filter-label="${esc(e.label.toLowerCase())}"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-entity-check="${base}" value="${esc(e.entity_id)}" ${selected.has(e.entity_id) ? 'checked' : ''}><span class="name">${esc(e.label)}</span></label>`).join('') || `<div class="owa-response-empty">No ${esc(label.toLowerCase())} found.</div>`}</div>`; }
   function notifyResponseHtml(scope, action) { const base = `${scope}.${action.id}`; const targets = new Set(action.targets || []); return `<div class="owa-muted" style="margin-bottom:7px">Search/tick multiple notify recipients, or add manual targets one per line.</div><input class="owa-response-filter" data-response-filter-other="${base}" placeholder="Filter notify targets…"><div class="owa-devtree" style="max-height:180px">${notifyTargets.map(t => `<label class="owa-devrow" data-response-filter-label="${esc(t.toLowerCase())}"><span class="owa-devexp leaf"></span><input type="checkbox" data-response-notify-target="${base}" value="${esc(t)}" ${targets.has(t) ? 'checked' : ''}><span class="name">${esc(t)}</span></label>`).join('') || `<div class="owa-response-empty">No notify services found. Manual targets still work.</div>`}</div><label class="owa-muted">Title</label><input class="owa-input" data-response-field="${base}.title" value="${esc(action.title || '')}" placeholder="HA-Overwatch - Alarm - {{ alarm_name }}" style="margin:5px 0 8px"><label class="owa-muted">Message</label><textarea class="owa-input" data-response-field="${base}.message" rows="3" placeholder="Alarm {{ alarm_name }} triggered ({{ trigger_scope }})" style="resize:vertical;min-height:58px;margin:5px 0 8px">${esc(action.message || '')}</textarea><label class="owa-muted">Manual targets</label><textarea class="owa-input" data-response-list="${base}.targets" rows="3" placeholder="notify.mobile_app_phone" style="resize:vertical;min-height:58px;margin-top:5px">${esc(arrayToLines(action.targets))}</textarea><div class="owa-muted" style="margin-top:6px">Placeholders: {{ alarm_name }}, {{ trigger_scope }}</div>`; }
-  function responseSetHtml(scope, title, description, set) { const actions = set.actions || []; return `<div class="owa-section" data-response-scope="${scope}"><div style="font-weight:700;margin-bottom:4px">${esc(title)}</div><div class="owa-muted" style="margin-bottom:8px">${esc(description)}</div>${actions.map((a,i) => responseActionCardHtml(scope, a, i)).join('') || `<div class="owa-response-empty">No response actions yet.</div>`}${setPickerHtml(scope, actions)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="owa-btn" data-response-set-open="${scope}" aria-expanded="${pickSetFor === scope}">+ Action set</button><button class="owa-btn" data-response-add="${scope}.siren">+ Siren</button><button class="owa-btn" data-response-add="${scope}.light">+ Light</button><button class="owa-btn" data-response-add="${scope}.notify">+ Notify</button><button class="owa-btn" data-response-add="${scope}.script">+ HA Script</button><button class="owa-btn" data-response-add="${scope}.automation">+ HA Automation</button></div></div>`; }
+  function responseSetHtml(scope, title, description, set, tab) { const actions = set.actions || []; return `<div class="owa-section" data-response-scope="${scope}" ${tab ? `data-tabs="${tab}"` : ''}><div style="font-weight:700;margin-bottom:4px">${esc(title)}</div><div class="owa-muted" style="margin-bottom:8px">${esc(description)}</div>${actions.map((a,i) => responseActionCardHtml(scope, a, i)).join('') || `<div class="owa-response-empty">No response actions yet.</div>`}${setPickerHtml(scope, actions)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="owa-btn" data-response-set-open="${scope}" aria-expanded="${pickSetFor === scope}">+ Action set</button><button class="owa-btn" data-response-add="${scope}.siren">+ Siren</button><button class="owa-btn" data-response-add="${scope}.light">+ Light</button><button class="owa-btn" data-response-add="${scope}.notify">+ Notify</button><button class="owa-btn" data-response-add="${scope}.script">+ HA Script</button><button class="owa-btn" data-response-add="${scope}.automation">+ HA Automation</button></div></div>`; }
   function responseProfileHtml() {
     const r = ensureResponses(draft);
-    return responseSetHtml('triggered_armed', 'Triggered', 'When the alarm is triggered: it is Armed and the zone is on.', r.triggered_armed)
-      + responseSetHtml('triggered_disarmed', 'Disarmed, zone on', 'For what is set to Actions in that column of "What it reacts to", such as a light coming on.', r.triggered_disarmed)
-      + responseSetHtml('zone_off', 'Zone off', 'For what is set to Actions in that column, whether the alarm is Armed or not.', r.zone_off)
-      + (r.shared.actions.length ? responseSetHtml('shared', 'Always', 'In all three cases. Remove these when the lists above do what you want.', r.shared) : '');
+    return responseSetHtml('triggered_armed', 'When it is triggered', 'The alarm is Armed and the zone is on.', r.triggered_armed, 'armed')
+      + responseSetHtml('triggered_disarmed', 'Disarmed, zone on', 'For what is set to Actions under "Reacts to", such as a light coming on.', r.triggered_disarmed, 'disarmed')
+      + responseSetHtml('zone_off', 'Zone off', 'For what is set to Actions under "Reacts to", whether the alarm is Armed or not.', r.zone_off, 'off')
+      + (r.shared.actions.length ? responseSetHtml('shared', 'Always', 'In all three situations, so these show in every tab. Remove them when the lists of each tab do what you want.', r.shared) : '');
   }
   function renderEditorPreserveScroll() { const body = panel?.querySelector('#owaEditorBody'); const top = body ? body.scrollTop : 0; renderEditor(); requestAnimationFrame(() => { const next = panel?.querySelector('#owaEditorBody'); if (next) next.scrollTop = top; }); }
   function wireResponseControls() { panel.querySelectorAll('[data-response-add]').forEach(btn => btn.onclick = () => { const [scope,type] = btn.dataset.responseAdd.split('.'); addResponseAction(scope,type); }); panel.querySelectorAll('[data-response-remove-action]').forEach(btn => btn.onclick = () => { const [scope,id] = btn.dataset.responseRemoveAction.split('.'); removeResponseAction(scope,id); }); panel.querySelectorAll('[data-response-step-collapse]').forEach(btn => btn.onclick = () => { const id = btn.dataset.responseStepCollapse; const collapsed = sessionStorage.getItem('owa_resp_step_' + id) === '1'; sessionStorage.setItem('owa_resp_step_' + id, collapsed ? '0' : '1'); readResponseDraft(); renderEditorPreserveScroll(); }); panel.querySelectorAll('[data-dev-collapse]').forEach(btn => btn.onclick = e => { e.preventDefault(); e.stopPropagation(); const key = btn.dataset.devCollapse; const child = panel.querySelector(`[data-dev-children="${CSS.escape(key)}"]`); const collapse = child && child.style.display !== 'none'; try { sessionStorage.setItem('owa_dev_' + key, collapse ? '1' : '0'); } catch {} if (child) child.style.display = collapse ? 'none' : ''; btn.textContent = collapse ? '▶' : '▼'; }); panel.querySelectorAll('[data-response-parent]').forEach(cb => { cb.indeterminate = cb.dataset.mixed === 'true'; cb.onchange = () => { const key = cb.dataset.responseParent; const ids = (cb.dataset.responseIds || '').split('|').filter(Boolean); ids.forEach(id => panel.querySelectorAll(`[data-response-entity-check="${CSS.escape(key)}"][value="${CSS.escape(id)}"]`).forEach(child => child.checked = cb.checked)); updateResponseParentStates(key); readResponseDraft(); updateResponseCardState(key); }; }); panel.querySelectorAll('[data-response-entity-check]').forEach(cb => cb.onchange = () => { updateResponseParentStates(cb.dataset.responseEntityCheck); readResponseDraft(); updateResponseCardState(cb.dataset.responseEntityCheck); }); panel.querySelectorAll('[data-response-notify-target]').forEach(cb => cb.onchange = () => { readResponseDraft(); updateResponseCardState(cb.dataset.responseNotifyTarget); }); panel.querySelectorAll('[data-response-condition-mode]').forEach(sel => mountConditionPicker(sel.dataset.responseConditionMode)); panel.querySelectorAll('[data-response-condition-mode]').forEach(sel => sel.onchange = () => { const base = sel.dataset.responseConditionMode; panel.querySelectorAll(`[data-condition-panel^="${CSS.escape(base)}."]`).forEach(p => p.style.display = 'none'); const target = panel.querySelector(`[data-condition-panel="${CSS.escape(base)}.${CSS.escape(sel.value)}"]`); if (target) target.style.display = ''; mountConditionPicker(base); readResponseDraft(); updateResponseCardState(base); }); panel.querySelectorAll('[data-response-list],[data-response-field],[data-response-auto-zones],[data-response-clear-mode],[data-response-duration],[data-response-limit-end],[data-response-time-after],[data-response-time-before]').forEach(el => el.oninput = el.onchange = () => { readResponseDraft(); const key = el.dataset.responseList || el.dataset.responseField || el.dataset.responseAutoZones || el.dataset.responseClearMode || el.dataset.responseDuration || el.dataset.responseLimitEnd || el.dataset.responseTimeAfter || el.dataset.responseTimeBefore; updateResponseCardState(key?.split('.').slice(0,2).join('.')); if (el.dataset.responseClearMode) updateResponseClearDelay(el.dataset.responseClearMode, el.value || 'none', el.dataset.responseClearOff || 'Turn OFF'); }); panel.querySelectorAll('[data-response-filter],[data-response-filter-other]').forEach(inp => { inp.oninput = () => { const q = inp.value.toLowerCase().trim(); const root = inp.nextElementSibling || inp.parentElement; root.querySelectorAll('[data-response-filter-label]').forEach(row => row.style.display = !q || row.dataset.responseFilterLabel.includes(q) ? '' : 'none'); }; inp.onkeydown = e => e.stopPropagation(); }); }
