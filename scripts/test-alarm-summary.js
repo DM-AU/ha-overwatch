@@ -30,35 +30,46 @@ const summary = { from, to: from + DAY, test: false, off: [{ from: at(100), to: 
   changes: [{ name: "Night", on: true, at: at(400), by: "by Sam" }, { name: "Yard", on: true, at: at(400) + 500, by: "by Sam" }, { name: "Yard", on: false, at: at(450), by: "for 15 minutes, because Side Door opened" }],
   groups: groups.map((events, i) => ({ events: events.map(e => ({ ...e, ...(i < 3 ? armed : { armed: false }) })), alarms: i === 3 ? [] : [{ id: "y", name: "Yard <1>" }], path: eventPaths(events, { steps, gapMs: 60000 }) })) };
 const opts = { timeZone: "Australia/Adelaide", locale: "en-AU" }, c = summaryContent(summary, opts), words = r => plain(r.head), line = (time, text) => c.rows.find(r => r.time === time && words(r).startsWith(text));
-assert.strictEqual(c.line, "1 alarm triggered, 9 other detections");
-assert.ok(c.rows.every((r, i) => !i || r.at >= c.rows[i - 1].at), "one timeline, the oldest first");
-assert.deepStrictEqual(c.rows.filter(r => r.section).map(r => r.section), ["Tuesday 12 May"]);
-assert.strictEqual(c.rows.filter(r => r.kind && r.tone === "bad").length, 9, "every detection has its own line");
-assert.ok(c.rows.filter(r => r.tone === "bad").every(r => r.pictures.length === 1), "with its own picture");
-assert.strictEqual(line("7:30:00 am", "Person detected in Zone A (zone on)").devices, "a camera\nAlarm: Yard <1>\nPath: Zone A and Zone B. Also: Zone D. Also: Zone A");
-assert.ok(line("7:30:20 am", "Person cleared in Zone A"));
-assert.ok(line("1:14:00 pm", "Person detected in Zone C").devices.endsWith("No alarm reports this."));
-assert.strictEqual(line("3:20:00 pm", "Night alarm triggered").devices, "Person detected in Zone C\nSomeone came through Zone A.\nLasted 4 min. Disarmed at 3:24 pm by Alex.\nThe full report was sent then.");
-assert.ok(line("8:40:00 am", "Overwatch was not running for 10 min") && line("12:20:00 pm", "Yard cam was offline for 24 min in all, 2 times"));
+assert.deepStrictEqual([c.line, c.more], ["1 alarm triggered, nothing to check", "8 ordinary visits"], "without a severity: ordinary");
+assert.ok(c.rows.every((r, i) => !i || r.at >= c.rows[i - 1].at) && c.blocks.every((b, i) => !i || b.at >= c.blocks[i - 1].at), "the oldest first");
+assert.deepStrictEqual([c.rows, c.blocks].map(x => x.map(r => r.section).filter(Boolean)), [["Tuesday 12 May"], ["Tuesday 12 May"]]);
+assert.strictEqual(c.rows.filter(r => r.kind).length, 8, "every visit has its own line");
+assert.ok(c.rows.filter(r => r.kind).every(r => r.pictures.length), "with its own pictures");
+assert.strictEqual(line("7:30 am", "Person in Zone A").devices, "7:30 am to 7:34 am\na camera, 2 detections\nAlarm: Yard <1>");
+assert.ok(line("1:14 pm", "Person in Zone C").devices.endsWith("No alarm reports this"));
+assert.strictEqual(line("3:20 pm", "Night alarm triggered").devices, "Person detected in Zone C\nSomeone came through Zone A\nLasted 4 min. Disarmed at 3:24 pm by Alex\nThe full report was sent then");
+assert.ok(line("8:40 am", "Overwatch was not running for 10 min") && line("12:20 pm", "Yard cam was offline for 24 min in all, 2 times"));
 assert.deepStrictEqual(c.rows.filter(r => r.state).map(words), ["Night and Yard alarms armed by Sam", "Yard alarm disarmed for 15 minutes, because Side Door opened"]);
+// What matters has a block of its own, and the visits between are folded.
+assert.deepStrictEqual(c.blocks.map(b => [b.mark.word, words(b), b.grid?.length || 0]), [["Ordinary", "3 ordinary visits", 3], ["Check", "Overwatch was not running for 10 min", 0], ["Ordinary", "4 ordinary visits", 2],
+  ["Check", "Yard cam was offline for 24 min in all, 2 times", 0], ["Ordinary", "1 ordinary visit", 1], ["Alarm", "Night alarm triggered", 0]]);
+const checked = summaryContent({ ...summary, triggered: [{ ...summary.triggered[0], kind: "vehicle", zone: "Zone C", times: 3 }], groups: summary.groups.map((g, i) => (i ? g : { ...g, events: g.events.map(e => (e.zoneId === "d" ? e : { ...e, level: "check", why: "it was night" })) })) }, opts);
+assert.deepStrictEqual([checked.line, checked.look.map(l => [l.mark.word, l.time, plain(l.head)]).slice(0, 1)], ["1 alarm triggered, 1 to check", [["Check", "7:30 am", "Person in Zone A, then Zone B"]]], "what belongs together is one");
+const ck = checked.blocks[0], al = checked.blocks.find(b => b.level === "alarm");
+assert.ok(ck.sub[0] === "Why: it was night" && ck.pictures.length === 3 && ck.time === "7:30 am to 7:34 am", JSON.stringify(ck));
+assert.ok(words(al) === "Vehicle in Zone C triggered the Night alarm" && al.sub[0] === "Why: the zone was on, and Vehicle is set to Trigger this alarm" && al.sub[1] === "Triggered 3 times");
+const night = min => ({ alarms: [{ id: "y", name: "Yard" }], path: null, events: [{ ...ev("b", min, 20, "vehicle"), level: "check", why: "it was night" }] }), twice = summaryContent({ ...summary, triggered: [], offline: [], off: [], groups: [night(600), night(690), night(1000)] }, opts);
+assert.deepStrictEqual(twice.look.map(l => [l.time, plain(l.head)]), [["5:00 pm", "Vehicle in Zone B, again at 6:30 pm"], ["11:40 pm", "Vehicle in Zone B"]], "the same again within three hours");
+assert.strictEqual(twice.blocks.find(b => b.level === "check").time, "5:00 pm and 6:30 pm");
 const near = { ...ev("d", 600), alarms: ["y"], armed: false, note: "" }, other = { ...near.pictures[0], name: "Other", media_id: "o", around: true };
 const picturesOf = pictures => summaryContent({ ...summary, groups: [{ ...summary.groups[0], events: [{ ...near, pictures }] }] }, opts).rows.find(r => r.kind);
 assert.deepStrictEqual([picturesOf([other, near.pictures[0]]).pictures.map(p => p.name), picturesOf([other]).pictures.map(p => p.name), /No picture was received/.test(picturesOf([]).devices)], [["Cam"], ["Other"], true], "a camera nearby only when there is no other");
 
 const mail = buildSummaryEmail(summary, opts);
 assert.ok(mail.html.includes("Yard &#60;1&#62;") && !mail.html.includes("<1>") && !/undefined|NaN|null/.test(mail.html + mail.text), mail.text);
-assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, 9 other detections, ") && /Yard <1>: Partial\. Triggered: 0\. Detections: 3/.test(mail.text), mail.subject);
+assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, nothing to check, ") && /Yard <1>: Partial\. Triggered: 0\. Detections: 3/.test(mail.text), mail.subject);
 assert.ok(mail.pictures.length > 4 && mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)));
-const less = buildSummaryEmail(summary, { ...opts, maxBytes: 300, pdf: { pictures: 9 } });
-assert.ok(less.pictures.length === 3 && less.pictures[0].media_id === "main" && /This email shows 3 of \d+ pictures\. The attached PDF has more/.test(less.text), "the alarm's first, then one of each line");
+const less = buildSummaryEmail(summary, { ...opts, maxBytes: 300, pdf: { pictures: 8 } });
+assert.ok(less.pictures.length === 3 && less.pictures.some(p => p.media_id === "main") && /Every visit has its own line in the attached PDF, with 8 of \d+ pictures/.test(less.text), less.text);
 // A busy morning does not take the pictures and lines of the rest of the day.
 const visitAt = (min, count) => ({ events: Array.from({ length: count }, (_, i) => ev("a", min + i / 2, 10)), alarms: [{ id: "y", name: "Yard" }], path: null });
 const busy = { ...summary, triggered: [], offline: [], off: [], changes: [], groups: [visitAt(0, 250), visitAt(600, 3), visitAt(900, 1)] };
-const few = buildSummaryEmail(busy, { ...opts, maxBytes: 500 }), firsts = busy.groups.map(g => g.events[0].pictures[0].media_id);
-assert.ok(firsts.every(id => few.pictures.some(p => p.media_id === id)) && few.pictures.length === 5, "one of each event first");
-assert.ok(few.pictures.every(p => few.html.includes(`cid:${p.cid}`)) && /10:00:00 pm Person detected/.test(few.text) && /108 more lines are not shown/.test(few.text), few.text.slice(0, 600));
+const few = buildSummaryEmail(busy, opts), firsts = busy.groups.map(g => g.events[0].pictures[0].media_id), less2 = summaryPdfReport(busy, { ...opts, maxBytes: 300 });
+assert.ok(firsts.every(id => few.pictures.some(p => p.media_id === id)) && few.pictures.length === 4, "a few of each visit");
+assert.deepStrictEqual([less2.count, less2.rows.map(r => r.pictures.length)], [3, [1, 1, 1]], "one of each visit first");
+assert.ok(few.text.split("\n").length < 25 && /3 ordinary visits/.test(few.text), few.text);
 const quiet = { ...summary, groups: [], triggered: [], offline: [], off: [], changes: [] };
-assert.strictEqual(summaryContent(quiet, opts).line, "No alarm was triggered, no detections");
+assert.strictEqual(summaryContent(quiet, opts).line, "No alarm was triggered, nothing to check");
 
 // The server's own part, with what is around it replaced.
 process.env.OW_NO_TIMERS = "1";

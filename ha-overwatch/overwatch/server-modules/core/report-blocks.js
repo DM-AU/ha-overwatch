@@ -59,7 +59,7 @@ function pick(pictures, n = EACH) {
 }
 
 /* A block: { mark: { word, colour }, level, at, time, head, sub: [lines], pictures, small: pictures four beside each other }.
- * time: how a time is written. */
+ * grid: a small table, rows of texts. time: how a time is written. */
 function visitBlock(v, { mark, level, time, sub = [], pictures = [] }) {
   const type = v.items[0].type, zones = unique(v.items.flatMap(i => i.zones)), from = time(v.at), to = v.until ? time(v.until) : "";
   const sensors = some(unique(v.items.map(i => sensorOf(i.sensor))).filter(Boolean), 3);
@@ -107,9 +107,10 @@ function blockHtml(b) {
   const colour = LEVELS[b.level].colour, back = BACK[b.level], across = b.small ? 4 : Math.min(3, Math.max(2, b.pictures.length)), width = Math.floor(100 / across), rows = [];
   for (let i = 0; i < b.pictures.length; i += across) rows.push(`<tr>${Array.from({ length: across }, (_, k) => `<td valign="top" width="${width}%" style="padding:8px 8px 0 0">${b.pictures[i + k] ? image(b.pictures[i + k], Math.floor(560 / across)) : ""}</td>`).join("")}</tr>`);
   // Colours are attributes too: some mail programs drop a background that is only a style.
-  return `<tr><td style="padding:0 0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${back}" style="background:${back};border:1px solid ${b.level === "ordinary" ? "#c9ced3" : colour};border-radius:6px"><tr><td style="${FONT}padding:11px 14px 12px;font-size:14px;line-height:20px;color:${DARK}">${b.mark ? `${labelHtml(b.mark)}&nbsp; ` : ""}${esc(b.time)}<div style="padding-top:4px;font-size:17px;line-height:23px;font-weight:bold;color:${INK}">${rich(b.head)}</div>${b.sub.map(s => `<div>${rich(s)}</div>`).join("")}${rows.length ? table(rows.join("")) : ""}</td></tr></table></td></tr>`;
+  return `<tr><td style="padding:0 0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${back}" style="background:${back};border:1px solid ${b.level === "ordinary" ? "#c9ced3" : colour};border-radius:6px"><tr><td style="${FONT}padding:11px 14px 12px;font-size:14px;line-height:20px;color:${DARK}">${b.mark ? `${labelHtml(b.mark)}&nbsp; ` : ""}${esc(b.time)}<div style="padding-top:4px;font-size:17px;line-height:23px;font-weight:bold;color:${INK}">${rich(b.head)}</div>${b.sub.map(s => `<div>${rich(s)}</div>`).join("")}${b.grid ? table(b.grid.map(cells => `<tr>${cells.map((c, i) => `<td valign="top" width="${[28, 24, 48][i]}%" style="${FONT}padding:3px 10px 0 0;font-size:14px;line-height:20px;color:${i ? DARK : INK}">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")) : ""}${rows.length ? table(rows.join("")) : ""}</td></tr></table></td></tr>`;
 }
-const blocksHtml = blocks => `<tr><td style="padding:16px 24px 8px">${heading("What happened, old to new")}${table(blocks.map(blockHtml).join("\n"))}</td></tr>`;
+// A block may start a new day: b.section.
+const blocksHtml = (blocks, title = "What happened, old to new") => `<tr><td style="padding:16px 24px 8px">${title ? heading(title) : ""}${table(blocks.map(b => `${b.section ? `<tr><td style="${FONT}padding:8px 0;font-size:17px;line-height:23px;font-weight:bold;color:${INK}">${esc(b.section)}</td></tr>` : ""}${blockHtml(b)}`).join("\n"))}</td></tr>`;
 const footHtml = (parts, link = "") => `<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:14px;line-height:21px;color:${DARK}">${link}${parts.filter(Boolean).map(esc).join("<br>")}<br>Sent by HA Overwatch.</td></tr>`;
 const page = (title, inner) => `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
@@ -117,6 +118,6 @@ ${inner.filter(Boolean).join("\n")}
 </table></body></html>`;
 
 const factText = ([name, value, label]) => `${name}: ${label ? `${label.word}. ` : ""}${plain(value)}`;
-const blockText = b => [`${b.time}${b.mark ? `  ${b.mark.word}` : ""}: ${plain(b.head)}`, ...b.sub.map(s => `    ${plain(s)}`)].join("\n");
+const blockText = b => [`${b.time}${b.mark ? `  ${b.mark.word}` : ""}: ${plain(b.head)}`, ...b.sub.map(s => `    ${plain(s)}`), ...(b.grid || []).map(c => `    ${c.join(": ").replace(": ", ", ")}`)].join("\n");
 
-module.exports = { esc, list, some, unique, capital, Z, plain, rich, ZONE, isDoor, seenWord, sensorOf, homeText, visitsOf, pick, visitBlock, stateBlock, fitting, allRows, BACK, headerHtml, whyHtml, blocksHtml, footHtml, page, factText, blockText };
+module.exports = { esc, list, some, unique, capital, Z, plain, rich, ZONE, isDoor, seenWord, sensorOf, homeText, visitsOf, pick, visitBlock, stateBlock, fitting, allRows, BACK, table, heading, headerHtml, whyHtml, blocksHtml, footHtml, page, factText, blockText };

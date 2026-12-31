@@ -181,7 +181,7 @@ The colour of a report's heading, and of the word and the block of each visit. T
 
 ### Detections in reports
 
-No red or green here, because in a report those say Armed and Disarmed. Only the Alarm Summary still has a red line where a detection started and a green one where it ended.
+No red or green here, because in a report those say Armed and Disarmed.
 
 | Detection | With white text |
 |-----------|-----------------|

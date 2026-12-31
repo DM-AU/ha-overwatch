@@ -154,7 +154,7 @@ function alarmsBetween(from, to, chosen) {
     const way = incident?.walk ? incident.walk.path.tracks[0].slice(0, incident.walk.alarm).map(s => s.zone) : [], shown = incident?.pictures.length ? buildIncidentEmail(incident).report : null;
     return {
       alarms: shared(e.alarm_ids, chosen), at: e.at, ended: e.ended || null, title: /alarms?$/i.test(e.title) ? e.title : `${e.title} alarm`, what: e.what || "It is not known what triggered it", way: [...new Set(way)],
-      entity: first?.entity || "", seen: first?.at || 0, disarmed: disarmed?.at || null, by: disarmed?.by || "", reported: e.sent.some(s => s.channel === "report" && s.state === "sent"), pictures: shown ? bestPictures(shown) : [],
+      entity: first?.entity || "", seen: first?.at || 0, kind: first?.type || "", zone: first?.zone || "", times: incident?.events.filter(x => x.kind === "triggered").length || 1, disarmed: disarmed?.at || null, by: disarmed?.by || "", reported: e.sent.some(s => s.channel === "report" && s.state === "sent"), pictures: shown ? bestPictures(shown) : [],
     };
   })) || [];
 }
