@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.54] - 2026-12-31
+### Changed
+- Alarm reports and detection reports now start with why you got them: how much it matters (Alarm, Check or Ordinary) and the reason, what triggered the alarm or was reported, why that counts or why no alarm was triggered, how the alarms were, who was home, and how it ended.
+- "What happened" replaces the long timeline in these emails: one block for each visit to a zone, with its start and end, how many detections it had and up to three pictures. A word on each block says what it had to do with the report, such as "Led up to it", "Triggered the alarm", "Another alarm" or "Triggered again". The lines that said "cleared" are gone.
+- Colours in these reports now say how much something matters: red for an alarm, orange for something to check, grey for the rest.
+- The PDF has the same blocks, and then every single detection with all its pictures. The History shows the same facts.
+- The Alarm Summary follows in the next version.
+### Fixed
+- The large picture of an alarm report is now of what triggered the alarm, when a camera saw it. It could be of someone who came by later.
+
 ## [0.05.37.53] - 2026-12-31
 ### Changed
 - The alarm editor is grouped by what happens (#196). Nothing is removed and saved alarms stay as they are.

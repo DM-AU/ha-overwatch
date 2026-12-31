@@ -88,20 +88,20 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An action set to run only while a toggle is off runs with the toggle off and not with it on, from an alarm and from an automation
 - [ ] A siren set to silence when the alarm clears still stops by itself after its set time, also when its "Only run" toggle changed while it was sounding
 - [ ] In the alarm editor, "Send a test report" arrives as an email with a camera picture and a PDF that opens
-- [ ] With the incident report on, setting the alarm off and disarming it sends one email with a timeline and pictures; disarming during the entry delay sends none
+- [ ] With the incident report on, setting the alarm off and disarming it sends one email that says what triggered it, why that counts, who was home, and what happened in blocks with pictures; disarming during the entry delay sends none
 - [ ] History (sidebar, inside Home Assistant): a triggered alarm is listed at once, and after disarming it has its pictures, who disarmed it and who got the report; "Open the PDF" opens, also in the phone app
 - [ ] History: a detection that only alarms without an email address report says "No email: none is ticked in the alarm. It is in the Alarm Summary", also while it goes on
 - [ ] History: "Send again" on an old report sends it again; a paired tablet has no History button
 - [ ] While one alarm with a report stays triggered, another that goes off and clears more than two minutes later still sends its own report about two minutes after it cleared
 - [ ] With a door left open in a Disarmed zone whose sensors are in a Home Assistant group, an alarm in another zone still sends its report
 - [ ] In that report, a siren outside its "Only run" hours is "not sounded", and staying in front of a camera for over a minute adds a picture a minute and one from just before you left
-- [ ] In that report, every door opened and closed and every detection has its own line with the time Home Assistant's history gives, also for sensors in a group and in disarmed zones, and the pictures are as wide as the page
+- [ ] In the PDF of that report, every door and every detection has its own line with the times Home Assistant's history gives for its start and end, also for sensors in a group and in disarmed zones, and the pictures are as wide as the page
 - [ ] In that report, the line of the detection that triggered the alarm has a picture from within a second or two; the add-on log has a "Report picture from" line for each picture with its delays
 - [ ] "Send a test report" arrives with a PDF that opens; with one of the alarm's zones disarmed, a real report names it and shows what it detected as disarmed
 - [ ] A report says who disarmed the alarm, once by a button on the dashboard inside Home Assistant and once by an automation
 - [ ] With "Also show the other cameras in the area" on, a real report has one small picture from each other camera in the zone group, below "alarm triggered", and with it off it has none
 - [ ] The link in a test report opens Home Assistant on a phone away from home, asks for a sign-in if needed, and downloads the PDF
-- [ ] Several cameras of one area that detect the same person are one entry in the timeline, with a picture from each
+- [ ] Several cameras of one area that detect the same person are one block in the email, with up to three pictures, and have all their pictures in the PDF
 - [ ] Settings > Alarm > Reports > Daily Report: "Send a test" arrives in the blue layout, a device name opens that device in Home Assistant, and zones without a Home Assistant area are listed
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
@@ -134,10 +134,10 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With an alarm Disarmed and one of its zones Armed by hand, a person there is reported when Person is Trigger under "Armed, zone on" and Report under "Disarmed, zone on"; the alarm is not triggered. With that zone off and Report not chosen under "Zone off", nothing is sent
 - [ ] That email, and "Send a test report" there, has a PDF attached that opens and shows the detections with their pictures; its name has the time and the alarm, and the subject names the alarm
 - [ ] With one alarm that covers the whole home, an animal in one place and a person in another, not next to it, give two reports; someone who walks from one zone to the next still gives one
-- [ ] A detection report shows the right status for each alarm, and a green line when each sensor clears
-- [ ] In a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
+- [ ] A detection report starts with its severity ("Check: ..."), says why it counts and why no alarm was triggered, shows the right status for each alarm, and has one block for each visit instead of a line for every detection
+- [ ] In the PDF of a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
-- [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone under "Before the alarm"
+- [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone as "Led up to it"
 - [ ] Go out through a door that is reported and pauses another alarm: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
 - [ ] Settings > Alarm > Reports: turn on the Alarm Summary, choose who gets it, "Send one now": the email has what the alarms reported since yesterday, their status and when they were armed and disarmed
 - [ ] In a report and in the Alarm Summary, email and PDF, Armed is red, Disarmed green and Partial orange

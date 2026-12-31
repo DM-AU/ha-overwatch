@@ -70,7 +70,7 @@ process.on("exit", () => fs.rmSync(root, { recursive: true, force: true }));
   let e = await S.historyEntry(id);
   assert.deepStrictEqual([e.ended - e.at, e.missed, e.can_send, e.pdf, e.pictures.map(p => p.file)], [240000, true, true, false, ["1.jpg", "2.jpg"]]);
   assert.strictEqual(S.historyList().missed, 1);
-  assert.ok(e.facts.some(([k, v]) => k === "Triggered by" && v === "Yard person"));
+  assert.ok(e.facts.some(([k, v]) => k === "Triggered by" && /^Person in .*, seen by Yard person$/.test(v)));
 
   // Files: only its own.
   fs.writeFileSync(path.join(root, "secret.jpg"), "x");

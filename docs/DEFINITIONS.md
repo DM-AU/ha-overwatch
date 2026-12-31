@@ -61,6 +61,7 @@ An alarm is at one of these, and one tap changes it (D-106).
 | **Severity** | How much a detection matters, always with the reason (D-115): **Alarm**, **Check** or **Ordinary**. |  |
 | **Check** | Someone has to look at it. By default a person, vehicle, door or window while everyone is out, at night, or in a zone that is on. |  |
 | **Ordinary** | It needs no checking. It is in the History and the Alarm Summary, but not emailed by itself. |  |
+| **Visit** | What one zone detected of one kind, such as a person, until five minutes passed without it. A report shows it as one block with its start, its end and up to three pictures (D-119). |  |
 | **Nothing** | This alarm does nothing with the detection. Automations still can. |  |
 | **Actions** | What an alarm does itself, such as turning on lights. It has a list for each of: Triggered, Disarmed, Zone off. | Response |
 | **Automation** | A rule made in the Automation Editor. It can start from any detection, Armed or not. |  |
@@ -168,9 +169,19 @@ A zone that detects something flashes in these colours. They are what the app st
 | **Vehicle** | `#ff3b80` | `#00c7be` |
 | **Smoke** | `#ff2d55` | `#ff6b6b` |
 
+### Severity in reports
+
+The colour of a report's heading, and of the word and the block of each visit. The word always stands with it.
+
+| Severity | With white text | Behind a block |
+|----------|-----------------|----------------|
+| **Alarm** | `#b3141d` | `#fbe3e4` |
+| **Check** | `#b45309` | `#fff3d1` |
+| **Ordinary** | `#555a60` | `#f1f3f5` |
+
 ### Detections in reports
 
-No red or green here, because in a report those say Armed and Disarmed, or that a detection started (red line) and ended (green line).
+No red or green here, because in a report those say Armed and Disarmed. Only the Alarm Summary still has a red line where a detection started and a green one where it ended.
 
 | Detection | With white text |
 |-----------|-----------------|

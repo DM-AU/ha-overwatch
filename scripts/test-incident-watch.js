@@ -41,5 +41,5 @@ assert.deepStrictEqual(all.map(c => [c.name, c.on, c.by]).sort(), [["Outside", f
 const { buildIncidentEmail } = require(path.join(core, "incident-email"));
 const open = S.openIncident(seen.find(i => i.alarms.a).id);
 assert.deepStrictEqual(open.changes.map(c => c.name), ["Yard"]);
-assert.ok(buildIncidentEmail(open, { part: true }).text.includes("Yard alarm disarmed - for 15 minutes, because Gate person opened"));
+assert.ok(buildIncidentEmail(open, { part: true }).text.includes("Disarmed: Yard alarm disarmed for 15 minutes, because Gate person opened"));
 console.log("incident watch ok");

@@ -34,6 +34,7 @@ const visits = createDetectionVisits({
   isDetecting: id => S.isDetecting(id),
   changedAt: id => S.detectionChangedAt(id),
   severity: e => S.severityNow(e),
+  home: () => S.whoIsHome(),
 });
 
 const file = jsonFile("detection_reports.json");
@@ -165,7 +166,7 @@ function ownPart(report, target) {
 function openReport(id) {
   const v = visits.open().find(v => v.id === id);
   if (!v) return null;
-  const report = { events: v.events, started: v.started, ended: null, alarms: Object.entries(v.alarms).map(([id, a]) => ({ id, name: a.name })) };
+  const report = { events: v.events, home: v.home ?? null, started: v.started, ended: null, alarms: Object.entries(v.alarms).map(([id, a]) => ({ id, name: a.name })) };
   Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(v.events) });
   return { id, name: v.name, ...report, changes: changesIn(report), part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...pathOf(report) };
 }

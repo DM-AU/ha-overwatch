@@ -129,15 +129,15 @@ const report = { name: "Night", events, started: clock, ended: clock + 60000, pa
 const mail = buildDetectionEmail(report, { maxBytes: 20 });
 assert.strictEqual(mail.subject, "Detection Report: Animal - Multiple Zones, 2:44-2:45am Sep 9");
 assert.deepStrictEqual(mail.pictures.map(p => p.media_id), ["m1", "m4"], "the first of each detection when not all fit");
-assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("Reported by: Night. This was not an alarm.") && mail.html.includes("1 more picture not shown"));
-assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("(zone off)") && !/undefined|NaN/.test(mail.html + mail.text));
+assert.ok(mail.html.includes("Yard &#60;cam&#62;") && !mail.html.includes("<cam>") && mail.html.includes("No alarm was triggered.") && mail.html.includes("1 more picture not shown") && mail.text.includes("Alarms: Night"), mail.text);
+assert.ok(mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)) && mail.text.includes("Why no alarm: The Back & Yard zone was off") && !/undefined|NaN/.test(mail.html + mail.text));
 assert.ok(buildDetectionEmail({ ...report, part: true, ended: null }).text.includes("Still going on"));
 
-// One large picture for each detection, the sharp one of those of the same moment, and one later one of each camera.
+// The best picture on top, then up to three of each visit: the sharp one of those of the same moment, and one later one of each camera.
 const cam = (p, name, at) => ({ ...p, name, at: clock + at });
 const mixed = { ...report, pictures: { 1: [{ ...cam(pic(1, 10), "c1", 1000), small: true }, cam(pic(3, 10), "c1", 30000), cam(pic(2, 10), "c1", 4000), cam(pic(5, 10), "c1", 45000)], 2: [{ ...cam(pic(4, 10), "c4", 51000), small: true }] } };
-const widths = [...buildDetectionEmail(mixed).html.matchAll(/alt="(c\d)" width="(\d+)"/g)].map(m => `${m[1]}:${m[2]}`);
-assert.deepStrictEqual(widths, ["c1:584", "c1:290", "c4:584"]);
+const widths = [...buildDetectionEmail(mixed).html.matchAll(/width="(\d+)" alt="[^"]*, (c\d)"/g)].map(m => `${m[2]}:${m[1]}`);
+assert.deepStrictEqual(widths, ["c1:592", "c1:280", "c1:280", "c4:280"]);
 assert.deepStrictEqual(buildDetectionEmail(mixed, { maxBytes: 20 }).pictures.map(p => p.media_id), ["m2", "m4"], "the large one of each detection when not all fit");
 assert.ok(detectionPdfReport(mixed).rows.every(r => r.large) && /, c1$/.test(detectionPdfReport(mixed).rows[0].pictures[0].caption));
 
@@ -155,14 +155,14 @@ assert.deepStrictEqual(flicker, [["Person detected in Garage (zone off)", "bad",
 // How each alarm was, and which alarm a line concerns.
 const alarmed = { ...trip, alarms: [{ id: "x", name: "Yard & Gate", states: [{ at: 0, state: "disarmed" }, { at: clock + 60 * S1, state: "armed" }] }, { id: "y", name: "Night", states: [] }], others: [{ name: "Away", states: [{ at: 0, state: "partial" }] }], events: trip.events.map((e, i) => ({ ...e, alarms: i ? ["x"] : ["x", "y"] })) };
 const toldOf = buildDetectionEmail(alarmed);
-assert.ok(/Yard & Gate alarm: Disarmed, then Armed at .*\. Detected in Garage and Drive\./.test(toldOf.text) && toldOf.text.includes("Night alarm: Not known. Detected in Garage.") && toldOf.text.includes("did not report this: Away (Partial)."), toldOf.text);
-assert.ok(toldOf.text.includes("Alarms: Yard & Gate, Night") && toldOf.text.includes("Alarm: Yard & Gate") && toldOf.html.includes("Yard &#38; Gate") && toldOf.html.includes(">Disarmed</span>") && toldOf.html.includes(">Person</span> detected in"));
+assert.ok(/Yard & Gate was Disarmed, then Armed at .*\. Night was Not known\./.test(toldOf.text) && toldOf.text.includes("did not report this: Away (Partial)"), toldOf.text);
+assert.ok(toldOf.text.includes("Alarms: Yard & Gate, Night") && toldOf.text.includes("Alarm: Yard & Gate") && toldOf.html.includes("Yard &#38; Gate") && detectionPdfReport(alarmed).alarms.rows[0].state.word === "Disarmed", toldOf.text);
 assert.strictEqual(toldOf.subject.split(",")[0], "Detection Report: Person and Animal - Multiple Zones");
 const tripMail = buildDetectionEmail(trip);
 assert.deepStrictEqual(tripMail.pictures.map(p => p.media_id).sort(), ["2", "3", "5", "6", "7", "9"], "a camera that has its own picture is not shown as nearby");
-assert.ok(/Also detected here, but not set to be reported: Person at .* \(Drive person\)/.test(tripMail.text));
+assert.ok(/Also detected here, but not set to be reported: Person \(Drive person\)/.test(tripMail.text));
 const many = { ...trip, events: Array.from({ length: 30 }, (_, i) => ev(`m${i}`, "animal", `z${i}`, i * 60, i * 60 + 5)), pictures: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`m${i}`, [shot(`m${i}`, `c${i}`, i * 60 + 1)]])) };
-assert.deepStrictEqual([buildDetectionEmail(many).pictures.length, detectionPdfReport(many).count, detectionPdfReport(many).rows.length], [10, 20, 60]);
+assert.deepStrictEqual([buildDetectionEmail(many).pictures.length, detectionPdfReport(many).count, detectionPdfReport(many).rows.length], [16, 20, 60]);
 
 // File names.
 const at = Date.UTC(2026, 0, 5, 9, 30);
@@ -173,7 +173,7 @@ assert.deepStrictEqual([when(at, 0, "en-AU"), when(at, 200, "en-AU"), when(at, 9
 
 // Why a detection has no picture of its own.
 const noted = { ...report, pictures: { 1: [pic(1, 10)], 2: [pic(1, 10)] }, notes: { 1: "", 2: "" } };
-assert.ok(buildDetectionEmail(noted).pictures.length === 1 && /The picture is with the detection at/.test(buildDetectionEmail(noted).text), "shown once");
+assert.ok(buildDetectionEmail(noted).pictures.length === 1 && /The picture is with the detection at/.test(buildDetectionEmail(noted).text), "once in the blocks");
 const without = { ...noted, pictures: {}, notes: { 1: "Yard <gave> no picture.", 2: "" } };
 assert.ok(buildDetectionEmail(without).html.includes("Yard &#60;gave&#62; no picture.") && buildDetectionEmail(without).text.includes("No picture was received."));
 assert.ok(buildDetectionEmail({ ...noted, notes: { 1: "Yard gave no picture: it did not answer in time. The picture is from another camera in the zone.", 2: "" } }).text.includes("in time. The picture is from c1."), "says which camera");
@@ -231,9 +231,9 @@ assert.deepStrictEqual(forPdf.rows.map(r => r.pictures.length), [2, 0, 1]);
 assert.ok(forPdf.count === 3 && forPdf.rows[0].head.includes("(zone off)") && !forPdf.facts.some(f => f[0] === "Pictures"));
 const lessPdf = detectionPdfReport(report, { maxBytes: 20 });
 assert.deepStrictEqual([lessPdf.count, lessPdf.rows.map(r => r.pictures.length), lessPdf.facts.at(-1)[1].startsWith("2 of 3")], [2, [1, 0, 1], true]);
-assert.ok(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 3 } }).text.includes("The attached PDF has everything."));
-assert.ok(!/PDF/.test(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 2 } }).html), "no more in the PDF: nothing to say");
-assert.ok(!/PDF/.test(buildDetectionEmail(report, { pdf: { pictures: 3 } }).html) && /PDF copy .* could not/.test(buildDetectionEmail(report, { pdf: "failed" }).text));
+assert.ok(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 3 } }).text.includes("Every single detection and all pictures are in the attached PDF."));
+assert.ok(buildDetectionEmail(report, { maxBytes: 20, pdf: { pictures: 2 } }).html.includes("in the attached PDF, with 2 of 3 pictures."));
+assert.ok(/PDF copy .* could not/.test(buildDetectionEmail(report, { pdf: "failed" }).text));
 pictureTests().then(() => incidentPdf(forPdf)).then(pdf => {
   assert.strictEqual(pdf.subarray(0, 5).toString(), "%PDF-", "pictures that cannot be read are left out");
   console.log("Detection report tests passed");

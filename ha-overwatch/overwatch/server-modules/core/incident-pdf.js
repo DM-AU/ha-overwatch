@@ -6,7 +6,9 @@ const fs   = require("fs");
 const path = require("path");
 const { ensureTextDecoder } = require("./text-decoder");
 const { pathDrawing } = require("./pdf-path");
-const { plain, perLine, TONES, ZONE } = require("./incident-email");
+const { perLine, TONES } = require("./incident-email");
+const { plain, ZONE, BACK, allRows } = require("./report-blocks");
+const { LEVELS } = require("./severity");
 const { reasonFacts } = require("./report-reason");
 const { labelOf, shortWhen } = require("./report-words");
 
@@ -97,11 +99,13 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
   }
   y += 18;
 
-  for (const [name, value] of [...reasonFacts(report.reason), ...report.facts]) {
-    const h = richHeight(value, 11, width - 110);
+  if (report.every && report.facts.length) { write("Why you got this", "bold", 14, INK, MARGIN, width); y += 8; }
+  for (const [name, value, word] of [...(report.every ? [] : reasonFacts(report.reason)), ...report.facts, ...(report.every ? reasonFacts(report.reason) : [])]) {
+    const beside = word ? doc.font("bold").fontSize(8.5).widthOfString(word.word) + 18 : 0, h = richHeight(value, 11, width - 110 - beside);
     room(h + 6);
     doc.font("text").fontSize(9.5).fillColor(SOFT).text(name, MARGIN, y + 1, { width: 105, height: 14 });
-    writeRich(value, "text", 11, INK, MARGIN + 110, width - 110);
+    if (word) label(word, MARGIN + 110, y);
+    writeRich(value, "text", 11, INK, MARGIN + 110 + beside, width - 110 - beside);
     y += 6;
   }
   if (report.look?.length) {   // the Alarm Summary: what to look at first
@@ -168,11 +172,32 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     if (report.note) { room(30); write(report.note, "text", 8.5, SOFT, MARGIN, width); }
   }
 
+  // What happened, one block for each visit (D-119). Their pictures are with the single detections below.
+  if (report.blocks?.length) {
+    y += 14;
+    room(90);
+    write("What happened, old to new", "bold", 14, INK, MARGIN, width);
+    y += 8;
+    for (const b of report.blocks) {
+      const w = width - 24, sub = b.sub.map(plain).join("\n"), h = 17 + richHeight(b.head, 11, w) + (sub ? height(sub, "text", 9, w) + 2 : 0) + 16;
+      room(h + 6);
+      const at = y;
+      doc.roundedRect(MARGIN, at, width, h, 4).lineWidth(0.8).fillAndStroke(BACK[b.level], b.level === "ordinary" ? LINE : LEVELS[b.level].colour);
+      const beside = b.mark ? label(b.mark, MARGIN + 12, at + 8) + 8 : 0;
+      doc.font("text").fontSize(9.5).fillColor(DARK).text(b.time, MARGIN + 12 + beside, at + 10, { lineBreak: false });
+      y = at + 26;
+      writeRich(b.head, "bold", 11, INK, MARGIN + 12, w);
+      if (sub) { y += 2; write(sub, "text", 9, DARK, MARGIN + 12, w); }
+      y = at + h + 6;
+    }
+  }
+
   y += 14;
-  if (report.rows.length && !report.rows[0].section) { room(90); write("Timeline", "bold", 14, INK, MARGIN, width); }
+  const rows = report.every ? allRows(report.rows) : report.rows;
+  if (rows.length && !rows[0].section) { room(90); write(report.every ? "Every detection" : "Timeline", "bold", 14, INK, MARGIN, width); }
   y += 8;
-  const many = report.rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
-  for (const row of report.rows) {
+  const many = rows.reduce((n, r) => n + r.pictures.length, 0) > 30;
+  for (const row of rows) {
     const x = MARGIN + TIME_WIDTH, w = width - TIME_WIDTH - 8;
     if (row.section) { y += 10; room(90); write(row.section, "bold", 14, INK, MARGIN, width); y += 8; }
     const pictures = row.pictures.map(open).filter(Boolean);

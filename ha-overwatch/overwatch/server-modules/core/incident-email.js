@@ -1,10 +1,13 @@
-/* HA Overwatch server: turns an incident (alarm-incidents.js) into an email: subject, plain text and HTML (D-054).
- * Pure, tested by scripts/test-alarm-incidents.js. Mail programs ignore style sheets and most layout, so the HTML is
- * tables with inline styles. Names come from Home Assistant and people, so everything goes through esc(). */
+/* HA Overwatch server: turns an incident (alarm-incidents.js) into an email: subject, plain text and HTML (D-054). It says why it was
+ * sent and what happened, one block for each visit (report-blocks.js, D-119). `report` has every line, for the PDF and the History.
+ * Pure, tested by scripts/test-alarm-incidents.js. */
 
 const { pathStops } = require("./event-path");
-const { incidentReason, reasonText, reasonHtml } = require("./report-reason");
-const { KINDS, zoneWord, labelOf, labelHtml, shortWhen } = require("./report-words");
+const { incidentReason, reasonWords } = require("./report-reason");
+const { KINDS, zoneWord, shortWhen } = require("./report-words");
+const { LEVELS } = require("./severity");
+const B = require("./report-blocks");
+const { esc, list, unique, some, Z, plain, rich, ZONE } = B;
 
 const DETECTED = {
   person: "Person detected", animal: "Animal detected", vehicle: "Vehicle detected", motion: "Motion detected",
@@ -13,7 +16,7 @@ const DETECTED = {
 const OWN_MS = 5000;         // a picture taken this soon after something stands below its line
 const TOGETHER_MS = 3000, ALL_MS = 10000;    // cameras in one area that detect the same thing this soon after each other are one line
 const AGAIN_MS = 3000;       // a sensor (not a door) that was off for less than this: "detected again", without a line for the gap
-const MAX_ROWS = 60;                          // in the email; the PDF has them all
+const MAX_BLOCKS = 30;                        // in the email; the PDF has everything
 const MAX_PICTURES = 16;                      // in the email, so that it stays readable
 const MAX_ZONES = 8;
 const NOTES = {
@@ -27,18 +30,8 @@ const NOTES = {
 };
 const PATH_NOTE = "The path is worked out from the times and from which zones are next to each other. That suggests one person, but does not prove it.";
 const PATHS_NOTE = "The paths are worked out from the times and from which zones are next to each other. Two people is a guess, because someone was seen in two places at once.";
-const FONT = "font-family:Arial,Helvetica,sans-serif;";
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const linkButton = (link, colour = "#b3141d") => `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:${colour};color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open the full report</a><br>`;
 const perLine = (count, small) => (small ? 4 : count > 2 ? 2 : 1);   // pictures beside each other
-const unique = xs => [...new Set(xs)];
-
-// Zone names stand out everywhere. Z() marks one in a text, plain() takes the marks out again, and the PDF reads them too.
-const Z = name => `\u0001${String(name ?? "").replace(/[\u0001\u0002]/g, "")}\u0002`;
-const plain = s => String(s ?? "").replace(/[\u0001\u0002]/g, "");
-const ZONE = "#0b3d78";
-const rich = (s, colour = ZONE) => esc(s).replace(/\u0001/g, `<b style="color:${colour}">`).replace(/\u0002/g, "</b>");
 
 /* What a line is, as a colour behind it and a bar in front of it. The words say it too, for a print without colours.
  * "alarm": triggered; "bad" and "good" in an armed zone; "bad_soft" and "good_soft" in another; "seen": no alarm (detection-email.js); "look": something to check (summary-email.js). */
@@ -80,9 +73,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(new Date(ms)).replace(/\u202f/g, " "); };
   const clock = format({ hour: "numeric", minute: "2-digit", second: "2-digit" });
   const short = format({ hour: "numeric", minute: "2-digit" });
-  const day = format({ weekday: "long", day: "numeric", month: "long" });
-
-  const date = format({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const day = format({ weekday: "long", day: "numeric", month: "long" }), dayShort = format({ weekday: "short", day: "numeric", month: "short" });
 
   const recs = Object.values(incident.alarms);
   const wentOff = recs.filter(r => r.triggered).map(r => r.name);
@@ -118,27 +109,35 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
     if (sirensSet.includes(s.name) || (s.result === "waiting" && part) || Object.values(quiet).some(names => names.includes(s.name))) continue;
     (quiet[s.result === "waiting" ? "the alarm ended before the set delay" : s.why] ||= []).push(s.name);
   }
-  const triggered = recs.filter(r => r.triggered);
-  const facts = [
-    ["Zone", list(unique(detections.flatMap(e => String(e.zone || "").split(", "))).filter(Boolean).map(Z))],
-    ["Triggered by", first && !test ? first.name : ""],
-    ["Time", test ? "" : `${clock(started)}, ${date(started)}`],
-    ["Alarm status", test ? "" : unique(triggered.map(r => {
-      const names = (r.disarmedZones || []).map(Z), shown = names.length > MAX_ZONES ? [...names.slice(0, MAX_ZONES), `${names.length - MAX_ZONES} more`] : names;
-      return `${triggered.length > 1 ? `${r.name}: ` : ""}${names.length ? `Partial, with ${list(shown)} off` : "Armed"}`;
-    })).join(". ")],
-    [part ? "Triggered for" : "Duration", incident.triggeredAt && !test ? duration((incident.endedAt || incident.asOf || incident.triggeredAt) - incident.triggeredAt) : ""],
+  const triggers = events.filter(e => e.kind === "triggered");
+  // What made an alarm trigger: the detection that started the entry delay, or else the last one before it.
+  const causeOf = t => (t.after_delay && detections.findLast(d => d.delay_s && d.at <= t.at)) || detections.findLast(d => d.at <= t.at + 1000) || first;
+  const cause = triggers[0] ? causeOf(triggers[0]) : first, went = triggers[0]?.at || started;
+  const sayWhen = ms => (Math.abs(went - ms) < 20 * 3600000 ? short(ms) : `${short(ms)} on ${dayShort(ms)}`);
+  const triggered = Object.entries(incident.alarms).filter(([, r]) => r.triggered);
+  const statusOf = ([id, r]) => {
+    const armed = events.findLast(e => e.kind === "armed" && e.alarm === id && e.at <= (r.triggeredAt || went)), off = (r.disarmedZones || []).map(Z);
+    return `${triggered.length > 1 ? `${r.name}: ` : ""}${off.length ? `Partial, with ${some(off, MAX_ZONES)} off` : "Armed"}${armed ? `${off.length ? ". Armed" : ""} since ${sayWhen(armed.at)}${armed.by ? `, ${armed.by}` : ""}` : ""}`;
+  };
+  const partial = triggered.length && triggered.every(([, r]) => r.disarmedZones?.length), word = e => KINDS[e.type]?.word || "Something";
+  const facts = test ? [] : [
+    ["Severity", `${partial ? "A Partial" : "An Armed"} alarm was triggered`, LEVELS.alarm],
+    ["Triggered by", cause ? `${B.seenWord(cause.type)}${cause.zone ? ` in ${where(cause)}` : ""} at ${clock(cause.at)}, seen by ${B.sensorOf(cause.name)}` : ""],
+    ["Why it counts", cause ? `${cause.zone ? `The ${where(cause)} ${/, /.test(cause.zone) ? "zones were" : "zone was"} on` : "The zone was on"}, and ${word(cause)} is set to Trigger ${triggered.length > 1 && triggers[0] ? `the ${alarmTitle(unique(triggers.filter(t => causeOf(t) === cause && t.at - triggers[0].at < 2000).map(t => t.name)))}` : "this alarm"}${cause.delay_s ? `. The entry delay of ${cause.delay_s} seconds ended before it was disarmed` : ""}` : ""],
+    ["Alarm status", unique(triggered.map(statusOf)).join(". ")],
+    ["Who was home", B.homeText(incident.home)],
+    ["Now", part ? "Still Triggered" : lastDisarm ? `Disarmed at ${short(lastDisarm.at)}${lastDisarm.by ? ` ${lastDisarm.by}` : ""}` : lastClear?.why === "zone_disarmed" ? `Ended at ${short(lastClear.at)}, when ${zoneDisarmed(lastClear)}` : `Clear${lastClear ? ` since ${short(lastClear.at)}` : ""}. Not disarmed`],
+    ["Triggered for", incident.triggeredAt ? duration((incident.endedAt || incident.asOf || incident.triggeredAt) - incident.triggeredAt) : ""],
     ["Sirens", [sirensSeen.length ? `${list(sirensSeen)} sounded` : "", sirensSet.length ? `${list(sirensSet)} activated, not confirmed` : "",
       ...Object.entries(quiet).map(([why, names]) => `${list(names)} not sounded: ${why}`)].filter(Boolean).join(". ")],
   ].filter(([, v]) => v);
 
   /* The timeline: one line for each thing that happened, with its own time (the owner, D-058). A line is
    * { at, head, devices, tone, soft: another zone, ids: its events }. */
-  const word = e => (DETECTED[e.type] || "Something detected").replace(/ detected$/, "");
-  const device = e => String(e.name || "").replace(/(\S)\s+detected$/i, "$1");
+  const device = e => B.sensorOf(e.name);
   const says = (l, status) => {
     const e = l.of[0], zones = ` in ${list(l.zones.map(Z))} (${status})`;
-    if (isDoor(e)) return `${e.type === "window" ? "Window" : "Door"} ${{ on: "opened", off: "closed" }[l.how]}${zones}`;
+    if (isDoor(e)) return `${word(e)} ${{ on: "opened", off: "closed" }[l.how]}${zones}`;
     return `${word(e)} ${{ on: "detected", again: "detected again", off: "cleared" }[l.how]}${zones}`;
   };
   const lead = Math.max(0, ...recs.map(r => r.leadMs ?? 60000));
@@ -190,12 +189,16 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   }
   for (const d of detections) if (d.delay_s) lines.push({ at: d.at, head: `Entry delay started, ${d.delay_s} seconds`, ids: [] });
   for (const e of events) if (e.kind === "around") lines.push({ at: e.at, kind: e.kind, head: "Other cameras at the time", around: true, ids: [e.id] });
+  // When what a line says stopped: the last of its sensors, or nothing while one of them goes on.
+  const endOf = new Map([...events.filter(e => e.kind === "stopped").map(e => [e.of, e.at]), ...(incident.aside || []).filter(o => o.until).map(o => [o.id, o.until])]);
+  const endsOf = l => (l.ids.every(id => endOf.has(id)) ? `${isDoor(l.of[0]) ? "Closed" : "Until"} ${clock(Math.max(...l.ids.map(id => endOf.get(id))))}` : "");
   const ORDER = l => (l.of ? 0 : l.kind === "triggered" ? 2 : l.around ? 3 : 1);
   const zonesIn = of => unique(of.flatMap(e => String(e.zone || "").split(", ")).filter(Boolean));
   const all = lines.sort((a, b) => a.at - b.at || ORDER(a) - ORDER(b)).map(l => {
     if (l.of) l.zones = zonesIn(l.of);
     return {
       at: l.at, kind: l.of && KINDS[l.of[0].type] ? l.of[0].type : "", soft: l.soft, ids: l.ids, small: !!l.around,
+      ...(l.of && (l.how === "off" ? { off: true } : { until: endsOf(l) })),
       tone: l.of ? `${l.how === "off" ? "good" : "bad"}${l.soft ? "_soft" : ""}` : ALARM_TONE[l.kind] || "",
       head: l.head || (l.of ? says(l, zoneWord(!(l.soft && l.of[0].disarmed))) : ALARM[l.kind](unique(l.names)) + (l.why ? ` - ${l.why}` : "")),
       ...(["armed", "disarmed"].includes(l.kind) ? { state: l.kind, rest: `${alarmTitle(unique(l.names))}${l.why ? ` ${l.why}` : ""}` } : {}),
@@ -203,7 +206,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
     };
   });
 
-  // On top, and in the timeline as well: whoever set it off, rather a person than a door, and rather a sharp picture.
+  // On top, and in its block as well: what triggered it, rather a person than a door, and rather a sharp picture.
   // Another camera's small picture is left out when it gave a sharp one too.
   const ofOthers = new Set(events.filter(e => e.kind === "around").map(e => e.id));
   const pictures = incident.pictures.filter(p => !(p.small && ofOthers.has(p.event) && incident.pictures.some(x => x.event === p.event && x.entity_id === p.entity_id && !x.small))).map((p, i) => ({ ...p, cid: `picture${i + 1}@ha-overwatch` })).sort((a, b) => a.at - b.at);
@@ -211,6 +214,7 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
   const score = p => {
     const e = detections.find(d => d.id === p.event), i = e ? BEST.indexOf(e.type) : -1;
     if (ofOthers.has(p.event)) return 9;
+    if (e && e === cause && i >= 0) return p.small ? 3.5 : -1;
     return (e ? (i < 0 ? 5 : i) : events.some(x => x.id === p.event) ? 4 : 10) + (p.small ? 0.5 : 0);
   };
   const main = pictures.reduce((best, p) => (!best || score(p) < score(best) ? p : best), null);
@@ -249,73 +253,69 @@ function buildIncidentEmail(incident, { part = false, test = false, pdf = "attac
     r.pictures = pictures.filter(p => shownAt.get(p) === r).map(p => ({ ...p, caption: Math.abs(p.at - r.at) < 2000 ? p.name : caption(p) }));
   }
 
-  // The email shows the start and end of a long timeline, and a selection of the pictures: the main one, then the first from
-  // each camera, then each camera's second, and so on. Disarmed zones come after the others.
-  const rows = all.length > MAX_ROWS ? [...all.slice(0, MAX_ROWS - 10), dropped(all.length - MAX_ROWS), ...all.slice(-10)] : all;
-  const had = new Map(main ? [[main.name, 1]] : []);
-  const ranked = rows.flatMap(r => (r.pictures || []).filter(p => p.cid !== main?.cid).map(p => {
-    const nth = had.get(p.name) || 0;
-    had.set(p.name, nth + 1);
-    return [nth + (r.soft || r.small ? 0.5 : 0), p];
-  })).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-  const chosen = new Set();
-  let bytes = 0;
-  for (const p of [main, ...stops.map(s => s.picture), ...ranked]) {
-    if (!p || chosen.size >= MAX_PICTURES || bytes + (p.bytes || 0) > maxBytes) continue;
-    bytes += p.bytes || 0;
-    chosen.add(p.cid);
-  }
+  /* The email: a block for each visit to a zone, with what it had to do with the alarm. `cause` counts for an alarm, the others were
+   * detected on the way to it, or meanwhile. */
+  const items = [
+    ...detections.map(e => ({ at: e.at, until: endOf.get(e.id) || null, e, cause: true })),
+    ...(incident.aside || []).filter(o => (o.walk || o.at >= incident.started - lead) && !(o.became && detections.some(e => e.entity === o.entity && Math.abs(o.at - e.at) < 1000))).map(o => ({ at: o.at, until: o.until || null, e: o })),
+  ].map(i => ({ ...i, type: i.e.type, sensor: i.e.name, zones: zonesIn([i.e]), group: `${i.e.area || i.e.zone}/${!!i.cause}/${!!i.e.disarmed}` }));
+  const RED = LEVELS.alarm.colour, GREY = LEVELS.ordinary.colour, had = new Set();   // had: the alarms whose first time was said
+  const visits = B.visitsOf(items).map(v => ({ v, mine: triggers.filter(t => v.items.some(i => i.cause && i.e === causeOf(t))) }));
+  const blocks = visits.map(({ v, mine }) => {
+    const { e, cause: counts } = v.items[0], start = mine.includes(triggers[0]), news = unique(mine.filter(t => !had.has(t.alarm) && had.add(t.alarm)).map(t => t.name));
+    const later = unique(mine.filter(t => t !== triggers[0] && !(news.includes(t.name) && t === mine.find(x => x.alarm === t.alarm))).map(t => clock(t.at)));
+    const delayed = mine.find(t => t.after_delay);
+    return B.visitBlock(v, {
+      time: clock, level: counts ? "alarm" : "ordinary", pictures: pictures.filter(p => v.items.some(i => i.e.id === p.event)),
+      mark: !counts ? { word: v.at < went ? "Led up to it" : "Also detected", colour: GREY } : { word: start ? "Triggered the alarm" : news.length ? "Another alarm" : mine.length ? "Triggered again" : "Also triggers it", colour: RED },
+      sub: [
+        !counts && e.disarmed && "The zone was off",
+        news.length && (!start || triggered.length > 1) && `Triggered the ${alarmTitle(news)}`,
+        delayed && `After an entry delay, at ${clock(delayed.at)}`,
+        later.length && `Triggered ${start || news.length ? `${later.length} more time${later.length > 1 ? "s" : ""}` : later.length > 1 ? `${later.length} times` : "once"}: ${some(later, 6)}`,
+      ],
+    });
+  });
+  const nearby = pictures.filter(p => ofOthers.has(p.event));
+  if (nearby.length) blocks.push({ mark: { word: "Nearby", colour: GREY }, level: "ordinary", at: nearby[0].at, time: clock(nearby[0].at), head: "Other cameras at the time", sub: [], small: true, pictures: nearby.slice(0, 8) });
+  const states = [...events.filter(e => e.kind === "disarmed" || (e.kind === "armed" && e.at > went)).map(e => ({ at: e.at, on: e.kind === "armed", name: alarmTitle([e.name]), by: e.by })), ...(incident.changes || []).map(c => ({ ...c, name: alarmTitle([c.name]) }))];
+  for (const c of states) blocks.push(B.stateBlock(c, clock));
+  blocks.sort((a, b) => a.at - b.at);
+  for (const b of blocks) b.pictures = b.pictures.map(p => ({ ...p, caption: `${clock(p.at)}, ${p.name}` }));
+  const top = main && !test ? { ...main, caption: `${caption(main)}` } : null;
+  // Too many: those that count for an alarm stay, then the oldest others.
+  const shownBlocks = blocks.length > MAX_BLOCKS ? [...blocks].sort((a, b) => (a.level === "ordinary") - (b.level === "ordinary") || a.at - b.at).slice(0, MAX_BLOCKS).sort((a, b) => a.at - b.at) : blocks;
+  if (test && pictures.length) shownBlocks.push({ mark: null, level: "ordinary", at: started, time: clock(started), head: "Pictures of this alarm's cameras", sub: [], pictures: pictures.map(p => ({ ...p, caption: caption(p) })) });
+  const chosen = pdf === "plain" ? new Set() : B.fitting(shownBlocks, { top, max: MAX_PICTURES, maxBytes }).cids;
+  for (const b of shownBlocks) b.pictures = b.pictures.filter(p => chosen.has(p.cid));
   const shown = pictures.filter(p => chosen.has(p.cid));
-  const some = pdf !== "plain" && shown.length < pictures.length ? `This email shows ${shown.length} of ${pictures.length} pictures.` : "";
+  const complete = ["attached", "test", "test_no_link"].includes(pdf), left = blocks.length - Math.min(blocks.length, MAX_BLOCKS);
   const notes = [
     stops.length && PATH_NOTE,
-    some && `${some}${["attached", "test", "test_no_link"].includes(pdf) ? " The attached PDF has them all." : ""}`,
+    left && `${left} more ${left === 1 ? "visit is" : "visits are"} not in this email.`,
+    pdf !== "plain" && (complete && !test ? `Every single detection${pictures.length ? ` and all pictures are` : " is"} in the attached PDF.` : shown.length < pictures.length && `This email shows ${shown.length} of ${pictures.length} pictures.`),
     pdf === "plain" && !link ? "" : NOTES[pdf],
     linkNote,
   ].filter(Boolean).join(" ");
 
+  const headline = `${alarmTitle(wentOff.length ? wentOff : recs.map(r => r.name))} triggered`;
+  const under = test ? [summary] : [cause ? `${B.seenWord(cause.type)}${cause.zone ? ` in ${where(cause)}` : ""}` : "", `${dayShort(went)}, ${clock(went)}`, part ? "Still Triggered. A full report follows when it ends." : ""];
+  const open = incident.open?.length ? `Still open when this was sent: ${list(incident.open)}` : "";
   const text = [
-    title, "", plain(summary), incident.open?.length ? `\nStill open: ${list(incident.open)}` : "", "",
-    ...facts.map(([k, v]) => `${k}: ${plain(v)}`), "", "Timeline:",
-    ...rows.map(r => `${r.time || "..."}  ${plain(r.head)}${r.devices ? `\n    ${r.devices.replace(/\n/g, "\n    ")}` : ""}`),
-    "", notes, link, "", reasonText(reason), "", "Sent by HA Overwatch.",
-  ].join("\n").replace(/\n{3,}/g, "\n\n");
-
-  const picture = p => `<img src="cid:${p.cid}" width="100%" alt="${esc(p.name)} at ${esc(clock(p.at))}" style="display:block;width:100%;height:auto;border-radius:6px"><p style="${FONT}margin:6px 0 0;font-size:13px;line-height:18px;color:#555b61">${esc(p.caption || caption(p))}</p>`;
-  // As wide as the email, or two beside each other when there are more than two. Those of other cameras are small.
-  const grid = (pics, small, across = perLine(pics.length, small)) => {
-    const cells = pics.map(p => `<td valign="top" width="${100 / across}%" style="padding:0 ${across > 1 ? "6px" : "0"} 14px 0">${picture(p)}</td>`);
-    while (cells.length % across) cells.push(`<td width="${100 / across}%"></td>`);
-    const lines = [];
-    for (let i = 0; i < cells.length; i += across) lines.push(`<tr>${cells.slice(i, i + across).join("")}</tr>`);
-    return `<tr><td colspan="2">${table(lines.join(""))}</td></tr>`;
-  };
-  const before = stops.filter(s => s.picture && chosen.has(s.picture.cid)).map(s => s.picture);
-  const selected = r => (r.pictures || []).filter(p => chosen.has(p.cid));
-  // Colours are attributes too: some mail programs drop a background that is only a style.
-  const lineOf = r => {
-    const { back = "#ffffff", bar = "#ffffff" } = TONES[r.tone] || {}, label = labelOf(r), bold = r.tone === "alarm" || (r.tone === "good" && !r.devices);
-    const cell = `border-top:1px solid #e3e5e8;background:${back};`;
-    return `<tr><td valign="top" bgcolor="${back}" style="${FONT}${cell}width:84px;padding:10px 0 10px 8px;border-left:4px solid ${bar === "#ffffff" ? back : bar};font-size:14px;line-height:22px;color:#454a50;white-space:nowrap">${esc(r.time)}</td><td valign="top" bgcolor="${back}" style="${FONT}${cell}padding:10px 10px 10px 12px;font-size:16px;line-height:22px;color:#17191c">${bold ? `<b>${rich(r.head)}</b>` : label ? `${labelHtml(label)} ${rich(label.rest)}` : rich(r.head)}${r.devices ? `<div style="font-size:14px;line-height:20px;color:#454a50">${esc(r.devices).replace(/\n/g, "<br>")}</div>` : ""}</td></tr>${selected(r).length ? `<tr><td colspan="2" style="padding:10px 0 0"></td></tr>${grid(selected(r), r.small)}` : ""}`;
-  };
-  const table = inner => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${inner}</table>`;
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;padding:0;background:#e4e6e9">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-collapse:collapse">
-<tr><td style="${FONT}background:#b3141d;color:#ffffff;padding:26px 24px"><h1 style="margin:0;font-size:28px;line-height:34px;color:#ffffff">${esc(test ? `Test: ${title}` : title)}</h1><p style="margin:8px 0 0;font-size:16px;line-height:23px;color:#ffffff">${rich(summary, "#ffffff")}</p></td></tr>
-${reasonHtml(reason)}
-${incident.open?.length ? `<tr><td style="${FONT}background:#fff3d1;padding:14px 24px;font-size:16px;line-height:23px;color:#3d2c00"><b>Still open when this was sent:</b> ${esc(list(incident.open))}</td></tr>` : ""}
-${facts.length ? `<tr><td style="padding:18px 24px 10px">${table(facts.map(([k, v]) => `<tr><td valign="top" style="${FONT}width:104px;padding:5px 0;font-size:14px;line-height:22px;color:#555b61">${esc(k)}</td><td style="${FONT}padding:5px 0;font-size:16px;line-height:22px;color:#17191c">${rich(v)}</td></tr>`).join(""))}</td></tr>` : ""}
-${notes ? `<tr><td style="${FONT}padding:6px 24px 14px;font-size:14px;line-height:21px;color:#454a50">${link ? linkButton(link) : ""}${esc(notes)}</td></tr>` : ""}
-${main && chosen.has(main.cid) ? `<tr><td style="padding:8px 24px 6px">${picture(main)}</td></tr>` : ""}
-${before.length ? `<tr><td style="padding:20px 24px 0"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">Before the alarm</h2>${table(grid(before, false, 2))}</td></tr>` : ""}
-<tr><td style="padding:20px 24px 24px"><h2 style="${FONT}margin:0 0 10px;font-size:20px;line-height:26px;color:#17191c">Timeline</h2>${table(rows.map(lineOf).join("\n"))}</td></tr>
-<tr><td style="${FONT}border-top:1px solid #e3e5e8;padding:16px 24px 26px;font-size:13px;line-height:19px;color:#555b61">Sent by HA Overwatch</td></tr>
-</table></body></html>`;
+    test ? title : headline, ...under.map(plain), open && `\n${open}`, "", ...(facts.length ? ["Why you got this", ...facts.map(B.factText), ""] : []),
+    ...(shownBlocks.length && !test ? ["What happened, old to new", ...shownBlocks.map(B.blockText), ""] : []), notes, link, "", reasonWords(reason), "", "Sent by HA Overwatch.",
+  ].filter(x => x !== false && x !== null).join("\n").replace(/\n{3,}/g, "\n\n");
+  const html = B.page(test ? title : headline, [
+    B.headerHtml({ title: test ? `Test: ${title}` : headline, lines: under, colour: RED }),
+    open && `<tr><td style="font-family:Arial,Helvetica,sans-serif;background:#fff3d1;padding:14px 24px;font-size:16px;line-height:23px;color:#3d2c00"><b>${esc(open)}</b></td></tr>`,
+    facts.length && B.whyHtml(facts, top && chosen.has(top.cid) ? top : null),
+    shownBlocks.length && B.blocksHtml(shownBlocks),
+    B.footHtml([notes, reasonWords(reason)], link ? linkButton(link) : ""),
+  ]);
 
   const subject = `${test ? "[Test] " : ""}${title}${test ? "" : `, ${shortWhen(started, null, { timeZone, locale })}${part ? " (still active)" : ""}`}`;
   const report = {
-    title: test ? `Test: ${title}` : title, summary, facts, reason,
-    open: incident.open?.length ? `Still open when this was sent: ${list(incident.open)}` : "",
+    title: test ? `Test: ${title}` : headline, summary, facts, reason, open, blocks: test ? [] : blocks, every: true,
     main: main && { ...main, caption: caption(main) },
     ...(stops.length && { stops, plan: incident.walk.plan, note: PATH_NOTE }),
     rows: all,

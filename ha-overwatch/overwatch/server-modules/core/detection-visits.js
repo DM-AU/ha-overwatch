@@ -73,7 +73,7 @@ function limitsHold(settings, states) {
 const JOIN_FOR_MS = 30 * 60000;   // a visit takes in other alarms for this long, so that a busy one cannot hold back everyone's report
 
 /* deps: load() -> saved, save(data), now(), isDetecting(entity id) -> true | false | null (not known), changedAt(entity id) -> ms or null,
- *   severity(event) -> { level, why }, kept with it (severity.js)
+ *   severity(event) -> { level, why }, kept with it (severity.js), home() -> the names of who is home, or null: kept with the visit
  * update(alarms, join): alarms: [{ id, name, phones, emails, gapMs, allowed: its limits hold,
  *     active: [{ entity, type, name, zoneId, zone, armed, at: when it last changed, report: this is to be reported }] }]
  *   join: { near(zone id, zone id): someone can go from one to the other, gapMs: within this time }
@@ -124,7 +124,7 @@ function createDetectionVisits(deps) {
       const targets = [...new Set(own.flatMap(a => a.emails))];
       if (!targets.length) return;
       const ended = v.events.every(e => e.until) ? Math.max(...v.events.map(e => e.until)) : v.lastSeen;
-      emails.push({ targets, id: v.id, name: v.name, alarms: own, events: v.events, started: Math.min(...v.events.map(e => e.at)), part, ended: part ? null : ended });
+      emails.push({ targets, id: v.id, name: v.name, alarms: own, home: v.home ?? null, events: v.events, started: Math.min(...v.events.map(e => e.at)), part, ended: part ? null : ended });
     };
     const want = (e, first) => {
       const by = e.alarms.filter(id => byId.get(id).emails.length);
@@ -155,7 +155,7 @@ function createDetectionVisits(deps) {
     for (const { d, alarms: ids } of [...fresh.values()].sort((a, b) => a.d.at - b.d.at)) {
       const mine = visits.filter(v => belongs(v, d, ids));
       let v = mine[0];
-      if (!v) visits.push(v = { id: `${t}-${++lastId}`, name: "", started: t, lastSeen: t, part: false, alarms: {}, tags: {}, events: [] });
+      if (!v) visits.push(v = { id: `${t}-${++lastId}`, name: "", started: t, lastSeen: t, part: false, alarms: {}, tags: {}, home: deps.home?.() ?? null, events: [] });
       for (const other of mine.slice(1)) { mergeInto(v, other); merged.push({ id: other.id, into: v.id }); }
       visits = visits.filter(x => !mine.slice(1).includes(x));
       for (const id of ids) v.alarms[id] = { name: byId.get(id).name, lastSeen: t };
