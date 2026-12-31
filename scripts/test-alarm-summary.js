@@ -25,12 +25,13 @@ assert.strictEqual(joinEvents(Array.from({ length: 60 }, (_, i) => ev("a", i)), 
 
 const at = min => from + min * MIN, off = (a, b) => ({ name: "Yard cam", zones: ["Zone D"], from: at(a), to: at(b) });
 const summary = { from, to: from + DAY, test: false, off: [{ from: at(100), to: at(110) }], offline: [off(320, 334), off(400, 410)],
-  alarms: [{ name: "Night", state: "disarmed", triggered: 1, seen: 0 }, { name: "Yard <1>", state: "partial", triggered: 0, seen: 3 }],
   triggered: [{ at: at(500), ended: at(504), title: "Night alarm", what: "Person detected in Zone C", way: ["Zone A"], disarmed: at(504), by: "by Alex", reported: true, pictures: [{ ...ev("c", 500).pictures[0], media_id: "main" }] }],
   changes: [{ name: "Night", on: true, at: at(400), by: "by Sam" }, { name: "Yard", on: true, at: at(400) + 500, by: "by Sam" }, { name: "Yard", on: false, at: at(450), by: "for 15 minutes, because Side Door opened" }],
   groups: groups.map((events, i) => ({ events: events.map(e => ({ ...e, ...(i < 3 ? armed : { armed: false }) })), alarms: i === 3 ? [] : [{ id: "y", name: "Yard <1>" }], path: eventPaths(events, { steps, gapMs: 60000 }) })) };
 const opts = { timeZone: "Australia/Adelaide", locale: "en-AU" }, c = summaryContent(summary, opts), words = r => plain(r.head), line = (time, text) => c.rows.find(r => r.time === time && words(r).startsWith(text));
 assert.deepStrictEqual([c.line, c.more], ["1 alarm triggered, nothing to check", "8 ordinary visits"], "without a severity: ordinary");
+const unknown = summaryContent({ ...summary, groups: summary.groups.map(g => ({ ...g, events: g.events.map(e => ({ ...e, level: undefined, why: undefined })) })) }, opts);
+assert.deepStrictEqual([unknown.line, unknown.more], [c.line, c.more], "also when the history hands over a severity that is not there");
 assert.ok(c.rows.every((r, i) => !i || r.at >= c.rows[i - 1].at) && c.blocks.every((b, i) => !i || b.at >= c.blocks[i - 1].at), "the oldest first");
 assert.deepStrictEqual([c.rows, c.blocks].map(x => x.map(r => r.section).filter(Boolean)), [["Tuesday 12 May"], ["Tuesday 12 May"]]);
 assert.strictEqual(c.rows.filter(r => r.kind).length, 8, "every visit has its own line");
@@ -49,15 +50,17 @@ const ck = checked.blocks[0], al = checked.blocks.find(b => b.level === "alarm")
 assert.ok(ck.sub[0] === "Why: it was night" && ck.pictures.length === 3 && ck.time === "7:30 am to 7:34 am", JSON.stringify(ck));
 assert.ok(words(al) === "Vehicle in Zone C triggered the Night alarm" && al.sub[0] === "Why: the zone was on, and Vehicle is set to Trigger this alarm" && al.sub[1] === "Triggered 3 times");
 const night = min => ({ alarms: [{ id: "y", name: "Yard" }], path: null, events: [{ ...ev("b", min, 20, "vehicle"), level: "check", why: "it was night" }] }), twice = summaryContent({ ...summary, triggered: [], offline: [], off: [], groups: [night(600), night(690), night(1000)] }, opts);
-assert.deepStrictEqual(twice.look.map(l => [l.time, plain(l.head)]), [["5:00 pm", "Vehicle in Zone B, again at 6:30 pm"], ["11:40 pm", "Vehicle in Zone B"]], "the same again within three hours");
-assert.strictEqual(twice.blocks.find(b => b.level === "check").time, "5:00 pm and 6:30 pm");
+assert.deepStrictEqual(twice.look.map(l => [l.time, plain(l.head)]), [["5:00 pm", "Vehicle in Zone B"], ["6:30 pm", "Vehicle in Zone B"], ["11:40 pm", "Vehicle in Zone B"]], "each has its own line");
+assert.ok(twice.look.every(l => l.id && twice.blocks.some(b => b.id === l.id && b.at === l.at) && twice.rows.some(r => r.id === l.id && r.at === l.at)), "and leads to its block, and in the PDF to its row");
+const linked = buildSummaryEmail({ ...summary, triggered: [], offline: [], off: [], groups: [night(600), night(690)] }, opts).html;
+assert.ok(["look1", "look2"].every(id => linked.includes(`href="#${id}"`) && linked.includes(`name="${id}"`)), "in the email too");
 const near = { ...ev("d", 600), alarms: ["y"], armed: false, note: "" }, other = { ...near.pictures[0], name: "Other", media_id: "o", around: true };
 const picturesOf = pictures => summaryContent({ ...summary, groups: [{ ...summary.groups[0], events: [{ ...near, pictures }] }] }, opts).rows.find(r => r.kind);
 assert.deepStrictEqual([picturesOf([other, near.pictures[0]]).pictures.map(p => p.name), picturesOf([other]).pictures.map(p => p.name), /No picture was received/.test(picturesOf([]).devices)], [["Cam"], ["Other"], true], "a camera nearby only when there is no other");
 
 const mail = buildSummaryEmail(summary, opts);
-assert.ok(mail.html.includes("Yard &#60;1&#62;") && !mail.html.includes("<1>") && !/undefined|NaN|null/.test(mail.html + mail.text), mail.text);
-assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, nothing to check, ") && /Yard <1>: Partial\. Triggered: 0\. Detections: 3/.test(mail.text), mail.subject);
+assert.ok(buildSummaryEmail({ ...summary, offline: [{ ...off(320, 334), name: "Yard <1>" }] }, opts).html.includes("Yard &#60;1&#62;") && !mail.html.includes("<1>") && !/undefined|NaN|null/.test(mail.html + mail.text), mail.text);
+assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, nothing to check, ") && !/Partial/.test(mail.text + mail.html), "not how the alarms are now");
 assert.ok(mail.pictures.length > 4 && mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)));
 const less = buildSummaryEmail(summary, { ...opts, maxBytes: 300, pdf: { pictures: 8 } });
 assert.ok(less.pictures.length === 3 && less.pictures.some(p => p.media_id === "main") && /Every visit has its own line in the attached PDF, with 8 of \d+ pictures/.test(less.text), less.text);
@@ -90,6 +93,7 @@ Object.assign(S, {
 });
 require(path.join(core, "severity-now"));
 require(path.join(core, "alarm-summary"));
+assert.deepStrictEqual(["sound", "person"].map(type => S.severityThen({ type, name: "Siren", armed: true, at: from }).level), ["ordinary", "check"], "of an old detection: by the same choices");
 const settle = () => new Promise(r => setTimeout(r, 80)), tick = async to => { now = to; await S.summaryTick(now); };
 (async () => {
   for (const x of [summary, quiet]) assert.strictEqual((await incidentPdf(summaryPdfReport(x, opts))).subarray(0, 5).toString(), "%PDF-");

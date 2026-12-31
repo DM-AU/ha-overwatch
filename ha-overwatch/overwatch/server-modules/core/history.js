@@ -164,7 +164,7 @@ function detectionsBetween(from, to, chosen) {
     const report = store.detail(e.id)?.report, events = (report?.events || []).filter(x => shared(x.alarms, chosen).length);
     if (!events.length) return [];
     const path = events.length === report.events.length && report.path ? report.path : S.eventPath(events, e.ended).path;
-    return [{ id: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, level: x.level, why: x.why, alarms: shared(x.alarms, chosen), also: x.also, note: report.pictures?.[x.key]?.length && !report.pictures[x.key].some(p => there(p.file)) ? "Its picture is no longer kept." : report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) }];
+    return [{ id: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, ...(x.level ? { level: x.level, why: x.why } : S.severityThen?.(x)), alarms: shared(x.alarms, chosen), also: x.also, note: report.pictures?.[x.key]?.length && !report.pictures[x.key].some(p => there(p.file)) ? "Its picture is no longer kept." : report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) }];
   })) || [];
 }
 
@@ -247,7 +247,7 @@ async function entry(id) {
   }
   else if (d?.type === "summary") {
     const c = summaryContent(withoutPictures(d.summary, missing, gone), options);
-    report = { summary: `${c.when}. ${c.line}.`, open: "", facts: c.alarms.map(a => [a.name, `${a.state.word}. Triggered: ${a.triggered}. Detections: ${a.seen}`]), pictures: once(c.rows.flatMap(r => r.pictures)), rows: c.rows };
+    report = { summary: `${c.when}. ${c.line}.`, open: "", facts: [], pictures: once(c.rows.flatMap(r => r.pictures)), rows: c.rows };
   }
   return {
     ...shown(e), text: d?.text || "", summary: plain(report.summary), open: report.open || "",

@@ -19,8 +19,13 @@ S.whoIsHome = () => {
 // { level, why } of a detection that begins now. It is kept with the detection, so that a later report says how it was then.
 S.severityNow = e => {
   if (!home) S.mailOptions?.().then(o => { home = o; }).catch(() => {});   // asked again at the next one
-  const time = home ? new Intl.DateTimeFormat("en-GB", { timeZone: home.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.at) : "";
   const at = S.whoIsHome();
-  return severityOf(e, check, { out: at && !at.length, time, night: home ? `${clockText(check.from, home.locale)} to ${clockText(check.to, home.locale)}` : "" });
+  return severity(e, at && !at.length);
 };
+// The same for a detection from before its severity was kept. Whether everyone was out is not known then.
+S.severityThen = e => severity(e, null);
+function severity(e, out) {
+  const time = home ? new Intl.DateTimeFormat("en-GB", { timeZone: home.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.at) : "";
+  return severityOf(e, check, { out, time, night: home ? `${clockText(check.from, home.locale)} to ${clockText(check.to, home.locale)}` : "" });
+}
 setTimeout(() => S.mailOptions?.().then(o => { home = o; }).catch(() => {}), 20000).unref?.();

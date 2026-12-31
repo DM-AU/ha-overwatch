@@ -58,7 +58,7 @@ function pick(pictures, n = EACH) {
   return all.length <= n ? all : Array.from({ length: n }, (_, i) => all[Math.round(i * (all.length - 1) / (n - 1))]);
 }
 
-/* A block: { mark: { word, colour }, level, at, time, head, sub: [lines], pictures, small: pictures four beside each other }.
+/* A block: { mark: { word, colour }, level, at, time, head, sub: [lines], pictures, small: pictures four beside each other, id: for a link to it }.
  * grid: a small table, rows of texts. time: how a time is written. */
 function visitBlock(v, { mark, level, time, sub = [], pictures = [] }) {
   const type = v.items[0].type, zones = unique(v.items.flatMap(i => i.zones)), from = time(v.at), to = v.until ? time(v.until) : "";
@@ -107,7 +107,7 @@ function blockHtml(b) {
   const colour = LEVELS[b.level].colour, back = BACK[b.level], across = b.small ? 4 : Math.min(3, Math.max(2, b.pictures.length)), width = Math.floor(100 / across), rows = [];
   for (let i = 0; i < b.pictures.length; i += across) rows.push(`<tr>${Array.from({ length: across }, (_, k) => `<td valign="top" width="${width}%" style="padding:8px 8px 0 0">${b.pictures[i + k] ? image(b.pictures[i + k], Math.floor(560 / across)) : ""}</td>`).join("")}</tr>`);
   // Colours are attributes too: some mail programs drop a background that is only a style.
-  return `<tr><td style="padding:0 0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${back}" style="background:${back};border:1px solid ${b.level === "ordinary" ? "#c9ced3" : colour};border-radius:6px"><tr><td style="${FONT}padding:11px 14px 12px;font-size:14px;line-height:20px;color:${DARK}">${b.mark ? `${labelHtml(b.mark)}&nbsp; ` : ""}${esc(b.time)}<div style="padding-top:4px;font-size:17px;line-height:23px;font-weight:bold;color:${INK}">${rich(b.head)}</div>${b.sub.map(s => `<div>${rich(s)}</div>`).join("")}${b.grid ? table(b.grid.map(cells => `<tr>${cells.map((c, i) => `<td valign="top" width="${[28, 24, 48][i]}%" style="${FONT}padding:3px 10px 0 0;font-size:14px;line-height:20px;color:${i ? DARK : INK}">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")) : ""}${rows.length ? table(rows.join("")) : ""}</td></tr></table></td></tr>`;
+  return `<tr><td style="padding:0 0 10px">${b.id ? `<a id="${b.id}" name="${b.id}"></a>` : ""}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${back}" style="background:${back};border:1px solid ${b.level === "ordinary" ? "#c9ced3" : colour};border-radius:6px"><tr><td style="${FONT}padding:11px 14px 12px;font-size:14px;line-height:20px;color:${DARK}">${b.mark ? `${labelHtml(b.mark)}&nbsp; ` : ""}${esc(b.time)}<div style="padding-top:4px;font-size:17px;line-height:23px;font-weight:bold;color:${INK}">${rich(b.head)}</div>${b.sub.map(s => `<div>${rich(s)}</div>`).join("")}${b.grid ? table(b.grid.map(cells => `<tr>${cells.map((c, i) => `<td valign="top" width="${[28, 24, 48][i]}%" style="${FONT}padding:3px 10px 0 0;font-size:14px;line-height:20px;color:${i ? DARK : INK}">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")) : ""}${rows.length ? table(rows.join("")) : ""}</td></tr></table></td></tr>`;
 }
 // A block may start a new day: b.section.
 const blocksHtml = (blocks, title = "What happened, old to new") => `<tr><td style="padding:16px 24px 8px">${title ? heading(title) : ""}${table(blocks.map(b => `${b.section ? `<tr><td style="${FONT}padding:8px 0;font-size:17px;line-height:23px;font-weight:bold;color:${INK}">${esc(b.section)}</td></tr>` : ""}${blockHtml(b)}`).join("\n"))}</td></tr>`;
