@@ -12,6 +12,7 @@ const { createZoneTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
 const { createDoorLog, doorEntities } = require("./door-log");
 const { jsonFile } = require("./json-file");
+const { splitFrames, textFrame, messageType } = require("./ws-frames");
 const S = require("./shared");
 
 S.startHAListener = startHAListener;
@@ -689,87 +690,52 @@ function openWSProxy(socket, haToken) {
   haReq.on("upgrade", (haRes, haSocket, haHead) => {
     console.log("[HA-Overwatch] WS proxy: HA upgrade successful");
 
-    let authState = "waiting_for_ha"; // waiting_for_ha → forwarded_to_browser → done
+    // The proxy signs in to HA itself, so the browser never needs the token. Chunks of data do not line up with
+    // frames, so whole frames are cut from a buffer (ws-frames.js, #220); anything else passes through unchanged.
+    let authState = "waiting_for_ha"; // waiting_for_ha → signing_in → done
     let haBuf     = haHead.length > 0 ? Buffer.from(haHead) : Buffer.alloc(0);
-    let broBuf    = Buffer.alloc(0); // browser data buffer during auth
+    let broBuf    = Buffer.alloc(0);   // browser frames not yet whole
+    let held      = [];                // browser frames waiting for the sign-in to finish
 
     // HA → Browser
     function processHAData(chunk) {
       if (authState === "done") { try { socket.write(chunk); } catch {} return; }
-      haBuf = Buffer.concat([haBuf, chunk]);
-      const payload = extractWsPayload(haBuf);
-      if (payload === null) return;
-
-      try {
-        const msg = JSON.parse(payload);
-        console.log("[HA-Overwatch] WS proxy HA msg:", msg.type);
-
-        if (authState === "waiting_for_ha" && msg.type === "auth_required") {
-          // Self-auth using SUPERVISOR_TOKEN — don't involve browser
+      const { frames, rest } = splitFrames(Buffer.concat([haBuf, chunk]));
+      haBuf = rest;
+      for (const frame of frames) {
+        if (authState === "done") { try { socket.write(frame.raw); } catch {} continue; }
+        const type = messageType(frame);
+        if (type) console.log("[HA-Overwatch] WS proxy HA msg:", type);
+        if (authState === "waiting_for_ha" && type === "auth_required") {
+          // Sign in with SUPERVISOR_TOKEN, without the browser. A client must mask its frames.
           const tok = process.env.SUPERVISOR_TOKEN || haToken;
-          sendWsFrame(haSocket, JSON.stringify({ type: "auth", access_token: tok }));
-          haBuf = Buffer.alloc(0);
-          authState = "forwarded_to_browser";
-          return;
+          try { haSocket.write(textFrame(JSON.stringify({ type: "auth", access_token: tok }), { mask: true })); } catch {}
+          authState = "signing_in";
+          continue;
         }
-
-        if (msg.type === "auth_ok" || msg.type === "auth_invalid") {
-          console.log("[HA-Overwatch] WS proxy: auth result from HA:", msg.type);
-          try { socket.write(haBuf); } catch {}
-          haBuf = Buffer.alloc(0);
-          authState = "done";
-          // Flush any buffered browser data
-          if (broBuf.length > 0) { try { haSocket.write(broBuf); } catch {} broBuf = Buffer.alloc(0); }
-          return;
-        }
-      } catch {}
-
-      try { socket.write(haBuf); } catch {}
-      haBuf = Buffer.alloc(0);
-      authState = "done";
+        if (type === "auth_ok" || type === "auth_invalid") console.log("[HA-Overwatch] WS proxy: auth result from HA:", type);
+        // The sign-in result, or anything unexpected, goes to the browser and ends the sign-in.
+        try { socket.write(frame.raw); } catch {}
+        authState = "done";
+        for (const f of held) { try { haSocket.write(f); } catch {} }
+        held = [];
+      }
+      if (authState === "done" && haBuf.length) { try { socket.write(haBuf); } catch {} haBuf = Buffer.alloc(0); }
     }
 
-    // Browser → HA: intercept auth message and replace token
+    // Browser → HA. The browser's own sign-in is never passed on: the proxy has signed in already, and HA closes a
+    // connection that signs in twice. Every other frame goes on whole and in order.
     function processBrowserData(chunk) {
-      // Always inspect browser data for auth messages first — even after authState=done.
-      // The browser sends its auth token AFTER receiving auth_ok (because it processed
-      // auth_required → sends auth token). By then authState is already "done" and without
-      // this guard the browser's auth message gets forwarded to HA, which closes the
-      // connection with code 1000 since it already authenticated successfully.
-      const parsed = tryParseWsFrame(chunk);
-      if (parsed !== null) {
-        try {
-          const msg = JSON.parse(parsed);
-          if (msg.type === "auth") {
-            // Silently discard — proxy already authenticated via SUPERVISOR_TOKEN.
-            // Never forward browser auth messages to HA regardless of authState.
-            if (authState !== "done") broBuf = Buffer.alloc(0);
-            console.log("[HA-Overwatch] WS proxy: suppressed browser auth message (authState=" + authState + ")");
-            return;
-          }
-        } catch {}
-      }
-
-      if (authState === "done") { try { haSocket.write(chunk); } catch {} return; }
-
-      // Buffer browser data during auth exchange
-      broBuf = Buffer.concat([broBuf, chunk]);
-      const payload = extractWsPayload(broBuf);
-      if (payload === null) return;
-
-      try {
-        const msg = JSON.parse(payload);
-        if (msg.type === "auth") {
-          // Discard — already authed with SUPERVISOR_TOKEN when HA sent auth_required
-          console.log("[HA-Overwatch] WS proxy: discarding browser auth (already authed via supervisor)");
-          broBuf = Buffer.alloc(0);
-          return;
+      const { frames, rest } = splitFrames(Buffer.concat([broBuf, chunk]));
+      broBuf = rest;
+      for (const frame of frames) {
+        if (messageType(frame) === "auth") {
+          console.log("[HA-Overwatch] WS proxy: suppressed browser auth message (authState=" + authState + ")");
+          continue;
         }
-      } catch {}
-
-      // Not an auth message — forward as-is
-      try { haSocket.write(broBuf); } catch {}
-      broBuf = Buffer.alloc(0);
+        if (authState === "done") { try { haSocket.write(frame.raw); } catch {} }
+        else held.push(Buffer.from(frame.raw));
+      }
     }
 
     if (haBuf.length > 0) processHAData(Buffer.alloc(0));
@@ -789,75 +755,3 @@ function openWSProxy(socket, haToken) {
   haReq.end();
 }
 
-// Extract payload string from a WebSocket frame (text frames only, unmasked)
-// Try to parse the FIRST WebSocket text frame from buf (handles masked browser frames).
-// Returns the payload string if a complete frame is found, null otherwise.
-// Unlike extractWsPayload, this handles masked frames from the browser side.
-function tryParseWsFrame(buf) {
-  if (buf.length < 2) return null;
-  const opcode = buf[0] & 0x0f;
-  if (opcode !== 1) return null; // only text frames
-  const masked = (buf[1] & 0x80) !== 0;
-  let len = buf[1] & 0x7f;
-  let offset = 2;
-  if (len === 126) {
-    if (buf.length < 4) return null;
-    len = buf.readUInt16BE(2); offset = 4;
-  } else if (len === 127) {
-    if (buf.length < 10) return null;
-    const hi = buf.readUInt32BE(2); const lo = buf.readUInt32BE(6);
-    if (hi > 0) return null;
-    len = lo; offset = 10;
-  }
-  if (masked) offset += 4;
-  if (buf.length < offset + len) return null;
-  const payload = Buffer.from(buf.slice(offset, offset + len));
-  if (masked) {
-    const mask = buf.slice(offset - 4, offset);
-    for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
-  }
-  return payload.toString("utf8");
-}
-
-function extractWsPayload(buf) {
-  if (buf.length < 2) return null;
-  const firstByte  = buf[0];
-  const secondByte = buf[1];
-  const opcode     = firstByte & 0x0f;
-  if (opcode !== 1) return null; // only handle text frames
-  const masked = (secondByte & 0x80) !== 0;
-  let len    = secondByte & 0x7f;
-  let offset = 2;
-  if (len === 126) {
-    if (buf.length < 4) return null;
-    len = buf.readUInt16BE(2);
-    offset = 4;
-  } else if (len === 127) {
-    // 8-byte extended length — used for large frames like get_states response
-    if (buf.length < 10) return null;
-    const hi = buf.readUInt32BE(2);
-    const lo = buf.readUInt32BE(6);
-    if (hi > 0) return null; // >4GB, not realistic
-    len = lo;
-    offset = 10;
-  }
-  if (masked) offset += 4;
-  if (buf.length < offset + len) return null;
-  const payload = Buffer.from(buf.slice(offset, offset + len));
-  if (masked) {
-    const mask = buf.slice(offset - 4, offset);
-    for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
-  }
-  return payload.toString("utf8");
-}
-
-// Write an unmasked WebSocket text frame to a socket
-function sendWsFrame(sock, text) {
-  const payload = Buffer.from(text, "utf8");
-  const len     = payload.length;
-  let   header;
-  if      (len < 126)   header = Buffer.from([0x81, len]);
-  else if (len < 65536) header = Buffer.from([0x81, 126, (len >> 8) & 0xff, len & 0xff]);
-  else return;
-  try { sock.write(Buffer.concat([header, payload])); } catch {}
-}
