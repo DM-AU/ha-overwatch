@@ -14,6 +14,7 @@
  * hide_armed, hide_disarmed_zones_on, hide_disarmed_zones_off: true   (optional: leave out that level button, #221)
  * hide_zone_list: true          (optional: leave out the list of zones)
  * hide_zone_words: true         (optional: leave the "zones on" and "zones off" words off the level buttons)
+ * hide_last_triggered: true     (optional: leave out the "Last triggered" notice; an alarm triggered now still shows)
  * timer_disarm: zones_on        (optional, #222: what "Disarm for" does on this card, zones_on or zones_off;
  *                                left out, the alarm's own choice in Overwatch) */
 (() => {
@@ -172,13 +173,15 @@
     static getConfigForm() {
       const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time", hide_guests: "Hide the Guests switch",
         timer_disarm: "Disarm for: zones", hide_armed: "Hide the Armed button", hide_disarmed_zones_on: "Hide Disarmed, zones on", hide_disarmed_zones_off: "Hide Disarmed, zones off",
-        hide_zone_list: "Hide the zone list", hide_zone_words: "Hide \"zones on\" and \"zones off\" on the buttons" };
+        hide_zone_list: "Hide the zone list", hide_zone_words: "Hide \"zones on\" and \"zones off\" on the buttons",
+        hide_last_triggered: "Hide \"Last triggered\"" };
       const help = {
         steps: "Up to six, such as 15, 30, 60",
         hide_guests: "It shows once an alarm has automatic rules, because until then it changes nothing.",
         timed_disarm_only: "Hides the Disarmed buttons of an alarm that is Armed, and Stay Disarmed, so the alarm always arms again. This changes this card only: people can still disarm elsewhere in Home Assistant.",
-        timer_disarm: "What the plus buttons do to the zones when they disarm an Armed alarm. Left empty, each alarm's own choice in Overwatch (Timer buttons).",
+        timer_disarm: "What the plus buttons do to the zones when they disarm an Armed alarm. Left empty, each alarm's own choice in Overwatch (Disarm for).",
         hide_zone_list: "People can then switch single zones only elsewhere.",
+        hide_last_triggered: "The notice of the last time an alarm was triggered. An alarm that is Pending or Triggered now still shows that.",
       };
       return {
         schema: [
@@ -194,6 +197,7 @@
           { name: "hide_disarmed_zones_off", selector: { boolean: {} } },
           { name: "hide_zone_list", selector: { boolean: {} } },
           { name: "hide_zone_words", selector: { boolean: {} } },
+          { name: "hide_last_triggered", selector: { boolean: {} } },
         ],
         computeLabel: s => labels[s.name],
         computeHelper: s => help[s.name],
@@ -367,7 +371,7 @@
             ${canStop ? button("stop", "Stop", "stop") : ""}
           </div>
           ${list}
-          ${st.state === "triggered" || st.state === "pending" ? "" : this._last(id, a.last_triggered, button)}`);
+          ${st.state === "triggered" || st.state === "pending" || cfg.hide_last_triggered === true ? "" : this._last(id, a.last_triggered, button)}`);
     }
 
     // What triggered the alarm last, until someone ticks it here or dismisses it on an Overwatch dashboard.
