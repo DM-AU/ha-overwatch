@@ -46,11 +46,11 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
     devices: [a.what, a.way.length && `Someone came through ${list(a.way)}.`, `${a.ended ? `Lasted ${lasted(a.ended - a.at)}.` : "Still triggered."} ${a.disarmed ? `Disarmed at ${short(a.disarmed)}${a.by ? ` ${a.by}` : ""}.` : "It was not disarmed."}`, a.reported && "The full report was sent then."].filter(Boolean).join("\n"),
   }));
 
-  const seen = summary.groups.flatMap(({ events, path, alarms = [] }) => {
+  const seen = summary.groups.flatMap(({ events, path, alarms = [] }, group) => {
     const report = { events, path, alarms, pictures: Object.fromEntries(events.map(e => [e.key, e.pictures])), notes: events.some(e => typeof e.note === "string") ? Object.fromEntries(events.map(e => [e.key, e.note || ""])) : null };
     return eventRows(report, time).map(r => {
       const own = r.pictures.filter(p => !p.around);   // another camera nearby only where there is nothing better
-      return { ...r, devices: `${r.devices}${!alarms.length && r.tone === "bad" ? "\nNo alarm reports this." : ""}`.trim(), pictures: own.length ? own : r.pictures.slice(0, 1) };
+      return { ...r, group, devices: `${r.devices}${!alarms.length && r.tone === "bad" ? "\nNo alarm reports this." : ""}`.trim(), pictures: own.length ? own : r.pictures.slice(0, 1) };
     });
   });
 
@@ -78,7 +78,7 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
 
   const rows = [...seen, ...triggered, ...look, ...armed].sort((a, b) => a.at - b.at || !!b.off - !!a.off).map(r => ({ ...r, time: time(r.at), short: short(r.at) }));
   let last = "";
-  for (const r of rows) { const d = day(r.at); if (d !== last) r.section = last = d; }
+  for (const r of rows) { const d = day(r.at); r.day = d; if (d !== last) r.section = last = d; }
   const total = summary.groups.reduce((sum, g) => sum + g.events.length, 0), n = summary.triggered.length;
   return {
     title: `${summary.test ? "Test: " : ""}Alarm Summary`, short: shortWhen(summary.from, summary.to, { timeZone, locale }), when: `${day(summary.from)}, ${short(summary.from)} to ${day(summary.to)}, ${short(summary.to)}`,
@@ -91,11 +91,19 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
 // What to look at first, the oldest first, without pictures: those are in the timeline.
 const needsLook = (triggered, look) => [...triggered.map(r => ({ at: r.at, head: r.head, text: r.devices.split("\n")[0] })), ...look.map(r => ({ at: r.at, head: r.head, text: r.devices }))].sort((a, b) => a.at - b.at);
 
-// The pictures that fit in maxBytes: those of triggered alarms, then the first of every line, then the others.
+// The pictures that fit in maxBytes: those of triggered alarms, then one of each event, a second one of each and so on, so that a
+// busy hour cannot take the room of the rest of the day. In an event the first picture of every line goes first.
 function choose(rows, maxBytes, max) {
   const cids = new Map(), left = new Set(), chosen = [];   // media id -> cid
   let bytes = 0;
-  const ranked = rows.flatMap(r => r.pictures.map((p, i) => ({ rank: r.tone === "alarm" ? -1 : i, p }))).sort((a, b) => a.rank - b.rank);
+  const ranked = [], events = new Map();
+  for (const r of rows) for (const [i, p] of r.pictures.entries()) {
+    if (r.tone === "alarm") { ranked.push({ rank: -1, p }); continue; }
+    if (!events.has(r.group)) events.set(r.group, []);
+    events.get(r.group).push({ i, p });
+  }
+  for (const all of events.values()) for (const [rank, { p }] of all.sort((a, b) => a.i - b.i).entries()) ranked.push({ rank, p });
+  ranked.sort((a, b) => a.rank - b.rank);
   for (const { p } of ranked) {
     if (cids.has(p.media_id) || left.has(p.media_id)) continue;
     if (cids.size >= max || bytes + p.bytes > maxBytes) { left.add(p.media_id); continue; }
@@ -105,6 +113,14 @@ function choose(rows, maxBytes, max) {
   }
   const rowsWith = rows.map(r => ({ ...r, pictures: r.pictures.filter(p => cids.has(p.media_id)).map(p => ({ ...p, cid: cids.get(p.media_id) })) }));
   return { rows: rowsWith, total: cids.size + left.size, count: cids.size, bytes, chosen };
+}
+// The lines that an email has room for: without what cleared, then without those that have no picture, the last ones first.
+function fitRows(rows, max) {
+  let left = rows.length - max;
+  const drop = new Set();
+  for (const fits of [r => r.off, r => r.kind && !r.pictures.length]) for (const r of rows.toReversed()) if (left > 0 && !drop.has(r) && fits(r)) { drop.add(r); left--; }
+  let last = "";
+  return rows.filter(r => !drop.has(r)).slice(0, max).map(r => { const section = r.day !== last ? r.day : undefined; last = r.day; return { ...r, section }; });
 }
 const lookLines = ({ look, rows }) => {
   const lines = look.slice(0, MAX_LOOK).map(l => ({ ...l, time: rows.find(r => r.at === l.at)?.short || "" }));
@@ -116,7 +132,7 @@ const NOT_SHOWN = (left, where) => `${left} more picture${left === 1 ? "" : "s"}
  * "failed" when it could not be made, null for neither
  * Returns { subject, text, html, pictures, bytes }. */
 function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, ...options } = {}) {
-  const c = summaryContent(summary, options), pics = choose(c.rows, maxBytes, MAX_EMAIL_PICTURES), rows = pics.rows.slice(0, MAX_ROWS), lookAt = lookLines(c), left = pics.rows.length - rows.length, less = pics.count < pics.total;
+  const c = summaryContent(summary, options), pics = choose(c.rows, maxBytes, MAX_EMAIL_PICTURES), rows = fitRows(pics.rows, MAX_ROWS), lookAt = lookLines(c), left = pics.rows.length - rows.length, less = pics.count < pics.total;
   const notes = [left && `${left} more lines are not shown.`, less && `This email shows ${pics.count} of ${pics.total} pictures.`, pdf?.link && `The full report is too big to email. ${pdf.text}`,
     (left || less) && pdf?.pictures > 0 && (pdf.pictures >= pics.total ? "The attached PDF has everything." : "The attached PDF has more."),
     pdf === "failed" && "The PDF copy of this summary could not be attached. The reason is in the add-on's log."].filter(Boolean).join(" ");

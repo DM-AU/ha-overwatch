@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.46] - 2026-12-31
+### Fixed
+- Pictures of detections could be gone after about a day, although they are kept for 30: when their folder was full, the oldest day was deleted whole. Now the PDFs of older days go first, which have the same pictures again, then older pictures are made smaller, and only then is a day deleted. The folder may also take more room, 1 to 5 GB, depending on the free space.
+- The Alarm Summary took its pictures from the first hours of a busy day, so the rest of the day had none, and an email with more than 400 lines stopped before the evening. Now every event gets a picture before any gets a second one, and lines without a picture are left out first.
+- A picture that was deleted says "Its picture is no longer kept". It said "No picture was received".
+
 ## [0.05.37.45] - 2026-12-26
 ### Changed
 - Who gets emails about an alarm is now decided only in that alarm, by the email addresses ticked there (D-112). The Alarm Summary is one extra email about the whole home and never turns off another one. "Emails from each alarm" on the Reports page, with its "Summary only" choice, is gone.

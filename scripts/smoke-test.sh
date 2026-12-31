@@ -55,6 +55,7 @@ node scripts/test-shared-reports.js
 node scripts/test-report-reason.js
 node scripts/test-joined-events.js
 node scripts/test-alarm-summary.js
+node scripts/test-picture-room.js
 node scripts/test-colours.js
 node scripts/test-who-changed.js
 node scripts/test-automation-alarms.js

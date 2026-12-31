@@ -51,6 +51,12 @@ assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, 9 other det
 assert.ok(mail.pictures.length > 4 && mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)));
 const less = buildSummaryEmail(summary, { ...opts, maxBytes: 300, pdf: { pictures: 9 } });
 assert.ok(less.pictures.length === 3 && less.pictures[0].media_id === "main" && /This email shows 3 of \d+ pictures\. The attached PDF has more/.test(less.text), "the alarm's first, then one of each line");
+// A busy morning does not take the pictures and lines of the rest of the day.
+const visitAt = (min, count) => ({ events: Array.from({ length: count }, (_, i) => ev("a", min + i / 2, 10)), alarms: [{ id: "y", name: "Yard" }], path: null });
+const busy = { ...summary, triggered: [], offline: [], off: [], changes: [], groups: [visitAt(0, 250), visitAt(600, 3), visitAt(900, 1)] };
+const few = buildSummaryEmail(busy, { ...opts, maxBytes: 500 }), firsts = busy.groups.map(g => g.events[0].pictures[0].media_id);
+assert.ok(firsts.every(id => few.pictures.some(p => p.media_id === id)) && few.pictures.length === 5, "one of each event first");
+assert.ok(few.pictures.every(p => few.html.includes(`cid:${p.cid}`)) && /10:00:00 pm Person detected/.test(few.text) && /108 more lines are not shown/.test(few.text), few.text.slice(0, 600));
 const quiet = { ...summary, groups: [], triggered: [], offline: [], off: [], changes: [] };
 assert.strictEqual(summaryContent(quiet, opts).line, "No alarm was triggered, no detections");
 
