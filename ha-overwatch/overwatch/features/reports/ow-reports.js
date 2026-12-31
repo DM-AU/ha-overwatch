@@ -1,5 +1,5 @@
 /* HA Overwatch: the Reports page (D-105), administrators only: everything about reports that is set once for the whole home. The
- * Alarm Summary, the size of report emails, the Daily Report (its fields are in features/device-changes/) and the way to
+ * Alarm Summary, what needs checking, the size of report emails, the Daily Report (its fields are in features/device-changes/) and the way to
  * "Joining detections" (features/zone-links/). Every choice is saved as it is made, except in the Daily Report, which has a button.
  * Classic script: functions are global. Names come from people, so everything goes through escapeHtml. */
 
@@ -9,7 +9,7 @@ let _reportsSaid = '';
 // The way in: the first thing on the Alarm tab in Settings, for administrators.
 const settingsReportsHtml = ({ isAdmin }) => (!isAdmin ? '' : `<div class="settings-section">
           <div class="settings-section-title">Reports <span class="settings-admin-badge">ADMIN ONLY</span></div>
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">The daily Alarm Summary, the size of report emails, the Daily Report on devices and problems, and joining detections.</div>
+          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">The daily Alarm Summary, what needs checking, the size of report emails, the Daily Report on devices and problems, and joining detections.</div>
           <div class="settings-field"><button class="settings-btn" id="openReportsBtn">Open Reports</button></div>
         </div>`);
 
@@ -21,7 +21,7 @@ async function openReports() {
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-label', 'Reports');
   page.innerHTML = `<div class="links-head"><div><h2 tabindex="-1">Reports</h2><p>These settings are for the whole home. What each alarm reports, and to whom, is in the alarm itself.</p></div><button class="inbox-btn" data-reports="close">Close</button></div>
-    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsAuto"></div><div id="reportsLinks"></div>
+    <div class="reports-panes"><div id="reportsSummary"><section><p>Loading.</p></section></div><div><div id="reportsCheck"></div><div id="reportsAuto"></div><div id="reportsLinks"></div>
       <section>${dailyReportHtml()}</section>
       <section><h3>Joining detections</h3><p>Someone who walks from zone to zone gives one report instead of several. Overwatch reads from the floor plan which zones are next to each other.</p><button class="inbox-btn" data-reports="zones">Check the zones</button></section></div></div>
     <p role="status" class="links-said" id="reportsSaid"></p>`;
@@ -99,6 +99,18 @@ async function _reportsAuto(all = false) {
     ${shown.length < data.log.length ? `<button class="inbox-btn" data-reports="auto">Show all ${data.log.length}</button>` : ''}</section>`;
 }
 
+// Which detections need checking (D-115): these are emailed at once and stand out in every report.
+const _CHECK_KINDS = { person: 'Person', vehicle: 'Vehicle', door: 'Door', window: 'Window', animal: 'Animal', motion: 'Motion', sound: 'Sound' };
+function _reportsCheckHtml() {
+  const c = _reports.check, tick = (key, text) => _reportsTick(`data-reports-check="${key}"`, c[key], text), time = (key, text) => `<label class="links-field">${text}<input type="time" data-reports-check="${key}" value="${c[key]}"></label>`;
+  return `<section><h3>What needs checking</h3>
+    <p>Reports mark these detections "Check" and say why. An alarm emails only these, unless you choose "Everything" in it, under "Reports when not triggered".</p>
+    <h4>These kinds</h4><div class="links-zones">${Object.entries(_CHECK_KINDS).map(([id, name]) => _reportsTick(`data-reports-kind="${id}"`, c.kinds.includes(id), name)).join('')}</div>
+    <h4>When one of these is true</h4>${tick('out', 'Everyone is out')}${tick('on', 'The zone is on')}${tick('night', 'It is night')}
+    ${c.night ? `<div class="links-times">${time('from', 'From')}${time('to', 'To')}</div>` : ''}
+    <p>Smoke, gas and breaking glass always need checking. A triggered alarm is always reported, whatever you choose here.</p></section>`;
+}
+
 function _reportsLinksHtml() {
   const { on, problem, max_email_mb: mb, link_url: url } = _reports.links;
   return `<section><h3>Reports that are too big to email</h3>
@@ -117,6 +129,7 @@ function _reportsDraw() {
   if (!page || !_reports) return;
   const top = page.scrollTop, active = document.activeElement, attrs = active && page.contains(active) ? [...active.attributes].filter(a => a.name.startsWith('data-reports')) : [];
   document.getElementById('reportsSummary').innerHTML = _reportsSummaryHtml();
+  document.getElementById('reportsCheck').innerHTML = _reportsCheckHtml();
   document.getElementById('reportsLinks').innerHTML = _reportsLinksHtml();
   document.getElementById('reportsSaid').textContent = _reportsSaid;
   page.scrollTop = top;
@@ -135,6 +148,8 @@ function _reportsClick(e) {
 function _reportsChange({ target: t }) {
   const d = t.dataset, chosen = (list, id) => (t.checked ? [...list, id] : list.filter(x => x !== id));
   if ('reportsSet' in d) _reportsSave({ [d.reportsSet]: t.type === 'checkbox' ? t.checked : t.value });
+  else if ('reportsCheck' in d) { if (t.type === 'checkbox' || t.value) _reportsSave({ check: { [d.reportsCheck]: t.type === 'checkbox' ? t.checked : t.value } }); }
+  else if ('reportsKind' in d) _reportsSave({ check: { kinds: chosen(_reports.check.kinds, d.reportsKind) } });
   else if ('reportsAll' in d) _reportsSave({ alarms: t.checked ? null : _reports.alarms_known.map(a => a.id) });
   else if ('reportsAlarm' in d) _reportsSave({ alarms: chosen(_reports.alarms, d.reportsAlarm) });
   else if ('reportsTo' in d) _reportsSave({ targets: chosen(_reports.targets, d.reportsTo) });
