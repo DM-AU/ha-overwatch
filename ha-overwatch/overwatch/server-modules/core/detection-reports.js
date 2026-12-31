@@ -12,12 +12,12 @@ const { detectionText, buildDetectionEmail, detectionPdfReport } = require("./de
 const { detectionReason } = require("./report-reason");
 const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 const { createDetectionPictures } = require("./detection-pictures");
+const { makeRoom } = require("./picture-room");
 
 const FOLDER = "detections";
 const PICTURE_SIZE = { width: 1920, height: 1080 };
 const MAX_BODY_BYTES = 5e6;                // pictures in the email itself; the rest of the email is for the PDF
 const PDF_WORDS_BYTES = 3e5;               // what a PDF needs besides its pictures
-const MAX_FOLDER_BYTES = 1024 ** 3;
 const RETRY_MIN = [1, 5, 15, 60];          // then every hour
 const GIVE_UP_MS = 24 * 3600000;
 const log = text => console.log(`[HA-Overwatch] ${text}`);
@@ -195,10 +195,15 @@ function forgetPictures() {
   const used = new Set(visits.open().flatMap(v => v.events.map(e => e.key)));
   for (const of of [state.pictures, state.notes]) for (const key of Object.keys(of)) if (!used.has(key)) delete of[key];
 }
-function deleteOldPictures() {
+let tidying = false;
+async function deleteOldPictures() {
   const keep = S.incidentSettings().keep_days * 86400000;
   S.deleteAlarmPictures(FOLDER, (name, modified) => Date.now() - modified > keep);
-  S.trimMediaFolder(FOLDER, MAX_FOLDER_BYTES, name => folderToday().endsWith(name));
+  if (tidying) return;
+  tidying = true;
+  try { await makeRoom(S.mediaPath(FOLDER), { keep: folderToday().slice(FOLDER.length + 1), log }); }
+  catch (e) { console.warn(`[HA-Overwatch] Old report pictures could not be tidied: ${e.message}`); }
+  finally { tidying = false; }
 }
 
 /* ── Email ── */

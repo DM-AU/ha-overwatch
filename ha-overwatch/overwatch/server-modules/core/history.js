@@ -162,7 +162,7 @@ function detectionsBetween(from, to, chosen) {
     const report = store.detail(e.id)?.report, events = (report?.events || []).filter(x => shared(x.alarms, chosen).length);
     if (!events.length) return [];
     const path = events.length === report.events.length && report.path ? report.path : S.eventPath(events, e.ended).path;
-    return [{ id: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, alarms: shared(x.alarms, chosen), also: x.also, note: report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) }];
+    return [{ id: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, alarms: shared(x.alarms, chosen), also: x.also, note: report.pictures?.[x.key]?.length && !report.pictures[x.key].some(p => there(p.file)) ? "Its picture is no longer kept." : report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) }];
   })) || [];
 }
 
@@ -222,8 +222,9 @@ function pdfOf(e) {
 const recipients = e => [...new Set(e.sent.filter(s => s.channel === "report").map(s => s.target))];
 const once = pictures => [...new Map(pictures.map(p => [p.file, p])).values()];   // the path's are in the timeline as well
 const without = files => p => !files.has(p.file);
-const withoutPictures = (summary, files) => ({ ...summary, triggered: summary.triggered.map(a => ({ ...a, picture: null, pictures: alarmPictures(a).filter(without(files)) })),
-  groups: summary.groups.map(g => ({ ...g, events: g.events.map(x => ({ ...x, pictures: x.pictures.filter(without(files)), note: x.pictures.every(without(files)) ? x.note : null })) })) });
+// gone: none is left, which is said once and not on every line.
+const withoutPictures = (summary, files, gone = false) => ({ ...summary, triggered: summary.triggered.map(a => ({ ...a, picture: null, pictures: alarmPictures(a).filter(without(files)) })),
+  groups: summary.groups.map(g => ({ ...g, events: g.events.map(x => ({ ...x, pictures: x.pictures.filter(without(files)), note: gone ? null : x.pictures.length && !x.pictures.some(without(files)) ? "Its picture is no longer kept." : x.note })) })) });
 const canSend = (e, d, gone) => ["alarm", "seen", "night"].includes(e.kind) && !!d && d.type !== "night" && !isGoing(e) && !gone && recipients(e).length > 0;
 
 // Everything about one entry, in words and pictures. null: there is none.
@@ -243,7 +244,7 @@ async function entry(id) {
       facts: [...r.alarms.rows.map(a => [a.name, `${a.state.word}${a.note ? `, then ${a.note}` : ""}. Detected in ${a.zones}`]), ...r.facts] };
   }
   else if (d?.type === "summary") {
-    const c = summaryContent(withoutPictures(d.summary, missing), options);
+    const c = summaryContent(withoutPictures(d.summary, missing, gone), options);
     report = { summary: `${c.when}. ${c.line}.`, open: "", facts: c.alarms.map(a => [a.name, `${a.state.word}. Triggered: ${a.triggered}. Detections: ${a.seen}`]), pictures: once(c.rows.flatMap(r => r.pictures)), rows: c.rows };
   }
   return {

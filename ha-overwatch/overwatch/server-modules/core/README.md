@@ -29,6 +29,7 @@
 | `pdf-path.js` | Draws the path on the floor plan for `incident-pdf.js` |
 | `alarm-summary.js` | The Alarm Summary (D-105): its settings, collecting what no alarm reports, sending it |
 | `summary-email.js` | What the summary says, as an email and as the content of its PDF. No I/O |
+| `picture-room.js` | Keeps the folders of report pictures within their room, for as many days as possible (D-113) |
 | `small-pictures.js` | Smaller copies of pictures for the Alarm Summary, with djpeg and cjpeg (D-108) |
 | `shared-reports.js` | Links that open one report without a sign-in, for a report that is too big to email (D-109) |
 | `report-reason.js` | "Why you got this" in every report: what sent it and where to change that (D-110) |
