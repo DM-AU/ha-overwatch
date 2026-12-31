@@ -37,6 +37,7 @@ node scripts/test-alarm-rules.js
 node scripts/test-alarm-auto.js
 node scripts/test-zone-outlook.js
 node scripts/test-alarm-timers.js
+node scripts/test-ws-frames.js
 node scripts/test-alarm-responses.js
 node scripts/test-alarm-triggers.js
 node scripts/test-alarm-arming.js
