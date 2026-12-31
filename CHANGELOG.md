@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.58] - 2026-12-31
+### Added
+- History has a new part, "To check": alarms that were triggered, what needs checking, cameras that were offline and time that Overwatch did not run, the same as under "Look at these first" in the Alarm Summary. Tick what you have reviewed, one at a time or with "Tick all shown", and use "Undo" when that was a mistake. Everyone who can open the History shares the ticks and sees who reviewed what, and when.
+- Choose what is shown by day, by zone and by kind, and also show what was reviewed or what is ordinary. Each has its pictures and the reason that it is there, and opens its report.
+- In the Alarm Summary email, each line under "Look at these first" opens that one in the History after signing in to Home Assistant, and "Review these in HA Overwatch" opens the list.
+### Changed
+- The History opens on "To check" while something is left to review. It starts with the last two days, and lists at most 30 days.
+- The History shows the time at home, the same as the emails, also on a device in another time zone.
+
 ## [0.05.37.57] - 2026-12-31
 ### Fixed
 - The Alarm Summary listed detections from before 0.05.37.50 under "Look at these first" whatever they were, also sounds while Sound is unticked under "What needs checking". They now follow the same choices as new ones.

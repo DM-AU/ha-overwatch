@@ -13,6 +13,7 @@ const { buildIncidentEmail, incidentHeadline, plain } = require("./incident-emai
 const { headline, detectionPdfReport } = require("./detection-email");
 const { allRows } = require("./report-blocks");
 const { summaryContent } = require("./summary-email");
+const { createReview } = require("./review");
 
 const store = createHistoryStore({ dir: path.join(S.DATA_DIR, "config", "history"), log: text => { console.error(text); S.noteProblem?.("save", "file", { error: text.replace("[HA-Overwatch] ", "") }); } });
 const PAGE = 60;
@@ -67,6 +68,7 @@ function noteIncident(incident, { part = false, quiet = false, targets = [], sum
     store.put(id, { ...incidentFields(incident), ongoing: part, ended: part ? null : incident.endedAt, reason: quiet ? "off" : targets.length ? "" : summary ? "summary" : "nobody", pdf: null }, { type: "incident", incident: rest });
     for (const target of targets) noteSent(id, { target, channel: "report", part, state: "waiting" });
   });
+  if (!part) noteReview(incidentId(incident, quiet));
 }
 // results: [{ target, ok, error }], of an instant alert about these alarms.
 function noteAlarmAlert(alarmIds, results) {
@@ -100,6 +102,7 @@ function noteVisits(open, over, onlySummary = () => false) {
       putReport({ ...asReport(v), ended: null, part: true }, { ongoing: true, ended: null, reason: reason(v) });
     }
   });
+  for (const v of over) noteReview(reportId(v));
 }
 // merged: [{ id, into }], visits that turned out to be one: the entry of the first goes, and what was sent moves.
 function noteJoined(merged) {
@@ -119,6 +122,7 @@ function noteDetectionReport(report, targets, held = false) {
     putReport(report, report.part ? {} : { ended: report.ended, ...(held && { reason: "ordinary" }) });
     for (const target of targets) noteSent(reportId(report), { target, channel: "report", part: report.part, state: "waiting" });
   });
+  if (!report.part) noteReview(reportId(report));
 }
 
 /* ── The daily report ── */
@@ -138,8 +142,10 @@ function noteSummary(summary, targets) {
     store.put(id, { kind: "night", at: summary.to, ended: summary.to, title: "Alarm Summary", what: summaryContent(summary).line }, { type: "summary", summary });
     for (const target of targets) noteSent(id, { target, channel: "report", state: "waiting" });
   });
+  noteReview(id);
   return id;
 }
+const EVERY = { has: () => true };   // every alarm
 const shared = (ids, chosen) => (ids || []).filter(id => chosen.has(id));
 // The main picture of an alarm's report and up to three more, not the same camera at about the same time.
 function bestPictures({ main, rows }) {
@@ -147,26 +153,40 @@ function bestPictures({ main, rows }) {
   for (const p of [main, ...rows.filter(r => !r.small).flatMap(r => r.pictures)].filter(Boolean)) if (chosen.length < 4 && there(p.file) && !chosen.some(c => c.name === p.name && Math.abs(c.at - p.at) < 10000)) chosen.push(p);
   return chosen.sort((a, b) => a.at - b.at);
 }
-// The alarms that were triggered between two times, as summary-email.js wants them. chosen: a Set of alarm ids.
+// An alarm that was triggered, as summary-email.js wants it. chosen: a Set of alarm ids. item: for "To check" (review.js).
+function alarmOf(e, chosen = EVERY) {
+  const incident = detailOf(e)?.incident, first = incident?.events.filter(x => x.kind === "detected").sort((a, b) => a.at - b.at)[0], disarmed = incident?.events.filter(x => x.kind === "disarmed").at(-1);
+  const way = incident?.walk ? incident.walk.path.tracks[0].slice(0, incident.walk.alarm).map(s => s.zone) : [], shown = incident?.pictures.length ? buildIncidentEmail(incident).report : null;
+  return {
+    item: e.id, alarms: shared(e.alarm_ids, chosen), at: e.at, ended: e.ended || null, title: /alarms?$/i.test(e.title) ? e.title : `${e.title} alarm`, what: e.what || "It is not known what triggered it", way: [...new Set(way)],
+    entity: first?.entity || "", seen: first?.at || 0, kind: first?.type || "", zone: first?.zone || "", times: incident?.events.filter(x => x.kind === "triggered").length || 1, disarmed: disarmed?.at || null, by: disarmed?.by || "", reported: e.sent.some(s => s.channel === "report" && s.state === "sent"), pictures: shown ? bestPictures(shown) : [],
+  };
+}
 function alarmsBetween(from, to, chosen) {
-  return safely(() => store.find({ after: from, before: to, limit: 100, fits: e => e.kind === "alarm" && shared(e.alarm_ids, chosen).length }).entries.reverse().map(e => {
-    const incident = detailOf(e)?.incident, first = incident?.events.filter(x => x.kind === "detected").sort((a, b) => a.at - b.at)[0], disarmed = incident?.events.filter(x => x.kind === "disarmed").at(-1);
-    const way = incident?.walk ? incident.walk.path.tracks[0].slice(0, incident.walk.alarm).map(s => s.zone) : [], shown = incident?.pictures.length ? buildIncidentEmail(incident).report : null;
-    return {
-      alarms: shared(e.alarm_ids, chosen), at: e.at, ended: e.ended || null, title: /alarms?$/i.test(e.title) ? e.title : `${e.title} alarm`, what: e.what || "It is not known what triggered it", way: [...new Set(way)],
-      entity: first?.entity || "", seen: first?.at || 0, kind: first?.type || "", zone: first?.zone || "", times: incident?.events.filter(x => x.kind === "triggered").length || 1, disarmed: disarmed?.at || null, by: disarmed?.by || "", reported: e.sent.some(s => s.channel === "report" && s.state === "sent"), pictures: shown ? bestPictures(shown) : [],
-    };
-  })) || [];
+  return safely(() => store.find({ after: from, before: to, limit: 100, fits: e => e.kind === "alarm" && shared(e.alarm_ids, chosen).length }).entries.reverse().map(e => alarmOf(e, chosen))) || [];
 }
-// The detection reports that ended between two times, sent or not: [{ id, alarms: [ids], events with their pictures, path }].
+// A detection report, or null when none of it is about the chosen alarms: { id, item, alarms: [ids], events with their pictures, path }.
+function groupOf(e, chosen = EVERY) {
+  const report = store.detail(e.id)?.report, events = (report?.events || []).filter(x => shared(x.alarms, chosen).length || chosen === EVERY);
+  if (!events.length) return null;
+  const path = events.length === report.events.length && report.path ? report.path : S.eventPath?.(events, e.ended).path;
+  return { id: e.id, item: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, ...(x.level ? { level: x.level, why: x.why } : S.severityThen?.(x)), alarms: shared(x.alarms, chosen), also: x.also, note: report.pictures?.[x.key]?.length && !report.pictures[x.key].some(p => there(p.file)) ? "Its picture is no longer kept." : report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) };
+}
+// The detection reports that ended between two times, sent or not.
 function detectionsBetween(from, to, chosen) {
-  return safely(() => store.find({ after: from - 86400000, before: to, limit: 500, fits: e => e.kind === "seen" && e.ended > from && e.ended <= to }).entries.reverse().flatMap(e => {
-    const report = store.detail(e.id)?.report, events = (report?.events || []).filter(x => shared(x.alarms, chosen).length);
-    if (!events.length) return [];
-    const path = events.length === report.events.length && report.path ? report.path : S.eventPath(events, e.ended).path;
-    return [{ id: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, ...(x.level ? { level: x.level, why: x.why } : S.severityThen?.(x)), alarms: shared(x.alarms, chosen), also: x.also, note: report.pictures?.[x.key]?.length && !report.pictures[x.key].some(p => there(p.file)) ? "Its picture is no longer kept." : report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) }];
-  })) || [];
+  return safely(() => store.find({ after: from - 86400000, before: to, limit: 500, fits: e => e.kind === "seen" && e.ended > from && e.ended <= to }).entries.reverse().map(e => groupOf(e, chosen)).filter(Boolean)) || [];
 }
+
+/* ── "To check" (review.js) ── */
+const withNames = e => {
+  const g = groupOf(e), names = new Map((S.loadAlarms?.() || []).map(a => [a.id, a.name]));
+  return g && { ...g, alarms: g.alarms.map(id => ({ id, name: names.get(id) || "an alarm that was deleted" })) };
+};
+const review = createReview({ store, detail: e => detailOf(e), alarmOf: e => alarmOf(e), groupOf: withNames, there: file => there(file), isGoing: e => isGoing(e) });
+const noteReview = id => safely(() => review.note(id));
+S.reviewList = review.list;
+S.reviewItem = async id => review.item(id, await S.mailOptions().catch(() => ({})));
+S.reviewMark = review.mark;
 
 /* ── What was sent ── */
 // "Alex's iPhone" for notify.mobile_app_alex_s_iphone, or the name of a notify entity.
@@ -305,5 +325,6 @@ function addOldReports() {
 if (!process.env.OW_NO_TIMERS) {
   safely(addOldReports);
   setTimeout(forgetOld, 90000).unref?.();
+  setTimeout(() => safely(review.catchUp), 30000).unref?.();
   setInterval(forgetOld, 12 * 3600000).unref?.();
 }

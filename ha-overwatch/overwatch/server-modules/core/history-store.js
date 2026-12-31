@@ -43,6 +43,16 @@ function createHistoryStore({ dir, log = console.error }) {
     replace(listFile(month), list);
     return list[id];
   }
+  // Several at once, so that a month is written once. changes: a Map of id to fields.
+  function change(changes) {
+    for (const month of new Set([...changes.keys()].filter(get).map(monthOf))) {
+      const list = read(month);
+      for (const [id, fields] of changes) if (monthOf(id) === month && list[id]) list[id] = { ...list[id], ...fields, id };
+      lists.clear();
+      lists.set(month, list);
+      replace(listFile(month), list);
+    }
+  }
   function remove(id) {
     if (!get(id)) return;
     const month = monthOf(id), list = read(month);
@@ -76,7 +86,7 @@ function createHistoryStore({ dir, log = console.error }) {
     }
   }
 
-  return { get, put, remove, detail, find, forgetBefore, exists: () => fs.existsSync(dir) };
+  return { get, put, change, remove, detail, find, forgetBefore, exists: () => fs.existsSync(dir) };
 }
 
 module.exports = { createHistoryStore };

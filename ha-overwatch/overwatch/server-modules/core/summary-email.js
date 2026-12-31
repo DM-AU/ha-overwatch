@@ -29,12 +29,13 @@ function joinEvents(events, { near, gapMs }) {
 }
 
 /* summary: { from, to, test,
- *   triggered: [{ at, ended: ms or null while it goes on, title, what, kind, zone, times: how often, way: [zones before it], disarmed: ms or null, by, reported, pictures }],
- *   groups: [{ alarms: [{ id, name }], path: from event-path.js, events: [{ key, type, name, zoneId, zone, armed, level, why, alarms: [ids], also, note, at, until, pictures }] }],
+ * item, of what is triggered and of groups: the id of its history entry, for "To check" (review.js)
+ *   triggered: [{ item, at, ended: ms or null while it goes on, title, what, kind, zone, times: how often, way: [zones before it], disarmed: ms or null, by, reported, pictures }],
+ *   groups: [{ item, alarms: [{ id, name }], path: from event-path.js, events: [{ key, type, name, zoneId, zone, armed, level, why, alarms: [ids], also, note, at, until, pictures }] }],
  *     what belongs together: a detection report, or detections that no alarm reported (alarms: [])
  *   changes: [{ name, on, at, by }], offline: [{ name, zones, from, to }], off: [{ from, to }]: when Overwatch itself was not running }
  * A picture is { name, at, bytes, file, media_id, content_type, small, around }.
- * Returns { title, when, short, line, more, look: what to look at first, each with the id of its block and of its row, blocks: for the email, rows: one for each visit, for the PDF
+ * Returns { title, when, short, line, more, look: what to look at first, each with the id of its block and of its row, and its item in "To check", blocks: for the email, rows: one for each visit, for the PDF
  * and the History, with `section` on the first one of each day }. */
 function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
   const format = opts => { const f = new Intl.DateTimeFormat(locale, { timeZone, ...opts }); return ms => f.format(ms).replace(/\u202f/g, " "); };
@@ -48,7 +49,7 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
   const alarms = summary.triggered.map(a => {
     const kind = KINDS[a.kind]?.word, head = kind ? `${B.seenWord(a.kind)}${a.zone ? ` in ${Z(a.zone)}` : ""} triggered the ${a.title}` : `${a.title} triggered`;
     return {
-      at: a.at, level: "alarm", mark: LEVELS.alarm, time: span(a.at, a.ended), head, pictures: (a.pictures || (a.picture ? [a.picture] : [])).map(p => ({ ...captioned(p), cid: `alarm${++n}@overwatch` })),
+      at: a.at, item: a.item, what: "alarm", types: a.kind ? [a.kind] : [], zones: a.zone ? [a.zone] : [], level: "alarm", mark: LEVELS.alarm, time: span(a.at, a.ended), head, pictures: (a.pictures || (a.picture ? [a.picture] : [])).map(p => ({ ...captioned(p), cid: `alarm${++n}@overwatch` })),
       sub: [
         kind ? `Why: the zone was on, and ${kind} is set to Trigger this alarm` : a.what, a.times > 1 && `Triggered ${a.times} times`, a.way.length && `Someone came through ${list(a.way)}`,
         `${a.ended ? `Lasted ${lasted(a.ended - a.at)}` : "Still triggered"}. ${a.disarmed ? `Disarmed at ${short(a.disarmed)}${a.by ? ` ${a.by}` : ""}` : "Not disarmed"}`, a.reported && "The full report was sent then",
@@ -68,7 +69,7 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
   });
 
   // What needs checking and belongs together is one block: "Door opened and person in Garage", "Person in Drive, then Road".
-  const together = [];
+  const together = [], own = key => (summary.test ? "" : `night-${summary.to}.${key}`);   // a test is not in the History
   for (const v of all.filter(v => v.level !== "ordinary")) {
     const same = together.find(t => t.some(x => [...x.groups].some(g => v.groups.has(g))));
     if (same) same.push(v); else together.push([v]);
@@ -77,7 +78,7 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
     const level = vs.some(v => v.level === "alarm") ? "alarm" : "check", zones = unique(vs.map(v => v.zone)).map(Z);
     const kinds = unique(vs.map(v => B.seenWord(v.type))).map((w, i) => (i ? w.toLowerCase() : w)), whys = unique(vs.map(v => v.why).filter(Boolean));
     return {
-      at: vs[0].at, level, mark: LEVELS[level], time: span(vs[0].at, Math.max(...vs.map(v => v.last))), first: vs[0], pictures: B.pick(vs.flatMap(v => v.all)),
+      at: vs[0].at, item: vs.flatMap(v => [...v.groups]).map(i => summary.groups[i].item).find(Boolean) || own(`s${vs[0].at}`), what: "seen", types: unique(vs.map(v => v.type)), zones: unique(vs.map(v => v.zone)), level, mark: LEVELS[level], time: span(vs[0].at, Math.max(...vs.map(v => v.last))), first: vs[0], pictures: B.pick(vs.flatMap(v => v.all)),
       head: `${list(kinds)} in ${zones.length > 3 ? some(zones, 3) : zones.join(", then ")}`,
       sub: [whys.length && `Why: ${whys.join("; ")}`, ...unique(vs.flatMap(v => v.sub))].filter(Boolean),
     };
@@ -89,11 +90,11 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
   const gaps = [
     ...[...offline].map(([name, times]) => {
       const total = times.reduce((ms, o) => ms + o.to - o.from, 0), whole = total >= (summary.to - summary.from) * 0.99;
-      return { at: times[0].from, head: `${name} was offline ${whole ? "all the time" : `for ${lasted(total)}${times.length > 1 ? ` in all, ${times.length} times` : ""}`}`,
+      return { at: times[0].from, zones: unique(times.flatMap(o => o.zones)), head: `${name} was offline ${whole ? "all the time" : `for ${lasted(total)}${times.length > 1 ? ` in all, ${times.length} times` : ""}`}`,
         sub: [`Anyone in ${list(unique(times.flatMap(o => o.zones)))} may not have been seen then`] };
     }),
-    ...summary.off.map(o => ({ at: o.from, head: `Overwatch was not running for ${lasted(o.to - o.from)}`, sub: ["What happened then is not in this summary"] })),
-  ].map(g => ({ ...g, level: "check", mark: LEVELS.check, time: short(g.at), pictures: [] }));
+    ...summary.off.map(o => ({ at: o.from, zones: [], head: `Overwatch was not running for ${lasted(o.to - o.from)}`, sub: ["What happened then is not in this summary"] })),
+  ].map((g, i) => ({ ...g, item: own(`g${i}`), what: "gap", types: [], level: "check", mark: LEVELS.check, time: short(g.at), pictures: [] }));
 
   const changes = [];   // alarms that changed at the same moment for the same reason are one line
   for (const c of summary.changes) {
@@ -129,7 +130,7 @@ function summaryContent(summary, { timeZone = "UTC", locale = "en" } = {}) {
     title: `${summary.test ? "Test: " : ""}Alarm Summary`, short: shortWhen(summary.from, summary.to, { timeZone, locale }), when: `${day(summary.from)}, ${short(summary.from)} to ${day(summary.to)}, ${short(summary.to)}`,
     line: `${t ? `${count(t, "alarm")} triggered` : "No alarm was triggered"}, ${k ? `${k} to check` : "nothing to check"}`, more: ordinary.length ? count(ordinary.length, "ordinary visit") : "No ordinary visits",
     reason: summaryReason({ ...summary.sent, test: summary.test, again: summary.again, at: clockText(summary.sent?.at, locale) || short(summary.to) }),
-    look: matters.map(b => ({ id: b.id, at: b.at, mark: b.mark, time: short(b.at), head: b.head, text: b.sub[0] || "" })), blocks: shown, rows,
+    look: matters.map(b => ({ id: b.id, item: b.item, what: b.what, types: b.types, zones: b.zones, level: b.level, at: b.at, mark: b.mark, time: short(b.at), head: b.head, text: b.sub[0] || "" })), blocks: shown, rows,
   };
 }
 
@@ -168,10 +169,11 @@ function choose(rows, maxBytes, max) {
 const lookLines = look => (look.length > MAX_LOOK ? [...look.slice(0, MAX_LOOK), { time: "", head: `${look.length - MAX_LOOK} more below`, text: "" }] : look);
 const NOT_SHOWN = (left, where) => `${left} more picture${left === 1 ? "" : "s"} did not fit in ${where}. ${left === 1 ? "It is" : "They are"} in the History.`;
 
-/* pdf: { pictures: how many it has } when a PDF goes with it, { link, text } for a link to it instead (shared-reports.js),
+/* review: links to "To check" in the History, { to(item): its address, "" for the page; note }, or null for none
+ * pdf: { pictures: how many it has } when a PDF goes with it, { link, text } for a link to it instead (shared-reports.js),
  * "failed" when it could not be made, null for neither
  * Returns { subject, text, html, pictures, bytes }. */
-function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, ...options } = {}) {
+function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, review = null, ...options } = {}) {
   const c = summaryContent(summary, options), lookAt = lookLines(c.look), total = new Set(c.rows.flatMap(r => r.pictures.map(p => p.media_id))).size;
   // Too many: what matters stays, then the oldest others.
   const blocks = c.blocks.length > MAX_BLOCKS ? [...c.blocks].sort((a, b) => (a.level === "ordinary") - (b.level === "ordinary") || a.at - b.at).slice(0, MAX_BLOCKS).sort((a, b) => a.at - b.at) : c.blocks;
@@ -182,18 +184,20 @@ function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, ...option
     blocks.length < c.blocks.length && `${c.blocks.length - blocks.length} more parts of the day are not in this email.`,
     pdf?.link && `The full report is too big to email. ${pdf.text}`,
     c.rows.length > 0 && pdf?.pictures >= 0 && `Every visit has its own line in the attached PDF${total ? `, with ${pdf.pictures >= total ? "all its pictures" : `${pdf.pictures} of ${total} pictures`}` : ""}. The History has them too.`,
+    review && lookAt.length > 0 && `A line under "Look at these first" opens in the History of HA Overwatch, after signing in to Home Assistant.${review.note ? ` ${review.note}` : ""}`,
     pdf === "failed" && "The PDF copy of this summary could not be attached. The reason is in the add-on's log.",
   ].filter(Boolean).join(" ");
-  const cell = (inner, more = "") => `<td valign="top" style="${FONT}border-top:1px solid #dfe3e7;padding:7px 10px 7px 0;font-size:15px;line-height:21px;color:${INK};${more}">${inner}</td>`, to = l => (blocks.some(b => l.id && b.id === l.id) ? `<a href="#${l.id}" style="color:${BLUE};text-decoration:underline">${rich(l.head)}</a>` : rich(l.head));
+  const cell = (inner, more = "") => `<td valign="top" style="${FONT}border-top:1px solid #dfe3e7;padding:7px 10px 7px 0;font-size:15px;line-height:21px;color:${INK};${more}">${inner}</td>`, hrefOf = l => (review && l.item ? review.to(l.item) : blocks.some(b => l.id && b.id === l.id) ? `#${l.id}` : "");
+  const to = l => (hrefOf(l) ? `<a href="${esc(hrefOf(l))}" style="color:${BLUE};text-decoration:underline">${rich(l.head)}</a>` : rich(l.head));
   const section = (title, inner) => `<tr><td style="padding:22px 24px 4px">${B.heading(title)}${inner}</td></tr>`;
   const html = B.page(c.title, [
     B.headerHtml({ title: c.title, lines: [`${c.line}.`, `${c.when}. ${c.more}.`], colour: BLUE }),
-    lookAt.length && section("Look at these first", B.table(lookAt.map(l => `<tr>${cell(l.mark ? labelHtml(l.mark) : "", "width:62px;")}${cell(esc(l.time), `width:72px;color:${DARK};white-space:nowrap;`)}${cell(to(l))}</tr>`).join(""))),
+    lookAt.length && section("Look at these first", B.table(lookAt.map(l => `<tr>${cell(l.mark ? labelHtml(l.mark) : "", "width:62px;")}${cell(esc(l.time), `width:72px;color:${DARK};white-space:nowrap;`)}${cell(to(l))}</tr>`).join("")) + (review ? `<div style="${FONT}padding:14px 0 0">${linkButton(review.to(""), BLUE, "Review these in HA Overwatch")}</div>` : "")),
     shown.length && B.blocksHtml(shown, "The whole day, old to new"),
     B.footHtml([notes, reasonText(c.reason)], pdf?.link ? linkButton(pdf.link, BLUE) : ""),
   ]);
   const text = [c.title, `${c.line}.`, `${c.when}. ${c.more}.`,
-    ...(lookAt.length ? ["", "Look at these first", ...lookAt.map(l => `${[l.mark?.word, l.time].filter(Boolean).join(" ")}${l.time ? ": " : ""}${plain(l.head)}`)] : []),
+    ...(lookAt.length ? ["", "Look at these first", ...lookAt.map(l => `${[l.mark?.word, l.time].filter(Boolean).join(" ")}${l.time ? ": " : ""}${plain(l.head)}`), ...(review ? [`Review these in HA Overwatch: ${review.to("")}`] : [])] : []),
     ...(shown.length ? ["", "The whole day, old to new"] : []), ...shown.flatMap(b => [...(b.section ? ["", b.section] : []), B.blockText(b)]), "", notes, pdf?.link || "", "", reasonText(c.reason)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return { subject: `${c.title}: ${c.line}, ${c.short}`, text, html, pictures: [...files.values()], bytes };
 }

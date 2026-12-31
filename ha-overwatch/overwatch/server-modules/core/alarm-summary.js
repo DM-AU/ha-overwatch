@@ -99,7 +99,7 @@ function summaryOf(from, to, { test = false, last = null } = {}) {
   // What the reports have is not told twice.
   const told = [...seen.flatMap(r => r.events), ...triggered.map(a => ({ entity: a.entity, at: a.seen }))];
   const rest = state.events.filter(e => e.at >= from && e.at < to && !told.some(x => x.entity === e.entity && Math.abs(x.at - e.at) < 5000)).map(({ used, ...e }) => ({ ...e, until: e.until || Math.min(to, e.at + MIN) }));
-  const groups = [...seen.map(r => ({ events: r.events, path: r.path, alarms: r.alarms.map(id => ({ id, name: names.get(id) })) })), ...joinEvents(rest, S.eventJoin()).map(events => ({ events, path: S.eventPath(events, to).path, alarms: [] }))];
+  const groups = [...seen.map(r => ({ item: r.item, events: r.events, path: r.path, alarms: r.alarms.map(id => ({ id, name: names.get(id) })) })), ...joinEvents(rest, S.eventJoin()).map(events => ({ events, path: S.eventPath(events, to).path, alarms: [] }))];
   const times = (list, least) => list.map(o => ({ ...o, from: Math.max(o.from, from), to: Math.min(o.to || to, to) })).filter(o => o.to - o.from >= least), byName = new Map();
   for (const o of times(state.offline, CAMERA_OFF_MS)) {   // two streams of one camera are one
     const key = `${o.name} ${o.zones} ${Math.round(o.from / 120000)}`;
@@ -139,10 +139,19 @@ function withPictures(summary, made) {
   const change = list => (made ? list.map(p => made.get(p.file) || p) : []);
   return { ...summary, triggered: summary.triggered.map(a => ({ ...a, picture: null, pictures: change(a.pictures || (a.picture ? [a.picture] : [])) })), groups: summary.groups.map(g => ({ ...g, events: g.events.map(e => ({ ...e, pictures: change(e.pictures), ...(!made && { note: null }) })) })) };
 }
+/* Links to "To check" in the History (review.js), through the page of the add-on in Home Assistant, which asks for a sign-in and keeps
+ * the rest of the address. features/history/ow-review.js reads it there. null: there is no address. */
+async function reviewLinks() {
+  try {
+    const { base, outside } = await S.haWebAddress(), page = await S.overwatchPage();
+    if (!base || !page) return null;
+    return { to: item => `${base}${page}?overwatch=${encodeURIComponent(item || "review")}`, note: outside ? "" : "That only works at home, because Home Assistant has no address for use away from home." };
+  } catch (e) { log(`No links to the History in the Alarm Summary: ${e.message}`); return null; }
+}
 // The email and what to send instead when it is refused, best first. One can be a function that makes it.
 async function compose(full, id) {
   const options = await S.mailOptions(), summary = withPictures(full, await smallerPictures(summaryContent(full, options).rows.flatMap(r => r.pictures))), room = S.incidentSettings().max_email_mb * 1e6 / 1.37 - 1e5, maxBytes = Math.min(MAX_BODY_BYTES, room / 3);
-  const build = (pdf, of = summary) => buildSummaryEmail(of, { ...options, maxBytes, pdf }), bare = withPictures(summary, null), left = room - build(null).bytes;
+  const review = await reviewLinks(), build = (pdf, of = summary) => buildSummaryEmail(of, { ...options, maxBytes, pdf, review }), bare = withPictures(summary, null), left = room - build(null).bytes;
   const { file, media_id } = await S.mediaFile(`detections/${new Date().toISOString().slice(0, 10)}/summary-${summary.to}.pdf`), paper = paperFor(options.locale);
   // With everything and a link to it, or null when there are no links.
   const linked = async () => {

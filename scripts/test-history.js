@@ -114,10 +114,38 @@ process.on("exit", () => fs.rmSync(root, { recursive: true, force: true }));
   e = await S.historyEntry(`seen-${visit.id}`);
   assert.deepStrictEqual([e.pictures.length, e.ongoing, e.ended, e.sent.length], [1, false, visit.lastSeen, 1], "the pictures are not lost to a visit without");
 
+  // "To check": the alarm, a visit that needs checking, and of a summary only what has no entry of its own.
+  const alarmsLeft = S.reviewList().items.map(i => i.id);
+  assert.deepStrictEqual(alarmsLeft, [id, `alarm-${t + 1}-q`], "an animal is ordinary, and nothing that goes on is in it");
+  const person = { ...visit, id: `${t + 7000}-3`, started: t + 7000, lastSeen: t + 8000, events: [{ ...visit.events[0], key: "p", type: "person", name: "Yard person", at: t + 7000, until: t + 8000, level: "check", why: "it was night", alarms: ["n"] }] }, seen = `seen-${person.id}`;
+  const reported = { ...person, ended: person.lastSeen, part: false, pictures: { p: [{ name: "Yard", at: t + 7100, bytes: 1, media_id: "m", file: seenPicture }] }, notes: null };
+  liveVisit = person; S.historyVisits([person], []); liveVisit = null;
+  S.historyVisits([], [person]); S.historyDetectionReport(reported, []);
+  const offline = { name: "Gate camera", zones: ["Gate"], from: t + 500, to: t + 600500 }, other = { ...person.events[0], key: "q", zoneId: "s", zone: "Shed", at: t + 9000, until: t + 9500, alarms: [], pictures: [] };
+  const night = S.historySummary({ from: t - 9000000, to: t + 700000, triggered: [], changes: [], offline: [offline], off: [], groups: [{ item: seen, alarms: [{ id: "n", name: "Night" }], events: person.events.map(x => ({ ...x, pictures: [] })) }, { alarms: [], events: [other] }] }, []);
+  let todo = S.reviewList();
+  assert.deepStrictEqual([todo.left, todo.items.map(i => [i.id, i.what, i.level, i.title])], [5, [
+    [id, "alarm", "alarm", "Person in Back Yard triggered the Night alarm"], [`alarm-${t + 1}-q`, "alarm", "alarm", "Person in Back Yard triggered the Night alarm"], [`${night}.g0`, "gap", "check", "Gate camera was offline for 10 min"],
+    [seen, "seen", "check", "Person in Back Yard"], [`${night}.s${t + 9000}`, "seen", "check", "Person in Shed"]]]);
+  assert.deepStrictEqual(S.reviewList({ ordinary: true }).items.filter(i => i.level === "ordinary").map(i => i.title), ["Animal in Back Yard", "Animal in Back Yard"]);
+  const one = await S.reviewItem(seen);
+  assert.deepStrictEqual([one.lines[0], one.pictures.map(p => p.file), one.entry], ["Why: it was night", ["a.jpg"], seen]);
+  assert.ok((await S.reviewItem(`${night}.g0`)).lines[0].includes("Gate") && (await S.reviewItem(id)).lines[0].startsWith("Why: the zone was on"));
+  assert.strictEqual(await S.reviewItem("seen-1766656800000-9"), null);
+
+  // Ticks: with who did it, kept by whoever was first, also when the report is made again, and taken away again.
+  S.reviewMark([seen, `${night}.g0`], true, "Alex"); S.reviewMark([seen], true, "Sam"); S.reviewMark([`seen-${visit.id}`, "nothing", "../x"], true, "Sam");
+  S.historyDetectionReport(reported, []);
+  todo = S.reviewList();
+  assert.deepStrictEqual([todo.left, todo.items.filter(i => i.reviewed).map(i => [i.id, i.reviewed.by])], [3, [[`${night}.g0`, "Alex"], [seen, "Alex"]]], "what is ordinary has no tick");
+  S.reviewMark(todo.items.map(i => i.id), false);
+  assert.strictEqual(S.reviewList().left, 5);
+
   // The daily report: one entry a day, also when it only goes out at a later try.
+  const days = () => only("daily").filter(e => e.kind === "daily");
   S.historyDaily({ day: "2026-12-25", target: "notify.sam", what: "x", text: "Hello", error: "refused" });
   S.historyDaily({ day: "2026-12-25", target: "notify.sam", what: "x", text: "Hello" });
-  assert.deepStrictEqual([only("daily").length, only("daily")[0].sent[0].state, (await S.historyEntry(only("daily")[0].id)).text], [1, "sent", "Hello"]);
+  assert.deepStrictEqual([days().length, days()[0].sent[0].state, (await S.historyEntry(days()[0].id)).text], [1, "sent", "Hello"]);
   assert.strictEqual(await S.historyEntry("alarm-1766656800000"), null);
   console.log("History tests passed");
 })().catch(e => { console.error(e); process.exit(1); });

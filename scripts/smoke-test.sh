@@ -149,6 +149,7 @@ check /ow/device-changes/settings
 check /ow/device-inbox
 check /ow/camera-merges
 check /ow/history
+check /ow/history/review
 check /ow/zone-links
 
 echo "== Idle connections outlive the integration's 5 s poll"
@@ -230,6 +231,8 @@ expect 403 POST /ow/alarm-summary/test -b "$JAR"
 expect 403 POST /ow/zone-links -b "$JAR" -H 'Content-Type: application/json' -d '{"gap_s":30}'
 expect 403 GET '/ow/history/entry?id=x' -b "$JAR"
 expect 403 GET '/ow/history/file?id=x' -b "$JAR"
+expect 403 GET /ow/history/review -b "$JAR"
+expect 403 POST /ow/history/review -b "$JAR"
 expect 403 POST /ow/history/send -b "$JAR"
 expect 403 POST /ow/history/settings -b "$JAR"
 expect 403 POST /ow/camera-merges -b "$JAR"
