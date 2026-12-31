@@ -328,7 +328,7 @@ function _zdevPlace(zone, part) {
   if (part?.pin) _placingExistingPinId = part.pin.id;   // move this one, do not make another
   activePinId = null; activePinType = null;
   document.querySelectorAll('#zonesSvg, .fp-svg').forEach(s => { s.style.cursor = 'crosshair'; });
-  showToast(`Click the map to place ${part?.name || 'the door or window'}`, 'info');
+  showToast(`${_zedTouchScreen() ? 'Tap' : 'Click'} the map to place ${part?.name || 'the door or window'}`, 'info');
 }
 
 /* ── Wiring ── */

@@ -289,6 +289,7 @@ function bindPanelInteraction(idx) {
     };
 
     panelSvg.addEventListener('pointerdown', e => {
+      if (zedTouchDown(e, panelSvg, panelPoint, getPanelFloor(idx)?.id || activeFloorId)) return;
       const target = e.target;
       const sx = e.clientX, sy = e.clientY;
       const fp = panelPoint(e);
@@ -312,6 +313,7 @@ function bindPanelInteraction(idx) {
       }
 
       if (target.classList?.contains('zone-handle')) {
+        if (e.button === 2) { e.stopPropagation(); return; }   // "contextmenu" below removes the point
         draggingHandle = { zoneId: target.dataset.zoneId, idx: Number(target.dataset.index) };
         panelSvg.setPointerCapture(e.pointerId);
         e.stopPropagation();
@@ -416,19 +418,14 @@ function bindPanelInteraction(idx) {
 
     panelSvg.addEventListener('dblclick', e => {
       if (!editorMode || !isCreatingZone || !currentNewZone) return;
-      if (currentNewZone.points.length < 3) { alert('A zone needs at least 3 points.'); return; }
-      const finishedZone = currentNewZone;
-      isCreatingZone = false;
-      currentNewZone = null;
-      saveZoneGeometry(finishedZone); // only this zone's shape changed (issue #9)
-      renderZonesEditor();
-      scheduleHAReload();
+      zedFinishShape();
       e.stopPropagation();
     });
 
     panelSvg.addEventListener('contextmenu', e => {
       if (!editorMode) return;
       e.preventDefault();
+      if (zedWasTouch()) return;
       const target = e.target;
       if (target.classList?.contains('zone-handle') && isEditingPoints) {
         const zone = zones.find(z => z.id === target.dataset.zoneId);
@@ -451,13 +448,15 @@ function bindPanelInteraction(idx) {
     // A drag that starts on a zone pans; a tap opens or selects it (#65). While editing points,
     // a drag on a zone moves the zone instead.
     if (editorMode && isEditingPoints && e.target.closest('.zone-polygon')) return;
-    if (editorMode && isCreatingZone) return; // every click adds a point
+    if (mapPinching()) { panning = false; return; }
+    if (editorMode && isCreatingZone && e.pointerType !== 'touch') return; // every click adds a point
     if (mapLocked && !editorMode) return; // locked
     panning  = true;
     panStart = { x: e.clientX - PANEL_ZOOMS[idx].x, y: e.clientY - PANEL_ZOOMS[idx].y };
   });
 
   panelEl.addEventListener('pointermove', e => {
+    if (mapPinching()) panning = false;
     if (!panning) return;
     if (e.pointerType === 'mouse' && e.buttons !== 1) { panning = false; return; }
     PANEL_ZOOMS[idx].x = e.clientX - panStart.x;
@@ -492,27 +491,7 @@ function bindPanelInteraction(idx) {
     applyPanelTransform(idx);
   }, { passive: false });
 
-  // Touch pinch-zoom
-  let touches = null, pinchDist0 = null, pinchZoom0 = null;
-  panelEl.addEventListener('touchstart', e => {
-    if (e.touches.length === 2) {
-      touches    = e.touches;
-      pinchDist0 = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
-                               e.touches[0].clientY - e.touches[1].clientY);
-      pinchZoom0 = PANEL_ZOOMS[idx].scale;
-      panning    = false;
-    }
-  }, { passive: true });
-  panelEl.addEventListener('touchmove', e => {
-    if (e.touches.length === 2 && pinchDist0) {
-      e.preventDefault();
-      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
-                            e.touches[0].clientY - e.touches[1].clientY);
-      PANEL_ZOOMS[idx].scale = Math.min(10, Math.max(0.1, pinchZoom0 * d / pinchDist0));
-      applyPanelTransform(idx);
-    }
-  }, { passive: false });
-  panelEl.addEventListener('touchend', () => { pinchDist0 = null; }, { passive: true });
+  bindMapPinch(panelEl, () => PANEL_ZOOMS[idx], () => applyPanelTransform(idx));
 }
 
 // Build/rebuild the multi-panel DOM inside #main

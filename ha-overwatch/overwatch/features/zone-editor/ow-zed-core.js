@@ -106,7 +106,7 @@ function renderZonesEditor(force = false) {
   const selectedGroup = selectedGroupId ? groups.find(g => g.id === selectedGroupId) : null;
 
   const needsPoints   = selectedZone && (selectedZone.points || []).length < 3;
-  const editPtsLabel  = isCreatingZone ? "✏️ Adding Points" : isEditingPoints ? "✔ Done Editing" : needsPoints ? "Add Points" : "Edit Zone";
+  const editPtsLabel  = isCreatingZone ? "✔ Finish shape" : isEditingPoints ? "✔ Done Editing" : needsPoints ? "Add Points" : "Edit Zone";
   const hasSelection = !!(selectedZone || selectedGroup || activePinId);
   // Use saved size if user has customised it, otherwise default narrow when nothing selected
   // When something is selected, guarantee both panels fit
@@ -296,6 +296,7 @@ function zedBindCommon(container, selectedZone, selectedGroup) {
   // Edit Zone points
   document.getElementById("editPointsBtn")?.addEventListener("click", () => {
     const zone = zones.find(z => z.id === selectedZoneId);
+    if (isCreatingZone && currentNewZone && currentNewZone === zone) { zedFinishShape(); return; }
     if (zone && (zone.points || []).length < 3) {
       // Zone not complete yet — resume creation mode so more points can be added
       isCreatingZone  = true;

@@ -342,9 +342,9 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
   if (selectedZone) {
     // Zone config panel
     const modeHint = isCreatingZone
-      ? `<div class="zone-mode-hint">✏️ Click map to add points · Double-click to finish</div>`
+      ? `<div class="zone-mode-hint">${_zedTouchScreen() ? '✏️ Tap the map to add points, and the first point again to finish. Drag a point to move it, hold it to remove it.' : '✏️ Click map to add points · Double-click to finish'}</div>`
       : isEditingPoints
-      ? `<div class="zone-mode-hint">🔧 Click edge to insert · Right-click handle to remove</div>`
+      ? `<div class="zone-mode-hint">${_zedTouchScreen() ? '🔧 Drag a point to move it, hold it to remove it. Tap outside the zone to add a point. Drag inside the zone to move all of it.' : '🔧 Click edge to insert · Right-click handle to remove'}</div>`
       : "";
     return `
         <div class="zed-right-content">
