@@ -104,7 +104,7 @@ const _CHECK_KINDS = { person: 'Person', vehicle: 'Vehicle', door: 'Door', windo
 function _reportsCheckHtml() {
   const c = _reports.check, tick = (key, text) => _reportsTick(`data-reports-check="${key}"`, c[key], text), time = (key, text) => `<label class="links-field">${text}<input type="time" data-reports-check="${key}" value="${c[key]}"></label>`;
   return `<section><h3>What needs checking</h3>
-    <p>Reports mark these detections "Check" and say why. An alarm emails only these, unless you choose "Everything" in it, under "Reports when not triggered".</p>
+    <p>Reports mark these detections "Check" and say why. An alarm emails only these, unless you choose "Everything" in it, under "Who gets reports".</p>
     <h4>These kinds</h4><div class="links-zones">${Object.entries(_CHECK_KINDS).map(([id, name]) => _reportsTick(`data-reports-kind="${id}"`, c.kinds.includes(id), name)).join('')}</div>
     <h4>When one of these is true</h4>${tick('out', 'Everyone is out')}${tick('on', 'The zone is on')}${tick('night', 'It is night')}
     ${c.night ? `<div class="links-times">${time('from', 'From')}${time('to', 'To')}</div>` : ''}

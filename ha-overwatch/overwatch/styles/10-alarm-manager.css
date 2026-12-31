@@ -73,3 +73,25 @@
 .owa-auto-lines label > span { flex: 1 1 240px; }
 .owa-auto-lines small { display: block; color: #a9adb2; font-size: var(--text-small); }
 .owa-auto-lines select { flex: 0 1 220px; min-height: 44px; }
+
+/* The editor grouped by what happens (#196): headings, the three tabs of "When something is detected", the whole-home box */
+.owa-group { margin: 22px 0 0; font-size: var(--text-small); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #a9adb2; }
+.owa-subgroup { margin: 16px 0 0; font-size: var(--text-small); font-weight: 700; color: #c4c8cc; }
+.owa-tabs { display: flex; gap: 3px; margin-top: 8px; padding: 3px; border: 1px solid #2a2c2f; border-radius: 10px; background: #0c0d0e; }
+.owa-tabs button { flex: 1 1 0; min-height: 44px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: #b8bcc1; font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer; }
+.owa-tabs button[aria-selected="true"] { color: #fff; background: #45494e; }
+.owa-tabbed[data-tab="armed"] [data-tabs]:not([data-tabs~="armed"]),
+.owa-tabbed[data-tab="disarmed"] [data-tabs]:not([data-tabs~="disarmed"]),
+.owa-tabbed[data-tab="off"] [data-tabs]:not([data-tabs~="off"]),
+.owa-tabbed[data-tab="armed"] [data-when]:not([data-when="armed"]),
+.owa-tabbed[data-tab="disarmed"] [data-when]:not([data-when="disarmed"]),
+.owa-tabbed[data-tab="off"] [data-when]:not([data-when="off"]) { display: none; }
+.owa-tabbed .owr-row { grid-template-columns: 120px auto; }
+.owa-tabbed .owr-when { display: none; }
+@media (max-width: 780px) {
+  .owa-tabbed .owr-row { display: flex; }
+  .owa-tabbed .owr-row > b { flex: 1 0 100%; }
+}
+.owa-whole { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 22px; padding: 12px 14px; border: 1px dashed #3a3d41; border-radius: 12px; }
+.owa-whole .owa-btn { text-align: left; white-space: normal; }
+.owa-tabbed .owr-row.owr-head { display: none; }
