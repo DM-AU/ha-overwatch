@@ -256,8 +256,10 @@ function bindZoomControls() {
 function bindPan() {
   const outer = document.querySelector(".main") || document.body;
   let dragging = false, startX = 0, startY = 0;
+  if (!outer._owPinch) { outer._owPinch = true; bindMapPinch(outer, () => zoom, applyTransform, saveZoom); }
 
   outer.addEventListener("pointerdown", e => {
+    if (mapPinching()) { dragging = false; return; }
     // In multi-panel mode, floor panels handle their own pan
     if (getNumPanels() > 1 && e.target.closest('.floor-panel')) return;
     // Don't pan when interacting with map pins
@@ -270,7 +272,7 @@ function bindPan() {
       // Otherwise a drag that starts on a zone pans the map; a tap selects the zone (#65).
       if (t.classList.contains("zone-handle")) return;
       if (t.classList.contains("zone-polygon") && isEditingPoints) return;
-      if (isCreatingZone) return;
+      if (isCreatingZone && e.pointerType !== 'touch') return;
       if (e.target.closest(".zones-editor")) return;
     }
     if (e.target.closest(".search-panel, .settings-panel, .log-panel, .sidebar, .zoom-controls, .status-bar, .expand-btn, .cam-main, .cam-modal")) return;
@@ -281,6 +283,7 @@ function bindPan() {
   });
 
   outer.addEventListener("pointermove", e => {
+    if (mapPinching()) dragging = false;
     if (!dragging) return;
     if (getNumPanels() > 1) { dragging = false; return; }
     zoom.x = e.clientX - startX;

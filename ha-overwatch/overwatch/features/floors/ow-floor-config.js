@@ -22,13 +22,14 @@ function openFloorConfigPanel(floorId) {
   let dragging = false, ox = 0, oy = 0;
   const titlebar = document.createElement('div');
   titlebar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;cursor:grab;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;user-select:none;';
-  titlebar.onmousedown = e => {
+  titlebar.style.touchAction = 'none';
+  titlebar.onpointerdown = e => {
     if (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     dragging = true; ox = e.clientX - panel.offsetLeft; oy = e.clientY - panel.offsetTop;
-    titlebar.style.cursor = 'grabbing';
+    titlebar.style.cursor = 'grabbing'; titlebar.setPointerCapture(e.pointerId);
   };
-  document.addEventListener('mousemove', e => { if (!dragging) return; panel.style.left = (e.clientX - ox) + 'px'; panel.style.top = (e.clientY - oy) + 'px'; panel.style.transform = 'none'; });
-  document.addEventListener('mouseup', () => { dragging = false; titlebar.style.cursor = 'grab'; });
+  titlebar.onpointermove = e => { if (!dragging) return; panel.style.left = (e.clientX - ox) + 'px'; panel.style.top = Math.max(0, e.clientY - oy) + 'px'; panel.style.transform = 'none'; };
+  titlebar.onpointerup = titlebar.onpointercancel = () => { dragging = false; titlebar.style.cursor = 'grab'; };
 
   const body = document.createElement('div');
   body.style.cssText = 'padding:14px 16px;overflow-y:auto;flex:1;';
