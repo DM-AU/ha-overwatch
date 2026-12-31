@@ -151,6 +151,7 @@ function renderPins(panelIdx) {
   });
 
   merged.forEach(m => svg.appendChild(makeMergedPin(m, scale)));
+  if (editorMode && typeof owDrawIconSpots === 'function') owDrawIconSpots(svg, scale, pinOnFloor);
 }
 
 function renderAllPins() {
