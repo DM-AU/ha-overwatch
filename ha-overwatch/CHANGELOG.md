@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.05.37.57
+*2026-12-31*
+
+### Fixed
+- The Alarm Summary listed detections from before 0.05.37.50 under "Look at these first" whatever they were, also sounds while Sound is unticked under "What needs checking". They now follow the same choices as new ones.
+### Changed
+- Everything under "Look at these first" has its own line with its own time, instead of "again at 1:11 pm, 1:20 pm and 1 more". A tap on a line goes to its place further down, in the PDF too. Some mail programs do not follow such links inside an email.
+### Removed
+- The table with how each alarm was when the Alarm Summary was sent, which said nothing about the day. When alarms were armed and disarmed is still in the day itself.
+
 ## 0.05.37.56
 *2026-12-31*
 
@@ -171,17 +181,6 @@ Computers and tablets keep the window as it was.
 - Pictures in the Alarm Summary are smaller copies, so that a busy day fits in one email. The full-size ones stay in the History.
 ### Fixed
 - The Daily Report's last line says where its settings are now.
-
-## 0.05.37.37
-*2026-12-26*
-
-### Added
-- A colour chart in `docs/DEFINITIONS.md`: which colour every alarm status, zone state and detection has. A test keeps it the same as the app (D-107).
-### Changed
-- Reports and the Alarm Summary show an alarm's status in the app's colours: Armed is red, Disarmed green, and Partial, Arming and Pending orange. They were blue, grey and brown.
-- Lines about an alarm that was armed or disarmed start with that word in its colour.
-### Fixed
-- In the zone list, the dot of a zone that is on turned from blue to red after a moment, also when nothing was detected. It stays blue now.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

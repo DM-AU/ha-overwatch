@@ -105,12 +105,10 @@ function summaryOf(from, to, { test = false, last = null } = {}) {
     const key = `${o.name} ${o.zones} ${Math.round(o.from / 120000)}`;
     if (!byName.has(key)) byName.set(key, { name: o.name, zones: o.zones, from: o.from, to: o.to });
   }
-  const states = new Map(S.buildAlarmEffectiveState().alarms.map(a => [a.raw_id, a.state]));
   return {
     ids: seen.map(r => r.id),
     summary: {
       from, to, test, sent: { at: settings.at, night: settings.span === "night", on: on() }, triggered: triggered.map(({ entity, seen, alarms, ...a }) => a), groups, offline: [...byName.values()], off: times(state.off, MIN),
-      alarms: alarms.map(a => ({ name: names.get(a.id), state: states.get(a.id) || "", triggered: triggered.filter(x => x.alarms.includes(a.id)).length, seen: seen.flatMap(r => r.events).filter(e => (e.alarms || []).includes(a.id)).length })),
       changes: S.alarmChanges(from, to, id => names.has(id)).map(({ name, on, at, by }) => ({ name, on, at, by })),
     },
   };

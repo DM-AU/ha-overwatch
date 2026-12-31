@@ -120,7 +120,8 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
       doc.rect(MARGIN, y, 3, h).fill(TONES.look.bar);
       const top = y;
       doc.font("text").fontSize(9.5).fillColor(DARK).text(l.time, MARGIN + 9, top + 5, { width: TIME_WIDTH - 10, lineBreak: false });
-      y = top + 5; write(head, "bold", 10.5, INK, MARGIN + TIME_WIDTH, w);
+      y = top + 5; write(head, "bold", 10.5, l.id ? "#0b3d78" : INK, MARGIN + TIME_WIDTH, w);
+      if (l.id) doc.goTo(MARGIN, top, width, h, l.id);
       if (l.text) { y += 2; write(l.text, "text", 9, DARK, MARGIN + TIME_WIDTH, w); }
       y = top + h + 1;
     }
@@ -132,7 +133,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     room(60);
     write("Alarms", "bold", 14, INK, MARGIN, width);
     y += 6;
-    (report.alarms.heads || ["Alarm", "Status", "Detected in"]).forEach((t, i) => doc.font("text").fontSize(8.5).fillColor(SOFT).text(t, MARGIN + cols[i][0], y, { width: cols[i][1], lineBreak: false }));
+    ["Alarm", "Status", "Detected in"].forEach((t, i) => doc.font("text").fontSize(8.5).fillColor(SOFT).text(t, MARGIN + cols[i][0], y, { width: cols[i][1], lineBreak: false }));
     y += 14;
     for (const a of report.alarms.rows) {
       const h = Math.max(height(a.name, "bold", 10.5, cols[0][1]), 15 + (a.note ? height(`Then ${a.note}`, "text", 8.5, cols[1][1]) + 2 : 0), height(a.zones || " ", "text", 10, cols[2][1])) + 10, top = y;
@@ -212,6 +213,7 @@ async function incidentPdf(report, { paper = "A4", file = null } = {}) {
     const words = richHeight(text, 10.5, w - beside) + (row.devices ? height(row.devices, "text", 9, w) + 2 : 0) + 14;
     const first = lines.length ? tallest(0) : 0;
     room(words + (first ? 6 + first * shrink(first, words + 6) + captions - 1 : 0));   // keep words and first picture together
+    if (row.id) doc.addNamedDestination(row.id, "XYZ", 0, y - 8, null);
     if (tone.back) doc.rect(MARGIN, y, width, words).fill(tone.back);
     if (tone.bar) doc.rect(MARGIN, y, 4, words).fill(tone.bar);
     doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.7).strokeColor(LINE).stroke();
