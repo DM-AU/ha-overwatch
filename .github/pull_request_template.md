@@ -12,5 +12,5 @@
 ## Housekeeping
 
 - [ ] Version bumped in ha-overwatch/config.yaml (only if add-on files changed)
-- [ ] CHANGELOG.md updated
+- [ ] CHANGELOG.md updated, then `node scripts/update-page-notes.js` run
 - [ ] Feature docs / ARCHITECTURE.md / DECISIONS.md updated if behaviour or rules changed

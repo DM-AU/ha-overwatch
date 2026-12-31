@@ -19,6 +19,9 @@ while IFS= read -r f; do
 done < <(find "$APP_DIR" -name '*.js' -not -path '*/node_modules/*')
 [ "$fail" -eq 0 ] || exit 1
 
+echo "== Update page notes"
+node scripts/update-page-notes.js --check
+
 echo "== HA integration checks"
 bash scripts/check-integration.sh
 PICTURE_PYTHON=python3
