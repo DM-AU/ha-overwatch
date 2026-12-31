@@ -22,7 +22,7 @@ const targets = x => [...new Set(strings(x).filter(t => /^notify\.[a-z0-9_]+$/.t
 /* An alarm's `detection_reports` setting made safe to use:
  * { armed: [types reported while the alarm is Armed and the zone on], disarmed: [types while the alarm is Disarmed and the zone on],
  *   off: [types in a zone that is off], triggers: [types that trigger the alarm], phones, emails: [notify targets],
- *   gap_min, night: only at night, entity and entity_state: only while it is on or off,
+ *   email_all: email everything, not only what needs checking (severity.js), gap_min, night: only at night, entity and entity_state: only while it is on or off,
  *   people: [person entities], people_state: "home" or "away", people_match: "any" or "all" }
  * A type that triggers the alarm is not reported then as well (D-099). */
 function cleanDetectionReports(alarm) {
@@ -31,7 +31,7 @@ function cleanDetectionReports(alarm) {
   return {
     armed: chosen("armed").filter(t => !triggers(alarm, t)), disarmed: chosen("disarmed"), off: chosen("off"),
     triggers: TYPES.filter(t => triggers(alarm, t)),
-    phones: targets(r.phones), emails: targets(r.emails),
+    phones: targets(r.phones), emails: targets(r.emails), email_all: r.email_all === true,
     gap_min: gap >= 1 && gap <= 60 ? gap : 5,
     night: r.night === true,
     entity: String(r.entity || ""), entity_state: r.entity_state === "off" ? "off" : "on",
@@ -72,7 +72,8 @@ function limitsHold(settings, states) {
 
 const JOIN_FOR_MS = 30 * 60000;   // a visit takes in other alarms for this long, so that a busy one cannot hold back everyone's report
 
-/* deps: load() -> saved, save(data), now(), isDetecting(entity id) -> true | false | null (not known), changedAt(entity id) -> ms or null
+/* deps: load() -> saved, save(data), now(), isDetecting(entity id) -> true | false | null (not known), changedAt(entity id) -> ms or null,
+ *   severity(event) -> { level, why }, kept with it (severity.js)
  * update(alarms, join): alarms: [{ id, name, phones, emails, gapMs, allowed: its limits hold,
  *     active: [{ entity, type, name, zoneId, zone, armed, at: when it last changed, report: this is to be reported }] }]
  *   join: { near(zone id, zone id): someone can go from one to the other, gapMs: within this time }
@@ -162,6 +163,7 @@ function createDetectionVisits(deps) {
       v.name = namesOf(v);
       if (v.events.length >= MAX_EVENTS) continue;
       const at = Math.min(d.at, t), e = { key: `${d.entity}@${at}`, entity: d.entity, type: d.type, name: d.name, zoneId: d.zoneId, zone: d.zone, armed: d.armed, alarms: ids, at, until: null, stills: 0, also: [] };
+      Object.assign(e, deps.severity?.(e));
       v.events.push(e);
       added.push(e);
       want(e, true);

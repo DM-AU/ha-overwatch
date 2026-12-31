@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.50] - 2026-12-31
+### Added
+- What needs checking: Overwatch now decides for every detection whether someone has to look at it, and why. "Check" is a person, vehicle, door or window while everyone is out, at night (10 pm to 6 am) or in a zone that is on. The rest is ordinary. Smoke, gas and breaking glass always count. You can change the kinds, the reasons and the hours on the Reports page. The reports will show it from the next versions on.
+### Changed
+- Far fewer emails: when its alarm is not triggered, a detection is only emailed when it needs checking. This counts for every alarm. To get everything as before, choose "Everything that is set to Report" in the alarm, under "Reports when not triggered". Phone messages do not change, the rest is still in the Alarm Summary, and the History says "No email: nothing in it needs checking".
+
 ## [0.05.37.49] - 2026-12-31
 ### Fixed
 - A dashboard on an administrator's HA page could wait forever for Home Assistant after opening (#220). When the browser's sign-in and its first request arrived together, the add-on's connection proxy dropped both, so the dashboard never got its answer. The proxy now reads whole messages whatever way they arrive. It also masks its own sign-in to Home Assistant, as the WebSocket standard requires; a strict server refused it with "MASK must be set".
