@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.51] - 2026-12-31
+### Added
+- Zone Editor: choose where a zone's lights, sirens or cameras show as one icon when zoomed out. With a zone selected, each kind with two or more icons in it has a dashed circle ("Lights, 2 together"). Drag it, with a mouse or a finger, to the place you want; tap it to put it back in the middle of the zone.
+### Changed
+- A merged icon that is placed automatically now also moves aside for doors, not only for other icons.
+
 ## [0.05.37.49] - 2026-12-31
 ### Fixed
 - A dashboard on an administrator's HA page could wait forever for Home Assistant after opening (#220). When the browser's sign-in and its first request arrived together, the add-on's connection proxy dropped both, so the dashboard never got its answer. The proxy now reads whole messages whatever way they arrive. It also masks its own sign-in to Home Assistant, as the WebSocket standard requires; a strict server refused it with "MASK must be set".

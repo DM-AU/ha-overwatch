@@ -100,7 +100,7 @@ function renderPins(panelIdx) {
     const kinds = [['light', 'lights', hideLights ? [] : [...lightStands.keys()]], ['siren', 'sirens', hideSirens ? [] : sirens], ['camera', 'cameras', hideCameras ? [] : cameraPins]];
     const items = kinds.flatMap(([type, field, pins]) => pins.filter(pinOnFloor)
       .map(pin => ({ type, pin, zone: pin.entity_id ? zones.find(z => (z[field] || []).includes(pin.entity_id)) : null })));
-    return owMergePins(items, scale).filter(m => m.pins.length > 1).map(m => ({ ...m, stands: lightStands }));
+    return owMergePins(items, scale, doorPins.filter(pinOnFloor)).filter(m => m.pins.length > 1).map(m => ({ ...m, stands: lightStands }));
   }
 
   // Helper: is pin visible on this floor?
@@ -151,6 +151,7 @@ function renderPins(panelIdx) {
   });
 
   merged.forEach(m => svg.appendChild(makeMergedPin(m, scale)));
+  if (editorMode && typeof owDrawIconSpots === 'function') owDrawIconSpots(svg, scale, pinOnFloor);
 }
 
 function renderAllPins() {

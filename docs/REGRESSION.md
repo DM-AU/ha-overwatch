@@ -30,6 +30,7 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] A triggered zone shows in the armed colour when it is armed and in the disarmed colour when it is not, whatever the other zones and alarms are
 - [ ] Zoomed out, lights, sirens and cameras that touch show as one icon with a count and split when zooming in; tapping merged lights switches them all, merged cameras give a list; every icon can still be picked in the Zone Editor
+- [ ] Zone Editor: select a zone with two or more lights, drag its dashed "Lights" circle elsewhere (also with a finger); zoomed out on a dashboard the merged light icon is there. Tapping the circle puts it back in the middle
 - [ ] A zone set to "One light for the zone" shows one light icon, lit when any of its lights is on, and a tap switches all of them; "Every light" brings the others back
 - [ ] The zone pop-up shows device names, not ids, with a centred header band for each section; its Arm, Disarm, light, siren, door and View buttons work; the status overlay fits on the tablet and a phone
 - [ ] A lock is red when locked and green when unlocked: the padlock beside its door on the floor plan, the zone pop-up and Log panel > Doors

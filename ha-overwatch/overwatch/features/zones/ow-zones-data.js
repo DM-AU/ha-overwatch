@@ -90,6 +90,9 @@ function zoneToYaml(z) {
   const camsOff = (z.cameras_off || []).filter(id => (z.cameras || []).includes(id));
   if (camsOff.length) out += `cameras_off: "${camsOff.join(",")}"\n`;
   if (z.map_light && (z.lights || []).includes(z.map_light)) out += `map_light: ${z.map_light}\n`;
+  // Where the Zone Editor put each kind's merged icon (D-116), on one line: "light=120,340;camera=80,60".
+  const spots = Object.entries(z.icon_spots || {}).filter(([k, p]) => /^(light|siren|camera)$/.test(k) && Number.isFinite(p?.x) && Number.isFinite(p?.y));
+  if (spots.length) out += `icon_spots: "${spots.map(([k, p]) => `${k}=${Math.round(p.x)},${Math.round(p.y)}`).join(";")}"\n`;
   out += `points:\n`;
   (z.points || []).forEach(p => { out += ` - [${Math.round(p.x)}, ${Math.round(p.y)}]\n`; });
   out += `sensors:\n`;
@@ -105,6 +108,15 @@ function zoneToYaml(z) {
     (z.ha_excluded_entities || []).forEach(s => { out += ` - ${s}\n`; });
   }
   return out;
+}
+
+function _parseIconSpots(val) {
+  const out = {};
+  String(val || "").split(";").forEach(part => {
+    const m = part.trim().match(/^(light|siren|camera)=(-?[\d.]+),(-?[\d.]+)$/);
+    if (m) out[m[1]] = { x: parseFloat(m[2]), y: parseFloat(m[3]) };
+  });
+  return Object.keys(out).length ? out : undefined;
 }
 
 function parseZoneYaml(text) {
@@ -148,6 +160,7 @@ function parseZoneYaml(text) {
       else if (key === "floor_id")          z.floor_id        = val;
       else if (key === "ha_area_id")        z.ha_area_id      = val;
       else if (key === "map_light")         z.map_light       = val;
+      else if (key === "icon_spots")        z.icon_spots      = _parseIconSpots(val);
       else if (key === "grid_order")        { const n = _gridNum(val); if (n !== null) z.grid_order = n; }
       else if (key === "camera_order")      z.camera_order    = _parseCameraOrder(val);
       else if (key === "cameras_off")       z.cameras_off     = val.split(",").map(s => s.trim()).filter(Boolean);
