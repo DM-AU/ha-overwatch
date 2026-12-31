@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.05.37.46] - 2026-12-31
+## [0.05.37.47] - 2026-12-31
 ### Added
 - Zone Editor on a touch screen: hold a zone's point to remove it, which needed a right-click before, and tap the first point of a new zone to finish it. "Finish shape" does the same. The hint in the editor says what to do with a finger or with a mouse.
 - The floor plan zooms with two fingers. That worked only with two floors side by side.
@@ -14,6 +14,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - Zone Editor: a point that another zone lies over can be moved and removed. On some computers a right-click on a point did nothing.
 - Zone Editor on a phone: fields no longer run off the right side of the window, and the floor's settings fit on the screen and can be moved with a finger.
+
+## [0.05.37.46] - 2026-12-31
+### Fixed
+- Pictures of detections could be gone after about a day, although they are kept for 30: when their folder was full, the oldest day was deleted whole. Now the PDFs of older days go first, which have the same pictures again, then older pictures are made smaller, and only then is a day deleted. The folder may also take more room, 1 to 5 GB, depending on the free space.
+- The Alarm Summary took its pictures from the first hours of a busy day, so the rest of the day had none, and an email with more than 400 lines stopped before the evening. Now every event gets a picture before any gets a second one, and lines without a picture are left out first.
+- A picture that was deleted says "Its picture is no longer kept". It said "No picture was received".
 
 ## [0.05.37.45] - 2026-12-26
 ### Changed

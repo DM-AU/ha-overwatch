@@ -61,4 +61,10 @@ async function smallerPictures(pictures) {
   return made;
 }
 
-module.exports = { smallerPictures, jpegWidth };
+// The copy takes the place of the original, which is then gone.
+async function smallerInPlace(file, bytes) {
+  const made = await smaller({ file, media_id: file, bytes });
+  if (made.file !== file) await fs.promises.rename(made.file, file).catch(() => {});
+}
+
+module.exports = { smallerPictures, smallerInPlace, jpegWidth };

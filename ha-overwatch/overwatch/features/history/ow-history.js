@@ -202,7 +202,7 @@ function _histKeepHtml() {
   return `<button class="hist-back" data-hist="back">&lsaquo; History</button><h2>What is kept</h2>
     ${select('histMonths', 'Keep the list for', _hist?.history_months || 12, [[3, '3 months'], [12, '12 months'], [24, '2 years']])}
     ${select('histDays', 'Keep pictures and PDFs for', _hist?.keep_days || 30, [[14, '14 days'], [30, '30 days'], [90, '90 days']])}
-    <p>The list is only words, so it takes little space. Pictures and PDFs are in Home Assistant's media folder, at most 2 GB for alarms and 1 GB for detections. When that is full, the oldest go first.</p>
+    <p>The list is only words, so it takes little space. Pictures and PDFs are in Home Assistant's media folder, at most 2 GB for alarms and, depending on the free space, 1 to 5 GB for detections. When that is full, the oldest PDFs go first, then old pictures are made smaller, and only then are they deleted.</p>
     <p>A shorter time deletes what is older.</p>
     <p>Only administrators can open History. Paired tablets cannot.</p>
     <div class="hist-buttons"><button class="inbox-btn go" data-hist="save">Save</button><button class="inbox-btn" data-hist="back">Cancel</button></div><p class="hist-said" role="status">${escapeHtml(_histSaid)}</p>`;
