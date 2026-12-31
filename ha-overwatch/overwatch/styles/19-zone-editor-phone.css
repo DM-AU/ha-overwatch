@@ -1,0 +1,58 @@
+/* The Zone Editor on a phone (features/zone-editor/ow-zed-phone.js, which sets the class and the page on the body). */
+body.zed-phone .zones-editor { left:0!important; right:0; top:0!important; bottom:0; width:auto!important; height:auto!important; max-width:none; max-height:none; min-width:0; min-height:0; border:0; border-radius:0; background:#0f1113; z-index:580; }
+body.zed-phone .zed-resize-handle { display:none; }
+body.zed-phone .zones-editor-titlebar { min-height:52px; box-sizing:border-box; padding:4px 6px 4px 14px; gap:8px; cursor:default; }
+body.zed-phone .zones-editor-titlebar h3 { flex:1; min-width:0; font-size:var(--text-title); letter-spacing:0; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+body.zed-phone .zones-editor-close, body.zed-phone .zed-phone-btn { min-width:44px; height:44px; padding:0 12px; border-radius:10px; border:1px solid #3a3d41; background:#1d1f22; color:#fff; font:inherit; font-size:var(--text-main); font-weight:600; cursor:pointer; flex:none; }
+body.zed-phone .zed-phone-btn.go { background:#17344b; border-color:#8fc1ea; }
+body.zed-phone .zed-left { width:100%!important; border:0; }
+body.zed-phone .zed-list { padding:6px 8px; }
+body.zed-phone .zones-list-item, body.zed-phone .zed-group-header { min-height:48px; box-sizing:border-box; padding:4px 12px; gap:12px; border-bottom:1px solid #1d1f22; border-radius:0; }
+body.zed-phone .zones-list-item > span:first-of-type { font-size:var(--text-main)!important; }
+body.zed-phone .zed-group-header > span:first-of-type { font-size:var(--text-small)!important; color:#c4c8cc!important; }
+body.zed-phone .zone-list-dot { width:12px!important; height:12px!important; }
+body.zed-phone .zed-actions { gap:8px; padding:8px 10px; }
+body.zed-phone .zed-actions button { flex:1 1 auto; min-height:46px; font-size:var(--text-main); font-weight:600; border-radius:10px; }
+body.zed-phone .zed-right { position:relative; }
+body.zed-phone .zed-right-content { padding:12px 14px 20px; gap:12px; }
+body.zed-phone .zones-editor-row { min-height:44px; gap:12px; margin:0; flex-shrink:0; }
+body.zed-phone .zones-editor-row > label:not(.zone-toggle-switch) { flex:0 0 96px!important; font-size:var(--text-main); color:#c4c8cc; }
+body.zed-phone .zones-editor input[type=text], body.zed-phone .zones-editor input[type=number], body.zed-phone .zones-editor-input, body.zed-phone .zones-editor select, body.zed-phone .zones-editor-row input[type=color] { min-height:44px; box-sizing:border-box; font-size:var(--text-main)!important; }
+body.zed-phone .zones-editor-row input[type=number] { width:84px!important; }
+body.zed-phone #zoneHiddenToggle { min-width:44px; min-height:44px; }
+body.zed-phone #groupMemberList label { min-height:44px; } body.zed-phone #groupMemberList input { width:22px; height:22px; }
+body.zed-phone #groupMemberList span { font-size:var(--text-main)!important; }
+/* one page at a time */
+body.zed-phone[data-zed-page=list] .zed-right { display:none!important; }
+body.zed-phone[data-zed-page=edit] .zed-left { order:2; flex:none; }
+body.zed-phone[data-zed-page=edit] .zed-body { flex-direction:column; }
+body.zed-phone[data-zed-page=edit] .zed-left > :not(.zed-actions), body.zed-phone[data-zed-page=edit] #addGroupBtn, body.zed-phone[data-zed-page=edit] #addZoneBtn, body.zed-phone[data-zed-page=edit] #addFloorZedBtn { display:none!important; }
+body.zed-phone[data-zed-page=pin] .zed-left { display:none!important; }
+/* a door, light, siren or camera: the map stays in view */
+body.zed-phone[data-zed-page=pin] .zones-editor { top:45%!important; border-top:1px solid #4a4e53; border-radius:16px 16px 0 0; }
+/* drawing, placing and "Map": only a bar */
+body.zed-phone .zones-editor.zed-barred { top:auto!important; padding-bottom:env(safe-area-inset-bottom); border-top:1px solid #4a4e53; border-radius:16px 16px 0 0; }
+body.zed-phone .zed-barred > .zones-editor-titlebar, body.zed-phone .zed-barred > .zed-body { display:none; }
+.zed-phone-bar { padding:12px 14px; }
+.zed-phone-bar p { margin:0 0 10px; font-size:var(--text-main); line-height:1.35; color:#fff; }
+.zed-phone-bar div { display:flex; gap:8px; }
+body.zed-phone .zed-phone-bar .zed-phone-btn { flex:1; white-space:nowrap; }
+body.zed-phone.zed-phone-turning .zones-editor { pointer-events:none; }   /* the tap that opened the page is not for the page */
+body.zed-phone #toastContainer { top:60px!important; bottom:auto!important; }   /* not over the bar */
+body.zed-phone[data-zed-page=draw] [data-pin] { pointer-events:none!important; }
+body.zed-phone .zone-mode-hint, body.zed-phone #pinDoneBtn { display:none; }
+body.zed-phone #floorConfigZedBtn { min-height:44px; min-width:44px; color:#c4c8cc!important; }
+body.zed-phone #pinDeleteBtn, body.zed-phone .zed-right-content .settings-toggle { min-height:44px; }
+/* the plan has the whole screen while zones are edited, and shows the floor that is edited */
+body.zed-phone .split-panel-map { display:block; flex:1 1 auto!important; width:100%!important; height:100%!important; }
+body.zed-phone .split-panel-cam, body.zed-phone .split-handle, body.zed-phone #statusContainer, body.zed-phone #expandBtnContainer, body.zed-phone #sidebarContainer, body.zed-phone .floor-panel-handle { display:none!important; }
+body.zed-phone .floor-panel.zed-other-floor { position:absolute; top:0; right:0; bottom:0; left:0; z-index:-1; visibility:hidden; }   /* not display:none: fitPanelToContainer waits for a size */
+/* sideways */
+@media (min-width: 501px) {
+  body.zed-phone[data-zed-page=pin] .zones-editor { top:0!important; left:50%!important; border-radius:0; border-top:0; border-left:1px solid #4a4e53; }
+  .zed-phone-bar { display:flex; align-items:center; gap:14px; padding:8px 14px; }
+  .zed-phone-bar p { flex:1; margin:0; }
+  body.zed-phone .zed-phone-bar .zed-phone-btn { flex:none; }
+}
+/* the keyboard is open */
+@media (max-height: 300px) { body.zed-phone .zed-actions { display:none; } }

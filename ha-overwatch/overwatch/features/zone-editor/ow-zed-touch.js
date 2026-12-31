@@ -148,7 +148,8 @@ function _zedTap(t, creating, floorId) {
     pushUndo();
     zone.points.splice(edge.insertAfter + 1, 0, { x: Math.round(start.x), y: Math.round(start.y) });
     _zedShapeChanged(zone);
-  } else if (t.tapped) zoneTapSelectInEditor(t.tapped);
+  } else if (zedIsPhone()) { if (t.tapped) { selectedZoneId = t.tapped; selectedGroupId = null; _zedPhoneMap = null; renderZones(); renderZonesEditorStable(true); } }   // elsewhere: stay on the map
+  else if (t.tapped) zoneTapSelectInEditor(t.tapped);
   else clearZoneEditorSelection(true);
 }
 
