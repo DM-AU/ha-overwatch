@@ -192,7 +192,7 @@ function buildSummaryEmail(summary, { maxBytes = Infinity, pdf = null, review = 
   const section = (title, inner) => `<tr><td style="padding:22px 24px 4px">${B.heading(title)}${inner}</td></tr>`;
   const html = B.page(c.title, [
     B.headerHtml({ title: c.title, lines: [`${c.line}.`, `${c.when}. ${c.more}.`], colour: BLUE }),
-    lookAt.length && section("Look at these first", B.table(lookAt.map(l => `<tr>${cell(l.mark ? labelHtml(l.mark) : "", "width:62px;")}${cell(esc(l.time), `width:72px;color:${DARK};white-space:nowrap;`)}${cell(to(l))}</tr>`).join("")) + (review ? `<div style="padding:14px 0 0">${linkButton(review.to(""), BLUE, "Review these in HA Overwatch")}</div>` : "")),
+    lookAt.length && section("Look at these first", B.table(lookAt.map(l => `<tr>${cell(l.mark ? labelHtml(l.mark) : "", "width:62px;")}${cell(esc(l.time), `width:72px;color:${DARK};white-space:nowrap;`)}${cell(to(l))}</tr>`).join("")) + (review ? `<div style="${FONT}padding:14px 0 0">${linkButton(review.to(""), BLUE, "Review these in HA Overwatch")}</div>` : "")),
     shown.length && B.blocksHtml(shown, "The whole day, old to new"),
     B.footHtml([notes, reasonText(c.reason)], pdf?.link ? linkButton(pdf.link, BLUE) : ""),
   ]);
