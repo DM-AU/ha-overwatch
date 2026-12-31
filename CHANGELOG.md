@@ -6,9 +6,9 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [0.05.37.51] - 2026-12-31
 ### Added
-- Zone Editor: choose where a zone's lights, sirens or cameras show as one icon when zoomed out. With a zone selected, each kind with two or more icons in it has a dashed circle ("Lights, 2 together"). Drag it, with a mouse or a finger, to the place you want; tap it to put it back in the middle of the zone.
-### Changed
-- A merged icon that is placed automatically now also moves aside for doors, not only for other icons.
+- Zone Editor: choose where a zone's lights, sirens or cameras show as one icon when zoomed out. With a zone selected, each kind with two or more icons in it has a dashed circle ("Lights, 2 together"). Drag it, with a mouse or a finger, to the place you want; tap it to put it back.
+### Fixed
+- Merged map icons jumped around while zooming out: a group could appear in one place, vanish, come back somewhere else, or split again further out. Zooming out now only joins icons and zooming in only splits them. A group stands on one of its own icons, the one in the middle of the others, so it is never where none of them is, such as in the middle of a driveway. It no longer moves aside for other icons.
 
 ## [0.05.37.50] - 2026-12-31
 ### Added

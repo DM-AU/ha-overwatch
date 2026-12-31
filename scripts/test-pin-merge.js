@@ -18,28 +18,36 @@ const sizes = r => r.map(g => g.n).sort().join();
 const A = square('a', 0, 0, 200), B = square('b', 200, 0, 200);
 
 const row = [item('light', A, 20, 20), item('light', A, 50, 20), item('light', A, 80, 20)];
-assert.deepEqual(run(row, 1), [{ type: 'light', n: 3, x: 100, y: 100 }], 'a row merges, in the middle of its zone');
+assert.deepEqual(run(row, 1), [{ type: 'light', n: 3, x: 50, y: 20 }], 'a row merges, on its middle icon');
 assert.equal(sizes(run(row, 2)), '1,1,1', 'zooming in splits them');
-assert.deepEqual(run([...row, item('light', A, 180, 180)], 1).find(g => g.n === 3), { type: 'light', n: 3, x: 50, y: 20 }, 'midway while one of the zone stays apart');
+assert.deepEqual(run([...row, item('light', A, 180, 180)], 1).find(g => g.n === 3), { type: 'light', n: 3, x: 50, y: 20 }, 'the same place while one of the zone stays apart');
 assert.equal(sizes(run([item('light', A, 100, 100), item('camera', A, 100, 100)], 1)), '1,1', 'kinds never mix');
 assert.equal(sizes(run([item('light', A, 180, 50), item('light', B, 212, 50)], 1)), '1,1', 'near icons of two zones stay apart');
 assert.equal(sizes(run([item('light', A, 190, 50), item('light', B, 210, 50)], 1)), '2', 'icons of two zones merge when they touch');
 assert.equal(sizes(run([item('light', null, 10, 10), item('light', null, 20, 10)], 1)), '2', 'icons without a zone merge too');
 const aside = run([item('camera', A, 100, 100), ...row], 1);
-const cam = aside.find(g => g.type === 'camera'), light = aside.find(g => g.type === 'light');
-assert.deepEqual([cam.x, cam.y], [100, 100], 'a lone icon keeps its place');
-assert.ok(Math.hypot(light.x - 100, light.y - 100) >= 38, 'the merged icon moves aside');
-const L = { id: 'l', points: [[0, 0], [300, 0], [300, 20], [20, 20], [20, 300], [0, 300]].map(([x, y]) => ({ x, y })) };
-assert.deepEqual(run([item('light', L, 10, 10), item('light', L, 20, 10)], 1), [{ type: 'light', n: 2, x: 15, y: 10 }], 'never outside an L-shaped zone');
+assert.deepEqual(aside.find(g => g.type === 'camera'), { type: 'camera', n: 1, x: 100, y: 100 }, 'a lone icon keeps its place');
 
-// A place chosen in the Zone Editor (D-116): used once all of that kind merge, never nudged; doors are avoided.
+// A group always stands on one of its own icons, and zooming out only joins groups, never splits or moves them apart (D-116).
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let t = 0; t < 40; t++) {
+  const its = Array.from({ length: 12 }, () => item(rnd() < .7 ? 'light' : 'camera', rnd() < .5 ? A : B, Math.round(rnd() * 400), Math.round(rnd() * 200)));
+  let prev = null;
+  for (let sc = 2; sc > 0.05; sc *= 0.8) {
+    const gs = ctx.owMergePins(its, sc);
+    gs.forEach(g => assert.ok(g.pins.some(p => p.x === g.x && p.y === g.y), 'on one of its own icons'));
+    const of = new Map(); gs.forEach((g, i) => g.pins.forEach(p => of.set(p, i)));
+    if (prev) prev.forEach(g => assert.ok(new Set(g.pins.map(p => of.get(p))).size === 1, 'zooming out never splits a group'));
+    prev = gs;
+  }
+}
+
+// A place chosen in the Zone Editor (D-116): used once all of that kind in the zone merge.
 const P = { ...square('p', 0, 0, 200), icon_spots: { light: { x: 30, y: 170 } } };
 const prow = [item('light', P, 20, 20), item('light', P, 50, 20), item('light', P, 80, 20)];
 assert.deepEqual(run(prow, 1), [{ type: 'light', n: 3, x: 30, y: 170 }], 'a hand-placed merged icon goes where it was put');
-assert.deepEqual(run([item('camera', P, 30, 170), ...prow], 1).find(g => g.type === 'light'), { type: 'light', n: 3, x: 30, y: 170 }, 'and is not moved aside');
-assert.deepEqual(run([...prow, item('light', P, 180, 180)], 1).find(g => g.n === 3), { type: 'light', n: 3, x: 50, y: 20 }, 'midway while one of the zone stays apart');
-const byDoor = ctx.owMergePins(row, 1, [{ x: 100, y: 100 }, { x: null, y: null }]).find(g => g.pins.length === 3);
-assert.ok(Math.hypot(byDoor.x - 100, byDoor.y - 100) >= 38, 'a merged icon moves aside for a door');
+assert.deepEqual(run([item('camera', P, 30, 170), ...prow], 1).find(g => g.type === 'light'), { type: 'light', n: 3, x: 30, y: 170 }, 'whatever else is there');
+assert.deepEqual(run([...prow, item('light', P, 180, 180)], 1).find(g => g.n === 3), { type: 'light', n: 3, x: 50, y: 20 }, 'not while one of the zone stays apart');
 assert.equal(ctx.owIconSpot({ icon_spots: { siren: { x: NaN, y: 1 } } }, 'siren'), null, 'a broken place is ignored');
 
 const pins = [{ entity_id: 'light.a' }, { entity_id: 'light.b' }, { entity_id: 'light.b' }];

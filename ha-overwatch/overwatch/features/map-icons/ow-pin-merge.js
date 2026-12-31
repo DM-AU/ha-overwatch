@@ -3,69 +3,42 @@
  * Sizes here are screen pixels; the map's own coordinates are divided by the zoom scale. */
 const PIN_MERGE_PX = 36;  // icons of one kind in one zone closer than this become one
 const PIN_TOUCH_PX = 28;  // icons of one kind in different zones merge only when they really touch
-const PIN_NUDGE_PX = 38;  // room a merged icon keeps from other icons
 
-// Middle of a zone's shape, or null when that point falls outside it (an L-shaped zone).
-function owZoneMiddle(zone) {
-  const pts = zone?.points || [];
-  if (pts.length < 3) return null;
-  let area = 0, x = 0, y = 0;
-  pts.forEach((p, i) => {
-    const q = pts[(i + 1) % pts.length], cross = p.x * q.y - q.x * p.y;
-    area += cross; x += (p.x + q.x) * cross; y += (p.y + q.y) * cross;
+// items: [{ type, pin, zone }] of one floor. Returns [{ type, pins, x, y }]; a lone icon keeps its place.
+// Icons are joined by how far apart they are on screen, one pair at a time, so zooming out only ever joins
+// groups and zooming in only splits them (D-116). A group stands on one of its own icons, the one in the
+// middle of the others, so it never lands where none of them is; once every icon of that kind in the zone has
+// joined, it goes where the Zone Editor put it, if it did.
+function owMergePins(items, scale) {
+  const zoneOf = it => it.zone?.id || '';
+  const total = new Map(), key = it => `${it.type}|${zoneOf(it)}`;
+  items.forEach(it => total.set(key(it), (total.get(key(it)) || 0) + 1));
+  // Union-find over the icons; a pair joins when it is close enough for its case.
+  const up = items.map((_, i) => i), root = i => (up[i] === i ? i : (up[i] = root(up[i])));
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = items[i], b = items[j];
+    if (a.type !== b.type) continue;
+    const px = zoneOf(a) === zoneOf(b) ? PIN_MERGE_PX : PIN_TOUCH_PX;
+    if (Math.hypot(a.pin.x - b.pin.x, a.pin.y - b.pin.y) * scale < px) up[root(i)] = root(j);
+  }
+  const groups = new Map();
+  items.forEach((it, i) => { const r = root(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(it); });
+  return [...groups.values()].map(members => {
+    const first = members[0];
+    const whole = members.length > 1 && first.zone && members.every(m => m.zone === first.zone) && members.length === total.get(key(first));
+    const at = (whole && owIconSpot(first.zone, first.type)) || owMiddleIcon(members.map(m => m.pin));
+    return { type: first.type, pins: members.map(m => m.pin), x: at.x, y: at.y };
   });
-  if (!area) return null;
-  const middle = { x: x / (3 * area), y: y / (3 * area) };
-  return isPointInPolygon(middle.x, middle.y, pts) ? middle : null;
 }
 
-// items: [{ type, pin, zone }] of one floor; avoid: [{ x, y }] of other things on the map, such as doors.
-// Returns [{ type, pins, x, y }]; a lone icon keeps its place.
-function owMergePins(items, scale, avoid = []) {
-  const near = (a, b, px) => Math.hypot(a.x - b.x, a.y - b.y) * scale < px;
-  const total = new Map(), key = it => `${it.type}|${it.zone?.id || ''}`;
-  items.forEach(it => total.set(key(it), (total.get(key(it)) || 0) + 1));
-
-  function place(members) {
-    const first = members[0], whole = first.zone && members.every(m => m.zone === first.zone) && members.length === total.get(key(first));
-    // A place chosen in the Zone Editor stays exactly where it was put (D-116).
-    const spot = members.length > 1 && whole ? owIconSpot(first.zone, first.type) : null;
-    if (spot) return { type: first.type, members, x: spot.x, y: spot.y, fixed: true };
-    const middle = members.length > 1 && whole ? owZoneMiddle(first.zone) : null;
-    const mean = axis => members.reduce((sum, m) => sum + m.pin[axis], 0) / members.length;
-    return { type: first.type, members, ...(middle || { x: mean('x'), y: mean('y') }) };
-  }
-
-  // 1. Within a zone, where a row of icons counts as touching from one to the next.
-  let sets = [];
-  items.forEach(it => {
-    const hit = sets.filter(s => key(s[0]) === key(it) && s.some(m => near(m.pin, it.pin, PIN_MERGE_PX)));
-    sets = sets.filter(s => !hit.includes(s));
-    sets.push([...hit.flat(), it]);
+// The icon with the least way to all the others: where a group of them stands. Ties go to the first.
+function owMiddleIcon(pins) {
+  let best = pins[0], least = Infinity;
+  pins.forEach(p => {
+    const sum = pins.reduce((s, q) => s + Math.hypot(p.x - q.x, p.y - q.y), 0);
+    if (sum < least - 1e-9) { least = sum; best = p; }
   });
-  const placed = sets.map(place);
-
-  // 2. Across zones, only what still touches, so a tap does not reach further than it looks.
-  for (let i = 0; i < placed.length; i++) {
-    const j = placed.findIndex((p, n) => n > i && p.type === placed[i].type && near(p, placed[i], PIN_TOUCH_PX));
-    if (j < 0) continue;
-    placed[i] = place([...placed[i].members, ...placed[j].members]);
-    placed.splice(j, 1);
-    i = -1; // the new icon may touch another
-  }
-
-  // 3. A merged icon moves aside for icons and doors already there; a lone icon stays where it was put,
-  // and so does a merged icon placed by hand.
-  const done = placed.filter(p => p.members.length === 1 || p.fixed);
-  const blocked = avoid.filter(a => a && a.x != null && a.y != null);
-  placed.filter(p => p.members.length > 1 && !p.fixed).forEach(p => {
-    const free = at => !done.some(d => near(d, at, PIN_NUDGE_PX)) && !blocked.some(d => near(d, at, PIN_NUDGE_PX));
-    const step = (PIN_NUDGE_PX + 2) / scale;
-    const spots = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0]]
-      .map(([dx, dy]) => ({ x: p.x + dx * step, y: p.y + dy * step }));
-    done.push({ ...p, ...(spots.find(free) || spots[0]) });
-  });
-  return done.map(({ type, members, x, y }) => ({ type, pins: members.map(m => m.pin), x, y }));
+  return { x: best.x, y: best.y };
 }
 
 // Where the Zone Editor put the merged icon of one kind in a zone, if it did.
@@ -151,7 +124,7 @@ function askPins(title, body, buttons, onPick) {
 
 /* ─── PLACING A MERGED ICON IN THE ZONE EDITOR (D-116) ───── */
 // For the zone being edited, one dashed marker per kind with two or more icons: where its merged icon
-// goes when all of them merge. Drag it (mouse or finger) to choose the place; tap it to go back to the usual one.
+// goes when all of them merge. Drag it (mouse or finger) to choose the place; tap it to go back to the usual one, the icon in the middle of the others.
 const OW_SPOT_KINDS = [['light', 'lights', () => lights, 'Lights'], ['siren', 'sirens', () => sirens, 'Sirens'], ['camera', 'cameras', () => cameraPins, 'Cameras']];
 
 function owDrawIconSpots(svg, scale, onFloor) {
@@ -160,8 +133,7 @@ function owDrawIconSpots(svg, scale, onFloor) {
   OW_SPOT_KINDS.forEach(([type, field, all, label]) => {
     const pins = all().filter(p => p.entity_id && (zone[field] || []).includes(p.entity_id) && onFloor(p));
     if (pins.length < 2) return;
-    const at = owIconSpot(zone, type) || owZoneMiddle(zone) || {
-      x: pins.reduce((s, p) => s + p.x, 0) / pins.length, y: pins.reduce((s, p) => s + p.y, 0) / pins.length };
+    const at = owIconSpot(zone, type) || owMiddleIcon(pins);
     svg.appendChild(owIconSpotMarker(zone, type, label, pins.length, at, scale));
   });
 }
@@ -179,7 +151,7 @@ function owIconSpotMarker(zone, type, label, count, at, scale) {
   mk('circle', { r: 22, fill: 'rgba(0,0,0,0.35)', stroke: '#fff', 'stroke-width': 2, 'stroke-dasharray': '5 4' }, body);
   mk('text', { y: -3, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: '#fff' }, body).textContent = label;
   mk('text', { y: 11, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#fff' }, body).textContent = `${count} together`;
-  mk('title', {}, g).textContent = `Where the ${label.toLowerCase()} of this zone show as one icon. Drag to move${placed ? '; tap to put it back in the middle' : ''}.`;
+  mk('title', {}, g).textContent = `Where the ${label.toLowerCase()} of this zone show as one icon. Drag to move${placed ? '; tap to put it back on the middle icon' : ''}.`;
 
   let start = null, moved = false, pos = { ...at };
   g.addEventListener('pointerdown', e => {
