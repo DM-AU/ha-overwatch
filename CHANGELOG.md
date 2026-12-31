@@ -4,6 +4,14 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.50] - 2026-12-31
+### Added
+- Zone Editor on a phone, upright and sideways (D-115). It fills the screen and shows one page at a time: the list, or a zone or group with large buttons and fields. Drawing a zone or placing something leaves only a bar with the hint, Undo and Done below the floor plan. A door, light, siren or camera has its settings on half of the screen, with its icon in view on the other half.
+- "Map" on a phone shows the whole floor plan: tap a zone or an icon to open it. The map moves by itself to what you edit, and is back where it was when you close the editor. With two floors side by side it shows the one you edit.
+- Deleting a zone on a phone asks first.
+
+Computers and tablets keep the window as it was.
+
 ## [0.05.37.49] - 2026-12-31
 ### Fixed
 - A dashboard on an administrator's HA page could wait forever for Home Assistant after opening (#220). When the browser's sign-in and its first request arrived together, the add-on's connection proxy dropped both, so the dashboard never got its answer. The proxy now reads whole messages whatever way they arrive. It also masks its own sign-in to Home Assistant, as the WebSocket standard requires; a strict server refused it with "MASK must be set".

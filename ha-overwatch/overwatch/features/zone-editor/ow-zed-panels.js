@@ -294,6 +294,13 @@ function zedPinPanelHtml() {
       </div>`;
 }
 
+/* What to do on the map while a zone is drawn or its points are edited */
+function zedModeHint() {
+  const touch = _zedTouchScreen();
+  return isCreatingZone ? (touch ? '✏️ Tap the map to add points, and the first point again to finish. Drag a point to move it, hold it to remove it.' : '✏️ Click map to add points · Double-click to finish')
+    : isEditingPoints ? (touch ? '🔧 Drag a point to move it, hold it to remove it. Tap outside the zone to add a point. Drag inside the zone to move all of it.' : '🔧 Click edge to insert · Right-click handle to remove') : '';
+}
+
 /* ── Right panel for a group or a zone ── */
 function zedRightPanelHtml(selectedZone, selectedGroup) {
   if (selectedGroup && !selectedZone) {
@@ -341,11 +348,7 @@ function zedRightPanelHtml(selectedZone, selectedGroup) {
 
   if (selectedZone) {
     // Zone config panel
-    const modeHint = isCreatingZone
-      ? `<div class="zone-mode-hint">${_zedTouchScreen() ? '✏️ Tap the map to add points, and the first point again to finish. Drag a point to move it, hold it to remove it.' : '✏️ Click map to add points · Double-click to finish'}</div>`
-      : isEditingPoints
-      ? `<div class="zone-mode-hint">${_zedTouchScreen() ? '🔧 Drag a point to move it, hold it to remove it. Tap outside the zone to add a point. Drag inside the zone to move all of it.' : '🔧 Click edge to insert · Right-click handle to remove'}</div>`
-      : "";
+    const modeHint = zedModeHint() ? `<div class="zone-mode-hint">${zedModeHint()}</div>` : "";
     return `
         <div class="zed-right-content">
           ${modeHint}

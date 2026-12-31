@@ -5,6 +5,7 @@ The floating Zones editor: the zone list on the left, and on the right the setti
 | File | Contents |
 | --- | --- |
 | `ow-zed-touch.js` | Fingers on the floor plan: `bindMapPinch` (two-finger zoom, also outside the editor), `zedTouchDown` (a finger on the map while editing: tap, drag or hold; the mouse keeps its own handlers) and `zedFinishShape`, the end of drawing a zone |
+| `ow-zed-phone.js` | The editor on a phone (D-115): which page shows (`zedPhonePage`), its header buttons and the bar under the map, moving the map to what is edited, and putting it back on closing. `renderZonesEditor` calls `zedPhoneBefore` and `zedPhoneAfter`; what shows on which page is in `styles/19-zone-editor-phone.css`. Try a new setting at 360 pixels wide too |
 | `ow-zed-core.js` | Editor size and position, dragging and resizing (`makeDraggableEditor`), and `renderZonesEditor(force)`. It skips a redraw while a control is in use, builds the editor from the markup functions, then calls the binders below. New states from Home Assistant never redraw it: `refreshZonesEditorLive` changes only what shows a state. Also `zedBindCommon` (list clicks, floors, add zone or group, delete, edit points) and `zedBindFrame` (undo, export, resize handle, dragging) |
 | `ow-zed-panels.js` | Markup, each returning an HTML string: `zedZoneListHtml` and `zedZoneItemHtml` (left), `zedPinPanelHtml` (a pin), `zedRightPanelHtml(selectedZone, selectedGroup)` (a zone or a group) |
 | `ow-zed-bind-group-pin.js` | `zedBindGroup`: the group panel. `zedBindPin`: the pin panel |

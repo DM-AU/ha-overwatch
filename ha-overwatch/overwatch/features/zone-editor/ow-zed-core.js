@@ -43,7 +43,7 @@ function makeDraggableEditor(containerEl) {
 
   newTitlebar.addEventListener("pointerdown", e => {
     // Don't drag if clicking the close button
-    if (e.target.closest(".zones-editor-close")) return;
+    if (e.target.closest(".zones-editor-close") || zedIsPhone()) return;
     editorDrag.active = true;
     editorDrag.startX = e.clientX - editorPos.x;
     editorDrag.startY = e.clientY - editorPos.y;
@@ -93,10 +93,11 @@ function renderZonesEditor(force = false) {
   const container = document.getElementById("zonesEditorContainer");
   if (!container) return;
 
+  const turned = zedPhoneBefore(container);   // on a phone: is this another page?
   if (!editorMode) { container.innerHTML = ""; return; }
 
   // Don't blow away DOM while the user is interacting with editor controls.
-  if (!force && zoneEditorHasActiveControl(container)) {
+  if (!force && !turned && zoneEditorHasActiveControl(container)) {
     refreshEntityStateDots(container);
     return;
   }
@@ -154,6 +155,7 @@ function renderZonesEditor(force = false) {
   zedBindPin();
   zedBindZone(selectedZone);
   zedBindFrame(container);
+  zedPhoneAfter(container, selectedZone, selectedGroup, turned);
 }
 
 /* ── New states from Home Assistant ──
@@ -282,6 +284,7 @@ function zedBindCommon(container, selectedZone, selectedGroup) {
       selectedGroupId = null;
       renderZonesEditor();
     } else if (selectedZone) {
+      if (zedIsPhone() && !confirm(`Delete zone "${selectedZone.name || selectedZone.id}"?`)) return;   // Undo is not in the list there
       pushUndo();
       deleteZoneFile(selectedZoneId);
       zones = zones.filter(z => z.id !== selectedZoneId);
