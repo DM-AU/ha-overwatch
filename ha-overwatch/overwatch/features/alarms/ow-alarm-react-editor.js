@@ -42,12 +42,18 @@ const OW_AlarmReactEditor = (() => {
   const namesOf = types => types.map(t => TYPES[t]).join(", ");
   const reported = draft => Object.keys(TYPES).filter(t => Object.keys(WHEN).some(when => isChosen(draft, t, when, "report")));
 
-  function summary(draft) {
+  // when: one tab of the editor (#196). Armed says what triggers the alarm; the others what is reported and what runs actions.
+  function summary(draft, when) {
+    if (when && when !== "armed") {
+      const all = Object.keys(TYPES), report = all.filter(t => isChosen(draft, t, when, "report")), act = all.filter(t => isChosen(draft, t, when, "actions"));
+      return [report.length && `Report: ${namesOf(report)}`, act.length && `Actions: ${namesOf(act)}`].filter(Boolean).join(". ") || "Nothing";
+    }
     const all = Object.keys(TYPES), trigger = all.filter(t => triggers(draft, t)), report = reported(draft);
     const ignored = all.filter(t => !trigger.includes(t));
     return [
       !ignored.length ? "Trigger: anything detected" : ignored.join() === "sound" ? "Trigger: anything detected except sounds" : trigger.length ? `Trigger: ${namesOf(trigger)}` : "Nothing triggers this alarm",
-      report.length && `Report: ${namesOf(report)}`,
+      !when && report.length && `Report: ${namesOf(report)}`,
+      when && (() => { const r = all.filter(t => isChosen(draft, t, "armed", "report")); return r.length && `Report: ${namesOf(r)}`; })(),
     ].filter(Boolean).join(". ");
   }
   function reportsSummary(draft) {
@@ -60,21 +66,21 @@ const OW_AlarmReactEditor = (() => {
   const nameOf = id => names[id] || id.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 
   const html = () => `
-    <p class="owa-muted">Report tells the people you choose under "Reports when not triggered". Actions runs the list for that column under "Actions". Automations can start from any detection, whatever you choose here.</p>
+    <p class="owa-muted">Trigger triggers the alarm. Report tells the people chosen under "Who gets reports", in either Disarmed tab, without triggering it. Actions runs this tab's list under "Actions". Automations can start from any detection, whatever you choose here.</p>
     <div data-react></div>
     <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Trigger, so this alarm is never triggered.</p>
-    <p class="owa-muted own-warn" data-react-onezone hidden>This alarm has one zone and is armed when that zone is turned on, so "Disarmed, zone on" is never used. To use it, untick "Arm this alarm when all its zones are turned on" under Zones.</p>
-    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Reports when not triggered".</p>`;
+    <p class="owa-muted own-warn" data-react-onezone hidden>This alarm has one zone and is armed when that zone is turned on, so "Disarmed, zone on" is never used. To use it, untick "Arm when all its zones are turned on" under Arming and disarming.</p>
+    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Who gets reports", in the Disarmed, zone on or Zone off tab.</p>`;
 
   function rowsHtml(draft) {
-    const group = (type, when) => `<div class="owr-choice"><span class="owr-when">${WHEN[when][0]}</span><div class="owr-seg" role="group" aria-label="${esc(TYPES[type])}: ${WHEN[when][0]}">${
+    const group = (type, when) => `<div class="owr-choice" data-when="${when}"><span class="owr-when">${WHEN[when][0]}</span><div class="owr-seg" role="group" aria-label="${esc(TYPES[type])}: ${WHEN[when][0]}">${
       WHEN[when][2].map(o => `<button type="button" data-react-type="${type}" data-react-when="${when}" value="${o}" class="${o}" aria-pressed="${isChosen(draft, type, when, o)}">${CHOICES[o]}</button>`).join("")}</div></div>`;
-    return `<div class="owr-row owr-head" aria-hidden="true"><span></span>${Object.values(WHEN).map(([title, how]) => `<span>${title}<small>${how}</small></span>`).join("")}</div>`
+    return `<div class="owr-row owr-head" aria-hidden="true"><span></span>${Object.entries(WHEN).map(([when, [title, how]]) => `<span data-when="${when}">${title}<small>${how}</small></span>`).join("")}</div>`
       + Object.keys(TYPES).map(t => `<div class="owr-row"><b>${TYPES[t]}${HINTS[t] ? `<small>${HINTS[t]}</small>` : ""}</b>${Object.keys(WHEN).map(when => group(t, when)).join("")}</div>`).join("");
   }
 
   const reportsHtml = () => `
-    <p class="owa-muted">What is set to Report above goes here, with a camera picture. The alarm is not triggered, and a phone on silent stays silent. A phone is told at once. The email comes when the visit is over, or after 15 minutes if it is still going on.</p>
+    <p class="owa-muted">For both Disarmed tabs. What is set to Report under "Reacts to" goes here, with a camera picture. The alarm is not triggered, and a phone on silent stays silent. A phone is told at once. The email comes when the visit is over, or after 15 minutes if it is still going on.</p>
     <div class="owr-two">
       <fieldset class="owa-pick"><legend>Notify</legend><div class="owa-tree" data-dr-list="phones"><div class="owa-muted">Loading…</div></div></fieldset>
       <fieldset class="owa-pick"><legend>Email</legend><div class="owa-tree" data-dr-list="emails"><div class="owa-muted">Loading…</div></div></fieldset>
@@ -86,7 +92,6 @@ const OW_AlarmReactEditor = (() => {
     </fieldset>
     <label class="owa-field" style="margin-top:14px"><span>Minutes with nothing seen before a report is sent. The same zone within this time is one report.</span><input class="owa-input" type="number" min="1" max="60" data-dr-gap></label>
     <p class="owa-muted">Someone who walks from zone to zone gives one report with their path, also when the zones belong to different alarms. Zones that are not near each other give separate reports.</p>
-    <button type="button" class="own-test" data-dr-joined>Reports, set once for the whole home</button>
     <fieldset class="owa-pick"><legend>Only send reports when</legend>
       <p class="owa-muted">Tick none to always send them. When you tick more than one, all of them must be true at the moment something is seen.</p>
       <label class="own-row"><input type="checkbox" data-dr-limit="night"><span>It is night (sunset to sunrise)</span></label>
@@ -163,7 +168,6 @@ const OW_AlarmReactEditor = (() => {
     root.addEventListener("toggle", drawMore);
     drawMore();
 
-    $("[data-dr-joined]").onclick = () => openReports();
     $("[data-dr-test]").onclick = async e => {
       const button = e.currentTarget, say = text => { $("[data-dr-said]").textContent = text; };
       button.disabled = true;

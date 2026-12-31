@@ -14,6 +14,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - The large picture of an alarm report is now of what triggered the alarm, when a camera saw it. It could be of someone who came by later.
 
+## [0.05.37.53] - 2026-12-31
+### Changed
+- The alarm editor is grouped by what happens (#196). Nothing is removed and saved alarms stay as they are.
+  - "When something is detected" has three tabs: Armed, zone on; Disarmed, zone on; Zone off. Each shows what the alarm reacts to in that situation and what then happens. Armed: delays, "Alert phones at once", its actions and "Report email afterwards". The two Disarmed tabs: who gets reports, and that tab's actions.
+  - "Arming and disarming" gathers "Arm when all its zones are turned on" (it was under Zones), "Arms and disarms by itself" (was Automatic level), the pause, the PIN and "Disarm for" (was Timer buttons, with what it does to the zones).
+  - "In Home Assistant" shows the alarm's real Home Assistant name first, then the description.
+  - Settings for the whole home are no longer buttons inside the alarm's sections: one box at the end opens the Reports page, Settings (Alarm: people and PINs) and the History.
+  - Wording: alarms that are triggered together share one report (it said "go off").
+
 ## [0.05.37.52] - 2026-12-31
 ### Added
 - Zone Editor: choose where a zone's lights, sirens or cameras show as one icon when zoomed out. With a zone selected, each kind with two or more icons in it has a dashed circle ("Lights, 2 together"). Drag it, with a mouse or a finger, to the place you want; tap it to put it back.
