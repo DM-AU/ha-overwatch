@@ -1,4 +1,4 @@
-/* HA Overwatch: the Zone Editor on a phone (D-115). One page at a time over the whole screen: the zone list, or a zone or group.
+/* HA Overwatch: the Zone Editor on a phone (D-116). One page at a time over the whole screen: the zone list, or a zone or group.
  * Drawing, placing something and "Map" leave only a bar below the floor plan, and a map icon's settings cover half of it.
  * It is the same editor: ow-zed-core.js builds it and calls zedPhoneBefore and zedPhoneAfter, and
  * styles/19-zone-editor-phone.css says what shows on which page. Larger screens never come here.

@@ -112,9 +112,10 @@ function noteJoined(merged) {
     }
   });
 }
-function noteDetectionReport(report, targets) {
+// held: nobody is emailed, because nothing in it needs checking (D-115).
+function noteDetectionReport(report, targets, held = false) {
   safely(() => {
-    putReport(report, report.part ? {} : { ended: report.ended });
+    putReport(report, report.part ? {} : { ended: report.ended, ...(held && { reason: "ordinary" }) });
     for (const target of targets) noteSent(reportId(report), { target, channel: "report", part: report.part, state: "waiting" });
   });
 }
@@ -162,7 +163,7 @@ function detectionsBetween(from, to, chosen) {
     const report = store.detail(e.id)?.report, events = (report?.events || []).filter(x => shared(x.alarms, chosen).length);
     if (!events.length) return [];
     const path = events.length === report.events.length && report.path ? report.path : S.eventPath(events, e.ended).path;
-    return [{ id: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, alarms: shared(x.alarms, chosen), also: x.also, note: report.pictures?.[x.key]?.length && !report.pictures[x.key].some(p => there(p.file)) ? "Its picture is no longer kept." : report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) }];
+    return [{ id: e.id, alarms: [...new Set(events.flatMap(x => shared(x.alarms, chosen)))], path, events: events.map(x => ({ key: x.key, entity: x.entity, type: x.type, name: x.name, zoneId: x.zoneId, zone: x.zone, armed: x.armed, level: x.level, why: x.why, alarms: shared(x.alarms, chosen), also: x.also, note: report.pictures?.[x.key]?.length && !report.pictures[x.key].some(p => there(p.file)) ? "Its picture is no longer kept." : report.notes?.[x.key] ?? null, at: x.at, until: x.until, pictures: (report.pictures?.[x.key] || []).filter(p => there(p.file)) })) }];
   })) || [];
 }
 

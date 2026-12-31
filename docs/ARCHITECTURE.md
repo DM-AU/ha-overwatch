@@ -58,6 +58,7 @@ ha_overwatch custom integration (Python, runs inside HA)
 | `config/history/<month>.json`, `config/history/<month>/<id>.json` | The history of alarms and reports: a list for each month, and everything about each entry (D-092) |
 | `config/joined_events.json` | Which zones a person linked or unlinked, the longest time between zones, who gets only their own part, and how often stairs were suspected (D-094) |
 | `config/alarm_summary.json`, `config/summary_log.json` | The Alarm Summary: its settings, and what is collected since the last one with unsent summaries (D-105). `night_summary.json` from before 0.05.37.35 is read once |
+| `config/report_check.json` | What needs checking, from the Reports page (D-115) |
 | `config/alarm_incident_quiet.json` | Alarms going on that do not report, for the history |
 | `config/app_health.json` | What went wrong with Overwatch itself in the last two days, for the Daily Report (D-103) |
 | `config/automation_problems.json` | What went wrong in Overwatch's automations, their last runs, and which runs were read (D-077) |
@@ -156,6 +157,8 @@ Joined events (D-094): `core/zone-links.js` works out which zones touch on the f
 
 Alarm Summary (D-105): `core/alarm-summary.js` holds the settings and sends the summary when its time comes. What alarms reported comes from the history (`S.historyAlarms()`, `S.historyDetections()`); `joined-events.js` hands it each detection in the zones that were added by hand, and it notes cameras that are offline and time that Overwatch did not run. `S.summaryTakes(alarm)` tells `incident-reports.js` and `detection-reports.js` whether what that alarm reports is in the summary too; it never changes who gets the alarm's own emails (D-112). `core/summary-email.js` writes the email and the content of the PDF, which `incident-pdf.js` draws. Its timeline is made of `eventRows()` in `detection-email.js`, and `core/small-pictures.js` makes smaller copies of the pictures, beside the originals (D-108). Settings: `/ow/alarm-summary` (administrators), on the page of `features/reports/`. Tests: `scripts/test-alarm-summary.js`.
 
+Severity (D-115): `core/severity.js` decides whether a detection is "alarm", "check" or "ordinary" and why; it only calculates. `core/severity-now.js` gives it the settings of the Reports page, who is home and the time. `detection-visits.js` and `joined-events.js` keep `level` and `why` with each detection when it begins, and `detection-reports.js` emails only what needs checking, unless the alarm has `detection_reports.email_all`. Tests: `scripts/test-severity.js`.
+
 Why a report was sent (D-110): `core/report-reason.js` writes "Why you got this" for the alarm, detection, summary and daily reports. `again` on a queued report says that someone sent it again from the History. Tests: `scripts/test-report-reason.js`.
 
 Links without a sign-in (D-109): for a report that is too big, the alarm, detection and summary reports ask `S.shareReport(file)` in `core/shared-reports.js`, which copies the PDF to `ha-overwatch/shared/<random code>.pdf` in the media folder, remembers it in `config/shared_reports.json` and returns the address `/api/ha_overwatch/shared/<code>` at Home Assistant. `public_links` in `config/incident_settings.json` turns it on, through `POST /ow/alarm-summary`. `GET /api/ha_overwatch/reports` answers `shared: true` once Home Assistant has loaded the view. Tests: `scripts/test-shared-reports.js`.
@@ -195,7 +198,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `modules/ow-pins.js` | Map pins (lights, sirens, cameras), tap actions, animation |
 | `features/map-icons/ow-pin-merge.js` | Merging map icons that touch at the current zoom, and what a tap on a merged icon does (D-061) |
 | `features/map-icons/ow-one-light.js` | One light icon for a whole zone, chosen under its devices in the Zone Editor (D-062) |
-| `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, and the device list of a zone (`ow-zed-devices.js`, D-070, D-080; tests: `scripts/test-zone-devices.js`), touch on the map (`ow-zed-touch.js`) and the phone layout (`ow-zed-phone.js`, D-115) (see its README) |
+| `features/zone-editor/*.js` | Zone Editor panel: rendering, one markup function per panel, wiring per panel, and the device list of a zone (`ow-zed-devices.js`, D-070, D-080; tests: `scripts/test-zone-devices.js`), touch on the map (`ow-zed-touch.js`) and the phone layout (`ow-zed-phone.js`, D-116) (see its README) |
 | `modules/ow-alarms.js` | Alarm Manager UI |
 | `modules/ow-camera-live.js` | Live camera player (`window.OWLive`): asks for the HLS stream, plays it with built-in HLS or on-demand `hls.js`, falls back to snapshots; corner badge (green dot live, camera icon snapshot, `OWLive.setBadge`); fallback reasons logged once, no pop-up; per-device Live/Snapshot preference |
 | `core/ow-camera-merges.js` | What a merged camera means for one entity: which copy to show, which sensor counts (D-091). Dashboard and server |

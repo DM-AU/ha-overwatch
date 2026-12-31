@@ -13,6 +13,7 @@ const { detectionReason } = require("./report-reason");
 const { incidentPdf, paperFor, reportFileName } = require("./incident-pdf");
 const { createDetectionPictures } = require("./detection-pictures");
 const { makeRoom } = require("./picture-room");
+const { whoIsTold } = require("./severity");
 
 const FOLDER = "detections";
 const PICTURE_SIZE = { width: 1920, height: 1080 };
@@ -32,6 +33,7 @@ const visits = createDetectionVisits({
   ...jsonFile("detection_visits.json"),
   isDetecting: id => S.isDetecting(id),
   changedAt: id => S.detectionChangedAt(id),
+  severity: e => S.severityNow(e),
 });
 
 const file = jsonFile("detection_reports.json");
@@ -76,14 +78,17 @@ S.alarmWatchers.push((rows, zoneOn) => {
   }
   if (photographed.size > 500) photographed.clear();
   for (const p of pictures) { photographed.add(p.key); takePicture(p); }
+  const everything = id => mine.find(r => r.alarm.id === id)?.set.email_all === true;
   for (const { targets: all, ...report } of emails) {
-    const targets = all.filter(t => t !== SUMMARY);
+    // What needs no checking is only emailed for an alarm that is set to email everything (D-115).
+    report.alarms = whoIsTold(report.alarms, report.events, everything, t => t === SUMMARY);
+    const targets = all.filter(t => t !== SUMMARY && report.alarms.some(a => a.emails.includes(t))), held = !targets.length && all.some(t => t !== SUMMARY);
     if (report.part && !targets.length) continue;   // the summary waits until it is over
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
     Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(report.events) });
     Object.assign(report, pathOf(report), { changes: changesIn(report) });
-    S.historyDetectionReport(report, targets);
+    S.historyDetectionReport(report, targets, held);
     if (targets.length) queueReport(report, targets);
   }
   if (emails.length) { forgetPictures(); save(); }

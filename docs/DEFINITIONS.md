@@ -58,6 +58,9 @@ An alarm is at one of these, and one tap changes it (D-106).
 | **Detection** | One device noticing a person, animal, vehicle, motion, open door or sound. | Trigger, event |
 | **Trigger** | The choice that lets a detection trigger the alarm. | Alarm (the red button) |
 | **Report** | A message with pictures of what was detected, by email or phone. | Incident report |
+| **Severity** | How much a detection matters, always with the reason (D-115): **Alarm**, **Check** or **Ordinary**. |  |
+| **Check** | Someone has to look at it. By default a person, vehicle, door or window while everyone is out, at night, or in a zone that is on. |  |
+| **Ordinary** | It needs no checking. It is in the History and the Alarm Summary, but not emailed by itself. |  |
 | **Nothing** | This alarm does nothing with the detection. Automations still can. |  |
 | **Actions** | What an alarm does itself, such as turning on lights. It has a list for each of: Triggered, Disarmed, Zone off. | Response |
 | **Automation** | A rule made in the Automation Editor. It can start from any detection, Armed or not. |  |

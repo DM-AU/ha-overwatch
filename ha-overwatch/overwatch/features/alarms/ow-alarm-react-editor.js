@@ -79,6 +79,11 @@ const OW_AlarmReactEditor = (() => {
       <fieldset class="owa-pick"><legend>Notify</legend><div class="owa-tree" data-dr-list="phones"><div class="owa-muted">Loading…</div></div></fieldset>
       <fieldset class="owa-pick"><legend>Email</legend><div class="owa-tree" data-dr-list="emails"><div class="owa-muted">Loading…</div></div></fieldset>
     </div>
+    <fieldset class="owa-pick" data-dr-what><legend>Email about</legend>
+      <label class="own-row"><input type="radio" name="drWhat" value="check"><span>Only what needs checking (recommended)</span></label>
+      <label class="own-row"><input type="radio" name="drWhat" value="all"><span>Everything that is set to Report</span></label>
+      <p class="owa-muted">The rest is in the History, and in the Alarm Summary when that is on. What needs checking is set once for the whole home, on the Reports page. Phones are told about everything that is set to Report.</p>
+    </fieldset>
     <label class="owa-field" style="margin-top:14px"><span>Minutes with nothing seen before a report is sent. The same zone within this time is one report.</span><input class="owa-input" type="number" min="1" max="60" data-dr-gap></label>
     <p class="owa-muted">Someone who walks from zone to zone gives one report with their path, also when the zones belong to different alarms. Zones that are not near each other give separate reports.</p>
     <button type="button" class="own-test" data-dr-joined>Reports, set once for the whole home</button>
@@ -126,6 +131,9 @@ const OW_AlarmReactEditor = (() => {
 
     $("[data-dr-gap]").value = r.gap_min || 5;
     $("[data-dr-gap]").onchange = e => { r.gap_min = Math.min(Math.max(Math.round(Number(e.target.value)) || 5, 1), 60); e.target.value = r.gap_min; };
+
+    $(`[data-dr-what] [value=${r.email_all === true ? "all" : "check"}]`).checked = true;
+    $("[data-dr-what]").onchange = e => { r.email_all = e.target.value === "all"; };
 
     const limit = name => $(`[data-dr-limit=${name}]`), more = name => $(`[data-dr-more=${name}]`);
     limit("night").checked = !!r.night;

@@ -210,7 +210,7 @@ async function sendWaiting() {
 async function summarySettings() {
   const { public_links, max_email_mb, link_url } = S.incidentSettings(), links = { on: public_links, max_email_mb, link_url, problem: public_links ? await S.sharingProblem() : "" };
   const targets_known = (await S.messageTargets()).filter(t => t.email).map(({ id, name }) => ({ id, name }));
-  return { ...settings, links, targets_known, alarms_known: S.loadAlarms().map(a => ({ id: a.id, name: a.name || a.id })) };
+  return { ...settings, check: S.checkSettings(), links, targets_known, alarms_known: S.loadAlarms().map(a => ({ id: a.id, name: a.name || a.id })) };
 }
 function saveSummarySettings(input = {}) {
   const bad = text => { throw Object.assign(new Error(text), { status: 400 }); };
@@ -224,6 +224,7 @@ function saveSummarySettings(input = {}) {
   for (const key of ["empty", "enabled"]) if (input[key] !== undefined) next[key] = input[key] === true;
   const { public_links, max_email_mb, link_url } = input;   // for all reports, not only this one
   if ([public_links, max_email_mb, link_url].some(v => v !== undefined)) try { S.saveIncidentSettings({ public_links, max_email_mb, link_url }); } catch (e) { bad(e.message); }
+  if (input.check !== undefined) S.saveCheckSettings(input.check);   // for all reports too
   if (next.at !== settings.at) state.due = null;   // the next one is at the new time
   Object.assign(settings, next);
   settingsFile.save(settings);
