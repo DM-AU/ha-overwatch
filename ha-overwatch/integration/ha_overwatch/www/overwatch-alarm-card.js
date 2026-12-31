@@ -14,6 +14,7 @@
  * hide_armed, hide_disarmed_zones_on, hide_disarmed_zones_off: true   (optional: leave out that level button, #221)
  * hide_zone_list: true          (optional: leave out the list of zones)
  * hide_zone_words: true         (optional: leave the "zones on" and "zones off" words off the level buttons)
+ * hide_last_triggered: true     (optional: leave out the "Last triggered" notice; an alarm triggered now still shows)
  * timer_disarm: zones_on        (optional, #222: what "Disarm for" does on this card, zones_on or zones_off;
  *                                left out, the alarm's own choice in Overwatch) */
 (() => {
@@ -46,6 +47,17 @@
   const FADE_MS = 500;
   const LIST_MAX = 6;   // more zones than this open as a pop-up
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  // Who set a timer, in a colour of its own (D-107 chart, "Who set it"): Home Assistant always the same, any other name
+  // always the same of five, none of them a colour that says something about alarms or zones.
+  const WHO_HA = "#3949ab", WHO_COLOURS = ["#7b1fa2", "#00695c", "#ad1457", "#6d4c41", "#827717"];
+  const whoColour = name => {
+    const n = String(name).trim().toLowerCase();
+    if (n === "home assistant") return WHO_HA;
+    let h = 0;
+    for (const c of n) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    return WHO_COLOURS[h % WHO_COLOURS.length];
+  };
+  const whoChip = name => `<span class="who" style="--who:${whoColour(name)}">${esc(name)}</span>`;
 
   const parseSteps = value => {
     const list = (Array.isArray(value) ? value : String(value ?? "").split(/[\s,]+/))
@@ -147,9 +159,9 @@
     .prompt { font-size: 13px; color: var(--secondary-text-color); }
     /* "+15 m" where "+15 min" would push a button to a second line. */
     @container (max-width: 340px) { .unit { display: none; } }
-    .running { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--secondary-text-color); font-size: 13px; line-height: 1.3; }
-    .running > div { min-width: 0; }
-    .by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .running { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px 10px; color: var(--secondary-text-color); font-size: 13px; line-height: 1.3; }
+    .by { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who { display: inline-block; max-width: 100%; padding: 1px 8px; border-radius: 999px; background: var(--who); color: #fff; font-weight: 600; vertical-align: baseline; }
     .running b { font-size: 28px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .open { font-size: 13px; }
     .last { display: flex; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--divider-color); font-size: 13px; line-height: 1.35;
@@ -172,13 +184,15 @@
     static getConfigForm() {
       const labels = { title: "Title", entities: "Alarms", steps: "Plus buttons, in minutes", timed_disarm_only: "Only disarm for a set time", hide_guests: "Hide the Guests switch",
         timer_disarm: "Disarm for: zones", hide_armed: "Hide the Armed button", hide_disarmed_zones_on: "Hide Disarmed, zones on", hide_disarmed_zones_off: "Hide Disarmed, zones off",
-        hide_zone_list: "Hide the zone list", hide_zone_words: "Hide \"zones on\" and \"zones off\" on the buttons" };
+        hide_zone_list: "Hide the zone list", hide_zone_words: "Hide \"zones on\" and \"zones off\" on the buttons",
+        hide_last_triggered: "Hide \"Last triggered\"" };
       const help = {
         steps: "Up to six, such as 15, 30, 60",
         hide_guests: "It shows once an alarm has automatic rules, because until then it changes nothing.",
         timed_disarm_only: "Hides the Disarmed buttons of an alarm that is Armed, and Stay Disarmed, so the alarm always arms again. This changes this card only: people can still disarm elsewhere in Home Assistant.",
-        timer_disarm: "What the plus buttons do to the zones when they disarm an Armed alarm. Left empty, each alarm's own choice in Overwatch (Timer buttons).",
+        timer_disarm: "What the plus buttons do to the zones when they disarm an Armed alarm. Left empty, each alarm's own choice in Overwatch (Disarm for).",
         hide_zone_list: "People can then switch single zones only elsewhere.",
+        hide_last_triggered: "The notice of the last time an alarm was triggered. An alarm that is Pending or Triggered now still shows that.",
       };
       return {
         schema: [
@@ -194,6 +208,7 @@
           { name: "hide_disarmed_zones_off", selector: { boolean: {} } },
           { name: "hide_zone_list", selector: { boolean: {} } },
           { name: "hide_zone_words", selector: { boolean: {} } },
+          { name: "hide_last_triggered", selector: { boolean: {} } },
         ],
         computeLabel: s => labels[s.name],
         computeHelper: s => help[s.name],
@@ -347,10 +362,10 @@
       // Stopping a countdown to arm would leave the alarm Disarmed with no end.
       const canStop = timer && !(timedOnly && a.timer === "arm");
       const countdown = (label, endsAt, by = "") =>
-        `<div class="running"><div>${label}${by ? `<div class="by">${by}</div>` : ""}</div><b data-ends="${esc(endsAt)}">${timeLeft(endsAt)}</b></div>`;
+        `<div class="running"><span>${label}</span><b data-ends="${esc(endsAt)}">${timeLeft(endsAt)}</b>${by ? `<span class="by">${by}</span>` : ""}</div>`;
       const running = timer
         ? countdown(a.timer === "disarm" ? "Arms again in" : "Arms in", a.timer_ends_at,
-          adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${esc(a.timer_started_by)}` : "")
+          adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${whoChip(a.timer_started_by)}` : "")
         : adding ? `<div class="running">Setting ${adding.min} min…</div>` : "";
       return this._shell(id, known, detail, `
           ${a.arming_ends_at ? countdown("Time to leave", a.arming_ends_at) : ""}
@@ -367,7 +382,7 @@
             ${canStop ? button("stop", "Stop", "stop") : ""}
           </div>
           ${list}
-          ${st.state === "triggered" || st.state === "pending" ? "" : this._last(id, a.last_triggered, button)}`);
+          ${st.state === "triggered" || st.state === "pending" || cfg.hide_last_triggered === true ? "" : this._last(id, a.last_triggered, button)}`);
     }
 
     // What triggered the alarm last, until someone ticks it here or dismisses it on an Overwatch dashboard.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.05.37.59
+*2026-12-31*
+
+### Added
+- Alarm card in Home Assistant: an option to hide the "Last triggered" notice ("Hide \"Last triggered\""). It shows, as before, until the option is ticked. An alarm that is Pending or Triggered now still shows that on the card.
+### Changed
+- Alarm card: the timer line starts at the left, in line with the buttons: "Arms again in", the time, then "set by" and who set it. The name stands in a colour of its own, always the same for the same name: Home Assistant indigo, people and others one of purple, teal, pink, brown or olive, never a colour that means something about alarms or zones (new table in the colour chart). On a narrow card "set by" goes to the next line.
+
 ## 0.05.37.58
 *2026-12-31*
 
@@ -170,18 +178,6 @@ Computers and tablets keep the window as it was.
 
 ### Added
 - Reports page: "Send a link that opens without signing in", off until you tick it. A report that is too big to email then has some of its pictures and a link to the full report, which anyone who has the link can open. The link has a long random code, opens only that report at the address of Home Assistant, and is deleted with the report. Unticking it stops all links at once (D-109). Restart Home Assistant once after this update, or the page says that links do not work yet.
-
-## 0.05.37.39
-*2026-12-26*
-
-### Added
-- Each alarm has three levels, one tap each, on the Home Assistant card and in the status overlay: Armed with zones on, Disarmed with zones on, and Disarmed with zones off (D-106). Choose the middle one when you are home but not in that area: the alarm is not triggered, but its zones stay on and its choices for "Disarmed, zone on" count.
-- The alarm card shows how many zones are on. Press it to turn single zones on or off: in the card for up to six zones, otherwise in a pop-up by floor.
-- Arming an alarm when only some of its zones are off asks what to do with them: turn them on, or leave them off (Partial).
-- Home Assistant action `ha_overwatch.set_alarm_level`, for automations. Restart Home Assistant once after this update to use the new level and the zone list on the card.
-### Changed
-- An alarm you put on Disarmed with zones on stays Disarmed, also with "Arm this alarm when all its zones are turned on" ticked. Arming it, or an automation that turns on all its zones, still arms it.
-- Moving between the two Disarmed levels keeps a running timer. Disarming in any other way works as before and turns the zones off.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

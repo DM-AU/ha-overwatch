@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730 1556" width="730" height="1556" font-family="Arial, Helvetica, sans-serif" fill="#17191c">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730 1830" width="730" height="1830" font-family="Arial, Helvetica, sans-serif" fill="#17191c">
 <title>HA Overwatch colours</title>
-<rect width="730" height="1556" fill="#ffffff"/>
+<rect width="730" height="1830" fill="#ffffff"/>
 <text x="16" y="34" font-size="18" font-weight="700">Alarms</text>
 <text x="150" y="58" font-size="12" fill="#454a50">Text on dark pages</text>
 <text x="340" y="58" font-size="12" fill="#454a50">Dot</text>
@@ -201,4 +201,24 @@
 <text x="16" y="1530" font-size="14" font-weight="700">Sound</text>
 <rect x="150" y="1510" width="178" height="30" rx="6" fill="#0f6b6b"/>
 <text x="162" y="1530" font-size="13" font-weight="700" fill="#ffffff">Sound  #0f6b6b</text>
+<text x="16" y="1570" font-size="18" font-weight="700">Who set a timer</text>
+<text x="150" y="1594" font-size="12" fill="#454a50">With white text</text>
+<text x="16" y="1624" font-size="14" font-weight="700">Home Assistant</text>
+<rect x="150" y="1604" width="178" height="30" rx="6" fill="#3949ab"/>
+<text x="162" y="1624" font-size="13" font-weight="700" fill="#ffffff">Home Assistant  #3949ab</text>
+<text x="16" y="1660" font-size="14" font-weight="700">Name 1</text>
+<rect x="150" y="1640" width="178" height="30" rx="6" fill="#7b1fa2"/>
+<text x="162" y="1660" font-size="13" font-weight="700" fill="#ffffff">Name 1  #7b1fa2</text>
+<text x="16" y="1696" font-size="14" font-weight="700">Name 2</text>
+<rect x="150" y="1676" width="178" height="30" rx="6" fill="#00695c"/>
+<text x="162" y="1696" font-size="13" font-weight="700" fill="#ffffff">Name 2  #00695c</text>
+<text x="16" y="1732" font-size="14" font-weight="700">Name 3</text>
+<rect x="150" y="1712" width="178" height="30" rx="6" fill="#ad1457"/>
+<text x="162" y="1732" font-size="13" font-weight="700" fill="#ffffff">Name 3  #ad1457</text>
+<text x="16" y="1768" font-size="14" font-weight="700">Name 4</text>
+<rect x="150" y="1748" width="178" height="30" rx="6" fill="#6d4c41"/>
+<text x="162" y="1768" font-size="13" font-weight="700" fill="#ffffff">Name 4  #6d4c41</text>
+<text x="16" y="1804" font-size="14" font-weight="700">Name 5</text>
+<rect x="150" y="1784" width="178" height="30" rx="6" fill="#827717"/>
+<text x="162" y="1804" font-size="13" font-weight="700" fill="#ffffff">Name 5  #827717</text>
 </svg>
