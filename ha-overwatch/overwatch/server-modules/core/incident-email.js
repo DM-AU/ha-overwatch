@@ -30,7 +30,7 @@ const NOTES = {
 };
 const PATH_NOTE = "The path is worked out from the times and from which zones are next to each other. That suggests one person, but does not prove it.";
 const PATHS_NOTE = "The paths are worked out from the times and from which zones are next to each other. Two people is a guess, because someone was seen in two places at once.";
-const linkButton = (link, colour = "#b3141d") => `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:${colour};color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">Open the full report</a><br>`;
+const linkButton = (link, colour = "#b3141d", words = "Open the full report") => `<a href="${esc(link)}" style="display:inline-block;margin:0 0 10px;padding:13px 22px;border-radius:6px;background:${colour};color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none">${words}</a><br>`;
 const perLine = (count, small) => (small ? 4 : count > 2 ? 2 : 1);   // pictures beside each other
 
 /* A colour behind a line in the PDF and a bar in front of it. "alarm": triggered; "look": something to check (summary-email.js). */

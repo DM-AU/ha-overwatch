@@ -62,6 +62,13 @@ const mail = buildSummaryEmail(summary, opts);
 assert.ok(buildSummaryEmail({ ...summary, offline: [{ ...off(320, 334), name: "Yard <1>" }] }, opts).html.includes("Yard &#60;1&#62;") && !mail.html.includes("<1>") && !/undefined|NaN|null/.test(mail.html + mail.text), mail.text);
 assert.ok(mail.subject.startsWith("Alarm Summary: 1 alarm triggered, nothing to check, ") && !/Partial/.test(mail.text + mail.html), "not how the alarms are now");
 assert.ok(mail.pictures.length > 4 && mail.pictures.every(p => mail.html.includes(`cid:${p.cid}`)));
+// With links to "To check" in the History: each line to its own, what only the summary knows by the summary's id. Without: within the email.
+{
+  const review = { to: item => `https://ha.example/app/x?overwatch=${item || "review"}`, note: "" }, items = { ...summary, triggered: summary.triggered.map(a => ({ ...a, item: "alarm-1" })) }, linked = buildSummaryEmail(items, { ...opts, review }), look = summaryContent(items, opts).look;
+  assert.ok(look.length > 1 && look.every(l => linked.html.includes(`href="https://ha.example/app/x?overwatch=${l.item}"`)) && look.some(l => l.item === "alarm-1") && look.some(l => l.item === `night-${summary.to}.g0`), JSON.stringify(look));
+  assert.ok(linked.html.includes("Review these in HA Overwatch</a>") && linked.text.includes("overwatch=review") && !/href="#look/.test(linked.html) && /href="#look1"/.test(mail.html) && !/overwatch=/.test(mail.html + mail.text));
+  assert.ok(/href="#look/.test(buildSummaryEmail({ ...items, test: true }, { ...opts, review }).html), "a test is not in the History, so what only it knows stays in the email");
+}
 const less = buildSummaryEmail(summary, { ...opts, maxBytes: 300, pdf: { pictures: 8 } });
 assert.ok(less.pictures.length === 3 && less.pictures.some(p => p.media_id === "main") && /Every visit has its own line in the attached PDF, with 8 of \d+ pictures/.test(less.text), less.text);
 // A busy morning does not take the pictures and lines of the rest of the day.

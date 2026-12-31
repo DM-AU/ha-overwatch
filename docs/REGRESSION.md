@@ -92,6 +92,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] History (sidebar, inside Home Assistant): a triggered alarm is listed at once, and after disarming it has its pictures, who disarmed it and who got the report; "Open the PDF" opens, also in the phone app
 - [ ] History: a detection that only alarms without an email address report says "No email: none is ticked in the alarm. It is in the Alarm Summary", also while it goes on
 - [ ] History: "Send again" on an old report sends it again; a paired tablet has no History button
+- [ ] History, "To check": the same as under "Look at these first" in the last Alarm Summary; a tick takes one out of the list and shows your name with "Reviewed ones too"; "Tick all shown" ticks only what the filters show, and "Undo" brings it back
+- [ ] A line under "Look at these first" in the Alarm Summary email opens that one in the History, signed in and also after having to sign in, on a computer and in a phone's browser
 - [ ] While one alarm with a report stays triggered, another that goes off and clears more than two minutes later still sends its own report about two minutes after it cleared
 - [ ] With a door left open in a Disarmed zone whose sensors are in a Home Assistant group, an alarm in another zone still sends its report
 - [ ] In that report, a siren outside its "Only run" hours is "not sounded", and staying in front of a camera for over a minute adds a picture a minute and one from just before you left
@@ -145,7 +147,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Every report email says "Why you got this", and it is right: at its daily time, after "Send one now", after "Send again" in the History, and for a detection
 - [ ] A person by day in a zone that is off, with someone home, gives no email and the History says "nothing in it needs checking"; the same at night, with everyone out or with the zone on is emailed. With "Everything" chosen in the alarm, all are emailed
 - [ ] The Alarm Summary has pictures from the whole day, and detections of some days ago still have theirs in the History
-- [ ] The Alarm Summary starts with "Look at these first", each on its own line that leads to its block with its reason and pictures; nothing is there whose kind is unticked under "What needs checking"; ordinary visits are folded by zone, and the PDF has a line with pictures for each visit
+- [ ] The Alarm Summary starts with "Look at these first", each on its own line that opens in the History (in the PDF: that leads to its line); nothing is there whose kind is unticked under "What needs checking"; ordinary visits are folded by zone, and the PDF has a line with pictures for each visit
 - [ ] With the Alarm Summary on, a detection is still emailed to everyone ticked in its alarm, and is in the next summary too; without a tick there is no email, and it is in the summary
 - [ ] With the Alarm Summary on, an alarm that is triggered still sends its report to everyone ticked in that alarm
 - [ ] "Joining detections" asks nothing more about stairs between two floors that are already joined

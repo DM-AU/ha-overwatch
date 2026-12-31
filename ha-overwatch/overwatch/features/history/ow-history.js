@@ -1,6 +1,6 @@
 /* HA Overwatch: the History page (D-092), administrators only. Every alarm that was triggered, every detection report and daily
  * report, and who it was sent to. The server keeps it (server-modules/core/history.js); this file draws the list, one entry with
- * its pictures, and "What is kept". On a wide screen the entry is beside the list, on a phone in its place.
+ * its pictures, and "What is kept". The part "To check" is in ow-review.js. On a wide screen the entry is beside the list, on a phone in its place.
  * While the page is open it asks the server again every 15 s. Classic script: functions are global. Names come from Home
  * Assistant, so everything goes through escapeHtml. */
 
@@ -18,25 +18,31 @@ let _histView = 'list';      // what a phone shows: list, entry or keep
 let _histAll = false;        // every picture of the entry is shown
 let _histSaid = '';          // the answer to the last button
 let _histTimer = null;
+let _histZone;               // the time zone of the home: the page has the same times as the emails, wherever it is opened
+let _histTab = 'all';        // which part is shown: check (ow-review.js) or all
 
 // Called once the sidebar is there. A paired tablet may not see the history, so it has no button for it.
 function bindHistoryButton() {
   const button = document.getElementById('historyBtn');
   if (!button) return;
   button.style.display = document.querySelector('meta[name="ow-direct"]') ? 'none' : '';
-  button.onclick = openHistory;
+  button.onclick = () => openHistory();
+  if (button.style.display !== 'none') reviewFromLink();
 }
 
-function openHistory() {
+// link: from an email, with the id of one that needs checking, or '' for all of them.
+function openHistory(id = '', link = false) {
   if (document.getElementById('historyPage')) return;
   const page = document.createElement('div');
   page.id = 'historyPage';
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-label', 'History');
   page.innerHTML = `<header class="hist-head"><h2>History</h2><button class="inbox-btn" data-hist="keep">What is kept</button><button class="inbox-btn" data-hist="close">Close</button></header>
-    <div class="hist-panes"><div class="hist-list" id="histList"><p>Loading.</p></div><div class="hist-entry" id="histEntry"></div></div>`;
+    <nav class="hist-chips" id="histTabs" aria-label="Parts of the History"></nav><div class="hist-panes"><div class="hist-list" id="histList"><p>Loading.</p></div><div class="hist-entry" id="histEntry"></div></div>`;
   document.body.appendChild(page);
   page.addEventListener('click', _histClick);
+  page.addEventListener('click', _revClick);
+  page.addEventListener('change', _revChange);
   page.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') closeHistory(); });
   // A picture that was deleted meanwhile. Errors do not bubble, so this listens on the way down.
   page.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.closest('figure').remove(); }, true);
@@ -44,8 +50,26 @@ function openHistory() {
   _histView = 'list';
   _histSaid = '';
   page.querySelector('[data-hist=close]').focus();
-  _histLoad('');
+  _revReset(id);
+  _histStart(id, link);
   _histTimer = setInterval(_histRefresh, 15000);
+}
+// First what needs checking. When nothing is left of that, the reports and alarms.
+async function _histStart(id, link) {
+  _histTab = 'check';
+  try { await _revLoad(); } catch { /* the next round tries again */ }
+  if (!document.getElementById('historyPage')) return;
+  if (!link && !_rev?.left) _histShow('all');
+  else if (id) await _revOpen(id, true);
+  else { const first = _histWide() && _rev?.items.find(i => !i.reviewed); if (first) await _revOpen(first.id); }
+}
+function _histShow(tab) {
+  _histTab = tab;
+  _histView = 'list';
+  _histSaid = '';
+  _revTabs();
+  for (const id of ['histList', 'histEntry']) { const box = document.getElementById(id); box.innerHTML = ''; box._revHtml = null; }
+  if (tab === 'check') _revDraw(); else if (_hist) { _histDrawList(); _histDrawEntry(); } else _histLoad('');
 }
 function closeHistory() {
   clearInterval(_histTimer);
@@ -62,6 +86,7 @@ async function _histAsk(path, body) {
 async function _histLoad(kind) {
   try {
     const answer = await _histAsk(`?kind=${kind}`);
+    _histZone = answer.time_zone;
     _hist = { ...answer, kind };
     _histDrawList();
     // Beside the list there is always something to see.
@@ -73,7 +98,8 @@ async function _histLoad(kind) {
   }
 }
 async function _histRefresh() {
-  if (document.hidden || !_hist || _hist.older) return;   // older pages are being read: leave the list alone
+  if (!document.hidden) _revLoad().catch(() => {});
+  if (_histTab !== 'all' || document.hidden || !_hist || _hist.older) return;   // older pages are being read: leave the list alone
   const kind = _hist.kind;
   try {
     const answer = { ...await _histAsk(`?kind=${kind}`), kind };
@@ -92,13 +118,13 @@ async function _histOlder() {
   _hist = { ..._hist, entries: _hist.entries.concat(answer.entries), more: answer.more, older: true };
   _histDrawList();
 }
-// person: somebody tapped it, so a phone goes to it.
-async function _histOpen(id, person = true) {
+// person: somebody tapped it, so a phone goes to it. known: what is known of one that is not in the list.
+async function _histOpen(id, person = true, known = {}) {
   const other = id !== _histEntry?.id;
   if (person) { _histView = 'entry'; _histSaid = ''; }
   if (other) {
     _histAll = false;
-    _histEntry = { ..._hist.entries.find(e => e.id === id), loading: true };
+    _histEntry = { id, kind: id.split('-')[0], sent: [], ...known, ..._hist?.entries.find(e => e.id === id), loading: true };
     if (person) document.getElementById('histEntry').scrollTop = 0;
     _histDrawList();
     _histDrawEntry();
@@ -115,13 +141,12 @@ async function _histOpen(id, person = true) {
 /* ── Words ── */
 const _histWide = () => window.innerWidth >= 900;
 const _histAnd = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
-const _histTime = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const _histTime = ms => new Date(ms).toLocaleTimeString([], { timeZone: _histZone, hour: 'numeric', minute: '2-digit' });
 function _histDay(ms) {
-  const d = new Date(ms), today = new Date(), yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
+  const date = (at, look) => new Date(at).toLocaleDateString([], { timeZone: _histZone, ...look }), same = at => date(at) === date(ms), now = Date.now();
+  if (same(now)) return 'Today';
+  if (same(now - 86400000)) return 'Yesterday';
+  return date(ms, { weekday: 'long', day: 'numeric', month: 'long', ...(date(ms, { year: 'numeric' }) !== date(now, { year: 'numeric' }) && { year: 'numeric' }) });
 }
 function _histLasted(e) {
   const s = Math.max(1, Math.round((e.ended - e.at) / 1000)), min = Math.round(s / 60);
@@ -150,7 +175,7 @@ const _histIcon = kind => `<span class="hist-icon ${kind}"><svg aria-hidden="tru
 
 function _histDrawList() {
   const box = document.getElementById('histList');
-  if (!box) return;
+  if (!box || _histTab !== 'all') return;
   const chips = _HIST_KINDS.filter(([k]) => k !== 'missed' || _hist.missed || _hist.kind === 'missed').map(([k, label]) =>
     `<button class="hist-chip" data-hist="kind" data-kind="${k}" aria-pressed="${_hist.kind === k}">${label}${k === 'missed' ? ` (${_hist.missed})` : ''}</button>`).join('');
   let day = '';
@@ -166,7 +191,7 @@ function _histDrawList() {
 
 function _histDrawEntry() {
   const page = document.getElementById('historyPage'), box = document.getElementById('histEntry');
-  if (!box) return;
+  if (!box || _histTab !== 'all') return;
   page.dataset.view = _histView;
   if (_histView === 'keep') { box.innerHTML = _histKeepHtml(); return; }
   const e = _histEntry;
@@ -215,13 +240,18 @@ async function _histClick(event) {
   const does = button.dataset.hist;
   try {
     if (does === 'close') closeHistory();
+    else if (does === 'tab') { if (button.dataset.tab !== _histTab) _histShow(button.dataset.tab); }
     else if (does === 'open') await _histOpen(button.dataset.id);
     else if (does === 'kind') { _histView = 'list'; if (_hist) await _histLoad(button.dataset.kind); }
     else if (does === 'older') { button.disabled = true; await _histOlder(); }
     else if (does === 'all') { _histAll = true; _histDrawEntry(); }
     else if (does === 'large') button.closest('figure').classList.toggle('large');
     else if (does === 'back') { _histView = 'list'; _histSaid = ''; _histDrawEntry(); }
-    else if (does === 'keep') { if (_hist) { _histView = 'keep'; _histSaid = ''; _histDrawEntry(); } }
+    else if (does === 'keep') {
+      if (_histTab !== 'all') _histShow('all');
+      if (!_hist) await _histLoad('');
+      if (_hist) { _histView = 'keep'; _histSaid = ''; _histDrawEntry(); }
+    }
     else if (does === 'save') {
       button.disabled = true;
       await _histAsk('/settings', { history_months: Number(document.getElementById('histMonths').value), keep_days: Number(document.getElementById('histDays').value) });

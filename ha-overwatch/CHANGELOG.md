@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.05.37.58
+*2026-12-31*
+
+### Added
+- History has a new part, "To check": alarms that were triggered, what needs checking, cameras that were offline and time that Overwatch did not run, the same as under "Look at these first" in the Alarm Summary. Tick what you have reviewed, one at a time or with "Tick all shown", and use "Undo" when that was a mistake. Everyone who can open the History shares the ticks and sees who reviewed what, and when.
+- Choose what is shown by day, by zone and by kind, and also show what was reviewed or what is ordinary. Each has its pictures and the reason that it is there, and opens its report.
+- In the Alarm Summary email, each line under "Look at these first" opens that one in the History after signing in to Home Assistant, and "Review these in HA Overwatch" opens the list.
+### Changed
+- The History opens on "To check" while something is left to review. It starts with the last two days, and lists at most 30 days.
+- The History shows the time at home, the same as the emails, also on a device in another time zone.
+
 ## 0.05.37.57
 *2026-12-31*
 
@@ -171,16 +182,6 @@ Computers and tablets keep the window as it was.
 ### Changed
 - An alarm you put on Disarmed with zones on stays Disarmed, also with "Arm this alarm when all its zones are turned on" ticked. Arming it, or an automation that turns on all its zones, still arms it.
 - Moving between the two Disarmed levels keeps a running timer. Disarming in any other way works as before and turns the zones off.
-
-## 0.05.37.38
-*2026-12-26*
-
-### Changed
-- The Alarm Summary is one timeline, the oldest first, and looks like the other reports: triggered alarms, detections and alarms being armed or disarmed in the order they happened, with the same coloured words and zone names (D-108).
-- Every detection in it has its own line and its own pictures. Detections that were alike are no longer put together, and a triggered alarm has up to four pictures.
-- Pictures in the Alarm Summary are smaller copies, so that a busy day fits in one email. The full-size ones stay in the History.
-### Fixed
-- The Daily Report's last line says where its settings are now.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
