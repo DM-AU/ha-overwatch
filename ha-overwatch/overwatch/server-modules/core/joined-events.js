@@ -76,7 +76,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
     if (had && !had.until) continue;
     const changed = Date.parse(m.last_changed) || t, at = Math.min(changed, t), e = { key: `${m.entity_id}@${at}`, entity: m.entity_id, type: m.type, name: m.name || m.entity_id, zoneId: zone.id, zone: zone.name || zone.id, armed: zoneOn(zone.id) !== false, at, until: null, pictures: [], used: false };
     if (had) past.push(had);
-    seen.set(id, e);
+    seen.set(id, Object.assign(e, S.severityNow?.(e)));
     if (t - at > FRESH_MS) continue;
     noteStairs(e);
     S.summaryEvent?.(e);
