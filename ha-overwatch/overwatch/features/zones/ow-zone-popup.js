@@ -517,7 +517,9 @@ function zoneTapOrPan(downEv, onTap) {
     document.removeEventListener('pointermove', move, true);
     document.removeEventListener('pointerup', up, true);
     document.removeEventListener('pointercancel', off, true);
+    document.removeEventListener('pointerdown', second, true);
   };
+  const second = ev => { if (ev.pointerId !== downEv.pointerId) off(); };   // two fingers zoom the map
   const move = ev => {
     t.lastX = ev.clientX; t.lastY = ev.clientY;
     if (Math.abs(ev.clientX - t.startX) > ZONE_TAP_SLOP_PX || Math.abs(ev.clientY - t.startY) > ZONE_TAP_SLOP_PX) t.moved = true;
@@ -526,6 +528,7 @@ function zoneTapOrPan(downEv, onTap) {
   document.addEventListener('pointermove', move, true);
   document.addEventListener('pointerup', up, true);
   document.addEventListener('pointercancel', off, true);
+  document.addEventListener('pointerdown', second, true);
 }
 
 // Live mode tap on a zone: toggle its pop-up.
@@ -556,6 +559,7 @@ function bindZonesSvgEvents() {
   if (!svg) return;
 
   svg.addEventListener("pointerdown", e => {
+    if (zedTouchDown(e, svg, ev => screenToFloorplan(ev.clientX, ev.clientY), activeFloorId)) return;
     const target = e.target;
     const sx = e.clientX, sy = e.clientY;
     const fp = screenToFloorplan(sx, sy);
@@ -581,6 +585,7 @@ function bindZonesSvgEvents() {
 
     // 1) Dragging a vertex handle — capture and block pan
     if (target.classList.contains("zone-handle")) {
+      if (e.button === 2) { e.stopPropagation(); return; }   // "contextmenu" below removes the point
       draggingHandle = { zoneId: target.dataset.zoneId, idx: Number(target.dataset.index) };
       svg.setPointerCapture(e.pointerId);
       e.stopPropagation();
@@ -714,19 +719,14 @@ function bindZonesSvgEvents() {
 
   svg.addEventListener("dblclick", e => {
     if (!editorMode || !isCreatingZone || !currentNewZone) return;
-    if (currentNewZone.points.length < 3) { alert("A zone needs at least 3 points."); return; }
-    const finishedZone = currentNewZone;
-    isCreatingZone = false;
-    currentNewZone = null;
-    saveZoneGeometry(finishedZone); // only this zone's shape changed; don't rewrite every zone (issue #9)
-    renderZonesEditorStable();
-    scheduleHAReload(); // zone is now complete — create HA entity
+    zedFinishShape();
     e.stopPropagation();
   });
 
   svg.addEventListener("contextmenu", e => {
     if (!editorMode) return;
     e.preventDefault();
+    if (zedWasTouch()) return;
     const target = e.target;
     if (target.classList.contains("zone-handle") && isEditingPoints) {
       const zone = zones.find(z => z.id === target.dataset.zoneId);

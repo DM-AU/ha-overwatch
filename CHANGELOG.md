@@ -4,6 +4,17 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.46] - 2026-12-31
+### Added
+- Zone Editor on a touch screen: hold a zone's point to remove it, which needed a right-click before, and tap the first point of a new zone to finish it. "Finish shape" does the same. The hint in the editor says what to do with a finger or with a mouse.
+- The floor plan zooms with two fingers. That worked only with two floors side by side.
+### Changed
+- Zone Editor on a touch screen: a tap adds a point when the finger leaves the screen, so moving or zooming the map no longer adds points or loses the selected zone. A point can be grabbed from beside it, and the map can be moved while a zone is drawn.
+- Undo in the Zone Editor also takes back a point or zone moved with a finger.
+### Fixed
+- Zone Editor: a point that another zone lies over can be moved and removed. On some computers a right-click on a point did nothing.
+- Zone Editor on a phone: fields no longer run off the right side of the window, and the floor's settings fit on the screen and can be moved with a finger.
+
 ## [0.05.37.45] - 2026-12-26
 ### Changed
 - Who gets emails about an alarm is now decided only in that alarm, by the email addresses ticked there (D-112). The Alarm Summary is one extra email about the whole home and never turns off another one. "Emails from each alarm" on the Reports page, with its "Summary only" choice, is gone.

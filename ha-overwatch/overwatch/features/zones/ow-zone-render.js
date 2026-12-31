@@ -344,6 +344,7 @@ function _renderZonesInternal(targetSvg) {
   const isFirstFloor   = _isFirstFloor;
   const inMultiPanel   = getNumPanels() > 1 && document.querySelector('.floor-panel');
 
+  const handles = [];   // above every zone: one drawn later would cover the points of the zone being edited
   zones.forEach(zone => {
     const zoneFloor = zone.floor_id;
     if (currentFloorId && floors.length > 1) {
@@ -508,10 +509,11 @@ function _renderZonesInternal(targetSvg) {
         c.setAttribute("class", "zone-handle");
         c.dataset.zoneId = zone.id;
         c.dataset.index  = idx;
-        svg.appendChild(c);
+        handles.push(c);
       });
     }
   });
+  handles.forEach(c => svg.appendChild(c));
 }
 
 // Resolve a colour value — if it's a CSS var, look it up from uiConfig directly
