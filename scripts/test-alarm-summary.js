@@ -77,6 +77,7 @@ Object.assign(S, {
   historySummary: (summary, targets) => { history.push(summary); return `night-${summary.to}`; }, historySent() {}, historyPdf() {},
   mediaFile: async name => { const file = path.join(root, path.basename(name)); return { file, media_id: `x/${name}` }; }, sendHaMessage: async (target, m) => { sent.push([target, m]); },
 });
+require(path.join(core, "severity-now"));
 require(path.join(core, "alarm-summary"));
 const settle = () => new Promise(r => setTimeout(r, 80)), tick = async to => { now = to; await S.summaryTick(now); };
 (async () => {
