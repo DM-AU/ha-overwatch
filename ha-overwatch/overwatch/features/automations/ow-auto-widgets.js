@@ -177,7 +177,9 @@ function searchAutomations(query){
 
 async function refreshEntityCache(force = false) {
   await AU.loadHAEntities(force);
-  if (AU._open && AU._editing && AU._draft) AU.renderEditorKeepScroll();
+  // Not while somebody is typing: a redraw would take the box away. The next redraw shows what changed.
+  const typing = AU._panelEl?.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]):not([type=radio]), textarea');
+  if (AU._open && AU._editing && AU._draft && !typing) AU.renderEditorKeepScroll();
 }
 
 /* ── Init ───────────────────────────────────────────────────── */

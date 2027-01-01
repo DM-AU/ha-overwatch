@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.2
+*2027-01-01*
+
+### Fixed
+- The search box of the Automation Editor lost the cursor after every letter. You can now type on, and a phone's keyboard stays open, also while the list is refreshing.
+- The search box in "Devices to sort out" is kept while you type too. Before, it was replaced at every letter.
+- A box you are typing in, in an open automation, no longer loses the cursor when Home Assistant's list of devices changes.
+
 ## 0.10.1
 *2027-01-01*
 
@@ -166,13 +174,6 @@ Computers and tablets keep the window as it was.
 
 ### Fixed
 - A dashboard on an administrator's HA page could wait forever for Home Assistant after opening (#220). When the browser's sign-in and its first request arrived together, the add-on's connection proxy dropped both, so the dashboard never got its answer. The proxy now reads whole messages whatever way they arrive. It also masks its own sign-in to Home Assistant, as the WebSocket standard requires; a strict server refused it with "MASK must be set".
-
-## 0.05.37.48
-*2026-12-31*
-
-### Added
-- Alarm card in Home Assistant: options to hide the Armed button, either Disarmed button and the zone list, and to leave the "zones on" and "zones off" words off the buttons (#221). Everything shows, as before, until an option is ticked.
-- What "Disarm for" does to an alarm's zones (#222). In the alarm editor, under Timer buttons: "Disarm and turn its zones off" (as before, the default) or "Disarm and leave its zones on". It counts for every timed disarm: the plus buttons on dashboards and on the card, phone alert buttons and the pause when someone goes out. A card can choose otherwise for itself ("Disarm for: zones"). When the time is up the alarm arms again as it was, a Partial alarm with the same zones. The card's choice needs one restart of Home Assistant; until then that card asks for it.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

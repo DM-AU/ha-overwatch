@@ -171,6 +171,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] The Automation Editor opens at once and lists every Overwatch automation A to Z with the right ON or OFF; after saving one, the list shows the change; your own HA automations are not listed or changed
 - [ ] Automation Editor: ON/OFF turns the automation off and on in Home Assistant (check it in HA); one turned off in HA shows OFF
 - [ ] Automation Editor: an automation whose light does not answer names that light, why and what to check; one stopped by a condition shows no warning and says which condition
+- [ ] On a phone, typing a whole word in the Automation Editor's search box, and in the one of "Devices to sort out", keeps the keyboard open and the cursor in place
 - [ ] Automation Editor on a phone: nothing runs off the right edge, in the list or in an open automation
 - [ ] With a group ticked in a light automation, a zone added to that group is in the automation in Home Assistant within a minute, without opening the editor, and shows ticked in the editor
 - [ ] An automation edited in Home Assistant itself is marked in the Automation Editor's list and keeps its edits when a zone is added and when it is turned OFF and ON
