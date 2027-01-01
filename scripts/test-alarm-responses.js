@@ -166,6 +166,21 @@ server.listen(0, "127.0.0.1", async () => {
     assert.ok(both.cleanup_response.actions[0].choose[0].conditions[0].id.includes("cleanup_a_clear_2"));
     both = await perKind(["animal"], { ...horn, scopes: ["armed_not_triggered", "triggered_disarmed"] });
     assert.ok(/trigger\.id in \["response_a_1"\]/.test(both.response.actions[0].choose[0].conditions.at(-1).value_template), JSON.stringify(both.response.actions[0].choose[0].conditions));
+    // Only the zone where something is detected (D-130).
+    Object.assign(S, { loadZones: () => [{ id: "a", lights: ["light.a", "light.both"], sirens: ["siren.a"] }, { id: "b", lights: ["light.b", "light.both", "light.x"], sirens: ["siren.b"] }], loadGroups: () => [], loadFloors: () => [], alarmSelectedZones: () => S.loadZones() });
+    const zoned = { auto_zones: true, only_detected: true };
+    both = await made2({ ...bulb, ...zoned, scopes: ["triggered_armed", "triggered_disarmed"] });
+    assert.deepStrictEqual(Object.keys(both), ["response", "cleanup_response"]);
+    assert.deepStrictEqual(both.response.actions[0].choose.map(c => c.sequence[0].target.entity_id).flat().sort(), ["light.a", "light.b", "light.both", "light.x"], "a light in two zones has one of its own, and so has what was picked by hand");
+    assert.deepStrictEqual([both.response.triggers.length, both.response.triggers.filter(t => t.trigger === "template").length, both.response.mode, both.cleanup_response.mode], [8, 7, "parallel", "parallel"]);
+    assert.ok(both.response.triggers[0].value_template.includes('["triggered_zone"]') && both.response.triggers.some(t => t.value_template?.includes('["a", "b"]') || t.value_template?.includes('["a","b"]')));
+    both = await made2({ ...bulb, ...zoned, entities: [], clear_mode: "when_alarm_clears_or_disarmed", scopes: ["triggered_armed"] });
+    assert.deepStrictEqual([Object.keys(both).length, Object.keys(both).some(k => k.startsWith("cleanup"))], [4, false], "disarming only turns off zones that were turned on");
+    both = await made2({ ...horn, ...zoned, entities: [], repeat_s: 0, scopes: ["triggered_armed"] });
+    assert.ok(both.cleanup_response.triggers.every(t => t.id.includes("_clear_0")), "the add-on itself stops them on disarming");
+    const zonal = { ...alarm("z", "Lists"), responses: { shared: { actions: [{ id: "a", enabled: true, ...horn, ...zoned, entities: [], scopes: ["triggered_armed"] }] } } };
+    assert.deepStrictEqual(S.alarmSirenList(zonal).map(s => [s.id, s.zones]), [["siren.a", ["a"]], ["siren.b", ["b"]]]);
+    assert.deepStrictEqual(S.alarmSirenPlan(zonal, null, ["b"]).map(s => s.id), ["siren.b"]);
     write(before);
     console.log("ok   one action in several situations, a light kept on, a siren until disarmed");
 

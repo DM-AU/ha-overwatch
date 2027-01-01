@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+### Added
+- Lights and sirens of an alarm can be only for the zone where something is detected. "Which lights" and "Which sirens" on the action have three choices: only the ones you tick, only the zone where something is detected, or all of the alarm's zones. More zones join as something is detected in them. Once the alarm is triggered, the zones that joined stay on until it is over. When the alarm is not triggered, each zone ends by itself.
+### Changed
+- "Which lights" replaces the tick "Use affected alarm zones automatically", which always meant every zone in the alarm. Actions you already have keep doing what they did: ticked is now "All of the alarm's zones".
+
 ## [0.9.0] - 2027-01-01
 ### Added
 - Actions for each kind of detection while an alarm is Armed. Under "Reacts to", "Armed, zone on" now has Trigger, Report and Actions. Use Trigger or Report, with or without Actions, or Actions by itself. With nothing pressed the alarm does nothing. For example, a door can trigger the alarm without turning on lights or sirens, and an animal can turn on a light without triggering the alarm.

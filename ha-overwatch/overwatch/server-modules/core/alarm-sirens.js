@@ -12,9 +12,10 @@ const EXPIRY_MARGIN_MS = 30000;
  *       isOn(entity id) -> true only when HA says the siren is sounding (many sirens never say),
  *       turnOff([entity ids]), turnOn([entity ids])
  * update(alarms, zoneOn): alarms = [{ id, on: true | false | null, triggered, quiet, zones: [ids that started either],
- *                                     sirens: [{ id, armed, quiet, clearMs, repeatMs }] }]
+ *                                     sirens: [{ id, armed, quiet, zones, clearMs, repeatMs }] }]
  *   triggered: the alarm is Triggered and runs its actions. quiet: it runs those for "Armed, not triggered" (D-129).
  *   armed, quiet: whether the siren is used then. Neither: only for detections while Disarmed or in a zone that is off.
+ *   zones: it sounds only for these zones (D-130). null: for any.
  *   clearMs: how long after the alarm clears HA stops the siren; null when only a disarm stops it.
  *   repeatMs: sound it again this often until the alarm is disarmed; 0 is once.
  *   on, zoneOn(id): null when HA has not reported it, so nothing is decided.
@@ -27,8 +28,11 @@ function createAlarmSirens(deps) {
   const records = new Map(Object.entries(deps.load() || {}));
   let latest = [];
 
+  // Whether it can have been started by what the alarm has seen so far.
+  const forZones = (s, r) => !s.zones || !r || s.zones.some(z => r.zones.includes(z));
+
   // Another alarm that is still Triggered keeps the sirens it uses.
-  const inUse = () => new Set(latest.filter(a => a.on && (a.triggered || a.quiet)).flatMap(a => a.sirens.filter(s => (a.triggered && s.armed) || (a.quiet && s.quiet)).map(s => s.id)));
+  const inUse = () => new Set(latest.filter(a => a.on && (a.triggered || a.quiet)).flatMap(a => a.sirens.filter(s => ((a.triggered && s.armed) || (a.quiet && s.quiet)) && forZones(s, records.get(a.id))).map(s => s.id)));
 
   function stop(ids, why) {
     const held = inUse();
@@ -87,7 +91,7 @@ function createAlarmSirens(deps) {
       const r = records.get(a.id);
       const stillOn = s => !r.cleared_at || s.clearMs === null || t < r.cleared_at + s.clearMs + EXPIRY_MARGIN_MS;
       if (r && (!a.on || r.zones.every(z => zoneOn(z) === false))) {
-        const ids = a.sirens.filter(s => stillOn(s) && (!r.quiet || s.quiet)).map(s => s.id).filter(id => !r.already_on.includes(id));
+        const ids = a.sirens.filter(s => stillOn(s) && (!r.quiet || s.quiet) && forZones(s, r)).map(s => s.id).filter(id => !r.already_on.includes(id));
         if (ids.length) stops.push([ids, `${a.id} disarmed`]);
         records.delete(a.id);
         changed = true;

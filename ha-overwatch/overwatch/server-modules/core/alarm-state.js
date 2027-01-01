@@ -265,7 +265,9 @@ const seconds = (value, max) => Math.min(Math.max(Number(value) || 0, 0), max) *
 // counts as "disarmed" when it is of a kind that runs the alarm's actions then; `runs` says which list: "disarmed" while the
 // zone is on, "off" while it is not (D-099). A kind that runs actions while Armed without triggering the alarm gives a row with
 // runs: "armed"; it makes neither of the alarm's sensors turn on. Where something triggers the alarm without running its actions,
-// the rows of a Triggered alarm get runs: "triggered" once something that does run them was seen, until the alarm is over (D-129).
+// the rows of a Triggered alarm get runs: "triggered" once something until the alarm is over (D-129).
+// An alarm with actions for only the zone that detects something also gets a row with runs: "triggered_zone" for each zone where
+// something that runs actions was seen since it was triggered (D-130).
 function buildAlarmTriggeredState() {
   const zones = S.loadZones();
   const groups = loadGroups();
@@ -292,7 +294,7 @@ function buildAlarmTriggeredState() {
       let triggered_zones = [];
       const acting = new Set(strings(alarm.detection_actions.armed)), alwaysActs = triggersAct(alarm);
       const quiet = [];   // zones with something that runs the actions for "Armed, not triggered"
-      let acts = false;
+      const actingZones = [];
       const seen = [];   // the zones that detect what triggers this alarm, armed or not
 
       const known = knownOn(S.alarmSwitchEntityIds(alarm)), waits = cleanDetectionTime(alarm).any;
@@ -322,7 +324,7 @@ function buildAlarmTriggeredState() {
         if (acted.length) quiet.push({ ...row(acted), armed: false, runs: "armed" });
         matches = matches.filter(counts);
         if (!matches.length) continue;
-        if (matches.some(m => acting.has(m.type))) acts = true;
+        if (matches.some(m => acting.has(m.type))) actingZones.push(zone.id);
         const hit = row(matches);
         triggered_zones.push(hit);
         seen.push(hit);
@@ -339,17 +341,22 @@ function buildAlarmTriggeredState() {
         holdMs: seconds(alarm.triggered_for_s, 86400),
         instant: new Set(alarm.instant_zone_ids || []),
         waited: waits,
-        acts,
+        acts: actingZones.length > 0,
+        acting: actingZones,
         hits,
       }, zoneOn);
-      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, acts: alwaysActs || !!held?.acts, hits, zones: held?.zones || [], others: seen.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
+      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, acts: alwaysActs || !!held?.acts, acted: held?.acted || [], hits, zones: held?.zones || [], others: seen.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
       if (held) {
         const heldIds = new Set(held.zones.map(z => z.zone_raw_id));
         const others = triggered_zones.filter(z => !heldIds.has(z.zone_raw_id));
         triggered_armed = held.state === "triggered" || others.some(z => z.armed);
         triggered_zones = [...held.zones, ...others];
       }
-      if (!alwaysActs && triggered_armed && (held?.state === "triggered" ? held.acts : acts)) triggered_zones = triggered_zones.map(z => (z.armed ? { ...z, runs: "triggered" } : z));
+      if (!alwaysActs && triggered_armed && (held?.state === "triggered" ? held.acts : actingZones.length)) triggered_zones = triggered_zones.map(z => (z.armed ? { ...z, runs: "triggered" } : z));
+      if (triggered_armed && S.alarmActsPerZone?.(alarm)) {
+        const names = new Map(zones.map(z => [z.id, z.name || z.id]));
+        for (const id of new Set([...(held?.state === "triggered" ? held.acted : []), ...actingZones])) triggered_zones.push({ zone_id: S.nameSlug(names.get(id)) || id, zone_raw_id: id, zone_name: names.get(id) || id, armed: false, runs: "triggered_zone", matches: [] });
+      }
       triggered_zones.push(...quiet);
       const pending = held?.state === "pending" && !triggered_armed;
 

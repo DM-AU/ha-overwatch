@@ -247,6 +247,8 @@ function withNewerChoices(alarms, before) {
       a.detection_actions.armed = KINDS.filter(k => old.detection_actions?.armed?.includes(k) || (triggers(a, k) && !triggers(old, k)));
     }
     for (const x of actionsOf(a)) {
+      // Before 0.10.0 a page did not know "only the zone where something is detected" (D-130).
+      if (x?.auto_zones && !("only_detected" in x) && had.get(x.id)?.only_detected) x.only_detected = true;
       if (!x || "repeat_s" in x || !had.has(x.id)) continue;
       for (const k of ["scopes", "maintain_state", "repeat_s"]) if (had.get(x.id)[k] !== undefined) x[k] = had.get(x.id)[k];
     }

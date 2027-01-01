@@ -101,4 +101,8 @@ test("only a siren for that case is followed", () => {
   const w = world({ x: { sirens: [siren("s1")] } });
   Object.assign(w.alarms.x, { quiet: true, zones: ["a"] }); w.run(); w.disarm("x"); w.stopped();
 });
+test("a siren for one zone (D-130): disarming leaves the others alone, and another alarm holds it only when it can sound", () => {
+  const w = world({ x: { sirens: [{ ...siren("s1"), zones: ["a"] }, { ...siren("s2"), zones: ["b"] }] }, y: { sirens: [{ ...siren("s1"), zones: ["a"] }] } });
+  w.go("y", "b"); w.go("x", "a"); w.disarm("x"); w.stopped("s1");
+});
 process.exit(failed ? 1 : 0);

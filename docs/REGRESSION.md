@@ -209,6 +209,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] An alarm from before 0.9.0: under "Armed, zone on" every kind on Trigger also has Actions, nothing else has, and saving it without a change sends nothing new to Home Assistant
 - [ ] Door on Trigger without Actions, Person on Trigger with Actions: opening the door while Armed triggers the alarm with its alerts but without lights or sirens; a person seen while it is still Triggered starts them. The other way round they go on until the alarm is over
 - [ ] Animal on Report with Actions, and a light ticked for "Armed, not triggered": while Armed an animal turns it on, the alarm is not triggered, no siren sounds, and the light goes off when the animal is gone or the alarm is disarmed
+- [ ] An alarm with several zones and a light action on "Only the zone where something is detected": while Armed only that zone's lights come on, those of a second zone join when something is detected there, and all go out when the alarm is over. While Disarmed each zone's lights go out by themselves. A light turned on by hand in another zone stays on
+- [ ] An action that had "Use affected alarm zones automatically" ticked shows "All of the alarm's zones" and still turns on all of them
 - [ ] A siren with "Sound again every": it sounds again until the alarm is disarmed, and disarming stops it at once
 - [ ] Zone pop-up: On and Off change the zone, "If a person walks in now" says what each alarm would do and changes with the zone and the alarms, and Arm or Disarm beside an alarm works. A siren there says Silent or Sounding, and its button Sound or Silence
 - [ ] No screen, phone notification or report says that a zone is Armed or Disarmed, or that an alarm "goes off"

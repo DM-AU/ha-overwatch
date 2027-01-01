@@ -39,9 +39,10 @@ const OW_AlarmActions = (() => {
     const rest = disarmed && off ? "something is detected while the alarm is Disarmed or the zone is off" : disarmed ? "something is detected while the alarm is Disarmed" : off ? "something is detected in a zone that is off" : "";
     return [armed && "the alarm is triggered", quiet && "something is detected while the alarm is Armed, without triggering it", rest].filter(Boolean).join(", or ");
   }
-  const over = scopes => {
-    const armed = scopes.includes("triggered_armed");
-    return !armed ? "nothing is detected any more" : scopes.length === 1 ? "the alarm is no longer triggered" : "the alarm is no longer triggered and nothing is detected any more";
+  // perZone: only the zone with the detection (D-130), which ends by itself unless the alarm is triggered.
+  const over = (scopes, perZone = false) => {
+    const armed = scopes.includes("triggered_armed"), clear = `nothing is detected ${perZone ? "in that zone " : ""}any more`;
+    return !armed ? clear : scopes.length === 1 ? "the alarm is no longer triggered" : `the alarm is no longer triggered and ${clear}`;
   };
 
   return { SITUATIONS, ALL, QUIET, join, split, when, over };

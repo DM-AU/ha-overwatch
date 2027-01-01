@@ -253,6 +253,21 @@ home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed",
   alarms[0].detection_actions.armed = ["motion", "door"];
   assert.deepStrictEqual(now("door"), ["triggered_armed", "armed -"], "where all of them run actions, being Triggered is enough");
   restart();
+  // Only the zone where something is detected (D-130): a zone joins when it does, and stays until the alarm is over.
+  S.alarmActsPerZone = () => true;
+  const joined = (...x) => {
+    states(on);
+    zones[0].sensors = ["binary_sensor.a"]; zones[1].sensors = ["binary_sensor.b"];
+    for (const y of x) S.serverHaStates[`binary_sensor.${y}`].state = "on";
+    return S.buildAlarmTriggeredState().alarms[0].triggered_zones.filter(z => z.runs === "triggered_zone").map(z => z.zone_raw_id).join();
+  };
+  alarms[0].detection_actions.armed = ["motion"];
+  assert.deepStrictEqual([joined("a"), joined("b"), joined()], ["front_left", "front_left,front_right", "front_left,front_right"]);
+  on = [AF, FRONT[1]];
+  assert.strictEqual(joined("b"), "front_right", "a zone that is turned off leaves");
+  on = []; assert.strictEqual(joined("a"), ""); on = [AF, ...FRONT];
+  alarms[0].entry_delay_s = 60; assert.strictEqual(joined("a"), "", "not during the entry delay"); alarms[0].entry_delay_s = 0;
+  on = []; joined(); on = [AF, ...FRONT];
   const older = withChoices({ trigger_filters: only("motion"), detection_actions: { disarmed: [], off: [] } });
   assert.deepStrictEqual(older.detection_actions.armed, ["motion"], "an alarm from before runs its actions for what triggers it");
 }

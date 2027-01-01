@@ -222,9 +222,9 @@ function stillOpen(alarmIds) {
 let _timeZone = null;
 function learnTimeZone() { mailOptions().then(o => { _timeZone = o.timeZone; }).catch(() => {}); }   // tried again at the next check
 
-function sirensOf(alarm) {
+function sirensOf(alarm, zoneIds) {
   const clock = _timeZone && new Intl.DateTimeFormat("en-GB", { timeZone: _timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date());
-  return S.alarmSirenPlan(alarm, clock).map(({ id, uses }) => ({ id, uses, name: S.serverHaStates[id]?.attributes?.friendly_name || id, on: S.serverHaStates[id]?.state === "on" }));
+  return S.alarmSirenPlan(alarm, clock, zoneIds).map(({ id, uses }) => ({ id, uses, name: S.serverHaStates[id]?.attributes?.friendly_name || id, on: S.serverHaStates[id]?.state === "on" }));
 }
 
 const zonesOf = alarm => S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors());
@@ -253,7 +253,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
       armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: silent ? [] : r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(z => S.withMembers(z)),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
       camerasOf: silent ? () => [] : S.detectingCameraIds, areaOf, zoneOn, around: !silent && r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
-      get sirens() { return r.acts ? sirensOf(r.alarm) : []; },
+      get sirens() { return r.acts ? sirensOf(r.alarm, r.acted) : []; },
     };
   };
   incidents.update(mine.map(asSeen(false)));

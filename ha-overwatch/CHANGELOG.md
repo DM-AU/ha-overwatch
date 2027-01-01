@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+*2027-01-01*
+
+### Added
+- Lights and sirens of an alarm can be only for the zone where something is detected. "Which lights" and "Which sirens" on the action have three choices: only the ones you tick, only the zone where something is detected, or all of the alarm's zones. More zones join as something is detected in them. Once the alarm is triggered, the zones that joined stay on until it is over. When the alarm is not triggered, each zone ends by itself.
+### Changed
+- "Which lights" replaces the tick "Use affected alarm zones automatically", which always meant every zone in the alarm. Actions you already have keep doing what they did: ticked is now "All of the alarm's zones".
+
 ## 0.9.0
 *2027-01-01*
 
@@ -167,14 +175,6 @@ Computers and tablets keep the window as it was.
 ### Fixed
 - Zone Editor: a point that another zone lies over can be moved and removed. On some computers a right-click on a point did nothing.
 - Zone Editor on a phone: fields no longer run off the right side of the window, and the floor's settings fit on the screen and can be moved with a finger.
-
-## 0.05.37.46
-*2026-12-31*
-
-### Fixed
-- Pictures of detections could be gone after about a day, although they are kept for 30: when their folder was full, the oldest day was deleted whole. Now the PDFs of older days go first, which have the same pictures again, then older pictures are made smaller, and only then is a day deleted. The folder may also take more room, 1 to 5 GB, depending on the free space.
-- The Alarm Summary took its pictures from the first hours of a busy day, so the rest of the day had none, and an email with more than 400 lines stopped before the evening. Now every event gets a picture before any gets a second one, and lines without a picture are left out first.
-- A picture that was deleted says "Its picture is no longer kept". It said "No picture was received".
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
