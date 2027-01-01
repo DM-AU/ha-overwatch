@@ -10,13 +10,15 @@ const MAX_REASONS = 5;
  * update(alarm): alarm = { id, on: true | false | null, entryMs, holdMs, instant: Set of zone ids,
  *                          waited: detections have to last first (D-127), so one may be over just after it counts,
  *                          acts: one of the hits runs the alarm's actions, not only triggers it (D-129),
+ *                          acting: ids of the zones with such a hit (D-130),
  *                          hits: zones detecting something now, [{ zone_raw_id, matches: [{ entity_id }] }] }
  *                zoneOn(id) -> true | false | null. null: HA has not reported it, so nothing is decided. */
 function createAlarmTriggers(deps) {
   const now = deps.now || Date.now;
   const saved = deps.load() || {};
   // alarm id -> { phase: "pending" | "triggered", since, ends_at, active, last_at, until, zones: { zone id: hit },
-  //               acts: something that runs the alarm's actions was seen since it began (D-129) }
+  //               acts: something that runs the alarm's actions was seen since it began (D-129),
+  //               acted: ids of the zones where that was (D-130) }
   const entries = new Map(Object.entries(saved.entries || {}));
   // alarm id -> { at, count, reasons }: what set it off last, until someone dismisses it
   const notices = new Map(Object.entries(saved.notices || {}));
@@ -46,7 +48,7 @@ function createAlarmTriggers(deps) {
   }
 
   function view(e) {
-    return e ? { state: e.phase, since: e.since, ends_at: e.ends_at || null, acts: !!e.acts, zones: Object.values(e.zones) } : null;
+    return e ? { state: e.phase, since: e.since, ends_at: e.ends_at || null, acts: !!e.acts, acted: e.acted || [], zones: Object.values(e.zones) } : null;
   }
 
   function update(alarm, zoneOn) {
@@ -62,6 +64,8 @@ function createAlarmTriggers(deps) {
       const states = Object.keys(e.zones).map(z => [z, on ? zoneOn(z) : false]);
       if (states.some(([, s]) => s === null)) return view(e);
       for (const [z, s] of states) if (!s) { delete e.zones[z]; changed = true; }
+      // A zone that was turned off is no longer part of it.
+      if (e.acted?.some(z => zoneOn(z) === false)) { e.acted = e.acted.filter(z => zoneOn(z) !== false); changed = true; }
       if (!Object.keys(e.zones).length) {
         if (!hits.length || !on) deps.log(`Alarm ${id} no longer ${e.phase}: disarmed`);
         entries.delete(id);
@@ -86,6 +90,8 @@ function createAlarmTriggers(deps) {
         if (Object.values(e.zones).reduce((n, z) => n + z.matches.length, 0) !== before) changed = true;
       }
       if (alarm.acts && !e.acts) e.acts = changed = true;
+      const joined = (alarm.acting || []).filter(z => !e.acted?.includes(z));
+      if (joined.length) { e.acted = [...(e.acted || []), ...joined]; changed = true; }
       if (!e.active) changed = true;
       e.active = true;
       e.last_at = t;
