@@ -20,6 +20,7 @@ S.startHAListener = startHAListener;
 const COMMAND_EVENT = "ha_overwatch_command"; // must match EVENT_COMMAND in the integration's const.py
 const TIMER_EVENT = "ha_overwatch_timer_command"; // EVENT_TIMER there
 const TRIGGERED_EVENT = "ha_overwatch_zones_triggered"; // EVENT_TRIGGERED there
+const STARTED_EVENT = "ha_overwatch_action_started"; // sent by the automations alarm-responses.js makes
 const RUN_EVENTS = { automation_triggered: "automation", script_started: "script" }; // sent by HA itself
 
 /* ─── SERVER-SIDE HA STATE LISTENER ────────────────────────── */
@@ -106,6 +107,7 @@ function startHAListener() {
     // Buttons pressed on phone notifications, and automations asking for a picture and buttons (D-053).
     send({ type: "subscribe_events", event_type: S.NOTIFY_BUTTON_EVENT });
     send({ type: "subscribe_events", event_type: S.NOTIFY_REQUEST_EVENT });
+    send({ type: "subscribe_events", event_type: STARTED_EVENT });
     // Which automation or script is behind a change (D-065).
     Object.keys(RUN_EVENTS).forEach(event_type => send({ type: "subscribe_events", event_type }));
     // Requests sent on a previous socket will never be answered.
@@ -167,6 +169,10 @@ function startHAListener() {
     }
     if (msg.type === "event" && msg.event?.event_type === S.NOTIFY_REQUEST_EVENT) {
       S.onNotifyRequest(msg.event.data || {});
+      return;
+    }
+    if (msg.type === "event" && msg.event?.event_type === STARTED_EVENT) {
+      S.noteActionStarted(msg.event.data || {});
       return;
     }
     if (msg.type === "event" && msg.event?.event_type === "state_changed") {

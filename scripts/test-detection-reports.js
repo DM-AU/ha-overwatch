@@ -92,6 +92,21 @@ reset(); turn("dog", true); assert.deepStrictEqual(run(alarm("a", { allowed: fal
 reset(); turn("dog", true); run(); sensors.dog.on = null; clock += 1000; run(); turn("dog", true); assert.deepStrictEqual(run().alerts, []);
 sensors.dog.on = null; clock += 5 * MIN; assert.strictEqual(run().emails.length, 1, "a sensor that is gone does not keep a visit open");
 
+// A detection has to last 10 seconds for one alarm and not for the other (D-127): one visit, each told when it counts.
+{
+  const was = clock, late = (since, extra = {}) => { const a = alarm("b", { phones: ["notify.q"], emails: ["notify.f"], ...extra }); a.active = since === null ? [] : a.active.map(d => ({ ...d, counted: since })); return a; };
+  reset(); turn("dog", true); const began = clock;
+  assert.deepStrictEqual(run(alarm("a"), late(null)).alerts, [["notify.p", false, "dog"]]);
+  clock += 10000; r = run(alarm("a"), late(clock));
+  assert.deepStrictEqual([r.alerts, visits.open().length], [[["notify.q", false, "dog"]], 1]);
+  assert.deepStrictEqual([run(alarm("a"), late(clock)).alerts, r.raw.alerts[0].events[0].at], [[], began], "once, with the time it began");
+  clock += 1000; turn("dog", false); run(alarm("a"), late(null)); clock += 5 * MIN;
+  assert.deepStrictEqual(run(alarm("a"), late(null)).emails.map(e => e[0]).sort().join(), "notify.e,notify.f");
+  reset(); turn("dog", true); run(alarm("a"), late(null)); clock += 10000;
+  assert.deepStrictEqual(run(alarm("a"), late(clock, { phones: ["notify.p"] })).alerts, [], "nobody is told twice");
+  clock = was;
+}
+
 // Going on for long: what there is after 15 minutes, everything at the end, a picture a minute at most.
 reset(); turn("dog", true); run(); let shots = 0, parts = [];
 const start = clock;

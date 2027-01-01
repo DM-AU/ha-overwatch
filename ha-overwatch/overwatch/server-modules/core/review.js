@@ -37,7 +37,7 @@ function createReview({ store, detail, alarmOf, groupOf, there, isGoing }) {
     if (JSON.stringify(look) !== JSON.stringify(e.look)) store.put(id, { look });
   }
   function catchUp() {
-    for (const e of store.find({ after: Date.now() - CATCH_UP_MS, limit: 1000, fits: x => !x.look }).entries) note(e.id);
+    for (const e of store.find({ after: Date.now() - CATCH_UP_MS, limit: 1000, fits: x => !x.look && x.kind !== "short" }).entries) note(e.id);
   }
 
   const matters = l => l.level !== "ordinary";

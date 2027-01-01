@@ -1,4 +1,4 @@
-/* HA Overwatch: the "Report when triggered" section of the alarm editor (D-054). It edits draft.report:
+/* HA Overwatch: "After the event" under Alerts in the alarm editor (D-054). It edits draft.report:
  * { enabled, targets: [notify entity or action], disarmed_zones: false to leave those out,
  * area_cameras: true for a picture from the other cameras nearby when the alarm is triggered, lead_min: minutes before the alarm that are included }. The server records and sends (server-modules/core/incident-reports.js).
  * What counts for every alarm (the largest email, the address for links) is on the Reports page, and how long reports are kept in the History (D-112).

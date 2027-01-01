@@ -75,7 +75,8 @@ const JOIN_FOR_MS = 30 * 60000;   // a visit takes in other alarms for this long
 /* deps: load() -> saved, save(data), now(), isDetecting(entity id) -> true | false | null (not known), changedAt(entity id) -> ms or null,
  *   severity(event) -> { level, why }, kept with it (severity.js), home() -> the names of who is home, or null: kept with the visit
  * update(alarms, join): alarms: [{ id, name, phones, emails, gapMs, allowed: its limits hold,
- *     active: [{ entity, type, name, zoneId, zone, armed, at: when it last changed, report: this is to be reported }] }]
+ *     active: [{ entity, type, name, zoneId, zone, armed, at: when it last changed, report: this is to be reported,
+ *       counted: since when it has lasted long enough for this alarm (D-127); missing when it counts at once }] }]
  *   join: { near(zone id, zone id): someone can go from one to the other, gapMs: within this time }
  * Returns what to do now:
  *   alerts: [{ targets, name, tag, id: the visit's, quiet, events }]   events: the newest first; quiet: only update what the phone shows
@@ -115,7 +116,7 @@ function createDetectionVisits(deps) {
         saw(v, e, e.until);
       }
     }
-    for (const id of on) if (deps.isDetecting(id) === false) on.delete(id);
+    for (const id of on) if (deps.isDetecting(id.split("|").pop()) === false) on.delete(id);
 
     const quietFor = (v, id) => t - v.alarms[id].lastSeen >= byId.get(id).gapMs;
     const isOver = v => Object.keys(v.alarms).every(id => quietFor(v, id));
@@ -140,10 +141,12 @@ function createDetectionVisits(deps) {
     // What has just begun, once for all alarms that report it.
     const fresh = new Map();
     for (const a of alarms) for (const d of a.active) {
-      if (!d.report || !a.allowed || on.has(d.entity) || t - d.at > NEW_MS || !(a.phones.length || a.emails.length)) continue;
+      if (!d.report || !a.allowed || on.has(dealt(a, d)) || t - (d.counted ?? d.at) > NEW_MS || !(a.phones.length || a.emails.length)) continue;
       if (fresh.has(d.entity)) fresh.get(d.entity).alarms.push(a.id); else fresh.set(d.entity, { d, alarms: [a.id] });
     }
     const added = [];   // the events that are new now
+    const told = new Map();   // an event that more alarms report since now -> who was told already
+    const phonesOf = ids => ids.flatMap(id => byId.get(id).phones);
     // The same zone within the quiet time, or a zone near it soon after.
     const belongs = (v, d, ids) => {
       const own = ids.some(id => v.alarms[id] && !quietFor(v, id));
@@ -162,20 +165,29 @@ function createDetectionVisits(deps) {
       v.lastSeen = t;
       v.name = namesOf(v);
       if (v.events.length >= MAX_EVENTS) continue;
-      const at = Math.min(d.at, t), e = { key: `${d.entity}@${at}`, entity: d.entity, type: d.type, name: d.name, zoneId: d.zoneId, zone: d.zone, armed: d.armed, alarms: ids, at, until: null, stills: 0, also: [] };
+      const at = Math.min(d.at, t), key = `${d.entity}@${at}`, same = v.events.find(e => e.key === key);
+      if (same) {   // another alarm counted it sooner
+        told.set(same, phonesOf(same.alarms));
+        same.alarms = [...new Set([...same.alarms, ...ids])];
+        added.push(same);
+        want(same, true);
+        continue;
+      }
+      const e = { key, entity: d.entity, type: d.type, name: d.name, zoneId: d.zoneId, zone: d.zone, armed: d.armed, alarms: ids, at, until: null, stills: 0, also: [] };
       Object.assign(e, deps.severity?.(e));
       v.events.push(e);
       added.push(e);
       want(e, true);
     }
-    for (const a of alarms) for (const d of a.active) on.add(d.entity);
+    for (const a of alarms) for (const d of a.active) on.add(dealt(a, d));
 
+    const isNew = (e, target) => added.includes(e) && !told.get(e)?.includes(target);
     for (const v of visits) {
       for (const e of v.events) if (!e.until) noteAlso(e, e.alarms.flatMap(id => byId.get(id).active));
       const phones = new Set(Object.keys(v.alarms).flatMap(id => byId.get(id).phones));
       for (const target of phones) {
         const own = v.events.filter(e => e.alarms.some(id => byId.get(id).phones.includes(target)));
-        const mine = own.filter(e => added.includes(e)), had = own.filter(e => !added.includes(e));
+        const mine = own.filter(e => isNew(e, target)), had = own.filter(e => !isNew(e, target));
         const sound = mine.some(e => !had.some(x => x.type === e.type));
         if (!mine.length || !(sound || mine.some(e => !had.some(x => x.zoneId === e.zoneId)))) continue;
         const name = listNames([...new Set(own.flatMap(e => e.alarms))].filter(id => byId.get(id).phones.includes(target)).map(id => byId.get(id).name));
@@ -197,6 +209,8 @@ function createDetectionVisits(deps) {
   return { update, open: () => visits };
 }
 
+// What is remembered as dealt with. An alarm for which a detection has to last counts it later than the others do.
+const dealt = (alarm, d) => (d.counted === undefined ? d.entity : `${alarm.id}|${d.entity}`);
 const listNames = names => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const namesOf = v => listNames(Object.values(v.alarms).map(a => a.name));
 

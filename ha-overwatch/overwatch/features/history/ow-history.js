@@ -4,11 +4,12 @@
  * While the page is open it asks the server again every 15 s. Classic script: functions are global. Names come from Home
  * Assistant, so everything goes through escapeHtml. */
 
-const _HIST_KINDS = [['', 'All'], ['alarm', 'Alarms'], ['seen', 'Detections'], ['daily', 'Daily and summary'], ['missed', 'Not sent']];
+const _HIST_KINDS = [['', 'All'], ['alarm', 'Alarms'], ['seen', 'Detections'], ['daily', 'Daily and summary'], ['short', 'Too short'], ['missed', 'Not sent']];
 const _HIST_ICON = {
   alarm: 'M12 2l7 4v6c0 5-3 9-7 10-4-1-7-5-7-10V6zM12 8v5M12 16.5v.01',
   seen: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
   daily: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  short: 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z',
   night: 'M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z',
 };
 const _HIST_FIRST = 4;       // pictures shown before "Show all"
@@ -153,7 +154,7 @@ function _histLasted(e) {
   return s < 60 ? `${s} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 const _histUnique = names => [...new Set(names)];
-const _HIST_REASON = { ordinary: 'No email: nothing in it needs checking, and the alarm emails only what does', summary: 'No email: none is ticked in the alarm. It is in the Alarm Summary', off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there' };
+const _HIST_REASON = { ordinary: 'No email: nothing in it needs checking, and the alarm emails only what does', summary: 'No email: none is ticked in the alarm. It is in the Alarm Summary', off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there', short: 'Nothing was triggered, sent or run' };
 // One line for the list: { text, tone }.
 function _histSent(e) {
   const missed = _histUnique(e.sent.filter(s => ['failed', 'trying'].includes(s.state)).map(s => s.name));
@@ -182,7 +183,7 @@ function _histDrawList() {
   const rows = _hist.entries.map(e => {
     const sent = _histSent(e), name = _histDay(e.at), heading = name === day ? '' : `<h3>${escapeHtml(name)}</h3>`;
     day = name;
-    const what = [e.what, !['daily', 'night'].includes(e.kind) && (e.ongoing ? 'still going on' : e.ended && _histLasted(e))].filter(Boolean).join(', ');
+    const what = [e.what, !['daily', 'night', 'short'].includes(e.kind) && (e.ongoing ? 'still going on' : e.ended && _histLasted(e))].filter(Boolean).join(', ');
     return `${heading}<button class="hist-row" data-hist="open" data-id="${escapeHtml(e.id)}" aria-pressed="${e.id === _histEntry?.id}">${_histIcon(e.kind)}<span class="hist-words"><span class="hist-title"><b>${escapeHtml(e.title)}</b><span>${escapeHtml(_histTime(e.at))}</span></span><span>${escapeHtml(what)}</span><span class="hist-${sent.tone}">${escapeHtml(sent.text)}</span></span></button>`;
   }).join('');
   box.innerHTML = `<div class="hist-chips">${chips}</div>${rows || `<p>${_hist.kind ? 'Nothing here.' : 'Nothing yet. Alarms and reports are listed from now on.'}</p>`}
@@ -199,9 +200,9 @@ function _histDrawEntry() {
   const file = name => escapeHtml(apiPath(`ow/history/file?id=${encodeURIComponent(e.id)}&name=${encodeURIComponent(name)}`));
   const pictures = e.pictures || [], shown = _histAll ? pictures : pictures.slice(0, _HIST_FIRST), waiting = e.sent.some(s => s.channel === 'report' && s.state === 'waiting');
   const missed = _histUnique(e.sent.filter(s => s.channel === 'report' && !s.part && ['failed', 'trying'].includes(s.state)).map(s => s.name));
-  const when = `${_histDay(e.at)}, ${_histTime(e.at)}${['daily', 'night'].includes(e.kind) ? '' : e.ongoing ? ', still going on' : e.ended ? `, for ${_histLasted(e)}` : ''}`;
+  const when = `${_histDay(e.at)}, ${_histTime(e.at)}${['daily', 'night', 'short'].includes(e.kind) ? '' : e.ongoing ? ', still going on' : e.ended ? `, for ${_histLasted(e)}` : ''}`;
   const why = e.gone ? `The pictures were deleted after ${e.keep_days} days, or to make room for newer ones.`
-    : e.loading || pictures.length || ['daily', 'night'].includes(e.kind) ? ''
+    : e.loading || pictures.length || ['daily', 'night', 'short'].includes(e.kind) ? ''
     : e.reason === 'old' ? 'This is from before the history was kept, so there is only the PDF.'
     : e.reason === 'off' ? 'No pictures, because reports are turned off for this alarm. You can turn them on in the Alarm Manager.'
     : e.ongoing ? 'No pictures yet.'
@@ -217,7 +218,7 @@ function _histDrawEntry() {
     <h3>Sent</h3>${e.sent.length ? e.sent.map(s => { const state = _histState(s); return `<p class="hist-sent">${s.channel === 'report' ? 'Email to' : s.phone ? 'Phone alert to' : 'Alert to'} ${escapeHtml(s.name)}${s.part ? ', while it was going on' : ''}<span class="hist-${state.tone}">${escapeHtml(state.text)}</span></p>`; }).join('') : `<p>${escapeHtml(said.text)}</p>`}
     <div class="hist-buttons">${e.pdf ? `<a class="inbox-btn go" href="${file('pdf')}" target="_blank" rel="noopener">Open the PDF</a>` : ''}${e.can_send ? `<button class="inbox-btn" data-hist="send" ${waiting ? 'disabled' : ''}>${waiting ? 'Being sent' : `Send again${missed.length ? ` to ${escapeHtml(_histAnd(missed))}` : ''}`}</button>` : ''}</div>
     <p class="hist-said" role="status">${escapeHtml(_histSaid)}</p>
-    ${(e.rows || []).length ? `<h3>What happened</h3><div class="hist-lines">${e.rows.map(r => `<div><time>${escapeHtml(r.time)}</time><span>${escapeHtml(r.text)}${r.devices ? `<small>${escapeHtml(r.devices)}</small>` : ''}</span></div>`).join('')}</div>` : ''}
+    ${(e.rows || []).length ? `<h3>What happened</h3><div class="hist-lines">${e.rows.map(r => `<div><time>${escapeHtml(r.time || _histTime(r.at))}</time><span>${escapeHtml(r.text)}${r.devices ? `<small>${escapeHtml(r.devices)}</small>` : ''}</span></div>`).join('')}</div>` : ''}
     ${e.text ? `<div class="hist-text">${escapeHtml(e.text)}</div>` : ''}${e.loading && !_histSaid ? '<p>Loading.</p>' : ''}`;
 }
 

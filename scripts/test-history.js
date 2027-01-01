@@ -90,6 +90,17 @@ process.on("exit", () => fs.rmSync(root, { recursive: true, force: true }));
   assert.deepStrictEqual([e.gone, e.can_send, e.pictures.length, e.rows.length >= 2], [true, false, 0, true], "the words stay");
   assert.throws(() => S.historySendAgain(id));
 
+  // Detections that were too short (D-127): one entry for those of an hour, only under their own button.
+  const shortOne = { alarm: "n", alarm_name: "Night", zone: "y", zone_name: "Back Yard", type: "person", at: t - 3000000, ms: 4000, need_ms: 10000, names: ["Yard person"] };
+  S.historyTooShort(shortOne); S.historyTooShort({ ...shortOne, alarm: "o", alarm_name: "Other", need_ms: 15000 });
+  assert.deepStrictEqual(only("short").map(x => x.title), ["Too short: Person in Back Yard, 4 seconds"], "the same one, for two alarms");
+  S.historyTooShort({ ...shortOne, at: shortOne.at + 600000, ms: 1000 }); S.historyTooShort({ ...shortOne, type: "animal" });
+  assert.deepStrictEqual(only("short").map(x => [x.title, x.what]).sort(), [["Too short: Animal in Back Yard, 4 seconds", "It did not last long enough for Night"], ["Too short: Person in Back Yard, 2 times", "It did not last long enough for Night, Other"]]);
+  const shortRows = (await S.historyEntry(only("short").find(x => x.title.includes("Person")).id)).rows;
+  assert.deepStrictEqual(shortRows.map(r => r.text || r.head || r.title).length, 2);
+  assert.ok(JSON.stringify(shortRows[1]).includes("It had to last 10 seconds for Night, and 15 seconds for Other."));
+  assert.ok(only().every(x => x.kind !== "short") && !S.reviewList({ ordinary: true }).items.some(i => i.id.startsWith("short")));
+
   // An alarm that does not report.
   S.historyIncident({ ...incident, id: String(t + 1), triggeredAt: t + 1, endedAt: t + 5000, pictures: [] }, { quiet: true });
   assert.deepStrictEqual([only()[0].reason, only()[0].sent, (await S.historyEntry(`alarm-${t + 1}-q`)).can_send], ["off", [], false]);

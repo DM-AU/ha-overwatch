@@ -62,8 +62,10 @@ An alarm is at one of these, and one tap changes it (D-106).
 | **Check** | Someone has to look at it. By default a person, vehicle, door or window while everyone is out, at night, or in a zone that is on. |  |
 | **Ordinary** | It needs no checking. It is in the History and the Alarm Summary, but not emailed by itself. |  |
 | **Visit** | What one zone detected of one kind, such as a person, until five minutes passed without it. A report shows it as one block with its start, its end and up to three pictures (D-119). |  |
+| **Too short** | A detection that did not last as long as the alarm asks (D-127). The alarm does nothing with it; the History lists it. |  |
+| **Seen again within** | Lost for a moment and seen again within this time is still the same detection. |  |
 | **Nothing** | This alarm does nothing with the detection. Automations still can. |  |
-| **Actions** | What an alarm does itself, such as turning on lights. It has a list for each of: Triggered, Disarmed, Zone off. | Response |
+| **Actions** | What an alarm does itself, such as turning on lights. Each action is ticked for when it runs: Armed with the zone on, Disarmed with the zone on, Zone off. | Response |
 | **Automation** | A rule made in the Automation Editor. It can start from any detection, Armed or not. |  |
 | **Alert** | A phone notification sent the moment an alarm is triggered. | Instant alert |
 | **Acknowledge** | Hide the last triggered notice until the next one. |  |

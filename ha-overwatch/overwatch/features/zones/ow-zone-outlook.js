@@ -24,8 +24,13 @@ function zoneOutlook(zoneId, zoneOn, covering) {
     if (which === "armed" || !person((c.alarm.detection_actions || {})[which])) return false;
     // An alarm last saved before D-099 has one list for both cases.
     const own = which === "off" && responses.zone_off ? responses.zone_off : responses.triggered_disarmed;
-    return [own, responses.shared].some(list => (list?.actions || []).some(a => a.enabled !== false));
+    const scope = which === "off" ? "zone_off" : "triggered_disarmed", here = a => !Array.isArray(a.scopes) || a.scopes.includes(scope);
+    return [own, responses.shared].some(list => (list?.actions || []).some(a => a.enabled !== false && here(a)));
   });
+
+  // How long a person must be seen before the alarm counts it (D-127).
+  const lasts = c => { const d = c.alarm.detection_time || {}, own = d.kinds?.person; return Number(own == null || own === "alarm" ? d.seconds : own) || 0; };
+  const needs = [...new Set([...triggered, ...reports, ...runs])].map(lasts), need = Math.max(0, ...needs);
 
   const says = [];
   if (triggered.length) says.push(`${names(triggered)} ${one(triggered, "is", "are")} triggered${waits.length === triggered.length ? " after the entry delay" : ""}.`);
@@ -35,6 +40,7 @@ function zoneOutlook(zoneId, zoneOn, covering) {
   // Limits, such as only at night, are checked when it happens.
   if (reports.length) says.push(`${names(reports)} can send a report.`);
   if (runs.length) says.push(`${names(runs)} ${one(runs, "runs its", "run their")} actions for ${zoneOn ? "Disarmed" : "Zone off"}.`);
+  if (need) says.push(needs.every(n => n === need) ? `Only if it lasts ${need} second${need === 1 ? "" : "s"}.` : `Some alarms wait until it has lasted up to ${need} second${need === 1 ? "" : "s"}.`);
   return says.join(" ");
 }
 
