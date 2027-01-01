@@ -112,6 +112,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With a pause set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
 - [ ] With "Ask for a PIN" on and a person added, disarming that alarm, one of its zones, its group or all zones on a dashboard asks once; Cancel puts the switch back; a wrong PIN says so; Settings lists whose PIN was used
 - [ ] With someone chosen under "Instant alerts", "Send test" reaches the phone; when the alarm goes off the words arrive at once and a camera picture follows without a second sound; tapping it opens Overwatch
+- [ ] An alarm's alert on an iPhone comes from "Overwatch" with a shield, and the alarm's name is the first line of the text; a critical one still sounds with the phone on silent. An alert on an Android phone still has the alarm's name as its title
 - [ ] Opening an alert on an iPhone (press and hold it) shows its picture within about a second, then live pictures that change about every second
 - [ ] In the Automation Editor, a Notify action to a phone arrives with a picture and the chosen buttons; one made before opens, shows who it notifies, and still sends its words
 - [ ] Opening a notification on an iPhone shows moving video from the low-res camera within a few seconds

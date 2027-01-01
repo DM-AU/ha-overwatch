@@ -71,4 +71,11 @@ function phoneData({ tag, url, critical, quiet, image, camera, buttons }) {
   };
 }
 
-module.exports = { cleanOptions, alarmName, alarmText, makeButtons, readButton, phoneData, BUTTONS, MAX_BUTTONS, BUTTON_MS };
+/* How an iPhone or iPad shows that Overwatch sent it (D-126): the app shows the title as the sender, with the icon next to it.
+ * So the title moves to the first line of the text. Not as a subtitle: app 2026.12 leaves that out next to a sender icon. */
+const SENDER = { notification_icon: "mdi:security", notification_icon_color: "#29B1E6", color: "#000000" };
+function fromOverwatch({ title, message, data }) {
+  return { title: "Overwatch", message: [title, message].filter(Boolean).join("\n"), data: { ...data, ...SENDER } };
+}
+
+module.exports = { cleanOptions, alarmName, alarmText, fromOverwatch, makeButtons, readButton, phoneData, BUTTONS, MAX_BUTTONS, BUTTON_MS };

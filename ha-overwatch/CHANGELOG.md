@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+*2027-01-01*
+
+### Changed
+- Alerts from alarms on an iPhone or iPad say that they come from Overwatch: the name "Overwatch" with a shield next to it, where the Home Assistant icon was. The name of the alarm is now the first line of the text, followed by what was seen and where. This also counts for the alerts about what an alarm reports. Android phones and notifications from your own automations stay as they were.
+
 ## 0.6.0
 *2027-01-01*
 
@@ -165,14 +171,6 @@ Computers and tablets keep the window as it was.
 - A change you make by hand holds until everyone leaves, someone arrives, or night starts or ends. The status overlay says so, and says why an alarm is at its level.
 - Guests: one switch for the whole home, for 3 hours, until 11 pm tonight or tomorrow, until a time you choose, or until you turn it off. While it is on, the rules go no higher than Disarmed with zones on, except for alarms you allow to be armed. It is in the status overlay and on the Home Assistant card once an alarm has automatic rules, and in Home Assistant as the switch "Guests" with the action `ha_overwatch.guests_until`. Restart Home Assistant once after this update to get them.
 - Zone Editor: "Outside", a tick for a garden, driveway or other zone outside. An alarm with only such zones starts with the levels for outside. One that also has zones inside starts with the levels for inside.
-
-## 0.05.37.43
-*2026-12-26*
-
-### Changed
-- Settings, Zones: "Zone Colours" is now "Detection colours", with "Detection, zone on" and "Detection, zone off", because these are the colours of what is detected, not of the zones themselves. Your colours are kept.
-### Fixed
-- An open door on the floor plan always has the "Detection, zone on" colour for doors. In a zone that is off it had the other one, which could be the same green as a closed door (D-107).
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
