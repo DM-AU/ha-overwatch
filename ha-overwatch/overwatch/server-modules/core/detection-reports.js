@@ -54,7 +54,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   if (!mine.length && !visits.open().length) return;
   noteAlarmStates(rows);
   const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, on, set, emails }) => ({
-    id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails, gapMs: set.gap_min * 60000,
+    id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails, gapMs: set.gap_min * 60000, all: set.join === "all", everything: set.email_all,
     allowed: limitsHold(set, S.serverHaStates),
     active: zonesOf(alarm).flatMap(zone => {
       const armed = zoneOn(zone.id);
@@ -89,7 +89,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
     Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(report.events) });
-    Object.assign(report, pathOf(report), { changes: changesIn(report) });
+    Object.assign(report, pathOf(report), { changes: changesIn(report), joined: joinedBy(report) });
     S.historyDetectionReport(report, targets, held);
     if (targets.length) queueReport(report, targets);
   }
@@ -163,13 +163,18 @@ function ownPart(report, target) {
   const ended = report.part ? null : Math.max(...mine.map(e => e.until || report.ended));
   return { ...report, alarms, name: listNames(alarms.map(a => a.name)), events: mine, pictures, started: Math.min(...mine.map(e => e.at)), ended, beside: [], changes: (report.changes || []).filter(c => alarms.some(a => a.id === c.id) || causedBy(mine, c.entity, c.at)), ...S.eventPath(mine) };
 }
+// Which rule put the detections in one report (D-135): { alarm, minutes } when it is everything that alarm saw, else { seconds }.
+function joinedBy({ all }) {
+  const alarm = all && S.loadAlarms().find(a => a.id === all);
+  return alarm ? { alarm: alarm.name || all, minutes: cleanDetectionReports(alarm).gap_min } : { seconds: Math.round(S.eventJoin().gapMs / 1000) };
+}
 // A visit that is still going on, as a report so far, or null.
 function openReport(id) {
   const v = visits.open().find(v => v.id === id);
   if (!v) return null;
   const report = { events: v.events, home: v.home ?? null, started: v.started, ended: null, alarms: Object.entries(v.alarms).map(([id, a]) => ({ id, name: a.name })) };
   Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(v.events) });
-  return { id, name: v.name, ...report, changes: changesIn(report), part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...pathOf(report) };
+  return { id, name: v.name, ...report, changes: changesIn(report), joined: joinedBy(v), part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...pathOf(report) };
 }
 
 /* ── Pictures ── */

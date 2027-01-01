@@ -70,7 +70,7 @@ const OW_AlarmReactEditor = (() => {
     if (!reported(draft).length) return to.length ? "Nothing is set to Report" : "Off";
     if (!to.length) return "Choose who gets them";
     const limits = [r.night && "at night", r.entity && "a toggle or sensor", r.people?.length && `people ${r.people_state === "home" ? "home" : "away"}`].filter(Boolean);
-    return `To ${to.map(nameOf).join(", ")}${r.emails?.length && r.email_all !== true ? ". By email only what needs checking" : ""}${limits.length ? `. Only: ${limits.join(", ")}` : ""}`;
+    return `To ${to.map(nameOf).join(", ")}${r.emails?.length && r.email_all !== true ? ". By email only what needs checking" : ""}${r.join === "all" ? ". Everything in one report" : ""}${limits.length ? `. Only: ${limits.join(", ")}` : ""}`;
   }
   const nameOf = id => names[id] || id.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 
@@ -102,8 +102,13 @@ const OW_AlarmReactEditor = (() => {
       <label class="own-row"><input type="radio" name="drWhat" value="all"><span>Everything that is set to Report</span></label>
       <p class="owa-muted">The rest is in the History, and in the Alarm Summary when that is on. What needs checking is set once for the whole home, on the Reports page. Phones are told about everything that is set to Report.</p>
     </fieldset>
-    <label class="owa-field" style="margin-top:14px"><span>Minutes with nothing seen before a report is sent. The same zone within this time is one report.</span><input class="owa-input" type="number" min="1" max="60" data-dr-gap></label>
-    <p class="owa-muted">Someone who walks from zone to zone gives one report with their path, also when the zones belong to different alarms. Zones that are not near each other give separate reports.</p>
+    <label class="owa-field" style="margin-top:14px"><span>Minutes with nothing seen before a report is sent</span><input class="owa-input" type="number" min="1" max="60" data-dr-gap></label>
+    <fieldset class="owa-pick" data-dr-join><legend>Put in one report</legend>
+      <label class="own-row"><input type="radio" name="drJoin" value="place"><span>What happens in one place (recommended)</span></label>
+      <p class="owa-muted">The same zone within the minutes above, and on from there to zones near it: someone who walks through gives one report with their path, also when the zones belong to different alarms. How soon the next zone has to see something is set for the whole home on the Reports page, and is 1 minute unless you change it. Anything else is a separate report.</p>
+      <label class="own-row"><input type="radio" name="drJoin" value="all"><span>Everything this alarm sees, in any zone</span></label>
+      <p class="owa-muted">Until it has seen nothing for the minutes above. Fewer emails, but things that have nothing to do with each other can be in one. If it goes on for an hour, the next report begins. Phones are still alerted for each new place. Other alarms keep their own reports, so someone who gets the same detection from two alarms can get it twice, unless the other alarm already tells all the same people.</p>
+    </fieldset>
     <fieldset class="owa-pick"><legend>Only send reports when</legend>
       <p class="owa-muted">Tick none to always send them. When you tick more than one, all of them must be true at the moment something is seen.</p>
       <label class="own-row"><input type="checkbox" data-dr-limit="night"><span>It is night (sunset to sunrise)</span></label>
@@ -152,6 +157,9 @@ const OW_AlarmReactEditor = (() => {
 
     $("[data-dr-gap]").value = r.gap_min || 5;
     $("[data-dr-gap]").onchange = e => { r.gap_min = Math.min(Math.max(Math.round(Number(e.target.value)) || 5, 1), 60); e.target.value = r.gap_min; };
+
+    $(`[data-dr-join] [value=${r.join === "all" ? "all" : "place"}]`).checked = true;
+    $("[data-dr-join]").onchange = e => { r.join = e.target.value; changed(); };
 
     $(`[data-dr-what] [value=${r.email_all === true ? "all" : "check"}]`).checked = true;
     $("[data-dr-what]").onchange = e => { r.email_all = e.target.value === "all"; changed(); };

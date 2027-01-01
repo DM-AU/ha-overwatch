@@ -3,7 +3,10 @@
  *
  * A visit is what happens in one place until nothing is seen there for a while, and on from there when someone goes to a zone
  * next to it soon after (D-094), so one walk gives one report. Which alarms report it makes no difference: an alarm for the whole
- * home reports things that have nothing to do with each other (D-101). Phones are only told what their own alarms report. */
+ * home reports things that have nothing to do with each other (D-101). Phones are only told what their own alarms report.
+ *
+ * An alarm can choose one report for everything it sees, wherever it is (`join: "all"`, D-135). It then has visits of its own,
+ * which no other alarm is in, so the reports of other alarms stay as they are. */
 
 const { KINDS: TYPES, triggers, strings } = require("./alarm-choices");
 
@@ -16,13 +19,14 @@ const KINDS_SEEN = ["person", "animal", "vehicle"];
 const JOINS = ["person", "animal", "vehicle", "motion", "door", "window"];   // what someone who walks past sets off
 const SPREADS = ["smoke", "gas"];   // several detectors of one alarm that go off belong together, wherever they are
 const MAX_EVENTS = 200;
+const MAX_ALL_MS = 60 * 60000;   // one report for everything takes in nothing new after this long: the next one begins
 
 const targets = x => [...new Set(strings(x).filter(t => /^notify\.[a-z0-9_]+$/.test(t)))];
 
 /* An alarm's `detection_reports` setting made safe to use:
  * { armed: [types reported while the alarm is Armed and the zone on], disarmed: [types while the alarm is Disarmed and the zone on],
  *   off: [types in a zone that is off], triggers: [types that trigger the alarm], phones, emails: [notify targets],
- *   email_all: email everything, not only what needs checking (severity.js), gap_min, night: only at night, entity and entity_state: only while it is on or off,
+ *   email_all: email everything, not only what needs checking (severity.js), gap_min, join: "all" for one report of everything it sees, else "place", night: only at night, entity and entity_state: only while it is on or off,
  *   people: [person entities], people_state: "home" or "away", people_match: "any" or "all" }
  * A type that triggers the alarm is not reported then as well (D-099). */
 function cleanDetectionReports(alarm) {
@@ -32,7 +36,7 @@ function cleanDetectionReports(alarm) {
     armed: chosen("armed").filter(t => !triggers(alarm, t)), disarmed: chosen("disarmed"), off: chosen("off"),
     triggers: TYPES.filter(t => triggers(alarm, t)),
     phones: targets(r.phones), emails: targets(r.emails), email_all: r.email_all === true,
-    gap_min: gap >= 1 && gap <= 60 ? gap : 5,
+    gap_min: gap >= 1 && gap <= 60 ? gap : 5, join: r.join === "all" ? "all" : "place",
     night: r.night === true,
     entity: String(r.entity || ""), entity_state: r.entity_state === "off" ? "off" : "on",
     people: strings(r.people).filter(id => id.startsWith("person.")),
@@ -74,13 +78,14 @@ const JOIN_FOR_MS = 30 * 60000;   // a visit takes in other alarms for this long
 
 /* deps: load() -> saved, save(data), now(), isDetecting(entity id) -> true | false | null (not known), changedAt(entity id) -> ms or null,
  *   severity(event) -> { level, why }, kept with it (severity.js), home() -> the names of who is home, or null: kept with the visit
- * update(alarms, join): alarms: [{ id, name, phones, emails, gapMs, allowed: its limits hold,
+ * update(alarms, join): alarms: [{ id, name, phones, emails, gapMs, allowed: its limits hold, all: one report for everything it sees,
+ *     everything: it emails all that it reports,
  *     active: [{ entity, type, name, zoneId, zone, armed, at: when it last changed, report: this is to be reported,
  *       counted: since when it has lasted long enough for this alarm (D-127); missing when it counts at once }] }]
  *   join: { near(zone id, zone id): someone can go from one to the other, gapMs: within this time }
  * Returns what to do now:
  *   alerts: [{ targets, name, tag, id: the visit's, quiet, events }]   events: the newest first; quiet: only update what the phone shows
- *   emails: [{ targets, id, name, alarms: [{ id, name, emails }], events, started, ended, part }]   part: it is still going
+ *   emails: [{ targets, id, all: id of the alarm that has everything it saw in this, name, alarms: [{ id, name, emails }], events, started, ended, part }]   part: it is still going
  *   over: the visits that ended, by email or by phone
  *   merged: [{ id, into }], visits that turned out to be one
  *   pictures: [{ key, entity, zoneId, at, first: the detection has just started, alarms: [ids] }]   key: the event's, so an email finds them
@@ -125,11 +130,12 @@ function createDetectionVisits(deps) {
       const targets = [...new Set(own.flatMap(a => a.emails))];
       if (!targets.length) return;
       const ended = v.events.every(e => e.until) ? Math.max(...v.events.map(e => e.until)) : v.lastSeen;
-      emails.push({ targets, id: v.id, name: v.name, alarms: own, home: v.home ?? null, events: v.events, started: Math.min(...v.events.map(e => e.at)), part, ended: part ? null : ended });
+      emails.push({ targets, id: v.id, ...(v.all && { all: v.all }), name: v.name, alarms: own, home: v.home ?? null, events: v.events, started: Math.min(...v.events.map(e => e.at)), part, ended: part ? null : ended });
     };
     const want = (e, first) => {
       const by = e.alarms.filter(id => byId.get(id).emails.length);
-      if (by.length) pictures.set(e.key, { key: e.key, entity: e.entity, zoneId: e.zoneId, at: e.at, first, alarms: by });
+      const had = pictures.get(e.key);   // in the report of an alarm that has everything in one, too
+      if (by.length) pictures.set(e.key, { key: e.key, entity: e.entity, zoneId: e.zoneId, at: e.at, first: first || !!had?.first, alarms: [...new Set([...(had?.alarms || []), ...by])] });
     };
     for (const v of visits) {
       v.lastSeen = Math.max(...Object.values(v.alarms).map(a => a.lastSeen));
@@ -140,25 +146,31 @@ function createDetectionVisits(deps) {
 
     // What has just begun, once for all alarms that report it.
     const fresh = new Map();
+    // Whether another alarm's report has it already, for all the same people. Then one that puts everything in one report leaves it out.
+    const hasIt = (b, a, d) => (!b.all || alarms.indexOf(b) < alarms.indexOf(a)) && b !== a && b.allowed && (b.everything || !a.everything)
+      && a.phones.every(x => b.phones.includes(x)) && a.emails.every(x => b.emails.includes(x)) && b.active.some(x => x.entity === d.entity && x.report);
     for (const a of alarms) for (const d of a.active) {
       if (!d.report || !a.allowed || on.has(dealt(a, d)) || t - (d.counted ?? d.at) > NEW_MS || !(a.phones.length || a.emails.length)) continue;
-      if (fresh.has(d.entity)) fresh.get(d.entity).alarms.push(a.id); else fresh.set(d.entity, { d, alarms: [a.id] });
+      if (a.all && alarms.some(b => hasIt(b, a, d))) continue;
+      const key = a.all ? `${a.id}|${d.entity}` : d.entity;
+      if (fresh.has(key)) fresh.get(key).alarms.push(a.id); else fresh.set(key, { d, alarms: [a.id], all: a.all ? a.id : null });
     }
     const added = [];   // the events that are new now
     const told = new Map();   // an event that more alarms report since now -> who was told already
     const phonesOf = ids => ids.flatMap(id => byId.get(id).phones);
     // The same zone within the quiet time, or a zone near it soon after.
-    const belongs = (v, d, ids) => {
+    const close = (e, d) => (e.zoneId === d.zoneId && d.at - (e.until || t) < Math.max(...e.alarms.map(id => byId.get(id).gapMs)))
+      || (JOINS.includes(d.type) && JOINS.includes(e.type) && join.near?.(e.zoneId, d.zoneId) && d.at - (NO_STILLS.includes(e.type) ? e.at : e.until || t) <= join.gapMs);
+    const belongs = (v, d, ids, all) => {
+      if (all || v.all) return v.all === all && !quietFor(v, all) && t - v.started < MAX_ALL_MS && v.events.length < MAX_EVENTS;
       const own = ids.some(id => v.alarms[id] && !quietFor(v, id));
       if (!own && t - v.started >= JOIN_FOR_MS) return false;
-      return v.events.some(e => (e.zoneId === d.zoneId && d.at - (e.until || t) < Math.max(...e.alarms.map(id => byId.get(id).gapMs)))
-        || (JOINS.includes(d.type) && JOINS.includes(e.type) && join.near?.(e.zoneId, d.zoneId) && d.at - (NO_STILLS.includes(e.type) ? e.at : e.until || t) <= join.gapMs)
-        || (own && SPREADS.includes(d.type) && SPREADS.includes(e.type)));
+      return v.events.some(e => close(e, d) || (own && SPREADS.includes(d.type) && SPREADS.includes(e.type)));
     };
-    for (const { d, alarms: ids } of [...fresh.values()].sort((a, b) => a.d.at - b.d.at)) {
-      const mine = visits.filter(v => belongs(v, d, ids));
+    for (const { d, alarms: ids, all } of [...fresh.values()].sort((a, b) => a.d.at - b.d.at)) {
+      const mine = visits.filter(v => belongs(v, d, ids, all));
       let v = mine[0];
-      if (!v) visits.push(v = { id: `${t}-${++lastId}`, name: "", started: t, lastSeen: t, part: false, alarms: {}, tags: {}, home: deps.home?.() ?? null, events: [] });
+      if (!v) visits.push(v = { id: `${t}-${++lastId}`, name: "", started: t, lastSeen: t, part: false, ...(all && { all }), alarms: {}, tags: {}, home: deps.home?.() ?? null, events: [] });
       for (const other of mine.slice(1)) { mergeInto(v, other); merged.push({ id: other.id, into: v.id }); }
       visits = visits.filter(x => !mine.slice(1).includes(x));
       for (const id of ids) v.alarms[id] = { name: byId.get(id).name, lastSeen: t };
@@ -187,8 +199,11 @@ function createDetectionVisits(deps) {
       const phones = new Set(Object.keys(v.alarms).flatMap(id => byId.get(id).phones));
       for (const target of phones) {
         const own = v.events.filter(e => e.alarms.some(id => byId.get(id).phones.includes(target)));
-        const mine = own.filter(e => isNew(e, target)), had = own.filter(e => !isNew(e, target));
-        const sound = mine.some(e => !had.some(x => x.type === e.type));
+        // What another report told this phone already.
+        const elsewhere = e => v.all && visits.some(o => !o.all && o.events.some(x => x.key === e.key && phonesOf(x.alarms).includes(target)));
+        const mine = own.filter(e => isNew(e, target) && !elsewhere(e)), had = own.filter(e => !isNew(e, target));
+        // With everything in one report, the phone still sounds for each new place.
+        const sound = mine.some(e => !had.some(x => x.type === e.type && (!v.all || close(x, e))));
         if (!mine.length || !(sound || mine.some(e => !had.some(x => x.zoneId === e.zoneId)))) continue;
         const name = listNames([...new Set(own.flatMap(e => e.alarms))].filter(id => byId.get(id).phones.includes(target)).map(id => byId.get(id).name));
         alerts.push({ targets: [target], name, tag: v.tags[target] ||= v.id, id: v.id, quiet: !sound, events: [...own].reverse() });

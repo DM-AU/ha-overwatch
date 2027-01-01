@@ -136,6 +136,38 @@ assert.deepStrictEqual([new Set(r.raw.alerts.map(a => a.tag)).size, r.raw.alerts
 reset(); turn("dog", true); assert.deepStrictEqual(run(alarm("a", { phones: ["notify.p", "notify.q"] })).alerts, [["notify.p,notify.q", false, "dog"]], "one message for two people");
 assert.deepStrictEqual(run(alarm("a", { phones: [], emails: [] })).emails, []); assert.strictEqual(visits.open().length, 0, "turned off: no more reports");
 
+// One report for everything an alarm sees, wherever it is (D-135).
+assert.deepStrictEqual([{}, { join: "all" }, { join: "x" }].map(r => cleanDetectionReports({ detection_reports: r }).join), ["place", "all", "place"]);
+{
+  const was = [next.near, clock], all = (extra = {}) => alarm("a", { all: true, everything: true, ...extra });
+  const seen = (id, ...who) => { const go = () => run(...who.map(f => f())); turn(id, true); const x = go(); clock += 1000; turn(id, false); go(); return x; };
+  next.near = () => false;
+  reset(); assert.deepStrictEqual(seen("dog", () => all()).alerts, [["notify.p", false, "dog"]]);
+  clock += 4 * MIN; assert.deepStrictEqual(seen("cat", () => all()).alerts, [["notify.p", false, "cat,dog"]], "a zone that is not near: the phone sounds again");
+  clock += MIN; assert.deepStrictEqual(seen("cat", () => all()).alerts, [], "the same place soon after does not");
+  clock += 5 * MIN; r = run(all());
+  assert.deepStrictEqual([r.emails, r.raw.emails[0].all, visits.open().length], [[["notify.e", false, "dog,cat,cat"]], "a", 0], "one email");
+  reset(); seen("dog", () => alarm("a")); clock += 4 * MIN; seen("cat", () => alarm("a")); assert.strictEqual(visits.open().length, 2, "without it: a report for each place");
+  assert.ok(!visits.open().some(v => "all" in v));
+
+  // Another alarm that reports the same, by place, keeps its own reports. What it tells the same people is not sent twice.
+  const b = (extra = {}) => alarm("b", { everything: true, ...extra });
+  reset(); r = seen("dog", () => all(), () => b()); assert.deepStrictEqual([r.alerts, visits.open().map(v => Object.keys(v.alarms).join())], [[["notify.p", false, "dog"]], ["b"]]);
+  reset(); r = seen("dog", () => all(), () => b({ everything: false })); assert.deepStrictEqual([r.alerts.length, visits.open().map(v => Object.keys(v.alarms).join()).sort()], [1, ["a", "b"]], "it may not email this: both have it, the phone hears it once");
+  assert.deepStrictEqual(r.raw.pictures.map(p => p.alarms.sort()), [["a", "b"]], "one picture for both");
+  reset(); r = seen("dog", () => all(), () => b({ emails: ["notify.f"] })); clock += 5 * MIN; assert.deepStrictEqual(run(all(), b({ emails: ["notify.f"] })).emails.map(e => e[0]).sort(), ["notify.e", "notify.f"], "nobody misses it");
+  reset(); seen("dog", () => all(), () => b({ allowed: false })); assert.deepStrictEqual(visits.open().map(v => v.all), ["a"]);
+  reset(); seen("dog", () => all(), () => b({ all: true })); assert.deepStrictEqual(visits.open().map(v => v.all), ["a"], "two of them: the first has it");
+
+  // All night long: what there is after 15 minutes, and the next report after an hour.
+  reset(); const sent = [], first = clock;
+  for (let i = 0; i < 30; i++) { sent.push(...seen(i % 2 ? "cat" : "dog", () => all()).raw.emails.map(e => [e.part, Math.round((clock - first) / MIN)])); clock += 4 * MIN; if (i === 15) visits = make(); sent.push(...run(all()).raw.emails.map(e => [e.part, Math.round((clock - first) / MIN)])); }
+  clock += 5 * MIN; sent.push(...run(all()).raw.emails.map(e => [e.part, e.events.length]));
+  assert.ok(sent.filter(s => s[0]).length >= 2 && sent.filter(s => !s[0]).length >= 2 && visits.open().length === 0, JSON.stringify(sent));
+  assert.ok(sent.find(s => !s[0])[1] <= 70, JSON.stringify(sent));
+  [next.near, clock] = was;
+}
+
 // The words. Names are never HTML.
 const events = [{ key: "1", type: "animal", name: "Yard <cam>", zoneId: "y", zone: "Back & Yard", armed: false, at: clock, until: clock + 40000 }, { key: "2", type: "animal", name: "Path", zoneId: "p", zone: "Path", armed: true, at: clock + 50000, until: null }];
 assert.deepStrictEqual(detectionText([events[1], events[0]], "9:14 PM"), { title: "Animal in Path and Back & Yard", message: "Animal in Path (zone on) at 9:14 PM. Path. This is not an alarm." });

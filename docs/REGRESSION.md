@@ -105,6 +105,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] A report says who disarmed the alarm, once by a button on the dashboard inside Home Assistant and once by an automation
 - [ ] With "Also show the other cameras in the area" on, a real report has one small picture from each other camera in the zone group, below "alarm triggered", and with it off it has none; the same goes for a detection report of that alarm, where they are marked "(nearby)"
 - [ ] Two detection reports opened one after the other in a phone's mail app each show their own pictures: the time in a camera's picture is the time below it
+- [ ] With "Everything this alarm sees, in any zone" chosen for an alarm, two detections in zones far apart within its minutes give one email that says so under "In one report", and the phone sounds for both; another alarm's reports stay separate
 - [ ] The link in a test report opens Home Assistant on a phone away from home, asks for a sign-in if needed, and downloads the PDF
 - [ ] Several cameras of one area that detect the same person are one block in the email, with up to three pictures, and have all their pictures in the PDF
 - [ ] Settings > Alarm > Reports > Daily Report: "Send a test" arrives in the blue layout, a device name opens that device in Home Assistant, and zones without a Home Assistant area are listed

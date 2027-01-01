@@ -77,7 +77,16 @@ function factsOf(report, { top, level, about, short }, words, test) {
     ["Alarms", [...(states.rows.length ? states.rows.map(of) : [report.name]), states.others].filter(Boolean).join(". ")],
     ["Who was home", B.homeText(report.home)],
     ["Path", words],
+    ["In one report", joinedWords(report)],
   ].filter(([, v]) => v);
+}
+
+// Which rule put several detections in one report (D-135). joined: { alarm, minutes } or { seconds }; older reports have none.
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+function joinedWords({ joined: j, events }) {
+  if (!j || events.length < 2) return "";
+  if (j.alarm) return `Everything the ${j.alarm} alarm saw, in any zone, until it had seen nothing for ${count(j.minutes, "minute")}, or for an hour at most`;
+  return new Set(events.map(e => e.zoneId)).size > 1 ? `Zones near each other that saw something within ${j.seconds % 60 ? count(j.seconds, "second") : count(j.seconds / 60, "minute")} of each other` : "";
 }
 
 /* The alarms of the report: [{ name, state, note: how it changed meanwhile, zones: where they saw something }], and in a sentence the
