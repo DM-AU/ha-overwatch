@@ -76,7 +76,7 @@ test("the add-on restarting remembers", () => {
   const w = world({ x: { sirens: [siren("s1")] } });
   w.go("x", "a"); w.start(); w.disarm("x"); w.stopped("s1");
 });
-// Sound again until disarmed (D-127).
+// Sound again until disarmed (D-128).
 test("a siren sounds again every so many seconds, also when it is clear, until the alarm is disarmed", () => {
   const w = world({ x: { sirens: [again("s1", 30), siren("s2")] } }), on = (...ids) => { assert.deepStrictEqual(w.on, ids); w.on = []; };
   w.go("x", "a"); w.run(60); on();

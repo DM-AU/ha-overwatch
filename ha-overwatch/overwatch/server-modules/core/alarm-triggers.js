@@ -8,7 +8,7 @@ const MAX_REASONS = 5;
 
 /* deps: load() -> saved, save(data), log(text), now()
  * update(alarm): alarm = { id, on: true | false | null, entryMs, holdMs, instant: Set of zone ids,
- *                          waited: detections have to last first (D-126), so one may be over just after it counts,
+ *                          waited: detections have to last first (D-127), so one may be over just after it counts,
  *                          hits: zones detecting something now, [{ zone_raw_id, matches: [{ entity_id }] }] }
  *                zoneOn(id) -> true | false | null. null: HA has not reported it, so nothing is decided. */
 function createAlarmTriggers(deps) {

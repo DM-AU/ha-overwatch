@@ -1,4 +1,4 @@
-/* HA Overwatch: "How long a detection must last" in the alarm editor (D-126). It edits draft.detection_time = { seconds, again,
+/* HA Overwatch: "How long a detection must last" in the alarm editor (D-127). It edits draft.detection_time = { seconds, again,
  * kinds: { person: 15, door: "alarm" } }, described in server-modules/core/alarm-lasting.js. Also OW_Stepper, the number with a
  * minus and a plus that the editor uses for every time. Classic script; loaded after ow-alarm-glance.js and before
  * modules/ow-alarms.js, which calls it. wouldCount() is pure, tested by scripts/test-alarm-editor-parts.js. */

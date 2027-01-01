@@ -92,7 +92,7 @@ reset(); turn("dog", true); assert.deepStrictEqual(run(alarm("a", { allowed: fal
 reset(); turn("dog", true); run(); sensors.dog.on = null; clock += 1000; run(); turn("dog", true); assert.deepStrictEqual(run().alerts, []);
 sensors.dog.on = null; clock += 5 * MIN; assert.strictEqual(run().emails.length, 1, "a sensor that is gone does not keep a visit open");
 
-// A detection has to last 10 seconds for one alarm and not for the other (D-126): one visit, each told when it counts.
+// A detection has to last 10 seconds for one alarm and not for the other (D-127): one visit, each told when it counts.
 {
   const was = clock, late = (since, extra = {}) => { const a = alarm("b", { phones: ["notify.q"], emails: ["notify.f"], ...extra }); a.active = since === null ? [] : a.active.map(d => ({ ...d, counted: since })); return a; };
   reset(); turn("dog", true); const began = clock;

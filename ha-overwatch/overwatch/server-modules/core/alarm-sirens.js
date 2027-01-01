@@ -1,7 +1,7 @@
 /* HA Overwatch server: stops an alarm's sirens when it is disarmed (D-050).
  * Generated automations in HA start the sirens, and stop them when the alarm clears if it is set up to. Disarming must not
  * wait for that, so the server stops them itself, however the alarm or the zone that set it off was disarmed.
- * A siren may also sound again every so many seconds until the alarm is disarmed (D-127): many sirens stop by themselves. That runs
+ * A siren may also sound again every so many seconds until the alarm is disarmed (D-128): many sirens stop by themselves. That runs
  * here too, so that it goes on after Home Assistant restarts and ends at the same moment.
  * createAlarmSirens() has no I/O of its own, so scripts/test-alarm-sirens.js can run it without HA. */
 

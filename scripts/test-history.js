@@ -90,7 +90,7 @@ process.on("exit", () => fs.rmSync(root, { recursive: true, force: true }));
   assert.deepStrictEqual([e.gone, e.can_send, e.pictures.length, e.rows.length >= 2], [true, false, 0, true], "the words stay");
   assert.throws(() => S.historySendAgain(id));
 
-  // Detections that were too short (D-126): one entry for those of an hour, only under their own button.
+  // Detections that were too short (D-127): one entry for those of an hour, only under their own button.
   const shortOne = { alarm: "n", alarm_name: "Night", zone: "y", zone_name: "Back Yard", type: "person", at: t - 3000000, ms: 4000, need_ms: 10000, names: ["Yard person"] };
   S.historyTooShort(shortOne); S.historyTooShort({ ...shortOne, alarm: "o", alarm_name: "Other", need_ms: 15000 });
   assert.deepStrictEqual(only("short").map(x => x.title), ["Too short: Person in Back Yard, 4 seconds"], "the same one, for two alarms");

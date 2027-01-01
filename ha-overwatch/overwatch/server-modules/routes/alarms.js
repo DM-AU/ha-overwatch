@@ -93,7 +93,7 @@ async function handle(req, res, pathname, requestSearch, who) {
     json(res, alarmLiveState());
     return true;
   }
-  // How long detections lasted lately, for the alarm editor (D-126).
+  // How long detections lasted lately, for the alarm editor (D-127).
   if (pathname === "/ow/alarms/detection-lengths" && req.method === "GET") {
     if (who.role !== "admin") { err(res, "Administrators only", 403); return true; }
     try { json(res, await detectionLengths((new URLSearchParams(requestSearch || "").get("zones") || "").split(","))); }

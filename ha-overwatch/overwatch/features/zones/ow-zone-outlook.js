@@ -28,7 +28,7 @@ function zoneOutlook(zoneId, zoneOn, covering) {
     return [own, responses.shared].some(list => (list?.actions || []).some(a => a.enabled !== false && here(a)));
   });
 
-  // How long a person must be seen before the alarm counts it (D-126).
+  // How long a person must be seen before the alarm counts it (D-127).
   const lasts = c => { const d = c.alarm.detection_time || {}, own = d.kinds?.person; return Number(own == null || own === "alarm" ? d.seconds : own) || 0; };
   const needs = [...new Set([...triggered, ...reports, ...runs])].map(lasts), need = Math.max(0, ...needs);
 

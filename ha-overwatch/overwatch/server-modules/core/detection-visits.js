@@ -76,7 +76,7 @@ const JOIN_FOR_MS = 30 * 60000;   // a visit takes in other alarms for this long
  *   severity(event) -> { level, why }, kept with it (severity.js), home() -> the names of who is home, or null: kept with the visit
  * update(alarms, join): alarms: [{ id, name, phones, emails, gapMs, allowed: its limits hold,
  *     active: [{ entity, type, name, zoneId, zone, armed, at: when it last changed, report: this is to be reported,
- *       counted: since when it has lasted long enough for this alarm (D-126); missing when it counts at once }] }]
+ *       counted: since when it has lasted long enough for this alarm (D-127); missing when it counts at once }] }]
  *   join: { near(zone id, zone id): someone can go from one to the other, gapMs: within this time }
  * Returns what to do now:
  *   alerts: [{ targets, name, tag, id: the visit's, quiet, events }]   events: the newest first; quiet: only update what the phone shows

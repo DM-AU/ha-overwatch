@@ -443,7 +443,7 @@ document.head.appendChild(s);
     expanded.floors.clear();
     expanded.groups.clear();
     m(draft);
-    draft.responses = OW_AlarmActions.join(ensureResponses(draft));   // one list while editing (D-126)
+    draft.responses = OW_AlarmActions.join(ensureResponses(draft));   // one list while editing (D-127)
     ensureTriggerFilters(draft);
     draft.description ||= '';
     OW_AlarmReactEditor.prepare(draft);
@@ -522,7 +522,7 @@ document.head.appendChild(s);
       <summary><span class="owa-part-name"><b>${title}</b><span data-part-summary="${id}"></span></span></summary>
       <div class="owa-part-body">${body}</div>
     </details>`;
-  // The editor is a flow of seven sections (D-126). `always` stays in sight when the section is closed.
+  // The editor is a flow of seven sections (D-127). `always` stays in sight when the section is closed.
   const FLOW = ['details', 'where', 'what', 'actions', 'alerts', 'autoarm', 'byhand'];
   const stepHtml = (id, title, body, always = '') => `${id === FLOW[0] ? '' : '<div class="owa-flow-arrow" aria-hidden="true"></div>'}
     <section class="owa-flow"><details data-part="${id}" ${openSections.has(id) ? 'open' : ''}>
@@ -794,7 +794,7 @@ document.head.appendChild(s);
   }
   function responseActionCardHtml(scope, action, index) { if (action.type === 'set') return setUseCardHtml(scope, action); const meta = responseActionMeta()[action.type] || responseActionMeta().light; const configured = responseActionConfigured(action); const collapsed = sessionStorage.getItem('owa_resp_step_' + action.id) === '1'; return `<div class="owa-response-action-card ${configured ? '' : 'disabled'}" data-response-action-card="${scope}.${action.id}" style="border-left-color:${meta.colour}"><div class="owa-response-action-head"><button data-response-step-collapse="${esc(action.id)}" style="color:${meta.colour}">${collapsed ? '▶' : '▼'} ${esc(meta.label)} #${index + 1}</button><span class="owa-response-selected-count" data-response-card-count="${scope}.${action.id}">${responseActionCountText(action)}</span><button class="owa-btn" data-response-remove-action="${scope}.${action.id}">Remove</button></div><div data-response-card-summary="${scope}.${action.id}" style="margin:${collapsed ? '6px 0 0' : '6px 0 10px'};padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);color:#cfcfcf;font-size:var(--text-note);line-height:1.45">${esc(responseActionSummary(action))}</div>${collapsed ? '' : responseActionBodyHtml(scope, action, meta)}</div>`; }
   const durationStep = (base, key, label, value) => OW_Stepper.html({ label, value: OW_AlarmGlance.secondsOf(value), max: 359999, attrs: `data-response-duration="${base}.${key}"` });
-  // The situations an action runs in (D-126).
+  // The situations an action runs in (D-127).
   function situationsHtml(scope, action) {
     const base = `${scope}.${action.id}`;
     return `<fieldset class="owa-when"><legend>Runs when</legend><div>${OW_AlarmActions.SITUATIONS.map(([id, name]) => `<label><input type="checkbox" data-response-when="${base}" value="${id}" ${action.scopes.includes(id) ? 'checked' : ''}><span>${name}</span></label>`).join('')}</div>${action.scopes.length ? '' : '<p class="own-warn">Tick at least one, or this action never runs.</p>'}</fieldset>`;

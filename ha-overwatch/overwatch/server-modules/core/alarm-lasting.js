@@ -1,4 +1,4 @@
-/* HA Overwatch server: how long a detection must last before an alarm counts it (D-126). An alarm keeps the choice as
+/* HA Overwatch server: how long a detection must last before an alarm counts it (D-127). An alarm keeps the choice as
  * detection_time: { seconds, again, kinds: { person: 15, door: "alarm" } }: `seconds` for the alarm, 0 is at once; `kinds` for a
  * kind with its own time, or "alarm" to follow the alarm. Doors, windows and sounds count at once unless chosen otherwise, because
  * they are often short; smoke and gas always do. `again`: a detection that is lost and back within this many seconds is the same one.

@@ -126,7 +126,7 @@ function noteDetectionReport(report, targets, held = false) {
   if (!report.part) noteReview(reportId(report));
 }
 
-/* ── Detections that were over too soon for an alarm (D-126) ── */
+/* ── Detections that were over too soon for an alarm (D-127) ── */
 const TOO_SHORT_JOIN_MS = 3600000, TOO_SHORT_MAX = 100;
 const lengthText = ms => { const s = Math.round(ms / 1000); return s < 1 ? "under 1 second" : s === 1 ? "1 second" : `${s} seconds`; };
 const KIND_WORDS = { person: "Person", animal: "Animal", vehicle: "Vehicle", motion: "Motion", door: "Door", window: "Window", sound: "Sound" };

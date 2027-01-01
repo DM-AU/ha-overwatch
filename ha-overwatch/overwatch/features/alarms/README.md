@@ -8,9 +8,9 @@
 | `ow-alarm-pause-editor.js` | The "Pause when someone goes out" section of the alarm editor (D-047) |
 | `ow-alarm-auto-editor.js` | The automatic level section of the alarm editor, "Arms and disarms by itself" (D-111), with the sensor lists of `ow-alarm-pause-editor.js` |
 | `ow-guests.js` | The Guests switch in the status overlay, and the line that says what an alarm's rules say now (D-111) |
-| `ow-alarm-times-editor.js` | "How long a detection must last" in the alarm editor (D-126), and `OW_Stepper`, the number with a minus and a plus that the editor uses for every time |
-| `ow-alarm-glance.js` | "When this alarm is armed": the steps until the alarm is triggered and after (D-126). Pure, tested by `scripts/test-alarm-editor-parts.js`, as is the next one |
-| `ow-alarm-actions.js` | An alarm's actions as one list with the situations each runs in (`scopes`), and back to how they are stored (D-126) |
+| `ow-alarm-times-editor.js` | "How long a detection must last" in the alarm editor (D-127), and `OW_Stepper`, the number with a minus and a plus that the editor uses for every time |
+| `ow-alarm-glance.js` | "When this alarm is armed": the steps until the alarm is triggered and after (D-127). Pure, tested by `scripts/test-alarm-editor-parts.js`, as is the next one |
+| `ow-alarm-actions.js` | An alarm's actions as one list with the situations each runs in (`scopes`), and back to how they are stored (D-127) |
 | `ow-alarm-alert-editor.js` | "At once" under Alerts of the alarm editor (D-053), around the shared settings in `features/notifications/` |
 | `ow-alarm-report-editor.js` | "After the event" under Alerts of the alarm editor (D-054) |
 | `ow-alarm-react-editor.js` | "Reacts to" (what each kind of detection does in each of three situations, D-099) and "For what is set to Report" under Alerts in the alarm editor (D-076) |
@@ -18,4 +18,4 @@
 | `ow-alarm-pin.js` | `owArmByPerson()` and `owDisarmByPerson()`, which every arm and disarm by hand goes through (D-065), and the PIN keypad (D-048) |
 | `ow-arm-check.js` | Arming an alarm by hand: asks what to do with zones that are off when only some are (D-106), and lists what is open or offline, with Arm anyway, Wait or Cancel (D-045). Used by the overlay and the Alarm Manager |
 
-The Alarm Manager panel is `modules/ow-alarms.js`. Its editor is a flow of seven sections (D-126): Details (with the summary, always in sight), Where, What, Actions, Alerts, Automatic arming, Arming and disarming by hand. `stepHtml()` draws a section, `sectionHtml()` a row inside one, and `SECTION_SUMMARY` has the line each shows. While editing, all actions are in `draft.responses.shared` with `scopes`; saving puts an action for one situation back in the list of that situation. How alarms and zones change each other lives on the server (`server-modules/core/alarm-rules.js`), which also computes alarm state (`/ow/alarms/effective`); see `docs/ARCHITECTURE.md`.
+The Alarm Manager panel is `modules/ow-alarms.js`. Its editor is a flow of seven sections (D-127): Details (with the summary, always in sight), Where, What, Actions, Alerts, Automatic arming, Arming and disarming by hand. `stepHtml()` draws a section, `sectionHtml()` a row inside one, and `SECTION_SUMMARY` has the line each shows. While editing, all actions are in `draft.responses.shared` with `scopes`; saving puts an action for one situation back in the list of that situation. How alarms and zones change each other lives on the server (`server-modules/core/alarm-rules.js`), which also computes alarm state (`/ow/alarms/effective`); see `docs/ARCHITECTURE.md`.

@@ -1,4 +1,4 @@
-/* HA Overwatch: an alarm's actions as one list for the alarm editor (D-126). Each has `scopes`: the situations it runs in. Stored,
+/* HA Overwatch: an alarm's actions as one list for the alarm editor (D-127). Each has `scopes`: the situations it runs in. Stored,
  * an action for one situation stays in the list of that situation, as before, so that what Home Assistant runs for existing
  * alarms does not change; one for several is in `shared`. Pure; tests: scripts/test-alarm-editor-parts.js. */
 const OW_AlarmActions = (() => {

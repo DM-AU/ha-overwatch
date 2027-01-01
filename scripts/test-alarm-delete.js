@@ -32,7 +32,7 @@ const old = [{ id: "home", name: "Home", role: "home", builtin: true }, { id: "a
   assert.deepStrictEqual(names(), ["Garden"], "what such a page saves does count");
   await post([yard, away]);
   assert.deepStrictEqual(names(), ["Yard", "Away"], "someone who was editing it may save it again");
-  // Nor does such a page lose what it does not know of an action (D-126); a newer one may take it away.
+  // Nor does such a page lose what it does not know of an action (D-127); a newer one may take it away.
   const light = { id: "l", type: "light", entities: ["light.x"] }, saved = () => S.loadAlarms()[0].responses.shared.actions[0];
   await post([{ ...yard, responses: { shared: { actions: [{ ...light, scopes: ["zone_off"], maintain_state: true, repeat_s: 0 }] } } }]);
   await post([{ ...yard, responses: { shared: { actions: [light] } } }]);

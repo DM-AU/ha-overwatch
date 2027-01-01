@@ -179,7 +179,7 @@ const alarmSirens = createAlarmSirens({
 
 S.alarmSirens = alarmSirens;
 
-// How long a detection must last before an alarm counts it (alarm-lasting.js, D-126).
+// How long a detection must last before an alarm counts it (alarm-lasting.js, D-127).
 const detectionTimes = createDetectionTimes({ tooShort: x => S.historyTooShort?.(x) });
 let lasted = new Map();   // "alarm id|zone id" -> since(type), from the last check
 // 0: the alarm counts it at once. A time in ms: it does since then. null: it has not lasted long enough.

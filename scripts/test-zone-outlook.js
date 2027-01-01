@@ -20,7 +20,7 @@ assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true, { ...full, trigge
 assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", false, { detection_reports: { disarmed: ["person"], phones: [] } })]), "No alarm is triggered, because Yard is Disarmed.");
 // Last saved before the third set of choices: one list for both cases.
 assert.strictEqual(zoneOutlook("z", false, [alarm("Yard", true, { ...full, responses: { triggered_disarmed: light } })]), "No alarm is triggered, because this zone is off. Yard runs its actions for Zone off.");
-// An action ticked for some situations, and how long it must last (D-126).
+// An action ticked for some situations, and how long it must last (D-127).
 const ticked = scopes => ({ ...full, responses: { shared: { actions: [{ type: "light", enabled: true, scopes }] }, zone_off: { actions: [] } } });
 assert.ok(zoneOutlook("z", false, [alarm("Yard", false, ticked(["zone_off"]))]).endsWith("runs its actions for Zone off."));
 assert.ok(!zoneOutlook("z", false, [alarm("Yard", false, ticked(["triggered_armed"]))]).includes("actions"));

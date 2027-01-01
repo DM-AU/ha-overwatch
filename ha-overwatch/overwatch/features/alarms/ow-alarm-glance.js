@@ -1,4 +1,4 @@
-/* HA Overwatch: "When this alarm is armed" in the alarm editor (D-126): what happens, one step after the other, when a kind of
+/* HA Overwatch: "When this alarm is armed" in the alarm editor (D-127): what happens, one step after the other, when a kind of
  * detection triggers the alarm, and how long that takes. Pure; tests: scripts/test-alarm-editor-parts.js. */
 const OW_AlarmGlance = (() => {
   const KINDS = {

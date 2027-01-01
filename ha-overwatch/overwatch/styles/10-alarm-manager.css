@@ -74,7 +74,7 @@
 .owa-auto-lines small { display: block; color: #a9adb2; font-size: var(--text-small); }
 .owa-auto-lines select { flex: 0 1 220px; min-height: 44px; }
 
-/* The editor as a flow of sections (D-126), the three situations of "Reacts to", the whole-home box */
+/* The editor as a flow of sections (D-127), the three situations of "Reacts to", the whole-home box */
 .owa-flow { border: 2px solid #3b4046; border-radius: 14px; background: #141617; }
 .owa-flow-arrow { width: 3px; height: 20px; margin: 4px auto 12px; background: #5aa7ee; position: relative; }
 .owa-flow-arrow::after { content: ""; position: absolute; left: -5px; bottom: -3px; width: 10px; height: 10px; border: solid #5aa7ee; border-width: 0 3px 3px 0; transform: rotate(45deg); }

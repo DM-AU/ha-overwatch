@@ -12,9 +12,9 @@
 | `zone-timers.js` | Disarm one zone for a while (D-073). No I/O; `ha-listener.js` loads, saves and ticks it, as `S.zoneTimers` |
 | `alarm-choices.js` | What an alarm does with each kind of detection in its three cases, and the conversion of alarms saved before them (D-099). No I/O |
 | `alarm-triggers.js` | When an alarm is Pending or Triggered, and trigger notices (D-044). No I/O; `alarm-state.js` feeds it |
-| `alarm-lasting.js` | How long a detection must last before an alarm counts it, and "seen again within" (D-126). No I/O; `alarm-state.js` feeds it |
-| `detection-lengths.js` | How long detections lasted in the last days, from Home Assistant's history, for the alarm editor (D-126) |
-| `alarm-sirens.js` | Stops an alarm's sirens when it is disarmed (D-050), and sounds them again until then (D-127). No I/O; `alarm-state.js` feeds it |
+| `alarm-lasting.js` | How long a detection must last before an alarm counts it, and "seen again within" (D-127). No I/O; `alarm-state.js` feeds it |
+| `detection-lengths.js` | How long detections lasted in the last days, from Home Assistant's history, for the alarm editor (D-127) |
+| `alarm-sirens.js` | Stops an alarm's sirens when it is disarmed (D-050), and sounds them again until then (D-128). No I/O; `alarm-state.js` feeds it |
 | `alarm-arming.js` | What is not watched yet after arming: leaving delays, open doors (D-045). No I/O; `alarm-state.js` uses it, `ha-listener.js` reports changes |
 | `alarm-incidents.js` | Records an incident from the first detection until every alarm in it is over (D-054). No I/O; `incident-reports.js` feeds it |
 | `report-words.js` | The words and colours of every report for what was detected and for the state of alarms and zones (D-098). No I/O |

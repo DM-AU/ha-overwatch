@@ -1,5 +1,5 @@
 /* HA Overwatch server: how long the detections in some zones lasted lately, from Home Assistant's history, so that someone who
- * chooses how long a detection must last (D-126) can see what that would have let through. The editor does the counting
+ * chooses how long a detection must last (D-127) can see what that would have let through. The editor does the counting
  * (features/alarms/ow-alarm-times-editor.js). Needs S._haApiRequest; spans() is pure, tested by scripts/test-alarm-lasting.js. */
 const S = require("./shared");
 

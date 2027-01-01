@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* How long a detection must last before an alarm counts it (D-126). No HA needed. */
+/* How long a detection must last before an alarm counts it (D-127). No HA needed. */
 "use strict";
 const assert = require("assert");
 const core = "../ha-overwatch/overwatch/server-modules/core/";

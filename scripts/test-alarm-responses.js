@@ -128,7 +128,7 @@ server.listen(0, "127.0.0.1", async () => {
     write(before);
     console.log("ok   Disarmed and a zone that is off each start their own list");
 
-    // One action in several situations (D-126), a light that is kept on and a siren that sounds again (D-127).
+    // One action in several situations (D-127), a light that is kept on and a siren that sounds again (D-128).
     const made2 = async action => {
       await sync([{ ...alarm("z", "Lists"), responses: { shared: { actions: [{ id: "a", enabled: true, ...action }] }, zone_off: { actions: [] } } }]);
       return Object.fromEntries(read().filter(x => x.id.startsWith("ow_alarm_lists_shared_")).map(x => [x.id.replace("ow_alarm_lists_shared_", ""), x]));
