@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.05.37.60] - 2027-01-01
+### Changed
+- The alarm editor says it under "Reacts to" when not everything that is set to Report is emailed, and where to change that. Since 0.05.37.50 an alarm emails only what needs checking, unless "Email about" under "Who gets reports" is "Everything that is set to Report". That also changed alarms that were set up before, which that version did not make clear. The line under "Who gets reports" and the History say it too.
+
 ## [0.05.37.59] - 2026-12-31
 ### Added
 - Alarm card in Home Assistant: an option to hide the "Last triggered" notice ("Hide \"Last triggered\""). It shows, as before, until the option is ticked. An alarm that is Pending or Triggered now still shows that on the card.

@@ -147,7 +147,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] In a report and in the Alarm Summary, email and PDF, Armed is red, Disarmed green and Partial orange
 - [ ] With "Send a link that opens without signing in" ticked, a report that is too big has a link that opens on a phone that is not signed in, and not any more once it is unticked
 - [ ] Every report email says "Why you got this", and it is right: at its daily time, after "Send one now", after "Send again" in the History, and for a detection
-- [ ] A person by day in a zone that is off, with someone home, gives no email and the History says "nothing in it needs checking"; the same at night, with everyone out or with the zone on is emailed. With "Everything" chosen in the alarm, all are emailed
+- [ ] A person by day in a zone that is off, with someone home, gives no email and the History says "nothing in it needs checking, and the alarm emails only what does"; the same at night, with everyone out or with the zone on is emailed. With "Everything" chosen in the alarm, all are emailed
+- [ ] Alarm editor: with an email address ticked and "Only what needs checking", "Reacts to" says that not everything is emailed; with "Everything that is set to Report" that line is gone
 - [ ] The Alarm Summary has pictures from the whole day, and detections of some days ago still have theirs in the History
 - [ ] The Alarm Summary starts with "Look at these first", each on its own line that opens in the History (in the PDF: that leads to its line); nothing is there whose kind is unticked under "What needs checking"; ordinary visits are folded by zone, and the PDF has a line with pictures for each visit
 - [ ] With the Alarm Summary on, a detection is still emailed to everyone ticked in its alarm, and is in the next summary too; without a tick there is no email, and it is in the summary
