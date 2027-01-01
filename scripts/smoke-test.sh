@@ -44,6 +44,8 @@ node scripts/test-alarm-timers.js
 node scripts/test-ws-frames.js
 node scripts/test-alarm-responses.js
 node scripts/test-alarm-triggers.js
+node scripts/test-alarm-lasting.js
+node scripts/test-alarm-editor-parts.js
 node scripts/test-alarm-arming.js
 node scripts/test-alarm-members.js
 node scripts/test-group-floors.js

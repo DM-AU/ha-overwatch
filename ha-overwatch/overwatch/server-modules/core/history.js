@@ -27,6 +27,7 @@ S.historyVisits = noteVisits;
 S.historyJoined = noteJoined;
 S.historyDetectionReport = noteDetectionReport;
 S.historyDaily = noteDaily;
+S.historyTooShort = noteTooShort;
 S.historySummary = noteSummary;
 S.historyAlarms = alarmsBetween;
 S.historyDetections = detectionsBetween;
@@ -123,6 +124,27 @@ function noteDetectionReport(report, targets, held = false) {
     for (const target of targets) noteSent(reportId(report), { target, channel: "report", part: report.part, state: "waiting" });
   });
   if (!report.part) noteReview(reportId(report));
+}
+
+/* ── Detections that were over too soon for an alarm (D-126) ── */
+const TOO_SHORT_JOIN_MS = 3600000, TOO_SHORT_MAX = 100;
+const lengthText = ms => { const s = Math.round(ms / 1000); return s < 1 ? "under 1 second" : s === 1 ? "1 second" : `${s} seconds`; };
+const KIND_WORDS = { person: "Person", animal: "Animal", vehicle: "Vehicle", motion: "Motion", door: "Door", window: "Window", sound: "Sound" };
+// x: see alarm-lasting.js. Those of one kind in one zone within an hour are one entry, so that a busy camera does not fill the list.
+function noteTooShort(x) {
+  safely(() => {
+    const old = store.find({ after: x.at - 86400000, limit: 1, fits: e => e.kind === "short" && e.zone === x.zone && e.type === x.type }).entries[0];
+    const joins = old && x.at - old.ended < TOO_SHORT_JOIN_MS, times = joins ? store.detail(old.id)?.times || [] : [];
+    const alarm = { name: x.alarm_name, need_ms: x.need_ms }, same = times.find(t => Math.abs(t.at - x.at) < 1000);
+    if (same) { same.ms = Math.max(same.ms, x.ms); same.alarms = [...same.alarms.filter(a => a.name !== alarm.name), alarm]; }
+    else times.push({ at: x.at, ms: x.ms, names: x.names, alarms: [alarm] });
+    const id = joins ? old.id : `short-${x.at}-${Math.random().toString(36).slice(2, 8)}`, count = (joins ? old.count : 0) + (same ? 0 : 1);
+    store.put(id, {
+      kind: "short", at: joins ? old.at : x.at, ended: Math.max(joins ? old.ended : 0, x.at + x.ms), zone: x.zone, type: x.type, count, reason: "short",
+      title: `Too short: ${KIND_WORDS[x.type] || x.type} in ${x.zone_name}, ${count === 1 ? lengthText(times[0].ms) : `${count} times`}`,
+      what: `It did not last long enough for ${[...new Set(times.flatMap(t => t.alarms.map(a => a.name)))].join(", ")}`,
+    }, { type: "short", times: times.slice(-TOO_SHORT_MAX) });
+  });
 }
 
 /* ── The daily report ── */
@@ -223,7 +245,7 @@ const isGoing = e => !!e.ongoing && !!liveOf(e);
 const shown = e => ({ id: e.id, kind: e.kind, at: e.at, ended: e.ended || null, ongoing: isGoing(e), title: e.title, what: e.what, reason: e.reason || "", missed: e.sent.some(missed), sent: e.sent });
 
 function list({ kind = "", before = Infinity } = {}) {
-  const fits = { alarm: e => e.kind === "alarm", seen: e => e.kind === "seen", daily: e => ["daily", "night"].includes(e.kind), missed: e => e.sent.some(missed) }[kind], after = Date.now() - MISSED_MS;
+  const fits = { alarm: e => e.kind === "alarm", seen: e => e.kind === "seen", daily: e => ["daily", "night"].includes(e.kind), missed: e => e.sent.some(missed), short: e => e.kind === "short" }[kind] || (e => e.kind !== "short"), after = Date.now() - MISSED_MS;
   const { entries, more } = store.find({ fits, before, limit: PAGE, ...(kind === "missed" && { after }) });
   const { keep_days, history_months } = S.incidentSettings();
   return { entries: entries.map(shown), more, missed: store.find({ after, fits: e => e.sent.some(missed), limit: 99 }).entries.length, keep_days, history_months };
@@ -269,10 +291,11 @@ async function entry(id) {
     const c = summaryContent(withoutPictures(d.summary, missing, gone), options);
     report = { summary: `${c.when}. ${c.line}.`, open: "", facts: [], pictures: once(c.rows.flatMap(r => r.pictures)), rows: c.rows };
   }
+  else if (d?.type === "short") report.rows = d.times.map(t => ({ at: t.at, head: `${lengthText(t.ms).replace(/^./, c => c.toUpperCase())}. It had to last ${t.alarms.map(a => `${lengthText(a.need_ms)} for ${a.name}`).join(", and ")}.`, devices: t.names.join(", "), pictures: [] })).reverse();
   return {
     ...shown(e), text: d?.text || "", summary: plain(report.summary), open: report.open || "",
     facts: report.facts.map(([k, v, word]) => [k, `${word ? `${word.word}. ` : ""}${plain(v)}`]),
-    rows: (report.every ? allRows(report.rows) : report.rows).map(r => ({ time: r.time, text: plain(r.head), devices: r.devices || "" })),
+    rows: (report.every ? allRows(report.rows) : report.rows).map(r => ({ time: r.time, at: r.at, text: plain(r.head), devices: r.devices || "" })),
     pictures: report.pictures.map(p => ({ file: path.basename(p.file), caption: p.caption })),
     gone, pdf: !!pdfOf(e), detail: !!d, can_send: canSend(e, d, gone), keep_days: S.incidentSettings().keep_days,
   };

@@ -18,5 +18,5 @@ const [told, told2] = make([{ type: "notify", targets: ["notify.phone"], message
 assert.deepStrictEqual([told.message, told.phone.targets, told.title], ["House went off", ["notify.phone"], "HA-Overwatch - Alarm - House"]);
 assert.strictEqual(told2.message, "Alarm House triggered.");
 assert.deepStrictEqual(make([{ type: "script", entities: ["script.a", "script.b"] }]).map(s => [s.type, s.entity_id]), [["entity", "script.a"], ["entity", "script.b"]]);
-assert.deepStrictEqual([make([{ type: "automation", entities: ["automation.x"] }]), canMove({ type: "set" })], [[], false]);
+assert.deepStrictEqual([make([{ type: "automation", entities: ["automation.x"] }]), canMove({ type: "set" }), canMove({ type: "siren", repeat_s: 30 }), canMove({ type: "light", maintain_state: true })], [[], false, false, false]);
 console.log("ok   messages and scripts; an automation stays in the alarm");

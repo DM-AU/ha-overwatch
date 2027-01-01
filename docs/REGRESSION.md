@@ -202,6 +202,10 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With stream diagnostics on, "buf" stays above zero on live tiles; a tile that buffers recovers on its own
 - [ ] Alarm editor, "What it reacts to": an alarm made before 0.05.37.27 shows its old choices, and works as before without being saved again
 - [ ] An alarm with a light under "Disarmed, zone on" and another under "Zone off", with Person set to Actions in both: with the alarm Disarmed, a person turns on the first when the zone is on and the second when it is off, and each goes out as set. Restarting the add-on turns neither off
+- [ ] Alarm editor: an alarm from before 0.7.0 shows its actions with the right ticks, and saving it without a change sends nothing new to Home Assistant
+- [ ] An alarm with "A detection must last" on 10 seconds: walking past quickly does not trigger it and is in the History under "Too short"; staying in view triggers it. Smoke still triggers at once, and a door does unless it has a time
+- [ ] A light ticked for all three situations comes on in each, and goes out only when nothing is detected any more. With "Keep forcing ON", turning it off by hand brings it back within 20 seconds
+- [ ] A siren with "Sound again every": it sounds again until the alarm is disarmed, and disarming stops it at once
 - [ ] Zone pop-up: On and Off change the zone, "If a person walks in now" says what each alarm would do and changes with the zone and the alarms, and Arm or Disarm beside an alarm works. A siren there says Silent or Sounding, and its button Sound or Silence
 - [ ] No screen, phone notification or report says that a zone is Armed or Disarmed, or that an alarm "goes off"
 - [ ] Automatic level, Only report: the Reports page lists what would have been done at sunset, on leaving and on coming home, and the alarm did not change

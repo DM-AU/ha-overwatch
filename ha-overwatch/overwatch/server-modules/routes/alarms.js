@@ -5,6 +5,7 @@
 const S = require("../core/shared");
 const { LEVELS } = require("../core/alarm-rules");
 const { modeOf } = require("../core/alarm-auto");
+const { detectionLengths } = require("../core/detection-lengths");
 let ctx;
 let automationProblems, buildAlarmEffectiveState, buildAlarmTriggeredState, canArm, err, json, loadAlarms, readBody, saveAlarms, setManagedAutomationEnabled, syncAlarmResponseAutomations;
 
@@ -70,7 +71,7 @@ async function handle(req, res, pathname, requestSearch, who) {
       const body = await readBody(req);
       const sent = Array.isArray(body) ? body : body?.alarms;
       if (!Array.isArray(sent)) { err(res, "No list of alarms", 400); return true; }   // an empty list deletes them all
-      const before = loadAlarms(), alarms = S.withoutRevived(sent, before);
+      const before = loadAlarms(), alarms = S.withNewerChoices(S.withoutRevived(sent, before), before);
       saveAlarms(alarms);
       logActionChanges(before, alarms);
       S.alarmRules?.scheduleEvaluate();
@@ -90,6 +91,13 @@ async function handle(req, res, pathname, requestSearch, who) {
   /* ── Alarm timers. `now` lets a tablet with a wrong clock show the right countdown. ── */
   if (pathname === "/ow/alarms/timers" && req.method === "GET") {
     json(res, alarmLiveState());
+    return true;
+  }
+  // How long detections lasted lately, for the alarm editor (D-126).
+  if (pathname === "/ow/alarms/detection-lengths" && req.method === "GET") {
+    if (who.role !== "admin") { err(res, "Administrators only", 403); return true; }
+    try { json(res, await detectionLengths((new URLSearchParams(requestSearch || "").get("zones") || "").split(","))); }
+    catch (e) { err(res, e.message, 502); }
     return true;
   }
   // What is open or offline in an alarm's zones, asked before arming it by hand.

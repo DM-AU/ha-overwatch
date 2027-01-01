@@ -3,11 +3,12 @@
  * last detection. With neither, it is Triggered exactly while an armed zone detects something.
  * createAlarmTriggers() has no I/O of its own, so scripts/test-alarm-triggers.js can run it without HA. */
 
-const MIN_TRIGGERED_MS = 10000;   // after an entry delay: long enough for HA's 5 s poll to see it
+const MIN_TRIGGERED_MS = 10000;   // after an entry delay, or a detection that had to last: long enough for HA's 5 s poll to see it
 const MAX_REASONS = 5;
 
 /* deps: load() -> saved, save(data), log(text), now()
  * update(alarm): alarm = { id, on: true | false | null, entryMs, holdMs, instant: Set of zone ids,
+ *                          waited: detections have to last first (D-126), so one may be over just after it counts,
  *                          hits: zones detecting something now, [{ zone_raw_id, matches: [{ entity_id }] }] }
  *                zoneOn(id) -> true | false | null. null: HA has not reported it, so nothing is decided. */
 function createAlarmTriggers(deps) {
@@ -73,13 +74,13 @@ function createAlarmTriggers(deps) {
         entries.set(id, e);
         mergeZones(e.zones, hits);
         changed = true;
-        if (instant) trigger(id, e, t);
+        if (instant) { trigger(id, e, t); if (alarm.waited) e.until = t + MIN_TRIGGERED_MS; }
         else { e.ends_at = t + alarm.entryMs; deps.log(`Alarm ${id} pending, entry delay ${alarm.entryMs / 1000} s`); }
       } else {
         const before = Object.values(e.zones).reduce((n, z) => n + z.matches.length, 0);
         if (e.phase === "triggered" && !alarm.holdMs && !(e.until > t)) e.zones = {}; // only what is on now
         mergeZones(e.zones, hits);
-        if (e.phase === "pending" && instant) { trigger(id, e, t); changed = true; }
+        if (e.phase === "pending" && instant) { trigger(id, e, t); if (alarm.waited) e.until = t + MIN_TRIGGERED_MS; changed = true; }
         if (Object.values(e.zones).reduce((n, z) => n + z.matches.length, 0) !== before) changed = true;
       }
       if (!e.active) changed = true;

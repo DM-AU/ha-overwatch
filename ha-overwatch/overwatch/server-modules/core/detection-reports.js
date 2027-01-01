@@ -62,7 +62,8 @@ S.alarmWatchers.push((rows, zoneOn) => {
       return S.zoneDetections(zone).map(m => ({
         entity: m.entity_id, type: m.type, name: m.name || m.entity_id, zoneId: zone.id, zone: zone.name || zone.id, armed,
         at: Date.parse(m.last_changed) || Date.now(), report: isReported(set, m.type, armed, on, () => alarmTellsAll(rows, m.entity_id, set)),
-      })).filter(d => d.report !== null);
+        counts: S.detectionCounts(alarm.id, zone.id, m.type),
+      })).filter(d => d.report !== null && d.counts !== null).map(({ counts, ...d }) => (counts ? { ...d, counted: counts } : d));
     }),
   })), S.eventJoin());
   // Those that nobody gets an email about: their alarms have no email address ticked, and the Alarm Summary has them.

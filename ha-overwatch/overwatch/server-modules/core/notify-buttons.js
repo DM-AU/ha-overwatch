@@ -45,6 +45,7 @@ async function press(data, context) {
   if (b.kind === "silence") {
     const sirens = sirensFor(b.ids);
     if (!sirens.length) return say("No sirens are set up for this, so nothing was changed.", true);
+    S.alarmSirens?.quiet(sirens);
     S.turnOffEntities(sirens);
     return say(`Sirens silenced by ${by}. The alarm is still Armed.`, false, other => other !== data.action);
   }

@@ -128,6 +128,29 @@ server.listen(0, "127.0.0.1", async () => {
     write(before);
     console.log("ok   Disarmed and a zone that is off each start their own list");
 
+    // One action in several situations (D-126), a light that is kept on and a siren that sounds again (D-127).
+    const made2 = async action => {
+      await sync([{ ...alarm("z", "Lists"), responses: { shared: { actions: [{ id: "a", enabled: true, ...action }] }, zone_off: { actions: [] } } }]);
+      return Object.fromEntries(read().filter(x => x.id.startsWith("ow_alarm_lists_shared_")).map(x => [x.id.replace("ow_alarm_lists_shared_", ""), x]));
+    };
+    const bulb = { type: "light", entities: ["light.x"], clear_mode: "when_alarm_clears", clear_for: "00:01:00" };
+    let both = await made2({ ...bulb, scopes: ["triggered_armed", "zone_off"] });
+    assert.deepStrictEqual(Object.keys(both), ["response", "cleanup_response"]);
+    assert.ok(both.response.triggers.length === 2 && both.response.triggers[0].entity_id.endsWith("_triggered_armed") && both.response.triggers[1].value_template.includes("'off'"));
+    assert.ok(/triggered_armed', 'off'\).* and .*'off'/.test(JSON.stringify(both.cleanup_response.actions[0].choose[0].conditions)), "off only when neither goes on");
+    both = await made2({ ...bulb, scopes: ["triggered_armed"], maintain_state: true });
+    assert.deepStrictEqual(Object.keys(both), ["response", "response_turn_off_a"]);
+    const kept = JSON.stringify(both.response_turn_off_a.actions);
+    assert.ok(kept.includes("light.turn_on") && kept.includes("00:00:20") && kept.lastIndexOf("light.turn_off") > kept.lastIndexOf("light.turn_on"));
+    const horn = { type: "siren", entities: ["siren.x"], clear_mode: "when_alarm_clears_or_disarmed", repeat_s: 30 };
+    both = await made2({ ...horn, scopes: ["triggered_armed"] });
+    assert.ok(JSON.stringify(both.response).includes("ha_overwatch_action_started") && both.cleanup_response.triggers.every(t => !t.id.includes("_clear_")), "only a disarm ends it");
+    const sirens = scopes => S.alarmSirenList({ ...alarm("z", "Lists"), responses: { shared: { actions: [{ id: "a", enabled: true, ...horn, scopes }] } } }).map(s => [s.armed, s.repeatMs, s.clearMs]);
+    assert.deepStrictEqual([sirens(["triggered_armed"]), sirens(["zone_off"])], [[[true, 30000, null]], [[false, 0, 0]]], "there is nothing to disarm while the zone is off");
+    assert.deepStrictEqual(Object.keys(await made2({ ...bulb, scopes: [] })), [], "no situation ticked: nothing is made");
+    write(before);
+    console.log("ok   one action in several situations, a light kept on, a siren until disarmed");
+
     const many = Array.from({ length: 10 }, (_, i) => alarm(`p${i}`, `Plain ${i}`));
     let r = await sync([...many, alarm("f", "Front", "Hello")]);
     assert(r.ok && r.pushed.length === 1 && r.stale_deleted.length === 1, JSON.stringify(r));

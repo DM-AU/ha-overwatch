@@ -1,9 +1,9 @@
-/* HA Overwatch: the "Instant alerts" section of the alarm editor (D-053). It edits draft.alert; the settings themselves are
+/* HA Overwatch: the "At once" part of Alerts in the alarm editor (D-053). It edits draft.alert; the settings themselves are
  * features/notifications/ow-notify-options.js, shared with the Automation Editor. Classic script; loaded before
  * modules/ow-alarms.js, which calls it. */
 const OW_AlarmAlertEditor = (() => {
   // An alarm may also have its own Notify action, which would tell people twice.
-  const hasNotifyAction = draft => ["triggered_armed", "shared"].some(s => (draft.responses?.[s]?.actions || []).some(a => a.type === "notify" && a.targets?.length || a.type === "set" && OW_ActionSets.steps(a).some(s => s.type === "notify")));
+  const hasNotifyAction = draft => (draft.responses?.shared?.actions || []).filter(a => a.scopes.includes("triggered_armed")).some(a => (a.type === "notify" && a.targets?.length || a.type === "set" && OW_ActionSets.steps(a).some(s => s.type === "notify")));
   const TWICE = 'This alarm also has a Notify action under "Actions", so the same people may be told twice. Remove that one if you no longer need it.';
 
   const html = () => `

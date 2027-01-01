@@ -9,6 +9,8 @@ const { createAlarmTriggers } = require("./alarm-triggers");
 const { createAlarmArming } = require("./alarm-arming");
 const { createSensorGroups } = require("./sensor-groups");
 const { createAlarmSirens } = require("./alarm-sirens");
+const { createDetectionTimes, cleanDetectionTime } = require("./alarm-lasting");
+const { strings } = require("./alarm-choices");
 const { jsonFile } = require("./json-file");
 const { detectionKind } = require("./detection-kind");
 require("./camera-merges");
@@ -28,6 +30,7 @@ S.isDetecting = isDetecting;
 S.detectionChangedAt = id => S.cameraMerges.changedAt(id);
 S.zoneDetections = zone => withMembers({ matches: zoneAlarmTriggerMatches(zone) }).matches;   // everything it detects now
 S.loadGroups = loadGroups;
+S.zoneSensorKinds = zone => (zone.sensors || []).map(id => [id, classifyAlarmTriggerType(id, S.serverHaStates[id])]).filter(([id, type]) => type && S.serverHaStates[id]);
 
 function zoneIsArmed(zone) {
   return S.stateEntityOnAny(S.zoneSwitchEntityIds(zone), zone.enabled !== false);
@@ -170,8 +173,23 @@ const alarmSirens = createAlarmSirens({
   ...jsonFile("alarm_sirens.json"),
   isOn: id => S.serverHaStates[id]?.state === "on",
   turnOff: ids => S.turnOffEntities(ids),
+  turnOn: ids => S.turnOnEntities(ids),
   log: text => console.log(`[HA-Overwatch] ${text}`),
 });
+
+S.alarmSirens = alarmSirens;
+
+// How long a detection must last before an alarm counts it (alarm-lasting.js, D-126).
+const detectionTimes = createDetectionTimes({ tooShort: x => S.historyTooShort?.(x) });
+let lasted = new Map();   // "alarm id|zone id" -> since(type), from the last check
+// 0: the alarm counts it at once. A time in ms: it does since then. null: it has not lasted long enough.
+S.detectionCounts = (alarmId, zoneId, type) => lasted.get(`${alarmId}|${zoneId}`)?.(type) ?? 0;
+
+// Whether an alarm does anything with this kind in a zone that is like this now.
+function usesKind(alarm, triggers, type, alarmOn, zoneIsOn) {
+  const when = !zoneIsOn ? "off" : alarmOn ? "armed" : "disarmed";
+  return (when === "armed" && triggers.has(type)) || strings(alarm.detection_reports?.[when]).includes(type) || strings(alarm.detection_actions?.[when]).includes(type);
+}
 
 // Told after every check what each alarm is doing: fn(rows, zoneOn). A row is { alarm, on: true | false | null (not
 // reported), phase: null | "pending" | "triggered", since, ends_at, hits: armed zones detecting something now, zones: the
@@ -259,6 +277,7 @@ function buildAlarmTriggeredState() {
   alarmTriggers.keepOnly(new Set(alarms.map(a => a.id)));
 
   const watched = [];
+  lasted = new Map();
   const result = {
     alarms: alarms.map(alarm => {
       const isOn = alarmIsOn(alarm);
@@ -271,13 +290,22 @@ function buildAlarmTriggeredState() {
       let triggered_zones = [];
       const seen = [];   // the zones that detect what triggers this alarm, armed or not
 
+      const known = knownOn(S.alarmSwitchEntityIds(alarm)), waits = cleanDetectionTime(alarm).any;
       for (const zone of S.alarmSelectedZones(alarm, zones, groups, floors)) {
-        const all = zoneAlarmTriggerMatches(zone), armed = isOn && zoneIsArmed(zone);
+        const zoneIsOn = zoneIsArmed(zone), armed = isOn && zoneIsOn;
+        let all = zoneAlarmTriggerMatches(zone), gone = [];
+        if (waits) {
+          // A group and the sensors in it can be of different kinds: the alarm goes by the group, reports by the sensors.
+          const { since, keep } = detectionTimes.look(alarm, zone, [...all, ...withMembers({ matches: all }).matches], { known: known !== null, counts: type => usesKind(alarm, enabledTypes, type, isOn, zoneIsOn) });
+          lasted.set(`${alarm.id}|${zone.id}`, since);
+          all = all.filter(m => since(m.type) !== null);
+          gone = [...new Map(keep.map(m => [m.entity_id, m])).values()];
+        }
         let matches = all.filter(m => enabledTypes.has(m.type));
         const row = found => ({ zone_id: S.nameSlug(zone.name) || zone.id, zone_raw_id: zone.id, zone_name: zone.name || zone.id, armed, matches: found });
         if (!armed) {
           if (matches.length) seen.push(row(matches));
-          const runs = zoneIsArmed(zone) ? "disarmed" : "off", acts = all.filter(m => alarm.detection_actions[runs]?.includes(m.type));
+          const runs = zoneIsArmed(zone) ? "disarmed" : "off", acts = [...all, ...gone].filter(m => alarm.detection_actions[runs]?.includes(m.type));
           if (!acts.length) continue;
           triggered_zones.push({ ...row(acts), runs });
           triggered_disarmed = true;
@@ -294,7 +322,6 @@ function buildAlarmTriggeredState() {
       }
 
       // A zone whose switch HA has not reported counts as it always did: while something is detected.
-      const known = knownOn(S.alarmSwitchEntityIds(alarm));
       const inHits = triggered_zones.filter(z => z.armed && zoneOn(z.zone_raw_id) === true);
       const hits = inHits.map(z => withMembers(z, alarmArming.openIn(z.zone_raw_id)));
       const held = alarmTriggers.update({
@@ -303,6 +330,7 @@ function buildAlarmTriggeredState() {
         entryMs: seconds(alarm.entry_delay_s, 600),
         holdMs: seconds(alarm.triggered_for_s, 86400),
         instant: new Set(alarm.instant_zone_ids || []),
+        waited: waits,
         hits,
       }, zoneOn);
       watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [], others: seen.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
@@ -334,6 +362,7 @@ function buildAlarmTriggeredState() {
     }),
     generated_at: new Date().toISOString(),
   };
+  detectionTimes.sweep();
   _lastTriggered = { at: Date.now(), result };
   alarmSirens.update(alarms.map((alarm, i) => {
     const { triggered_armed, triggered_zones } = result.alarms[i];
@@ -346,7 +375,7 @@ function buildAlarmTriggeredState() {
     };
   }), zoneOn);
   tellAlarmWatchers(watched, zoneOn);
-  const deadlines = [alarmTriggers.nextDeadline(), alarmArming.nextDeadline()].filter(Boolean);
+  const deadlines = [alarmTriggers.nextDeadline(), alarmArming.nextDeadline(), detectionTimes.nextDeadline()].filter(Boolean);
   const deadline = deadlines.length ? Math.min(...deadlines) : null;
   clearTimeout(_deadlineTimer);
   if (deadline) _deadlineTimer = setTimeout(checkAlarmTriggers, deadline > Date.now() ? deadline - Date.now() + 20 : 2000);

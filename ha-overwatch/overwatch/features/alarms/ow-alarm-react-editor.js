@@ -1,6 +1,6 @@
-/* HA Overwatch: two sections of the alarm editor (D-076, D-099). "What it reacts to": what each kind of detection does while the
- * alarm is Armed and the zone on, while the alarm is Disarmed and the zone on, and while the zone is off. "Reports when not
- * triggered": who gets those reports, and when. It edits draft.trigger_filters (what triggers the alarm),
+/* HA Overwatch: two sections of the alarm editor (D-076, D-099). "Reacts to": what each kind of detection does while the
+ * alarm is Armed and the zone on, while the alarm is Disarmed and the zone on, and while the zone is off. "For what is set to
+ * Report", under Alerts: who gets those reports, and when. It edits draft.trigger_filters (what triggers the alarm),
  * draft.detection_actions and draft.detection_reports, described in server-modules/core/alarm-choices.js and detection-visits.js. Classic script; loaded before modules/ow-alarms.js, which calls it. */
 const OW_AlarmReactEditor = (() => {
   const TYPES = { person: "Person", animal: "Animal", vehicle: "Vehicle", motion: "Motion", door: "Door", window: "Window", smoke: "Smoke", gas: "Gas / CO", sound: "Sound" };
@@ -66,12 +66,12 @@ const OW_AlarmReactEditor = (() => {
   const nameOf = id => names[id] || id.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 
   const html = () => `
-    <p class="owa-muted">Trigger triggers the alarm. Report tells the people chosen under "Who gets reports", in either Disarmed tab, without triggering it. Actions runs this tab's list under "Actions". Automations can start from any detection, whatever you choose here.</p>
+    <p class="owa-muted">Trigger triggers the alarm. Report tells the people chosen under Alerts, "For what is set to Report", without triggering it. Actions runs the actions ticked for this case under "Actions". Automations can start from any detection, whatever you choose here.</p>
     <div data-react></div>
     <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Trigger, so this alarm is never triggered.</p>
-    <p class="owa-muted own-warn" data-react-onezone hidden>This alarm has one zone and is armed when that zone is turned on, so "Disarmed, zone on" is never used. To use it, untick "Arm when all its zones are turned on" under Arming and disarming.</p>
-    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Who gets reports", in the Disarmed, zone on or Zone off tab.</p>
-    <p class="owa-muted own-warn" data-react-checked hidden>Not everything set to Report is emailed: only what needs checking, such as when everyone is out, at night or in a zone that is on. To get all of it by email, choose "Everything that is set to Report" under "Who gets reports", in the Disarmed, zone on or Zone off tab.</p>`;
+    <p class="owa-muted own-warn" data-react-onezone hidden>This alarm has one zone and is armed when that zone is turned on, so "Disarmed, zone on" is never used. To use it, untick "Arm when all its zones are turned on" under Automatic arming.</p>
+    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under Alerts, "For what is set to Report".</p>
+    <p class="owa-muted own-warn" data-react-checked hidden>Not everything set to Report is emailed: only what needs checking, such as when everyone is out, at night or in a zone that is on. To get all of it by email, choose "Everything that is set to Report" under Alerts, "For what is set to Report".</p>`;
 
   function rowsHtml(draft) {
     const group = (type, when) => `<div class="owr-choice" data-when="${when}"><span class="owr-when">${WHEN[when][0]}</span><div class="owr-seg" role="group" aria-label="${esc(TYPES[type])}: ${WHEN[when][0]}">${
@@ -81,7 +81,7 @@ const OW_AlarmReactEditor = (() => {
   }
 
   const reportsHtml = () => `
-    <p class="owa-muted">For both Disarmed tabs. What is set to Report under "Reacts to" goes here, with a camera picture. The alarm is not triggered, and a phone on silent stays silent. A phone is told at once. The email comes when the visit is over, or after 15 minutes if it is still going on.</p>
+    <p class="owa-muted">What is set to Report under "Reacts to" goes here, whether the alarm is Armed or not, with a camera picture. The alarm is not triggered, and a phone on silent stays silent. A phone is told at once. The email comes when the visit is over, or after 15 minutes if it is still going on.</p>
     <div class="owr-two">
       <fieldset class="owa-pick"><legend>Notify</legend><div class="owa-tree" data-dr-list="phones"><div class="owa-muted">Loading…</div></div></fieldset>
       <fieldset class="owa-pick"><legend>Email</legend><div class="owa-tree" data-dr-list="emails"><div class="owa-muted">Loading…</div></div></fieldset>

@@ -22,6 +22,7 @@ S.saveFloors = saveFloors;
 S.loadAlarms = loadAlarms;
 S.saveAlarms = saveAlarms;
 S.withoutRevived = withoutRevived;
+S.withNewerChoices = withNewerChoices;
 S.isTriggeredStateValue = isTriggeredStateValue;
 S.buildTriggeredSnapshot = buildTriggeredSnapshot;
 S.allZoneTriggerSourceIds = allZoneTriggerSourceIds;
@@ -235,6 +236,18 @@ function loadAlarms() {
 // A page opened before D-124 adds Home and Away to what it saves, marked builtin. Kept only where they still exist.
 function withoutRevived(alarms, before) {
   return alarms.filter(a => !(a?.builtin && ["away", "home"].includes(a.id) && !before.some(b => b.id === a.id)));
+}
+// A page that was opened before 0.7.0 leaves out what it does not know of an action, in every alarm it saves: take that from before.
+function withNewerChoices(alarms, before) {
+  const actionsOf = a => Object.values(a?.responses || {}).flatMap(r => r?.actions || []);
+  for (const a of alarms) {
+    const had = new Map(actionsOf(before.find(b => b.id === a?.id)).map(x => [x.id, x]));
+    for (const x of actionsOf(a)) {
+      if (!x || "repeat_s" in x || !had.has(x.id)) continue;
+      for (const k of ["scopes", "maintain_state", "repeat_s"]) if (had.get(x.id)[k] !== undefined) x[k] = had.get(x.id)[k];
+    }
+  }
+  return alarms;
 }
 function saveAlarms(alarms) {
   const p = ALARMS_FILE();

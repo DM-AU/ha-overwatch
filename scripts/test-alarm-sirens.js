@@ -4,13 +4,14 @@
 const assert = require("assert");
 const { createAlarmSirens, REPEAT_MS } = require("../ha-overwatch/overwatch/server-modules/core/alarm-sirens");
 
+const again = (id, s) => ({ id, armed: true, clearMs: null, repeatMs: s * 1000 });
 const siren = (id, clearS = 15, armed = true) => ({ id, armed, clearMs: clearS === null ? null : clearS * 1000 });
 function world(alarms) {
-  const w = { t: 1e6, file: null, zones: { a: true, b: true }, sounding: [], off: [], pending: [], alarms };
+  const w = { t: 1e6, file: null, zones: { a: true, b: true }, sounding: [], off: [], on: [], pending: [], alarms };
   for (const a of Object.values(alarms)) Object.assign(a, { on: true, triggered: false, zones: [], ...a });
   w.start = () => {
     w.m = createAlarmSirens({ load: () => w.file && JSON.parse(w.file), save: d => { w.file = JSON.stringify(d); }, log() {}, now: () => w.t,
-      later: (fn, ms) => w.pending.push({ fn, at: w.t + ms }), isOn: id => w.sounding.includes(id), turnOff: ids => w.off.push(...ids) });
+      later: (fn, ms) => w.pending.push({ fn, at: w.t + ms }), isOn: id => w.sounding.includes(id), turnOff: ids => w.off.push(...ids), turnOn: ids => w.on.push(...ids) });
   };
   w.go = (id, ...zones) => { Object.assign(alarms[id], { triggered: zones.length > 0, zones }); w.run(); };
   w.run = (seconds = 0) => {
@@ -74,5 +75,18 @@ test("HA restarting decides nothing", () => {
 test("the add-on restarting remembers", () => {
   const w = world({ x: { sirens: [siren("s1")] } });
   w.go("x", "a"); w.start(); w.disarm("x"); w.stopped("s1");
+});
+// Sound again until disarmed (D-127).
+test("a siren sounds again every so many seconds, also when it is clear, until the alarm is disarmed", () => {
+  const w = world({ x: { sirens: [again("s1", 30), siren("s2")] } }), on = (...ids) => { assert.deepStrictEqual(w.on, ids); w.on = []; };
+  w.go("x", "a"); w.run(60); on();
+  w.m.started("x", ["s1"]); w.run(29); on(); w.run(1); on("s1"); w.go("x"); w.run(30); on("s1");
+  w.pending = []; w.start(); w.run(30); on("s1");   // the add-on restarted
+  w.disarm("x"); w.stopped("s1"); w.run(8); w.stopped("s1"); w.run(300); on();
+});
+test("silenced by hand it stays quiet until the alarm is triggered anew; while HA is away nothing sounds", () => {
+  const w = world({ x: { sirens: [again("s1", 30)] } });
+  w.go("x", "a"); w.m.started("x", ["s1"]); w.m.quiet(["s1"]); w.run(90); assert.deepStrictEqual(w.on, []);
+  w.m.started("x", ["s1"]); w.alarms.x.on = null; w.run(90); assert.deepStrictEqual(w.on, []);
 });
 process.exit(failed ? 1 : 0);
