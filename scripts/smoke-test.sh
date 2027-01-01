@@ -105,6 +105,7 @@ node scripts/test-states-delta.js
 
 echo "== Zone trigger push tests"
 node scripts/test-zone-trigger-push.js
+node scripts/test-ha-email.js
 
 echo "== Start server"
 DATA_DIR="$(mktemp -d)"

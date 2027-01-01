@@ -175,9 +175,12 @@ function openReport(id) {
 /* ── Pictures ── */
 const MAX_AROUND = 3;
 const zonesWith = camera => S.loadZones().filter(z => (z.cameras || []).includes(camera)).map(z => z.id);
-// The other cameras of the zone, then those of its smallest zone group, as far as one of these alarms covers them.
+// The other cameras of the zone, then those of its smallest zone group, as far as they are covered by one of these alarms that
+// has "Also show the other cameras in the area" ticked (D-134).
 function camerasAround(zoneId, seen, alarmIds) {
-  const covered = new Set(S.loadAlarms().filter(a => alarmIds.includes(a.id)).flatMap(zonesOf).map(z => z.id));
+  const wanting = S.loadAlarms().filter(a => alarmIds.includes(a.id) && a.report?.area_cameras === true);
+  if (!wanting.length) return [];
+  const covered = new Set(wanting.flatMap(zonesOf).map(z => z.id));
   const group = S.loadGroups().filter(g => g.zone_ids.includes(zoneId)).sort((a, b) => a.zone_ids.length - b.zone_ids.length)[0];
   const near = (group?.zone_ids || []).filter(id => id !== zoneId && covered.has(id));
   return S.otherCameraIds([zoneId], seen).concat(S.otherCameraIds(near, [...seen, ...S.zoneCameraIds([zoneId])])).slice(0, MAX_AROUND);

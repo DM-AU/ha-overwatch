@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.6
+*2027-01-02*
+
+### Fixed
+- Reports by email could show a picture from an older report, with the time and camera name of the new one. The pictures in every email had the same names ("picture1", "picture2"), so a phone's mail app could show one it had kept from an earlier email. Each email now names its pictures for itself. The pictures in the PDF and the History were always the right ones. Emails you already have cannot be changed.
+### Changed
+- "Also show the other cameras in the area" (in an alarm, under Alerts) now also counts for the emails about what is set to Report. Before, those always had pictures from cameras nearby, whatever you chose. An alarm where it is not ticked no longer gets them: tick it to have them back.
+
 ## 0.10.5
 *2027-01-01*
 
@@ -167,14 +175,6 @@
   - "In Home Assistant" shows the alarm's real Home Assistant name first, then the description.
   - Settings for the whole home are no longer buttons inside the alarm's sections: one box at the end opens the Reports page, Settings (Alarm: people and PINs) and the History.
   - Wording: alarms that are triggered together share one report (it said "go off").
-
-## 0.05.37.52
-*2026-12-31*
-
-### Added
-- Zone Editor: choose where a zone's lights, sirens or cameras show as one icon when zoomed out. With a zone selected, each kind with two or more icons in it has a dashed circle ("Lights, 2 together"). Drag it, with a mouse or a finger, to the place you want; tap it to put it back.
-### Fixed
-- Merged map icons jumped around while zooming out: a group could appear in one place, vanish, come back somewhere else, or split again further out. Zooming out now only joins icons and zooming in only splits them. A group stands on one of its own icons, the one in the middle of the others, so it is never where none of them is, such as in the middle of a driveway. It no longer moves aside for other icons.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
