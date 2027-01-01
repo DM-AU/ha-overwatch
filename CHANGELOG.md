@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+### Changed
+- Version numbers now have three parts that each say something. The first is for a major milestone, or a change that needs some setup done again. The middle one is for something new. The last one is for fixes and small tweaks. This version follows 0.05.37.61 and is the same app: only the number is new.
+
 ## [0.05.37.61] - 2027-01-01
 ### Changed
 - The Home and Away alarms can be deleted, like any other alarm. A deleted one does not come back after a restart or an update, or when a dashboard that was still open saves an alarm. You can also delete every alarm. A new installation still starts with both. Before you delete one, check what uses it: its reports and alerts stop, its entities leave Home Assistant, and automations, dashboard cards and "Don't pause while one of these alarms is Armed" in other alarms no longer see it. Zones stay as they are.
