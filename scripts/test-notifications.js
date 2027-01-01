@@ -133,6 +133,14 @@ const press = async (kind, ids, { age = MIN, minutes, by } = {}) => {
   assert.deepStrictEqual([r.did, r.failed, r.text], [["switch.overwatch_zone_porch", false], false, "Porch turned off by Sam."]);
   assert.strictEqual(because, "by Sam from a phone notification");
   r = await press("disarm_alarm", "front"); assert.deepStrictEqual(r.did, ["switch.overwatch_alarm_front_yard", false]);
+  // An alarm that leaves its zones on when disarmed (D-131); while HA has not reported them all, the plain way.
+  const plain = S.loadAlarms; let able = true;
+  S.loadAlarms = () => plain().map(a => a.id === "front" ? { ...a, disarm_to: "zones_on" } : a);
+  S.alarmRules = { setLevel: (...a) => able && !!did.push(a) };
+  r = await press("disarm_alarm", "front"); assert.deepStrictEqual([r.did, did.length, r.failed], [["switch.overwatch_alarm_front_yard", "zones_on", true], 1, false]);
+  able = false; r = await press("disarm_alarm", "front"); assert.deepStrictEqual(r.did, ["switch.overwatch_alarm_front_yard", false]);
+  r = await press("disarm_zone", "a"); assert.deepStrictEqual(r.did, ["switch.overwatch_zone_porch", false], "a zone is turned off");
+  S.loadAlarms = plain;
   r = await press("pause", "front", { minutes: 15 }); assert.deepStrictEqual(r.did, ["pause", "front", 15, "a phone"]);
   r = await press("pause", "off", { minutes: 15 }); assert.strictEqual(r.did, undefined, "a Disarmed alarm gets no timer that would arm it");
   r = await press("silence", "a:front,z:a"); assert.deepStrictEqual(r.did, ["off", "siren.porch", "siren.front"]);
