@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.4] - 2027-01-01
+### Changed
+- The zone pop-up has "All on" and "All off" beside Lights, in a zone with two or more lights. Before, one button did both, and it became "All off" only when every light was on, so you could not turn off a zone with only some lights on.
+### Fixed
+- A light in Fault no longer stops you from turning off the zone's other lights together, in the zone pop-up or with a light icon on the floor plan that is set to switch all lights in its zone.
+
 ## [0.10.3] - 2027-01-01
 ### Added
 - Lights of an alarm can go off zone by zone while the alarm is still triggered: "Each zone by itself, also while the alarm is triggered", under "Turn OFF" of a light action that is set to "Only the zone where something is detected". Each zone's lights go off when nothing is detected in that zone any more, after the time you set. Not ticked unless you choose it: until then the lights of a triggered alarm stay on until it is no longer triggered, as now.

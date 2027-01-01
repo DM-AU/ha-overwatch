@@ -12,8 +12,9 @@ function togglePinEntity(entityId, pinId) {
   if (lightPin?.tapAll) {
     const zone = zones.find(z => (z.lights || []).includes(entityId));
     if (zone?.lights?.length) {
-      const allOn = zone.lights.every(e => haStates[e]?.state === 'on');
-      zone.lights.forEach(e => _callService(e, allOn ? 'turn_off' : 'turn_on'));
+      const reachable = zone.lights.filter(e => !isEntityFaulted(e));   // one in Fault must not keep "off" out of reach
+      const allOn = reachable.every(e => haStates[e]?.state === 'on');
+      reachable.forEach(e => _callService(e, allOn ? 'turn_off' : 'turn_on'));
       return;
     }
   }
