@@ -237,7 +237,7 @@ function loadAlarms() {
 function withoutRevived(alarms, before) {
   return alarms.filter(a => !(a?.builtin && ["away", "home"].includes(a.id) && !before.some(b => b.id === a.id)));
 }
-// A page that was opened before 0.7.0 leaves out what it does not know of an action, in every alarm it saves: take that from before.
+// A page that was opened before 0.8.0 leaves out what it does not know of an action, in every alarm it saves: take that from before.
 function withNewerChoices(alarms, before) {
   const actionsOf = a => Object.values(a?.responses || {}).flatMap(r => r?.actions || []);
   for (const a of alarms) {

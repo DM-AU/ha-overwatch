@@ -2,7 +2,7 @@
 const assert = require("assert");
 const path = require("path");
 const core = path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core");
-const { cleanOptions, alarmText, makeButtons, readButton, phoneData } = require(path.join(core, "notify-message"));
+const { cleanOptions, alarmText, fromOverwatch, makeButtons, readButton, phoneData } = require(path.join(core, "notify-message"));
 const { createAlarmAlerts, QUIET_MS } = require(path.join(core, "alarm-alerts"));
 const MIN = 60000;
 
@@ -73,6 +73,11 @@ assert.deepStrictEqual([loud.channel, loud.push.sound.critical, loud.push.sound.
 const quiet = phoneData({ tag: "t", critical: true, quiet: true, image: "/media/local/x.jpg", camera: "camera.a", buttons });
 assert.deepStrictEqual([quiet.push.sound.volume, quiet.alert_once, quiet.image, quiet.entity_id, quiet.actions.length], [0, true, "/media/local/x.jpg", "camera.a", 3]);
 assert.strictEqual(phoneData({ tag: "t", quiet: true }).push.sound, "none");
+
+// From Overwatch on an iPhone: no word is lost, and the other options stay.
+const mine = fromOverwatch({ title: "Front Yard alarm", message: "Person in A at 9:14 PM.", data: loud });
+assert.deepStrictEqual([mine.title, mine.message, mine.data.push, mine.data.tag], ["Overwatch", "Front Yard alarm\nPerson in A at 9:14 PM.", loud.push, "t"]);
+assert(mine.data.notification_icon && !loud.notification_icon);
 
 /* ── The camera a phone plays live ── */
 const S = require(path.join(core, "shared"));

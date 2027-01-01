@@ -4,7 +4,7 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-## [0.7.0] - 2027-01-01
+## [0.8.0] - 2027-01-01
 ### Added
 - How long a detection must last before an alarm counts it, for each alarm, in any whole second from 0. A kind of detection can have its own time. A detection that is too short does not trigger the alarm, sends no report and runs none of its actions; the History lists it under "Too short". "Seen again within" says how long a detection may be lost and still be the same one: 10 seconds unless you change it, and 0 switches it off. Nothing changes until you set a time. Doors, windows and sounds count at once unless you give them a time, and smoke and gas always do. The editor shows how many of the last detections in the alarm's zones would have counted.
 - An action of an alarm can run in several situations: tick "Armed, zone on", "Disarmed, zone on" and "Zone off" on the action. So one light action can work whether the alarm is Armed or not, with a siren only when it is Armed.
@@ -14,6 +14,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 ### Changed
 - The alarm editor is a flow of seven sections with arrows: Details, Where, What, Actions, Alerts, Automatic arming, and Arming and disarming by hand. Each opens and closes and says in a line what is set; "Open all" opens every one. The same settings are still there. "Who gets reports" is now "For what is set to Report", under Alerts.
 - Times in the alarm editor are set in whole seconds, with a minus and a plus, or typed.
+
+## [0.7.0] - 2027-01-01
+### Changed
+- Alerts from alarms on an iPhone or iPad say that they come from Overwatch: the name "Overwatch" with a shield next to it, where the Home Assistant icon was. The name of the alarm is now the first line of the text, followed by what was seen and where. This also counts for the alerts about what an alarm reports. Android phones and notifications from your own automations stay as they were.
 
 ## [0.6.0] - 2027-01-01
 ### Changed

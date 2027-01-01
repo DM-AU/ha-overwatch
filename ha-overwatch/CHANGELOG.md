@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0
+## 0.8.0
 *2027-01-01*
 
 ### Added
@@ -12,6 +12,12 @@
 ### Changed
 - The alarm editor is a flow of seven sections with arrows: Details, Where, What, Actions, Alerts, Automatic arming, and Arming and disarming by hand. Each opens and closes and says in a line what is set; "Open all" opens every one. The same settings are still there. "Who gets reports" is now "For what is set to Report", under Alerts.
 - Times in the alarm editor are set in whole seconds, with a minus and a plus, or typed.
+
+## 0.7.0
+*2027-01-01*
+
+### Changed
+- Alerts from alarms on an iPhone or iPad say that they come from Overwatch: the name "Overwatch" with a shield next to it, where the Home Assistant icon was. The name of the alarm is now the first line of the text, followed by what was seen and where. This also counts for the alerts about what an alarm reports. Android phones and notifications from your own automations stay as they were.
 
 ## 0.6.0
 *2027-01-01*
@@ -168,16 +174,6 @@ Computers and tablets keep the window as it was.
 - The largest email and the address for links are set once, on the Reports page. They were in every alarm, although they count for all of them. How long reports are kept is set only in the History, under "What is kept".
 ### Fixed
 - History: a detection that nobody is emailed about says that no email address is ticked in the alarm and that it is in the Alarm Summary. It said "Nothing was sent", or "Its report is sent when it is over" while it was going on.
-
-## 0.05.37.44
-*2026-12-26*
-
-### Added
-- An alarm can change its own level (D-111). Under "Automatic level" in the alarm editor you choose a level for four situations: everyone is out, someone is in the area, someone is home at night, and someone is home by day. It is Off for every alarm until you change it, and "Only report" lists what it would have done, and why, on the Reports page without changing anything.
-- Someone is in the area when a door you chose opens just after movement inside, or when they just came home. Movement in the area alone never lowers the level. It goes back up after 15 minutes without movement there, or the time you set.
-- A change you make by hand holds until everyone leaves, someone arrives, or night starts or ends. The status overlay says so, and says why an alarm is at its level.
-- Guests: one switch for the whole home, for 3 hours, until 11 pm tonight or tomorrow, until a time you choose, or until you turn it off. While it is on, the rules go no higher than Disarmed with zones on, except for alarms you allow to be armed. It is in the status overlay and on the Home Assistant card once an alarm has automatic rules, and in Home Assistant as the switch "Guests" with the action `ha_overwatch.guests_until`. Restart Home Assistant once after this update to get them.
-- Zone Editor: "Outside", a tick for a garden, driveway or other zone outside. An alarm with only such zones starts with the levels for outside. One that also has zones inside starts with the levels for inside.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
