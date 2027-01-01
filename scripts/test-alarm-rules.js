@@ -263,6 +263,11 @@ home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed",
   };
   alarms[0].detection_actions.armed = ["motion"];
   assert.deepStrictEqual([joined("a"), joined("b"), joined()], ["front_left", "front_left,front_right", "front_left,front_right"]);
+  S.alarmEndsPerZone = () => true;   // and with a row for now only (D-132)
+  const nowIn = (...x) => { joined(...x); return S.buildAlarmTriggeredState().alarms[0].triggered_zones.filter(z => z.runs === "triggered_now").map(z => z.zone_raw_id).join(); };
+  alarms[0].triggered_for_s = 60;
+  assert.deepStrictEqual([nowIn("a", "b"), nowIn("b"), nowIn(), nowIn("a")], ["front_left,front_right", "front_right", "", "front_left"]);
+  alarms[0].triggered_for_s = 0; S.alarmEndsPerZone = () => false; joined("a");
   on = [AF, FRONT[1]];
   assert.strictEqual(joined("b"), "front_right", "a zone that is turned off leaves");
   on = []; assert.strictEqual(joined("a"), ""); on = [AF, ...FRONT];

@@ -219,3 +219,5 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Automatic level, Only report: the Reports page lists what would have been done at sunset, on leaving and on coming home, and the alarm did not change
 - [ ] Automatic level, On, for an alarm outside: Armed at night; going out through a chosen door turns it to Disarmed with zones off, and it is Armed again after the set time without movement; a change by hand stays until sunrise
 - [ ] Guests: on from the overlay, the alarm card and Home Assistant shows the same end everywhere; an alarm that may not be armed then stays Disarmed when everyone leaves
+- [ ] Light action, only the zone with the detection, "Each zone by itself" ticked: with the alarm triggered and something still detected in one zone, another zone's lights go off after the set time and come on again with the next detection there. Not ticked, they stay on until the alarm is no longer triggered
+- [ ] An alarm's lights come on within about a second of the detection (after the restart of Home Assistant that 0.10.3 needs)

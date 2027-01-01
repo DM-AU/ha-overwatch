@@ -39,6 +39,7 @@ S.renameAlarmsInAutomations = renameAlarmsInAutomations;
 S.buildHAAutomationSet = buildHAAutomationSet;
 S.alarmSirenList = alarmSirenList;
 S.alarmActsPerZone = alarmActsPerZone;
+S.alarmEndsPerZone = alarmEndsPerZone;
 S.alarmSirenPlan = alarmSirenPlan;
 S.responseActionCheck = responseActionCheck;
 S.turnOffEntities = turnOffEntities;
@@ -75,7 +76,7 @@ function alarmResponseAction(action, fallbackType = "light") {
   const targets  = _cleanList(a.targets);
   const type = String(a.type || a.kind || fallbackType || "light");
   const enabled = !!a.enabled || !!a.auto_zones || entities.length > 0 || targets.length > 0 || !!a.title || !!a.message || (a.clear_mode && a.clear_mode !== "none");
-  return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, only_detected:a.only_detected === true, trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || ""), condition_state:a.condition_state === "off" ? "off" : "on", off_when_limit_ends:a.off_when_limit_ends === true, maintain_state:a.maintain_state === true, repeat_s:type === "siren" ? Math.min(Math.max(Math.round(Number(a.repeat_s)) || 0, 0), 3600) : 0, ...(Array.isArray(a.scopes) && { scopes:[...SITUATIONS, QUIET].filter(x => a.scopes.includes(x)) }) };
+  return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, only_detected:a.only_detected === true, ...(a.off_per_zone === true && { off_per_zone:true }), trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || ""), condition_state:a.condition_state === "off" ? "off" : "on", off_when_limit_ends:a.off_when_limit_ends === true, maintain_state:a.maintain_state === true, repeat_s:type === "siren" ? Math.min(Math.max(Math.round(Number(a.repeat_s)) || 0, 0), 3600) : 0, ...(Array.isArray(a.scopes) && { scopes:[...SITUATIONS, QUIET].filter(x => a.scopes.includes(x)) }) };
 }
 function _legacyResponseActions(raw) { const out = []; const add = (key, type) => { if (!raw?.[key]) return; const a = alarmResponseAction({ id:type, ...raw[key] }, type); if (a.enabled) out.push(a); }; add("notify", "notify"); add("sirens", "siren"); add("lights", "light"); add("scripts", "script"); add("automations", "automation"); return out; }
 function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses && typeof alarm.responses === "object") ? alarm.responses : {}; const raw = (responses[scope] && typeof responses[scope] === "object") ? responses[scope] : {}; const actions = Array.isArray(raw.actions) ? raw.actions.flatMap((a, i) => sets.isUse(a) ? _setResponseActions(a) : [alarmResponseAction({ id:`action${i}`, ...a }, a?.type || "light")]) : _legacyResponseActions(raw); if (scope !== "shared") actions.forEach(a => { delete a.scopes; }); return { actions: actions.filter(a => !a.scopes || a.scopes.length).flatMap(a => _perZone(alarm, a)) }; }
@@ -85,6 +86,9 @@ function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses &&
 const ZONE_KEYS = { light:"lights", siren:"sirens" };
 const _isPerZone = a => !!(ZONE_KEYS[a?.type] && a.auto_zones && a.only_detected === true);
 function alarmActsPerZone(alarm) { return Object.values(alarm?.responses || {}).some(r => (r?.actions || []).some(_isPerZone)); }
+// Also while the alarm is triggered each zone's lights go off by themselves (D-132).
+const _endsPerZone = a => a?.type === "light" && a.off_per_zone === true && _isPerZone(a);
+function alarmEndsPerZone(alarm) { return Object.values(alarm?.responses || {}).some(r => (r?.actions || []).some(_endsPerZone)); }
 function _perZone(alarm, a) {
   if (a.set_step || !_isPerZone(a)) return [a];
   const zonesOf = new Map(), groups = new Map();
@@ -243,10 +247,11 @@ function alarmCleanupAutomationId(alarm, scope) { const slug = S.nameSlug(alarm?
  * What happens without triggering an Armed alarm turns on neither sensor, because automations of the owner may use them (D-129).
  * It is looked up at the one for Disarmed, so that the other one always means Triggered. An alarm that something triggers
  * without running its actions has those started by the rows too, not by being Triggered.
- * An action for certain zones (`zones`) always goes by their rows; for a Triggered alarm those are "triggered_zone" (D-130). */
+ * An action for certain zones (`zones`) always goes by their rows; for a Triggered alarm those are "triggered_zone" (D-130),
+ * or with `off_per_zone` "triggered_now", which are there only while something is detected (D-132). */
 function _scopeSources(alarm, scope, action) {
   const list = _alarmSources(alarm, scope, action), armed = alarmTriggerBinaryEntity(alarm, "triggered_armed");
-  return !action?.zones ? list : list.map(src => ({ entity:src.entity, runs:src.entity === armed ? ["triggered_zone"] : src.runs ? [src.runs] : ["disarmed", "off"], zones:action.zones }));
+  return !action?.zones ? list : list.map(src => ({ entity:src.entity, runs:src.entity === armed ? [action.type === "light" && action.off_per_zone ? "triggered_now" : "triggered_zone"] : src.runs ? [src.runs] : ["disarmed", "off"], zones:action.zones }));
 }
 function _alarmSources(alarm, scope, action) {
   const armed = { entity:alarmTriggerBinaryEntity(alarm, "triggered_armed"), ...(!triggersAct(alarm) && { runs:"triggered" }) }, disarmed = { entity:alarmTriggerBinaryEntity(alarm, "triggered_disarmed") };

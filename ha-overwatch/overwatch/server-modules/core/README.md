@@ -44,7 +44,7 @@
 | `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |
 | `alarm-auto.js` | Alarms that change their own level, and Guests (D-111). No I/O |
 | `alarm-auto-run.js` | Runs `alarm-auto.js` on the live home; started by `ha-listener.js`, as `S.alarmAuto` |
-| `zone-trigger-push.js` | Tells HA at once which zones started or stopped detecting (D-049). No I/O; `ha-listener.js` feeds it and sends |
+| `zone-trigger-push.js` | Tells HA at once which zones started or stopped detecting (D-049), and which alarms changed (D-132). No I/O; `ha-listener.js` feeds it and sends |
 | `alarm-pins.js` | People, their PINs, guess limits and which switches need a PIN (D-048). No I/O |
 | `alarm-pin-guard.js` | Applies `alarm-pins.js` to dashboard requests and notes whose PIN was used |
 | `json-file.js` | Reads and safely replaces a small JSON file in `config/` |

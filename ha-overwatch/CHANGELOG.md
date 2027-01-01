@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.3
+*2027-01-01*
+
+### Added
+- Lights of an alarm can go off zone by zone while the alarm is still triggered: "Each zone by itself, also while the alarm is triggered", under "Turn OFF" of a light action that is set to "Only the zone where something is detected". Each zone's lights go off when nothing is detected in that zone any more, after the time you set. Not ticked unless you choose it: until then the lights of a triggered alarm stay on until it is no longer triggered, as now.
+### Changed
+- Light and siren actions say outright when they end, for everything you chose: for example "Each zone's lights go off 2 minutes after nothing is detected in that zone any more", and what disarming does to them. The text changes as you change the action.
+- What an alarm does in Home Assistant starts at once instead of up to 5 seconds late: its lights, sirens and other actions, its alarm panel, and your automations that start from the alarm's triggered sensors. A detection shorter than 5 seconds is no longer missed there. This needs one restart of Home Assistant after the update; until then it works as before.
+
 ## 0.10.2
 *2027-01-01*
 
@@ -168,12 +177,6 @@ Computers and tablets keep the window as it was.
 - What needs checking: Overwatch now decides for every detection whether someone has to look at it, and why. "Check" is a person, vehicle, door or window while everyone is out, at night (10 pm to 6 am) or in a zone that is on. The rest is ordinary. Smoke, gas and breaking glass always count. You can change the kinds, the reasons and the hours on the Reports page. The reports will show it from the next versions on.
 ### Changed
 - Far fewer emails: when its alarm is not triggered, a detection is only emailed when it needs checking. This counts for every alarm. To get everything as before, choose "Everything that is set to Report" in the alarm, under "Reports when not triggered". Phone messages do not change, the rest is still in the Alarm Summary, and the History says "No email: nothing in it needs checking".
-
-## 0.05.37.49
-*2026-12-31*
-
-### Fixed
-- A dashboard on an administrator's HA page could wait forever for Home Assistant after opening (#220). When the browser's sign-in and its first request arrived together, the add-on's connection proxy dropped both, so the dashboard never got its answer. The proxy now reads whole messages whatever way they arrive. It also masks its own sign-in to Home Assistant, as the WebSocket standard requires; a strict server refused it with "MASK must be set".
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

@@ -10,7 +10,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from .const import DOMAIN, EVENT_TRIGGERED, HEADERS
+from .const import DOMAIN, EVENT_ALARMS_TRIGGERED, EVENT_TRIGGERED, HEADERS
 from .camera import AlertCameraView
 from .card import async_register_card
 from .report import async_register_reports
@@ -74,6 +74,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(hass.bus.async_listen(EVENT_TRIGGERED, triggered_coordinator.on_pushed))
+    entry.async_on_unload(hass.bus.async_listen(EVENT_ALARMS_TRIGGERED, alarm_triggered_coordinator.on_pushed))
     return True
 
 
@@ -153,14 +154,31 @@ class AlarmEffectiveCoordinator(DataUpdateCoordinator):
 
 
 class AlarmTriggeredCoordinator(DataUpdateCoordinator):
-    """Polls /ow/alarms/triggered for alarm triggered states."""
+    """Alarm triggered states: sent by the add-on at once (D-132), and polled as a safety net."""
 
     def __init__(self, hass: HomeAssistant, url: str) -> None:
         super().__init__(hass, _LOGGER, name="HA Overwatch Alarm Triggered", update_interval=timedelta(seconds=5))
         self.url = url
+        self._pushes = 0
+
+    @callback
+    def on_pushed(self, event: Event) -> None:
+        """The add-on reports the alarms that just changed."""
+        alarms = event.data.get("alarms")
+        if not isinstance(alarms, list) or not self.last_update_success:
+            return
+        changed = {a.get("raw_id"): a for a in alarms if isinstance(a, dict)}
+        known = (self.data or {}).get("alarms", [])
+        self._pushes += 1
+        # A new or renamed alarm waits for the next poll.
+        self.data = {**(self.data or {}), "alarms": [changed.get(a.get("raw_id"), a) for a in known]}
+        self.async_update_listeners()
 
     async def _async_update_data(self) -> dict:
+        pushes = self._pushes
         data = await _fetch_json(self.hass, f"{self.url}/ow/alarms/triggered", 5)
+        if pushes != self._pushes:
+            return self.data  # a change arrived during the request, so this answer may be older
         if not isinstance(data, dict):
             raise UpdateFailed("Add-on returned an unexpected alarms payload")
         if not isinstance(data.get("alarms"), list):

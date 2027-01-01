@@ -9,7 +9,7 @@ const { spawn } = require("child_process");
 const addonDir = path.join(__dirname, "..", "ha-overwatch");
 const app = path.join(addonDir, "overwatch");
 const WebSocket = require(require.resolve("ws", { paths: [addonDir] }));
-const { createZoneTriggerPush } = require(path.join(app, "server-modules/core/zone-trigger-push.js"));
+const { createZoneTriggerPush, createAlarmTriggerPush } = require(path.join(app, "server-modules/core/zone-trigger-push.js"));
 
 function unit() {
   const zones = { hall: ["pir", "mmwave"], bath: ["door"] };
@@ -41,6 +41,20 @@ function unit() {
   push.start();
   assert.deepStrictEqual(set("pir", "off"), [{ hall: false, bath: true }], "after a reconnect every zone is sent");
   console.log("ok   sends only zones that changed");
+}
+
+// Alarms (D-132): only those that changed, and a sensor that only reports again is no change.
+function alarmUnit() {
+  const sent = []; let connected = true;
+  const push = createAlarmTriggerPush({ send: a => { if (connected) sent.push(a.map(x => x.raw_id).join()); return connected; } });
+  const look = (a, b, at = 1) => { push.onAlarms([{ raw_id: "a", state: a, triggered_zones: [{ matches: [{ last_updated: at }] }] }, { raw_id: "b", state: b }]); return sent.splice(0).join(" "); };
+  assert.strictEqual(look("clear", "clear"), "", "nothing before HA's states have been read");
+  push.start();
+  assert.deepStrictEqual([look("clear", "clear"), look("clear", "clear", 2), look("triggered_armed", "clear")], ["a,b", "", "a"]);
+  connected = false; assert.strictEqual(look("triggered_armed", "pending"), ""); connected = true;
+  assert.strictEqual(look("clear", "pending"), "a,b", "what could not be sent goes with the next change");
+  push.stop(); assert.strictEqual(look("clear", "clear"), "");
+  console.log("ok   sends only alarms that changed");
 }
 
 async function endToEnd() {
@@ -98,4 +112,5 @@ async function endToEnd() {
 }
 
 unit();
+alarmUnit();
 endToEnd().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

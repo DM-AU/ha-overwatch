@@ -39,12 +39,48 @@ const OW_AlarmActions = (() => {
     const rest = disarmed && off ? "something is detected while the alarm is Disarmed or the zone is off" : disarmed ? "something is detected while the alarm is Disarmed" : off ? "something is detected in a zone that is off" : "";
     return [armed && "the alarm is triggered", quiet && "something is detected while the alarm is Armed, without triggering it", rest].filter(Boolean).join(", or ");
   }
-  // perZone: only the zone with the detection (D-130), which ends by itself unless the alarm is triggered.
-  const over = (scopes, perZone = false) => {
-    const armed = scopes.includes("triggered_armed"), clear = `nothing is detected ${perZone ? "in that zone " : ""}any more`;
+  // perZone: only the zone with the detection (D-130), which ends by itself unless the alarm is triggered. alone: then too (D-132).
+  const over = (scopes, perZone = false, alone = false) => {
+    const armed = scopes.includes("triggered_armed") && !(perZone && alone), clear = `nothing is detected ${perZone ? "in that zone " : ""}any more`;
     return !armed ? clear : scopes.length === 1 ? "the alarm is no longer triggered" : `the alarm is no longer triggered and ${clear}`;
   };
 
-  return { SITUATIONS, ALL, QUIET, join, split, when, over };
+  const isPerZone = a => !!a.auto_zones && a.only_detected === true;
+  // A choice only where it makes a difference: lights of the zone with the detection, while the alarm is triggered.
+  const canEndAlone = a => a.type === "light" && isPerZone(a) && a.scopes.includes("triggered_armed") && ["when_alarm_clears", "when_alarm_clears_or_disarmed"].includes(a.clear_mode);
+  const endsAlone = a => canEndAlone(a) && a.off_per_zone === true;
+
+  /* When the lights go off or the sirens stop, said outright for what is chosen: a list of sentences.
+   * a: with clear_mode filled in; wait: "2 minutes", or "" for at once. */
+  function off(a, wait) {
+    const siren = a.type === "siren", many = siren ? "sirens" : "lights", go = siren ? "stop" : "go off", mode = a.clear_mode || "none";
+    const T = wait ? `${wait} after` : "as soon as", clears = mode.startsWith("when_alarm_clears");
+    if (!a.scopes.length) return [];
+    if (mode === "none") return [siren ? "They sound until the alarm is disarmed, or until they stop by themselves." : "The alarm never turns these lights off."];
+    const triggered = a.scopes.includes("triggered_armed"), quiet = a.scopes.includes(QUIET), whileDisarmed = a.scopes.includes("triggered_disarmed"), whileOff = a.scopes.includes("zone_off");
+    if (!clears) return [siren ? "They sound until the alarm is disarmed." : `All of these lights go off together, ${T} the alarm is disarmed, and not before.`];
+    const out = [], rest = a.scopes.length > 1, anywhere = `nothing is detected in any of the alarm's zones any more`;
+    const whole = !triggered ? anywhere : rest ? `the alarm is no longer triggered and ${anywhere}` : "the alarm is no longer triggered";
+    if (!isPerZone(a)) out.push(`All of these ${many} ${go} together, ${T} ${whole}.`);
+    else {
+      const each = `${many} ${go} ${T} nothing is detected in that zone any more`;
+      if (!triggered) out.push(`Each zone's ${each}.`);
+      else if (endsAlone(a)) out.push(`Each zone's ${each}, also while the alarm is still triggered.`);
+      else {
+        out.push(`While the alarm is triggered: the ${many} of every zone where something was detected stay on. They ${go} ${T} the alarm is no longer triggered.`);
+        if (rest) out.push(`While it is not triggered: each zone's ${each}.`);
+      }
+      if (a.entities.length) out.push(`The ${many} you tick yourself ${go} together, ${T} ${whole}.`);
+    }
+    if (wait) out.push("If something is detected again in that time, the time starts again.");
+    if (!siren) {
+      if (mode === "when_alarm_clears_or_disarmed") out.push(`Disarming the alarm also turns them off${wait ? `, ${wait} later` : ""}, even while something is still detected.`);
+      else if (whileDisarmed && whileOff) out.push("Disarming the alarm does not turn them off while something is still detected.");
+      else if (triggered || quiet) out.push('Disarming the alarm also ends this, unless something is detected then in a situation that is ticked under "Runs when".');
+    }
+    return out;
+  }
+
+  return { SITUATIONS, ALL, QUIET, join, split, when, over, off, canEndAlone, endsAlone };
 })();
 if (typeof module !== "undefined") module.exports = OW_AlarmActions;
