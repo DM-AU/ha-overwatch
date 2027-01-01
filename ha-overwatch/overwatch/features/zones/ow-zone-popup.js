@@ -198,13 +198,16 @@ function _zpPaintToggles(popup) {
     const said = btn.parentElement.querySelector('.zp-siren-state');
     if (said) { said.textContent = fault ? '' : on ? 'Sounding' : 'Silent'; said.style.color = on ? '#ff6b61' : '#c3c7cc'; }
   });
-  popup.querySelectorAll('.zp-all-lights, .zp-all-sirens').forEach(btn => {
-    const states = btn.dataset.entities.split(',').map(e => haStates[e]?.state === 'on');
-    const sirens = btn.classList.contains('zp-all-sirens');
-    const allOn = sirens ? states.some(Boolean) : states.every(Boolean);   // one siren sounding: the button silences
-    btn.textContent = sirens ? (allOn ? 'Silence all' : 'Sound all') : allOn ? 'All off' : 'All on';
-    btn.dataset.on = allOn ? '0' : '1';
-    btn.classList.toggle('on', states.some(Boolean));
+  // Lights have a button each way, usable while it would change something. A light in Fault counts for neither.
+  popup.querySelectorAll('.zp-all-lights').forEach(btn => {
+    const wanted = btn.dataset.on === '1';
+    btn.disabled = !btn.dataset.entities.split(',').some(e => !isEntityFaulted(e) && (haStates[e]?.state === 'on') !== wanted);
+  });
+  popup.querySelectorAll('.zp-all-sirens').forEach(btn => {
+    const sounding = btn.dataset.entities.split(',').some(e => haStates[e]?.state === 'on');   // one is enough: the button silences
+    btn.textContent = sounding ? 'Silence all' : 'Sound all';
+    btn.dataset.on = sounding ? '0' : '1';
+    btn.classList.toggle('on', sounding);
   });
 }
 
@@ -287,10 +290,11 @@ function renderZonePopupContent() {
     <div id="zpLitReason" style="display:none;"></div>
     <section id="zpAlarms" data-zone-id="${escapeHtml(zone.id)}"></section>`;
 
-  // A section: its header band, with an "All on" button when it has more than one device to switch, then its rows.
-  const section = (title, rows, allClass, entities) => rows.length ? `
+  // A section: its header band, with buttons for all its devices when it has more than one to switch, then its rows.
+  const allButton = (cls, entities, more = '', text = '') => `<button type="button" class="zp-btn ${cls}" data-entities="${escapeHtml(entities.join(','))}" ${more}>${text}</button>`;
+  const section = (title, rows, allButtons = '') => rows.length ? `
     <section>
-      <div class="zp-head"><h3>${title}</h3>${allClass && rows.length > 1 ? `<button type="button" class="zp-btn ${allClass}" data-entities="${escapeHtml(entities.join(','))}"></button>` : ''}</div>
+      <div class="zp-head"><h3>${title}</h3>${rows.length > 1 ? allButtons : ''}</div>
       ${rows.join('')}
     </section>` : '';
   const name = (entity, text, seen) => `<span class="zp-name" title="${escapeHtml(entity)}">${escapeHtml(text)}${seen}</span>`;
@@ -314,8 +318,9 @@ function renderZonePopupContent() {
       <div class="zp-row">
         ${name(e, owDeviceName(e), _zpLastSeenCell(e, haStates[e]?.state === 'on'))}${cls === 'zp-siren-toggle' ? '<span class="zp-state zp-siren-state"></span>' : ''}<button type="button" class="zp-btn ${cls}" data-entity="${escapeHtml(e)}"></button>
       </div>`;
-  const lightHtml = section('Lights', lights_.map(e => switchRow(e, 'zp-light-toggle')), 'zp-all-lights', lights_);
-  const sirenHtml = section('Sirens', sirens_.map(e => switchRow(e, 'zp-siren-toggle')), 'zp-all-sirens', sirens_);
+  const lightHtml = section('Lights', lights_.map(e => switchRow(e, 'zp-light-toggle')),
+    allButton('zp-all-lights', lights_, 'data-on="1"', 'All on') + allButton('zp-all-lights', lights_, 'data-on="0"', 'All off'));
+  const sirenHtml = section('Sirens', sirens_.map(e => switchRow(e, 'zp-siren-toggle')), allButton('zp-all-sirens', sirens_));
 
   // The plain name, or the full one where two cameras would look the same.
   const cameraNames = cameras_.map(camWall.friendlyName);
@@ -389,14 +394,14 @@ function renderZonePopupContent() {
   });
 
   // All lights on/off
-  popup.querySelector('.zp-all-lights')?.addEventListener('click', btn => {
-    const turnOn = btn.currentTarget.dataset.on === '1';
+  popup.querySelectorAll('.zp-all-lights').forEach(btn => btn.addEventListener('click', () => {
+    const turnOn = btn.dataset.on === '1';
     lights_.filter(e => !isEntityFaulted(e)).forEach(e => {
       if (haStates[e]) haStates[e] = { ...haStates[e], state: turnOn ? 'on' : 'off' };
       _callService(e, turnOn ? 'turn_on' : 'turn_off');
     });
     refreshZonePopupIfOpen();
-  });
+  }));
 
   // Individual siren toggles — optimistic
   popup.querySelectorAll('.zp-siren-toggle').forEach(btn => {

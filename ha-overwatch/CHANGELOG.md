@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.4
+*2027-01-01*
+
+### Changed
+- The zone pop-up has "All on" and "All off" beside Lights, in a zone with two or more lights. Before, one button did both, and it became "All off" only when every light was on, so you could not turn off a zone with only some lights on.
+### Fixed
+- A light in Fault no longer stops you from turning off the zone's other lights together, in the zone pop-up or with a light icon on the floor plan that is set to switch all lights in its zone.
+
 ## 0.10.3
 *2027-01-01*
 
@@ -169,14 +177,6 @@
 - Deleting a zone on a phone asks first.
 
 Computers and tablets keep the window as it was.
-
-## 0.05.37.50
-*2026-12-31*
-
-### Added
-- What needs checking: Overwatch now decides for every detection whether someone has to look at it, and why. "Check" is a person, vehicle, door or window while everyone is out, at night (10 pm to 6 am) or in a zone that is on. The rest is ordinary. Smoke, gas and breaking glass always count. You can change the kinds, the reasons and the hours on the Reports page. The reports will show it from the next versions on.
-### Changed
-- Far fewer emails: when its alarm is not triggered, a detection is only emailed when it needs checking. This counts for every alarm. To get everything as before, choose "Everything that is set to Report" in the alarm, under "Reports when not triggered". Phone messages do not change, the rest is still in the Alarm Summary, and the History says "No email: nothing in it needs checking".
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

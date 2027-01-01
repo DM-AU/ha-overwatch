@@ -35,6 +35,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Zone Editor: select a zone with two or more lights, drag its dashed "Lights" circle elsewhere (also with a finger); zoomed out on a dashboard the merged light icon is there. Tapping the circle puts it back
 - [ ] A zone set to "One light for the zone" shows one light icon, lit when any of its lights is on, and a tap switches all of them; "Every light" brings the others back
 - [ ] The zone pop-up shows device names, not ids, with a centred header band for each section; its Arm, Disarm, light, siren, door and View buttons work; the status overlay fits on the tablet and a phone
+- [ ] Zone pop-up of a zone with several lights, some on and some off: "All on" and "All off" both work; with all of them off only "All on" can be pressed, with all on only "All off", also when one of the lights is in Fault
 - [ ] A lock is red when locked and green when unlocked: the padlock beside its door on the floor plan, the zone pop-up and Log panel > Doors
 - [ ] An open door has the "Detection, zone on" colour on the floor plan, with its zone on and with it off
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
