@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+*2027-01-01*
+
+### Changed
+- Version numbers now have three parts that each say something. The first is for a major milestone, or a change that needs some setup done again. The middle one is for something new. The last one is for fixes and small tweaks. This version follows 0.05.37.61 and is the same app: only the number is new.
+
 ## 0.05.37.61
 *2027-01-01*
 
@@ -167,18 +173,6 @@ Computers and tablets keep the window as it was.
 - Settings, Zones: "Zone Colours" is now "Detection colours", with "Detection, zone on" and "Detection, zone off", because these are the colours of what is detected, not of the zones themselves. Your colours are kept.
 ### Fixed
 - An open door on the floor plan always has the "Detection, zone on" colour for doors. In a zone that is off it had the other one, which could be the same green as a closed door (D-107).
-
-## 0.05.37.42
-*2026-12-26*
-
-### Changed
-- Fault is orange everywhere: also in a zone's device list, for merged cameras, in the door log, for a door on the floor plan, and on the Home Assistant card. It was yellow, red or grey there. A door without a sensor stays grey.
-- The floor picker shows a floor with zones that are on in blue, like everywhere else, instead of green.
-- A lock is red when locked and green when unlocked, everywhere. The door log and the zone pop-up had it the other way round (D-107).
-- The padlock beside a door on the floor plan is larger, in the lock's colour and always upright. It was a small emoji with a thin coloured ring.
-### Fixed
-- A lock that is jammed or that Home Assistant can't reach had an unlocked padlock on the floor plan. It is orange now. A garage door's opener no longer has a padlock.
-- A lock chosen as a door's sensor was drawn on the floor plan as a closed door in green while it was locked. It is red now.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

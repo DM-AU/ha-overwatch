@@ -56,4 +56,4 @@ Start with [CLAUDE.md](CLAUDE.md) for the working rules, then [docs/DEFINITIONS.
 
 ## Updating
 
-Bump `version` in `ha-overwatch/config.yaml` and push to GitHub. HA will show an update available.
+Change `version` in `ha-overwatch/config.yaml` (CLAUDE.md says which number goes up) and merge to `main`. Home Assistant then shows an update.
