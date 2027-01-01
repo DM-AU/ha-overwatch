@@ -39,15 +39,18 @@ const OW_AlarmActions = (() => {
     const rest = disarmed && off ? "something is detected while the alarm is Disarmed or the zone is off" : disarmed ? "something is detected while the alarm is Disarmed" : off ? "something is detected in a zone that is off" : "";
     return [armed && "the alarm is triggered", quiet && "something is detected while the alarm is Armed, without triggering it", rest].filter(Boolean).join(", or ");
   }
-  // perZone: only the zone with the detection (D-130), which ends by itself unless the alarm is triggered. alone: then too (D-132).
-  const over = (scopes, perZone = false, alone = false) => {
-    const armed = scopes.includes("triggered_armed") && !(perZone && alone), clear = `nothing is detected ${perZone ? "in that zone " : ""}any more`;
+  // place: where nothing is detected any more, as of where(). alone: that is enough, also while the alarm is triggered (D-132).
+  const over = (scopes, place = "", alone = false) => {
+    const armed = scopes.includes("triggered_armed") && !alone, clear = `nothing is detected ${place && `${place} `}any more`;
     return !armed ? clear : scopes.length === 1 ? "the alarm is no longer triggered" : `the alarm is no longer triggered and ${clear}`;
   };
 
   const isPerZone = a => !!a.auto_zones && a.only_detected === true;
-  // A choice only where it makes a difference: lights of the zone with the detection, while the alarm is triggered.
-  const canEndAlone = a => a.type === "light" && isPerZone(a) && a.scopes.includes("triggered_armed") && ["when_alarm_clears", "when_alarm_clears_or_disarmed"].includes(a.clear_mode);
+  // "Only for these zones" (D-133).
+  const isLimited = a => a.type === "light" && !!a.zone_ids?.length;
+  const where = a => (isPerZone(a) ? "in that zone" : isLimited(a) ? "in these zones" : "");
+  // A choice only where it makes a difference: lights that go by certain zones, while the alarm is triggered.
+  const canEndAlone = a => a.type === "light" && (isPerZone(a) || isLimited(a)) && a.scopes.includes("triggered_armed") && ["when_alarm_clears", "when_alarm_clears_or_disarmed"].includes(a.clear_mode);
   const endsAlone = a => canEndAlone(a) && a.off_per_zone === true;
 
   /* When the lights go off or the sirens stop, said outright for what is chosen: a list of sentences.
@@ -59,8 +62,8 @@ const OW_AlarmActions = (() => {
     if (mode === "none") return [siren ? "They sound until the alarm is disarmed, or until they stop by themselves." : "The alarm never turns these lights off."];
     const triggered = a.scopes.includes("triggered_armed"), quiet = a.scopes.includes(QUIET), whileDisarmed = a.scopes.includes("triggered_disarmed"), whileOff = a.scopes.includes("zone_off");
     if (!clears) return [siren ? "They sound until the alarm is disarmed." : `All of these lights go off together, ${T} the alarm is disarmed, and not before.`];
-    const out = [], rest = a.scopes.length > 1, anywhere = `nothing is detected in any of the alarm's zones any more`;
-    const whole = !triggered ? anywhere : rest ? `the alarm is no longer triggered and ${anywhere}` : "the alarm is no longer triggered";
+    const out = [], rest = a.scopes.length > 1, anywhere = `nothing is detected in any of ${isLimited(a) ? "these" : "the alarm's"} zones any more`, alone = isLimited(a) && endsAlone(a);
+    const whole = alone ? `${anywhere}, also while the alarm is still triggered` : !triggered ? anywhere : rest ? `the alarm is no longer triggered and ${anywhere}` : "the alarm is no longer triggered";
     if (!isPerZone(a)) out.push(`All of these ${many} ${go} together, ${T} ${whole}.`);
     else {
       const each = `${many} ${go} ${T} nothing is detected in that zone any more`;
@@ -81,6 +84,6 @@ const OW_AlarmActions = (() => {
     return out;
   }
 
-  return { SITUATIONS, ALL, QUIET, join, split, when, over, off, canEndAlone, endsAlone };
+  return { SITUATIONS, ALL, QUIET, join, split, when, over, off, canEndAlone, endsAlone, isPerZone, isLimited, where };
 })();
 if (typeof module !== "undefined") module.exports = OW_AlarmActions;

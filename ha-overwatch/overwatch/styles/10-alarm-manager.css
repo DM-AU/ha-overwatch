@@ -124,6 +124,14 @@
 .owa-when label { display: flex; align-items: center; gap: 10px; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #4a4e53; border-radius: 8px; background: #1a1c1f; cursor: pointer; }
 .owa-when label:has(:checked) { border-color: #2f7fc4; background: #12304a; }
 .owa-when p { margin: 8px 0 0; }
+.owa-pick { margin: 0 0 8px; padding: 0 10px; border: 1px solid #2f3236; border-radius: 8px; }
+.owa-section > .owa-pick { margin: 8px 0 0; }
+.owa-pick > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 44px; cursor: pointer; }
+.owa-pick > summary::before { content: "\25B6"; font-size: 11px; color: #9aa0a6; }
+.owa-pick[open] > summary::before { content: "\25BC"; }
+.owa-pick > summary span { color: #c8cbcf; font-size: var(--text-small); overflow-wrap: anywhere; min-width: 0; }
+.owa-pick[open] { padding-bottom: 10px; }
+.owa-pick .owa-when p { margin: 8px 0 6px; }
 .owa-off-when { margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid #4a4e53; background: #1a1c1f; border-radius: 0 8px 8px 0; font-size: var(--text-note); line-height: 1.45; color: #e3e5e8; }
 .owa-off-when p { margin: 0; }
 .owa-off-when p + p { margin-top: 6px; }

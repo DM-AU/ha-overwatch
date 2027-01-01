@@ -36,6 +36,9 @@ console.log("ok   actions as one list, stored as before");
   assert.strictEqual(off({ only_detected: false })[0], "All of these lights go off together, 2 minutes after the alarm is no longer triggered and nothing is detected in any of the alarm's zones any more.");
   assert.ok(off({ type: "siren", scopes: ["triggered_armed"] })[0].includes("They stop 2 minutes after"));
   assert.deepStrictEqual(off({ type: "siren", off_per_zone: true }), off({ type: "siren" }), "lights only");
+  const some = { only_detected: false, zone_ids: ["a"] };   // only for some zones (D-133)
+  assert.strictEqual(off(some)[0], "All of these lights go off together, 2 minutes after the alarm is no longer triggered and nothing is detected in any of these zones any more.");
+  assert.strictEqual(off({ ...some, off_per_zone: true })[0], "All of these lights go off together, 2 minutes after nothing is detected in any of these zones any more, also while the alarm is still triggered.");
   assert.deepStrictEqual(off({ clear_mode: "none" }), ["The alarm never turns these lights off."]);
 }
 console.log("ok   when the lights go off, in words");

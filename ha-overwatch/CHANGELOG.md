@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.5
+*2027-01-01*
+
+### Added
+- "Only for these zones" on an alarm's light action. The action starts and ends by what is detected in the zones you tick. So one alarm can have an action for each zone or a few zones, with its own off time, "Only run" and lights. With "All of the zones chosen above", a detection in any of them turns on the lights of all of them. With none ticked it is for all of the alarm's zones, as now.
+- "Leave these lights out" on an alarm's light action that uses the lights of zones. The editor warns when a group you kept turns on a light that you leave out.
+- With a second light action in an alarm, a button ticks the zones that no other light action is for.
+
 ## 0.10.4
 *2027-01-01*
 
@@ -167,16 +175,6 @@
 - Zone Editor: choose where a zone's lights, sirens or cameras show as one icon when zoomed out. With a zone selected, each kind with two or more icons in it has a dashed circle ("Lights, 2 together"). Drag it, with a mouse or a finger, to the place you want; tap it to put it back.
 ### Fixed
 - Merged map icons jumped around while zooming out: a group could appear in one place, vanish, come back somewhere else, or split again further out. Zooming out now only joins icons and zooming in only splits them. A group stands on one of its own icons, the one in the middle of the others, so it is never where none of them is, such as in the middle of a driveway. It no longer moves aside for other icons.
-
-## 0.05.37.51
-*2026-12-31*
-
-### Added
-- Zone Editor on a phone, upright and sideways (D-116). It fills the screen and shows one page at a time: the list, or a zone or group with large buttons and fields. Drawing a zone or placing something leaves only a bar with the hint, Undo and Done below the floor plan. A door, light, siren or camera has its settings on half of the screen, with its icon in view on the other half.
-- "Map" on a phone shows the whole floor plan: tap a zone or an icon to open it. The map moves by itself to what you edit, and is back where it was when you close the editor. With two floors side by side it shows the one you edit.
-- Deleting a zone on a phone asks first.
-
-Computers and tablets keep the window as it was.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

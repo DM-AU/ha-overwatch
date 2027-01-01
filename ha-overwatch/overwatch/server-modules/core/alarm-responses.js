@@ -76,7 +76,7 @@ function alarmResponseAction(action, fallbackType = "light") {
   const targets  = _cleanList(a.targets);
   const type = String(a.type || a.kind || fallbackType || "light");
   const enabled = !!a.enabled || !!a.auto_zones || entities.length > 0 || targets.length > 0 || !!a.title || !!a.message || (a.clear_mode && a.clear_mode !== "none");
-  return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, only_detected:a.only_detected === true, ...(a.off_per_zone === true && { off_per_zone:true }), trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || ""), condition_state:a.condition_state === "off" ? "off" : "on", off_when_limit_ends:a.off_when_limit_ends === true, maintain_state:a.maintain_state === true, repeat_s:type === "siren" ? Math.min(Math.max(Math.round(Number(a.repeat_s)) || 0, 0), 3600) : 0, ...(Array.isArray(a.scopes) && { scopes:[...SITUATIONS, QUIET].filter(x => a.scopes.includes(x)) }) };
+  return { id:String(a.id || `resp_${Math.random().toString(36).slice(2,9)}`), type, enabled, entities, targets, title:String(a.title || ''), message:String(a.message || ''), auto_zones:!!a.auto_zones, only_detected:a.only_detected === true, ...(a.off_per_zone === true && { off_per_zone:true }), ...(type === "light" && _cleanList(a.zone_ids).length && { zone_ids:_cleanList(a.zone_ids) }), ...(type === "light" && _cleanList(a.skip_entities).length && { skip_entities:_cleanList(a.skip_entities) }), trigger_for:_duration(a.trigger_for || a.for_duration || "00:00:00"), clear_mode:String(a.clear_mode || "none"), clear_for:_duration(a.clear_for || "00:00:00"), condition_mode:String(a.condition_mode || "always"), time_after:String(a.time_after || "00:00"), time_before:String(a.time_before || "23:59"), condition_entity:String(a.condition_entity || ""), condition_state:a.condition_state === "off" ? "off" : "on", off_when_limit_ends:a.off_when_limit_ends === true, maintain_state:a.maintain_state === true, repeat_s:type === "siren" ? Math.min(Math.max(Math.round(Number(a.repeat_s)) || 0, 0), 3600) : 0, ...(Array.isArray(a.scopes) && { scopes:[...SITUATIONS, QUIET].filter(x => a.scopes.includes(x)) }) };
 }
 function _legacyResponseActions(raw) { const out = []; const add = (key, type) => { if (!raw?.[key]) return; const a = alarmResponseAction({ id:type, ...raw[key] }, type); if (a.enabled) out.push(a); }; add("notify", "notify"); add("sirens", "siren"); add("lights", "light"); add("scripts", "script"); add("automations", "automation"); return out; }
 function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses && typeof alarm.responses === "object") ? alarm.responses : {}; const raw = (responses[scope] && typeof responses[scope] === "object") ? responses[scope] : {}; const actions = Array.isArray(raw.actions) ? raw.actions.flatMap((a, i) => sets.isUse(a) ? _setResponseActions(a) : [alarmResponseAction({ id:`action${i}`, ...a }, a?.type || "light")]) : _legacyResponseActions(raw); if (scope !== "shared") actions.forEach(a => { delete a.scopes; }); return { actions: actions.filter(a => !a.scopes || a.scopes.length).flatMap(a => _perZone(alarm, a)) }; }
@@ -85,15 +85,23 @@ function alarmResponseSet(alarm, scope) { const responses = (alarm?.responses &&
  * happens there. A light that is in several zones gets one for those together. What was picked by hand stays one for the whole alarm. */
 const ZONE_KEYS = { light:"lights", siren:"sirens" };
 const _isPerZone = a => !!(ZONE_KEYS[a?.type] && a.auto_zones && a.only_detected === true);
-function alarmActsPerZone(alarm) { return Object.values(alarm?.responses || {}).some(r => (r?.actions || []).some(_isPerZone)); }
+// "Only for these zones" of a light action (D-133): it starts and ends by what happens in those.
+const _onlyZones = a => a?.type === "light" && Array.isArray(a.zone_ids) && a.zone_ids.length > 0;
+const _byZones = a => _isPerZone(a) || _onlyZones(a);
+function alarmActsPerZone(alarm) { return Object.values(alarm?.responses || {}).some(r => (r?.actions || []).some(_byZones)); }
 // Also while the alarm is triggered each zone's lights go off by themselves (D-132).
-const _endsPerZone = a => a?.type === "light" && a.off_per_zone === true && _isPerZone(a);
+const _endsPerZone = a => a?.type === "light" && a.off_per_zone === true && _byZones(a);
 function alarmEndsPerZone(alarm) { return Object.values(alarm?.responses || {}).some(r => (r?.actions || []).some(_endsPerZone)); }
 function _perZone(alarm, a) {
-  if (a.set_step || !_isPerZone(a)) return [a];
-  const zonesOf = new Map(), groups = new Map();
-  for (const zone of S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors())) {
-    for (const id of _zoneResponseEntities(zone, ZONE_KEYS[a.type])) if (!a.entities.includes(id)) zonesOf.set(id, [...new Set([...(zonesOf.get(id) || []), zone.id])]);
+  if (a.set_step || !_byZones(a)) return [a];
+  const zonesOf = new Map(), groups = new Map(), only = _onlyZones(a) ? new Set(a.zone_ids) : null;
+  const selected = S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors()).filter(z => !only || only.has(z.id));
+  // With none of its zones in the alarm any more it does nothing, rather than run for every zone.
+  const these = only && { zones:selected.map(z => z.id).sort() };
+  if (only && !selected.length) return [];
+  if (!_isPerZone(a)) return [{ ...a, ...these, auto_zones:false, entities:[...new Set([...(a.auto_zones ? selected.flatMap(z => _usedZoneEntities(z, a)) : []), ...a.entities])] }];
+  for (const zone of selected) {
+    for (const id of _usedZoneEntities(zone, a)) if (!a.entities.includes(id)) zonesOf.set(id, [...new Set([...(zonesOf.get(id) || []), zone.id])]);
   }
   for (const [id, zones] of zonesOf) {
     const key = [...zones].sort().join("|");
@@ -101,7 +109,7 @@ function _perZone(alarm, a) {
     groups.get(key).entities.push(id);
   }
   const own = [...groups].map(([key, g]) => ({ ...a, ...g, id:`${a.id}_${createHash("md5").update(key).digest("hex").slice(0, 8)}`, auto_zones:false }));
-  return [...own, ...(a.entities.length ? [{ ...a, auto_zones:false }] : [])];
+  return [...own, ...(a.entities.length ? [{ ...a, ...these, auto_zones:false }] : [])];
 }
 
 /* An action set in an alarm (D-082): one action for each step. Lights and sirens it turns on count as the alarm's own, so
@@ -239,7 +247,9 @@ function _cameraToOverwatchSwitch(entityId) {
 
 function _serverEntityHidden(entityId) { const id = String(entityId || ""); if (!id) return true; const st = S.serverHaStates[id]; if (st?.attributes?.hidden_by || st?.attributes?.disabled_by) return true; try { const reg = (S.haRegistry.entities || []).find(e => e.entity_id === id || e.id === id); if (reg?.hidden_by || reg?.disabled_by) return true; } catch {} return false; }
 function _zoneResponseEntities(zone, key) { const hidden = new Set((zone?.ha_excluded_entities || zone?.hidden_entities || zone?.excluded_entities || []).map(String)); return _cleanList(zone?.[key] || []).filter(entityId => !hidden.has(String(entityId))).filter(entityId => !_serverEntityHidden(entityId)); }
-function resolveAlarmResponseEntities(alarm, responseKey, action) { const manual = _cleanList(action?.entities || []); if (!action?.auto_zones) return [...new Set(manual)].filter(entityId => !_serverEntityHidden(entityId)); const selectedZones = S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors()); const fromZones = selectedZones.flatMap(zone => _zoneResponseEntities(zone, responseKey)); return [...new Set([...fromZones, ...manual])].filter(entityId => !_serverEntityHidden(entityId)); }
+// The lights or sirens of a zone that an action uses: without the ones it leaves out (D-133).
+function _usedZoneEntities(zone, action) { return _zoneResponseEntities(zone, ZONE_KEYS[action.type]).filter(id => !action.skip_entities?.includes(id)); }
+function resolveAlarmResponseEntities(alarm, responseKey, action) { const manual = _cleanList(action?.entities || []); if (!action?.auto_zones) return [...new Set(manual)].filter(entityId => !_serverEntityHidden(entityId)); const selectedZones = S.alarmSelectedZones(alarm, S.loadZones(), S.loadGroups(), S.loadFloors()); const fromZones = selectedZones.flatMap(zone => _zoneResponseEntities(zone, responseKey)).filter(id => !action.skip_entities?.includes(id)); return [...new Set([...fromZones, ...manual])].filter(entityId => !_serverEntityHidden(entityId)); }
 function alarmCleanupAutomationId(alarm, scope) { const slug = S.nameSlug(alarm?.name) || alarm?.id || "alarm"; return `ow_alarm_${slug}_${scope}_cleanup_response`; }
 /* What starts a list of actions: [{ entity, runs }]. Home Assistant has one sensor for every detection that does not count as
  * armed. Its triggered_zones say which list each zone runs, so with `runs` a template looks there. An alarm that was not saved

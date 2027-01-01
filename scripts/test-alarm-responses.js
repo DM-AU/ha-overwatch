@@ -184,6 +184,19 @@ server.listen(0, "127.0.0.1", async () => {
     assert.ok(JSON.stringify(alone).includes("triggered_now") && !JSON.stringify(plain).includes("triggered_now"));
     const byHand = { ...bulb, entities: ["light.x"], scopes: ["triggered_armed"] };
     assert.deepStrictEqual(await made2({ ...byHand, off_per_zone: true }), await made2(byHand), "what was picked by hand is for the whole alarm");
+    // Only for these zones, and lights to leave out (D-133).
+    const some = async more => made2({ ...bulb, entities: [], scopes: ["triggered_armed", "zone_off"], ...more });
+    const lit = made => made.response?.actions[0].choose.map(c => [].concat(c.sequence[0].target.entity_id).join()).sort();
+    const together = await some({ auto_zones: true, zone_ids: ["a", "b"], skip_entities: ["light.x"] });
+    assert.deepStrictEqual(lit(together), ["light.a,light.both,light.b"]);
+    assert.ok(together.response.triggers.every(t => t.value_template.replaceAll(" ", "").includes('["a","b"]')), "any of them starts it");
+    assert.deepStrictEqual(lit(await some({ ...zoned, zone_ids: ["b"], skip_entities: ["light.both"] })), ["light.b,light.x"]);
+    const other = await some({ entities: ["light.far"], zone_ids: ["a"], off_per_zone: true });
+    assert.deepStrictEqual(lit(other), ["light.far"], "ticked by hand, started by a zone");
+    assert.ok(JSON.stringify(other).includes("triggered_now") && !JSON.stringify(other).includes('\\"b\\"'));
+    assert.strictEqual((await some({ auto_zones: true, zone_ids: ["gone"] })).response, undefined, "never for every zone when its own are gone");
+    assert.deepStrictEqual(lit(await some({ auto_zones: true, skip_entities: ["light.a", "light.x"] })), ["light.both,light.b"], "left out of all the zones too");
+    assert.deepStrictEqual(await some({ auto_zones: true, zone_ids: [], skip_entities: [] }), await some({ auto_zones: true }), "nothing chosen changes nothing");
     const zonal = { ...alarm("z", "Lists"), responses: { shared: { actions: [{ id: "a", enabled: true, ...horn, ...zoned, entities: [], scopes: ["triggered_armed"] }] } } };
     assert.deepStrictEqual(S.alarmSirenList(zonal).map(s => [s.id, s.zones]), [["siren.a", ["a"]], ["siren.b", ["b"]]]);
     assert.deepStrictEqual(S.alarmSirenPlan(zonal, null, ["b"]).map(s => s.id), ["siren.b"]);

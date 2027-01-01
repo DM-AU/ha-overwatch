@@ -222,3 +222,4 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Guests: on from the overlay, the alarm card and Home Assistant shows the same end everywhere; an alarm that may not be armed then stays Disarmed when everyone leaves
 - [ ] Light action, only the zone with the detection, "Each zone by itself" ticked: with the alarm triggered and something still detected in one zone, another zone's lights go off after the set time and come on again with the next detection there. Not ticked, they stay on until the alarm is no longer triggered
 - [ ] An alarm's lights come on within about a second of the detection (after the restart of Home Assistant that 0.10.3 needs)
+- [ ] Two light actions in one alarm, each with "Only for these zones" and its own time: each zone's lights go off after the time of its own action, and a light under "Leave these lights out" stays off

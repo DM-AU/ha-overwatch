@@ -1,8 +1,8 @@
 /* HA Overwatch: turns an alarm's own actions into the steps of an action set (D-082), for "Make a set from this alarm's own
  * actions". An alarm keeps its actions in another form than the Automation Editor, whose form sets have. "HA Automation"
- * has no such step and stays in the alarm, like a light that is kept on, one for only the zone that detects something (D-130) and a siren that sounds again (D-128). Pure; tests: scripts/test-alarm-set-steps.js. */
+ * has no such step and stays in the alarm, like a light that is kept on, one for only the zone that detects something (D-130) or for some zones (D-133) and a siren that sounds again (D-128). Pure; tests: scripts/test-alarm-set-steps.js. */
 const OW_AlarmSetSteps = (() => {
-  const canMove = a => a.type !== "set" && a.type !== "automation" && !a.maintain_state && !a.repeat_s && !(a.auto_zones && a.only_detected);
+  const canMove = a => a.type !== "set" && a.type !== "automation" && !a.maintain_state && !a.repeat_s && !(a.auto_zones && a.only_detected) && !a.zone_ids?.length && !a.skip_entities?.length;
 
   // home: { zones, groups, floors }. scope: what starts the actions, for the words an alarm sends when none were written.
   function steps(alarm, scope, actions, home, uid) {
