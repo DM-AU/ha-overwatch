@@ -134,9 +134,23 @@ function _looseRow(item) {
   `${item.what}. ${item.area ? `Its area ${item.area} has no zone` : 'It has no area'}`);
 }
 
-function _inboxSection(id, title, note, items, row) {
-  return `<details class="inbox-section" data-section="${id}" ${_inboxOpen.has(id) ? 'open' : ''}><summary>${title} (${items.length})</summary><p>${note}</p>${id === 'loose' && (items.length > 8 || _inboxSearch)
-    ? `<div class="inbox-head"><input id="inboxSearch" type="search" placeholder="Search these devices" aria-label="Search these devices" value="${escapeHtml(_inboxSearch)}">${_inboxButton({ key: '' }, 'ignoreall', 'Ignore all shown')}</div>` : ''}${items.map(row).join('')}</details>`;
+// The page's fixed parts. A redraw fills them and leaves the search box alone: a new box would lose the cursor
+// and close a phone's keyboard.
+function _inboxShell(body) {
+  const section = (id, title, note, search = '') => `<details class="inbox-section" data-section="${id}" ${_inboxOpen.has(id) ? 'open' : ''} hidden><summary>${title} (<span data-count></span>)</summary><p>${note}</p>${search}<div data-rows></div></details>`;
+  body.innerHTML = `<div id="inboxTop"></div>
+    ${section('loose', 'Not in any zone', 'They have no area in Home Assistant, or their area has no zone. They are not counted as waiting.',
+    `<div class="inbox-head" hidden><input id="inboxSearch" type="search" placeholder="Search these devices" aria-label="Search these devices" value="${escapeHtml(_inboxSearch)}">${_inboxButton({ key: '' }, 'ignoreall', 'Ignore all shown')}</div>`)}
+    ${section('ignored', 'Ignored', 'You took these off the list.')}`;
+  body.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => { if (d.open) _inboxOpen.add(d.dataset.section); else _inboxOpen.delete(d.dataset.section); }));
+  const search = body.querySelector('#inboxSearch');
+  search.oninput = () => { _inboxSearch = search.value; _drawInboxPage(); };
+}
+function _fillInboxSection(body, id, shown, items, row) {
+  const section = body.querySelector(`[data-section="${id}"]`);
+  section.hidden = !shown;
+  section.querySelector('[data-count]').textContent = items.length;
+  section.querySelector('[data-rows]').innerHTML = items.map(row).join('');
 }
 const _looseShown = () => _inbox.loose.filter(i => `${i.name} ${i.what} ${i.area}`.toLowerCase().includes(_inboxSearch.toLowerCase()));
 
@@ -144,27 +158,23 @@ function _drawInboxPage() {
   const body = document.getElementById('inboxBody');
   if (!body) return;
   if (!_inbox?.ready) { body.innerHTML = `<p>${_inbox ? 'Waiting for Home Assistant\'s list of devices.' : 'Loading.'}</p>`; return; }
-  const typing = document.activeElement?.id === 'inboxSearch' ? document.activeElement.selectionStart : null;
+  if (!body.querySelector('#inboxTop')) _inboxShell(body);
   // A zone somebody chose but has not added yet stays chosen.
   const chosen = new Map([...body.querySelectorAll('.inbox-zone')].filter(s => s.value).map(s => [s.parentElement.querySelector('[data-key]').dataset.key, s.value]));
   const { waiting, decide, ignored } = _inbox;
   const byZone = new Map();
   for (const i of waiting) byZone.set(i.zone_id, [...(byZone.get(i.zone_id) || []), i]);
-  body.innerHTML = `
+  body.querySelector('#inboxTop').innerHTML = `
     ${_inbox.same.length ? `<h3>Cameras that look like one</h3>${_inbox.same.map(cameraTwinHtml).join('')}` : ''}
     ${!waiting.length && !decide.length && !_inbox.same.length ? '<p>Nothing is waiting for you.</p>' : ''}
     ${waiting.length ? `<h3>New devices</h3><p>These are in the Home Assistant area of a zone. Nothing here can trigger an alarm until you add it.</p>${[...byZone].map(([id, items]) =>
       `<div class="inbox-head"><h4>${escapeHtml(items[0].zone)}</h4>${items.length > 1 ? _addAll(id) : ''}</div>${items.map(_waitingRow).join('')}`).join('')}` : ''}
-    ${decide.length ? `<h3>Moved or gone</h3><p>A zone still uses these.</p>${decide.map(i => _decideRow({ ...i, name: `${i.zone}: ${i.name}` })).join('')}` : ''}
-    ${_inbox.loose.length ? _inboxSection('loose', 'Not in any zone', 'They have no area in Home Assistant, or their area has no zone. They are not counted as waiting.', _looseShown(), _looseRow) : ''}
-    ${ignored.length ? _inboxSection('ignored', 'Ignored', 'You took these off the list.', ignored, i => _inboxRow(i, _inboxButton(i, 'unignore', 'Show again'), i.what)) : ''}`;
-  body.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => { if (d.open) _inboxOpen.add(d.dataset.section); else _inboxOpen.delete(d.dataset.section); }));
+    ${decide.length ? `<h3>Moved or gone</h3><p>A zone still uses these.</p>${decide.map(i => _decideRow({ ...i, name: `${i.zone}: ${i.name}` })).join('')}` : ''}`;
+  const loose = _looseShown();
+  _fillInboxSection(body, 'loose', _inbox.loose.length, loose, _looseRow);
+  body.querySelector('#inboxSearch').parentElement.hidden = loose.length <= 8 && !_inboxSearch && document.activeElement?.id !== 'inboxSearch';
+  _fillInboxSection(body, 'ignored', ignored.length, ignored, i => _inboxRow(i, _inboxButton(i, 'unignore', 'Show again'), i.what));
   body.querySelectorAll('.inbox-zone').forEach(s => { s.value = chosen.get(s.parentElement.querySelector('[data-key]').dataset.key) || ''; });
-  const search = body.querySelector('#inboxSearch');
-  if (search) {
-    search.oninput = () => { _inboxSearch = search.value; _drawInboxPage(); };
-    if (typing !== null) { search.focus(); search.setSelectionRange(typing, typing); }
-  }
 }
 
 /* ── The buttons ── */

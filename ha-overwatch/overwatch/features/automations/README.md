@@ -20,7 +20,7 @@ Loaded by `index.html` as classic scripts, in this order (the camera wall does n
 
 ## Opening
 
-`open()` shows the panel at once with the list from the last open (a loading note the first time), then refreshes automations, door pins, alarms and errors from the server in the background (`refreshInBackground`). The list is redrawn when the refresh ends only if it is still on screen, never over an open editor. `AU._refreshing`, `AU._loadedOnce` and `AU._loadFailed` drive the "Refreshing from HA…" and "Could not refresh from HA" notes. The server side is `server-modules/ha-automations-file.js` (D-034).
+`open()` shows the panel at once with the list from the last open (a loading note the first time), then refreshes automations, door pins, alarms and errors from the server in the background (`refreshInBackground`). The list is redrawn when the refresh ends only if it is still on screen, never over an open editor. `renderList()` keeps the search box as the same element and draws only the parts around it (`data-list-part`), because a new box would lose the cursor and close a phone's keyboard. `refreshEntityCache()` does not redraw an open automation while somebody types in it. `AU._refreshing`, `AU._loadedOnce` and `AU._loadFailed` drive the "Refreshing from HA…" and "Could not refresh from HA" notes. The server side is `server-modules/ha-automations-file.js` (D-034).
 
 ## Alarms (D-051)
 

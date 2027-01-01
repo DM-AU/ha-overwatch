@@ -18,7 +18,25 @@ function renderList() {
     .sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),undefined,{sensitivity:'base',numeric:true}));
   const filtered = AU._listSearch ? allAutos.filter(a=>a.name.toLowerCase().includes(AU._listSearch.toLowerCase())) : allAutos;
 
-  AU._panelEl.innerHTML = `
+  // The search box stays the same element when the list is redrawn, at each letter and when a refresh ends:
+  // a new one would lose the cursor and close a phone's keyboard. Only the parts around it are drawn again.
+  let searchEl=AU._panelEl.querySelector('#owAutoListSearch');
+  if (!searchEl) {
+    AU._panelEl.innerHTML = `
+    <div data-list-part="top" style="display:contents;"></div>
+    <div style="padding:10px 20px 0;flex-shrink:0;">
+      <div style="position:relative;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:0.4;"><circle cx="11" cy="11" r="7" stroke="white" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="owAutoListSearch" type="text" value="${AU.escH(AU._listSearch)}" placeholder="Search automations…"
+          style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:8px;color:#fff;padding:7px 10px 7px 32px;font-size:var(--text-small);outline:none;box-sizing:border-box;"/>
+      </div>
+    </div>
+    <div data-list-part="list" style="display:contents;"></div>`;
+    searchEl=AU._panelEl.querySelector('#owAutoListSearch');
+    searchEl.oninput=()=>{AU._listSearch=searchEl.value;renderList();};
+    searchEl.onkeydown=e=>e.stopPropagation();
+  }
+  AU._panelEl.querySelector('[data-list-part="top"]').innerHTML = `
     <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:16px 20px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0;">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="opacity:0.7;"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
@@ -38,14 +56,8 @@ function renderList() {
       </div>
     </div>
     ${AU.setTabsHtml()}
-    ${!AU._listSearch && AU._loadedOnce && AU.suggestionsHtml ? AU.suggestionsHtml() : ''}
-    <div style="padding:10px 20px 0;flex-shrink:0;">
-      <div style="position:relative;">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:0.4;"><circle cx="11" cy="11" r="7" stroke="white" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="owAutoListSearch" type="text" value="${AU.escH(AU._listSearch)}" placeholder="Search automations…"
-          style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);border-radius:8px;color:#fff;padding:7px 10px 7px 32px;font-size:var(--text-small);outline:none;box-sizing:border-box;"/>
-      </div>
-    </div>
+    ${!AU._listSearch && AU._loadedOnce && AU.suggestionsHtml ? AU.suggestionsHtml() : ''}`;
+  AU._panelEl.querySelector('[data-list-part="list"]').innerHTML = `
     <div style="flex:1;overflow-y:auto;padding:12px 20px 20px;">
       ${!AU._listSearch && AU._loadedOnce && AU.otherProblems().length ? `<div style="margin-bottom:14px;"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;"><b style="font-size:var(--text-small);">Problems in alarm responses</b><button id="owAutoClearOtherBtn" style="${AU.btnStyle('rgba(255,255,255,0.06)','rgba(255,255,255,0.04)',true)}padding:4px 9px;font-size:var(--text-note);">Clear</button></div>${AU.otherProblems().map(e=>AU.problemHtml(e,true)).join('')}</div>` : ''}
       ${filtered.length===0 ? (AU._refreshing && !AU._loadedOnce ? loadingState() : AU._listSearch?'<div style="color:#a9adb2;padding:20px;text-align:center;">No automations match.</div>':emptyState()) : filtered.map(a=>autoCard(a,AU._parseErrors.find(e=>e.id===a.id),AU.automationErrorsFor(a))).join('')}
@@ -80,9 +92,6 @@ Failed: ${failed.length}
 
 ${failed.slice(0,10).join('\n')}`);
   };
-  const searchEl=AU._panelEl.querySelector('#owAutoListSearch');
-  searchEl.oninput=()=>{AU._listSearch=searchEl.value;renderList();};
-  searchEl.onkeydown=e=>e.stopPropagation();
 
   filtered.forEach(a=>{
     AU._panelEl.querySelector(`[data-auto-edit="${a.id}"]`)?.addEventListener('click',()=>{

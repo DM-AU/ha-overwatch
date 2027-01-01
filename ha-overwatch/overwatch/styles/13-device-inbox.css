@@ -19,6 +19,7 @@
 .inbox-parts { flex: 1 1 100%; padding-left: 12px; }
 .inbox-parts .inbox-row { background: #26292c; }
 .inbox-section { margin-top: 24px; }
+.inbox-section[hidden], .inbox-section [hidden] { display: none; }
 .inbox-section summary { min-height: 44px; line-height: 44px; font-size: var(--text-main); font-weight: 700; cursor: pointer; }
 .inbox-decide { flex-shrink: 0; margin: 4px 0 8px; padding: 6px 10px 6px; border-radius: 10px; border: 1px solid #d9a21b; background: #33290f; color: #fff; }
 .inbox-decide .inbox-row { padding: 6px 10px; }

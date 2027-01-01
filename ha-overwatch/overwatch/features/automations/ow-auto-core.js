@@ -792,13 +792,7 @@ async function refreshInBackground(firstLoad) {
   AU._refreshing = false; AU._loadedOnce = true;
   // Redraw the list only while it is on screen, so an editor the user has
   // already opened is never thrown away.
-  if (AU._open && !AU._editing && AU._panelEl) {
-    const search = AU._panelEl.querySelector('#owAutoListSearch');
-    const hadFocus = search && document.activeElement === search;
-    const caret = hadFocus ? search.selectionStart : null;
-    AU.renderList();
-    if (hadFocus) { const s = AU._panelEl.querySelector('#owAutoListSearch'); if (s) { s.focus(); try { s.setSelectionRange(caret, caret); } catch {} } }
-  }
+  if (AU._open && !AU._editing && AU._panelEl) AU.renderList();
 }
 function close() {
   AU._open=false;AU._editing=null;AU._draft=null;
