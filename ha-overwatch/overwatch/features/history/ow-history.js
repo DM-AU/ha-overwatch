@@ -153,7 +153,7 @@ function _histLasted(e) {
   return s < 60 ? `${s} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 const _histUnique = names => [...new Set(names)];
-const _HIST_REASON = { ordinary: 'No email: nothing in it needs checking', summary: 'No email: none is ticked in the alarm. It is in the Alarm Summary', off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there' };
+const _HIST_REASON = { ordinary: 'No email: nothing in it needs checking, and the alarm emails only what does', summary: 'No email: none is ticked in the alarm. It is in the Alarm Summary', off: 'No report: turned off for this alarm', nobody: 'No report: nobody is chosen to get it', old: 'Only its PDF is still there' };
 // One line for the list: { text, tone }.
 function _histSent(e) {
   const missed = _histUnique(e.sent.filter(s => ['failed', 'trying'].includes(s.state)).map(s => s.name));

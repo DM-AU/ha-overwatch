@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.05.37.60
+*2027-01-01*
+
+### Changed
+- The alarm editor says it under "Reacts to" when not everything that is set to Report is emailed, and where to change that. Since 0.05.37.50 an alarm emails only what needs checking, unless "Email about" under "Who gets reports" is "Everything that is set to Report". That also changed alarms that were set up before, which that version did not make clear. The line under "Who gets reports" and the History say it too.
+
 ## 0.05.37.59
 *2026-12-31*
 
@@ -172,12 +178,6 @@ Computers and tablets keep the window as it was.
 ### Added
 - Every report starts with "Why you got this": its daily time, the alarm that was triggered, which alarm is set to report what was detected, or that someone pressed "Send one now", "Send a test report" or "Send again". It also says where to change that. The PDF says it as "Why sent" (D-110).
 - The Alarm Summary has a "Needs a look" list before the timeline, as the Overnight Summary had: alarms that were triggered, cameras that were offline, and times that Overwatch was not running.
-
-## 0.05.37.40
-*2026-12-26*
-
-### Added
-- Reports page: "Send a link that opens without signing in", off until you tick it. A report that is too big to email then has some of its pictures and a link to the full report, which anyone who has the link can open. The link has a long random code, opens only that report at the address of Home Assistant, and is deleted with the report. Unticking it stops all links at once (D-109). Restart Home Assistant once after this update, or the page says that links do not work yet.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

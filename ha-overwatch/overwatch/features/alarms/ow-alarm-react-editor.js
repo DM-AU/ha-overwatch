@@ -61,7 +61,7 @@ const OW_AlarmReactEditor = (() => {
     if (!reported(draft).length) return to.length ? "Nothing is set to Report" : "Off";
     if (!to.length) return "Choose who gets them";
     const limits = [r.night && "at night", r.entity && "a toggle or sensor", r.people?.length && `people ${r.people_state === "home" ? "home" : "away"}`].filter(Boolean);
-    return `To ${to.map(nameOf).join(", ")}${limits.length ? `. Only: ${limits.join(", ")}` : ""}`;
+    return `To ${to.map(nameOf).join(", ")}${r.emails?.length && r.email_all !== true ? ". By email only what needs checking" : ""}${limits.length ? `. Only: ${limits.join(", ")}` : ""}`;
   }
   const nameOf = id => names[id] || id.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 
@@ -70,7 +70,8 @@ const OW_AlarmReactEditor = (() => {
     <div data-react></div>
     <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Trigger, so this alarm is never triggered.</p>
     <p class="owa-muted own-warn" data-react-onezone hidden>This alarm has one zone and is armed when that zone is turned on, so "Disarmed, zone on" is never used. To use it, untick "Arm when all its zones are turned on" under Arming and disarming.</p>
-    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Who gets reports", in the Disarmed, zone on or Zone off tab.</p>`;
+    <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under "Who gets reports", in the Disarmed, zone on or Zone off tab.</p>
+    <p class="owa-muted own-warn" data-react-checked hidden>Not everything set to Report is emailed: only what needs checking, such as when everyone is out, at night or in a zone that is on. To get all of it by email, choose "Everything that is set to Report" under "Who gets reports", in the Disarmed, zone on or Zone off tab.</p>`;
 
   function rowsHtml(draft) {
     const group = (type, when) => `<div class="owr-choice" data-when="${when}"><span class="owr-when">${WHEN[when][0]}</span><div class="owr-seg" role="group" aria-label="${esc(TYPES[type])}: ${WHEN[when][0]}">${
@@ -122,6 +123,7 @@ const OW_AlarmReactEditor = (() => {
       react.querySelector("[data-react-none]").hidden = Object.values(draft.trigger_filters).some(Boolean);
       react.querySelector("[data-react-onezone]").hidden = draft.zones_arm === false || zoneCount() !== 1;
       react.querySelector("[data-react-nobody]").hidden = !reported(draft).length || !!(r.phones?.length || r.emails?.length);
+      react.querySelector("[data-react-checked]").hidden = !reported(draft).length || !r.emails?.length || r.email_all === true;
     };
     react.querySelector("[data-react]").innerHTML = rowsHtml(draft);
     react.querySelector("[data-react]").onclick = e => {
@@ -138,7 +140,8 @@ const OW_AlarmReactEditor = (() => {
     $("[data-dr-gap]").onchange = e => { r.gap_min = Math.min(Math.max(Math.round(Number(e.target.value)) || 5, 1), 60); e.target.value = r.gap_min; };
 
     $(`[data-dr-what] [value=${r.email_all === true ? "all" : "check"}]`).checked = true;
-    $("[data-dr-what]").onchange = e => { r.email_all = e.target.value === "all"; };
+    $("[data-dr-what]").onchange = e => { r.email_all = e.target.value === "all"; changed(); };
+    const changed = () => { notes(); root.querySelector("[data-part-summary]").textContent = reportsSummary(draft); };
 
     const limit = name => $(`[data-dr-limit=${name}]`), more = name => $(`[data-dr-more=${name}]`);
     limit("night").checked = !!r.night;
@@ -182,10 +185,7 @@ const OW_AlarmReactEditor = (() => {
       button.disabled = false;
     };
     notes();
-    loadTargets(root, r, () => {
-      notes();
-      root.querySelector("[data-part-summary]").textContent = reportsSummary(draft);
-    });
+    loadTargets(root, r, changed);
   }
 
   async function loadTargets(root, r, changed) {
