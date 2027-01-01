@@ -215,6 +215,46 @@ home().set(AP, true).set(FRONT[0], false).set(AP, true).expect("armed", "armed",
   assert.deepStrictEqual(runs("a"), ["disarmed", "disarmed"], "actions for what does not trigger the alarm");
   states([AF, ...FRONT]);
   assert.deepStrictEqual(runs("a"), ["", "disarmed"], "not while Armed");
+
+  // Actions per kind while Armed (D-129): motion triggers the alarm and runs its actions, a door only triggers it, a window
+  // runs actions without triggering it.
+  const KINDS = ["person", "animal", "motion", "door", "window", "vehicle", "smoke", "gas", "sound"];
+  const only = (...on) => Object.fromEntries(KINDS.map(k => [k, on.includes(k)]));
+  const sirens = [];
+  S.alarmSirenList = () => [{ id: "siren.s", armed: true, quiet: false, clearMs: null, repeatMs: 0 }];
+  S.turnOffEntities = ids => sirens.push(...ids);
+  Object.assign(alarms[0], { trigger_filters: only("motion", "door"), detection_actions: { armed: ["motion", "window"], disarmed: [], off: [] }, triggered_for_s: 300 });
+  let on = [AF, ...FRONT];
+  const now = (...open) => {
+    const kinds = { a: "door", b: "motion", c: "window" };
+    states(on);
+    zones[0].sensors = ["binary_sensor.a", "binary_sensor.b", "binary_sensor.c"];
+    zones[1].sensors = zones[2].sensors = [];
+    for (const [x, device_class] of Object.entries(kinds)) Object.assign(S.serverHaStates[`binary_sensor.${x}`], { state: open.includes(device_class) ? "on" : "off", attributes: { device_class } });
+    const r = S.buildAlarmTriggeredState().alarms[0];
+    return [r.state, r.triggered_zones.map(z => `${z.armed ? "armed" : "-"} ${z.runs || "-"}`).join()];
+  };
+  const restart = () => { on = []; now(); on = [AF, ...FRONT]; };
+  assert.deepStrictEqual(now("door"), ["triggered_armed", "armed -"], "triggered, without its actions");
+  assert.deepStrictEqual(now(), ["triggered_armed", "armed -"]);
+  assert.deepStrictEqual(now("motion"), ["triggered_armed", "armed triggered"], "something with actions while it is still Triggered starts them");
+  assert.deepStrictEqual(now("door"), ["triggered_armed", "armed triggered"], "until the alarm is over");
+  assert.deepStrictEqual(now(), ["triggered_armed", "armed triggered"]);
+  restart();
+  assert.deepStrictEqual(now("motion"), ["triggered_armed", "armed triggered"], "and the other way round");
+  assert.deepStrictEqual(now("door"), ["triggered_armed", "armed triggered"]);
+  restart();
+  assert.deepStrictEqual(now("window"), ["clear", "- armed"], "actions, but not triggered, and neither sensor turns on");
+  assert.deepStrictEqual(now("door", "window"), ["triggered_armed", "armed -,- armed"], "both at once in one zone");
+  restart();
+  alarms[0].entry_delay_s = 60;
+  assert.deepStrictEqual(now("motion"), ["pending", "armed -"], "nothing runs during the entry delay");
+  restart(); alarms[0].entry_delay_s = 0;
+  alarms[0].detection_actions.armed = ["motion", "door"];
+  assert.deepStrictEqual(now("door"), ["triggered_armed", "armed -"], "where all of them run actions, being Triggered is enough");
+  restart();
+  const older = withChoices({ trigger_filters: only("motion"), detection_actions: { disarmed: [], off: [] } });
+  assert.deepStrictEqual(older.detection_actions.armed, ["motion"], "an alarm from before runs its actions for what triggers it");
 }
 console.log("alarm rules ok");
 process.exit(0);

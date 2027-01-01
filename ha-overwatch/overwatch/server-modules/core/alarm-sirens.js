@@ -11,9 +11,10 @@ const EXPIRY_MARGIN_MS = 30000;
 /* deps: load() -> saved, save(data), log(text), now(), later(fn, ms),
  *       isOn(entity id) -> true only when HA says the siren is sounding (many sirens never say),
  *       turnOff([entity ids]), turnOn([entity ids])
- * update(alarms, zoneOn): alarms = [{ id, on: true | false | null, triggered, zones: [ids that are Triggered],
- *                                     sirens: [{ id, armed, clearMs, repeatMs }] }]
- *   armed: used while the alarm is Triggered, not only for detections while Disarmed.
+ * update(alarms, zoneOn): alarms = [{ id, on: true | false | null, triggered, quiet, zones: [ids that started either],
+ *                                     sirens: [{ id, armed, quiet, clearMs, repeatMs }] }]
+ *   triggered: the alarm is Triggered and runs its actions. quiet: it runs those for "Armed, not triggered" (D-129).
+ *   armed, quiet: whether the siren is used then. Neither: only for detections while Disarmed or in a zone that is off.
  *   clearMs: how long after the alarm clears HA stops the siren; null when only a disarm stops it.
  *   repeatMs: sound it again this often until the alarm is disarmed; 0 is once.
  *   on, zoneOn(id): null when HA has not reported it, so nothing is decided.
@@ -22,12 +23,12 @@ const EXPIRY_MARGIN_MS = 30000;
 function createAlarmSirens(deps) {
   const now = deps.now || Date.now;
   const later = deps.later || ((fn, ms) => setTimeout(fn, ms));
-  // alarm id -> { zones, already_on, cleared_at, sounded: { siren id: when it last was started, for those that repeat } }, from Triggered until it is disarmed or its sirens have been stopped
+  // alarm id -> { zones, already_on, cleared_at, sounded: { siren id: when it last was started, for those that repeat }, quiet: it was not Triggered yet }, from Triggered until it is disarmed or its sirens have been stopped
   const records = new Map(Object.entries(deps.load() || {}));
   let latest = [];
 
   // Another alarm that is still Triggered keeps the sirens it uses.
-  const inUse = () => new Set(latest.filter(a => a.on && a.triggered).flatMap(a => a.sirens.filter(s => s.armed).map(s => s.id)));
+  const inUse = () => new Set(latest.filter(a => a.on && (a.triggered || a.quiet)).flatMap(a => a.sirens.filter(s => (a.triggered && s.armed) || (a.quiet && s.quiet)).map(s => s.id)));
 
   function stop(ids, why) {
     const held = inUse();
@@ -63,7 +64,7 @@ function createAlarmSirens(deps) {
   }
   function started(id, ids) {
     const r = records.get(id);
-    if (!r) return;
+    if (!r || r.quiet) return;   // only a triggered alarm sounds them again
     r.sounded ||= {};
     // One that was on before is this alarm's from now on, so disarming stops it.
     for (const s of ids) { r.sounded[s] = now(); r.already_on = r.already_on.filter(x => x !== s); }
@@ -86,15 +87,15 @@ function createAlarmSirens(deps) {
       const r = records.get(a.id);
       const stillOn = s => !r.cleared_at || s.clearMs === null || t < r.cleared_at + s.clearMs + EXPIRY_MARGIN_MS;
       if (r && (!a.on || r.zones.every(z => zoneOn(z) === false))) {
-        const ids = a.sirens.filter(stillOn).map(s => s.id).filter(id => !r.already_on.includes(id));
+        const ids = a.sirens.filter(s => stillOn(s) && (!r.quiet || s.quiet)).map(s => s.id).filter(id => !r.already_on.includes(id));
         if (ids.length) stops.push([ids, `${a.id} disarmed`]);
         records.delete(a.id);
         changed = true;
-      } else if (a.on && a.triggered && a.zones.length) {
-        if (!r) {
+      } else if (a.on && a.zones.length && (a.triggered || (a.quiet && a.sirens.some(s => s.quiet)))) {
+        if (!r || (r.quiet && a.triggered)) {
           // A siren that was sounding before this alarm went off is someone else's, unless another alarm started it.
           const started = new Set(alarms.filter(o => records.has(o.id)).flatMap(o => o.sirens.map(s => s.id).filter(id => !records.get(o.id).already_on.includes(id))));
-          records.set(a.id, { zones: [...a.zones], already_on: a.sirens.map(s => s.id).filter(id => deps.isOn(id) && !started.has(id)), cleared_at: null });
+          records.set(a.id, { zones: [...a.zones], already_on: a.sirens.map(s => s.id).filter(id => deps.isOn(id) && !started.has(id)), cleared_at: null, ...(!a.triggered && { quiet: true }) });
           changed = true;
         } else {
           const added = a.zones.filter(z => !r.zones.includes(z));

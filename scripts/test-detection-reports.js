@@ -28,7 +28,7 @@ const choices = cleanDetectionReports(before);
 const told = (type, zoneArmed, alarmOn, alarmed) => isReported(choices, type, zoneArmed, alarmOn, () => alarmed);
 assert.deepStrictEqual([told("person", true, false), told("person", true, true), told("person", true, null), told("person", false, false), told("person", false, true)], [true, false, null, true, true]);
 assert.deepStrictEqual([told("vehicle", true, false), told("animal", true, false), told("animal", true, true), told("animal", false, false), told("door", true, false)], [false, true, true, false, false]);
-assert.deepStrictEqual(before.detection_actions, { disarmed: ["person", "motion", "window", "vehicle", "smoke", "gas"], off: ["person", "motion", "window", "vehicle", "smoke", "gas"] });
+assert.deepStrictEqual(before.detection_actions, { armed: ["person", "motion", "window", "vehicle", "smoke", "gas"], disarmed: ["person", "motion", "window", "vehicle", "smoke", "gas"], off: ["person", "motion", "window", "vehicle", "smoke", "gas"] });
 assert.deepStrictEqual(withChoices(before), before, "once");
 const three = cleanDetectionReports({ trigger_filters: { person: true, animal: false }, detection_reports: { armed: ["animal"], disarmed: ["person"], off: ["animal"] } });
 assert.deepStrictEqual(["person", "animal"].map(t => [[true, true], [true, false], [false, true], [false, false], [true, null]].map(([zone, alarm]) => isReported(three, t, zone, alarm))), [[false, true, false, false, null], [true, false, true, true, null]]);

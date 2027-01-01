@@ -89,4 +89,16 @@ test("silenced by hand it stays quiet until the alarm is triggered anew; while H
   w.go("x", "a"); w.m.started("x", ["s1"]); w.m.quiet(["s1"]); w.run(90); assert.deepStrictEqual(w.on, []);
   w.m.started("x", ["s1"]); w.alarms.x.on = null; w.run(90); assert.deepStrictEqual(w.on, []);
 });
+test("started without triggering the alarm (D-129): sounds once, and disarming stops only those", () => {
+  const w = world({ x: { sirens: [{ ...again("s1", 30), quiet: true }, siren("s2")] } });
+  const hit = quiet => { Object.assign(w.alarms.x, { quiet, zones: quiet ? ["a"] : [] }); w.run(); };
+  hit(true); w.m.started("x", ["s1"]); w.run(90); assert.deepStrictEqual(w.on, [], "not again while the alarm is not triggered");
+  w.disarm("x"); w.stopped("s1"); w.run(8); w.stopped("s1");
+  w.alarms.x.on = true; hit(true); hit(false); w.go("x", "b"); w.m.started("x", ["s1"]); w.run(30); assert.deepStrictEqual(w.on, ["s1"], "again once it is");
+  w.disarm("x"); w.stopped("s1", "s2");
+});
+test("only a siren for that case is followed", () => {
+  const w = world({ x: { sirens: [siren("s1")] } });
+  Object.assign(w.alarms.x, { quiet: true, zones: ["a"] }); w.run(); w.disarm("x"); w.stopped();
+});
 process.exit(failed ? 1 : 0);

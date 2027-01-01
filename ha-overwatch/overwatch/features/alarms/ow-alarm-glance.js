@@ -33,9 +33,11 @@ const OW_AlarmGlance = (() => {
     if (!kinds.length) return { kinds: [], kind: null, steps: [], total: "Nothing triggers this alarm yet. Choose what does under What." };
     if (!kinds.includes(kind)) kind = kinds[0];
     const need = needOf(draft, kind), entry = Number(draft.entry_delay_s) || 0, told = draft.alert?.targets?.length || 0;
-    const acts = draft.responses.shared.actions.filter(a => a.scopes.includes("triggered_armed")).map(a => ({ a, after: secondsOf(a.trigger_for) })).sort((x, y) => x.after - y.after);
+    // Not every kind that triggers the alarm has to run its actions (D-129).
+    const ticked = draft.responses.shared.actions.filter(a => a.scopes.includes("triggered_armed")).map(a => ({ a, after: secondsOf(a.trigger_for) })).sort((x, y) => x.after - y.after);
+    const acts = !draft.detection_actions?.armed || draft.detection_actions.armed.includes(kind) ? ticked : [];
     const doing = ({ a }) => nameOf(a) + (a.type === "siren" && a.repeat_s ? `, again every ${short(a.repeat_s)} until disarmed` : "") + limit(a);
-    const now = [told && (told === 1 ? "phone told" : `${told} phones told`), ...acts.filter(x => !x.after).map(doing)].filter(Boolean);
+    const now = [told && (told === 1 ? "phone told" : `${told} phones told`), ...acts.filter(x => !x.after).map(doing), ticked.length && !acts.length && "no actions"].filter(Boolean);
     const steps = [
       KINDS[kind][1], need && `${short(need)}: it lasts`, entry && `${short(entry)}: entry delay`,
       { text: `Triggered${now.length ? `: ${now.join("; ")}` : ""}`, triggered: true },

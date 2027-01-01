@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+*2027-01-01*
+
+### Added
+- Actions for each kind of detection while an alarm is Armed. Under "Reacts to", "Armed, zone on" now has Trigger, Report and Actions. Use Trigger or Report, with or without Actions, or Actions by itself. With nothing pressed the alarm does nothing. For example, a door can trigger the alarm without turning on lights or sirens, and an animal can turn on a light without triggering the alarm.
+- An action of an alarm is ticked for "Alarm triggered" or "Armed, not triggered", or both, where it had "Armed, zone on". So a siren that is ticked only for "Alarm triggered" never sounds for something that does not trigger the alarm.
+### Changed
+- Alarms you already have do the same as before: what is set to Trigger also has Actions, and "Armed, not triggered" is not ticked anywhere until you choose it.
+- If something without Actions triggers the alarm, and then something with Actions is seen while it is still Triggered, the actions start then. They go on until the alarm is over.
+- The zone pop-up also says when a person would run actions without triggering the alarm, or trigger it without actions.
+
 ## 0.8.0
 *2027-01-01*
 
@@ -164,16 +175,6 @@ Computers and tablets keep the window as it was.
 - Pictures of detections could be gone after about a day, although they are kept for 30: when their folder was full, the oldest day was deleted whole. Now the PDFs of older days go first, which have the same pictures again, then older pictures are made smaller, and only then is a day deleted. The folder may also take more room, 1 to 5 GB, depending on the free space.
 - The Alarm Summary took its pictures from the first hours of a busy day, so the rest of the day had none, and an email with more than 400 lines stopped before the evening. Now every event gets a picture before any gets a second one, and lines without a picture are left out first.
 - A picture that was deleted says "Its picture is no longer kept". It said "No picture was received".
-
-## 0.05.37.45
-*2026-12-26*
-
-### Changed
-- Who gets emails about an alarm is now decided only in that alarm, by the email addresses ticked there (D-112). The Alarm Summary is one extra email about the whole home and never turns off another one. "Emails from each alarm" on the Reports page, with its "Summary only" choice, is gone.
-- If you had chosen "Summary only", those alarms send their own emails again to everyone ticked in them. For only the summary, untick the email addresses in the alarm.
-- The largest email and the address for links are set once, on the Reports page. They were in every alarm, although they count for all of them. How long reports are kept is set only in the History, under "What is kept".
-### Fixed
-- History: a detection that nobody is emailed about says that no email address is ticked in the alarm and that it is in the Alarm Summary. It said "Nothing was sent", or "Its report is sent when it is over" while it was going on.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

@@ -19,27 +19,33 @@ function zoneOutlook(zoneId, zoneOn, covering) {
     const r = c.alarm.detection_reports || {};
     return !triggered.includes(c) && person(r[caseOf(c)]) && (r.phones?.length || r.emails?.length);
   });
-  const runs = covering.filter(c => {
-    const which = caseOf(c), responses = c.alarm.responses || {};
-    if (which === "armed" || !person((c.alarm.detection_actions || {})[which])) return false;
+  // Whether an alarm has actions for this case: a list in alarm.responses, or the same name in the scopes of one in `shared`.
+  const has = (c, scope) => {
+    const responses = c.alarm.responses || {}, here = a => (Array.isArray(a.scopes) ? a.scopes.includes(scope) : scope !== "armed_not_triggered");
     // An alarm last saved before D-099 has one list for both cases.
-    const own = which === "off" && responses.zone_off ? responses.zone_off : responses.triggered_disarmed;
-    const scope = which === "off" ? "zone_off" : "triggered_disarmed", here = a => !Array.isArray(a.scopes) || a.scopes.includes(scope);
+    const own = scope === "zone_off" && !responses.zone_off ? responses.triggered_disarmed : responses[scope];
     return [own, responses.shared].some(list => (list?.actions || []).some(a => a.enabled !== false && here(a)));
-  });
+  };
+  const acts = (c, which) => { const list = (c.alarm.detection_actions || {})[which]; return which === "armed" && !list ? triggers(c) : person(list); };
+  const runs = covering.filter(c => caseOf(c) !== "armed" && acts(c, caseOf(c)) && has(c, zoneOn ? "triggered_disarmed" : "zone_off"));
+  // While Armed (D-129): actions without triggering the alarm, and triggering it without its actions.
+  const quiet = covering.filter(c => caseOf(c) === "armed" && !triggers(c) && acts(c, "armed") && has(c, "armed_not_triggered"));
+  const still = triggered.filter(c => !acts(c, "armed") && has(c, "triggered_armed"));
 
   // How long a person must be seen before the alarm counts it (D-127).
   const lasts = c => { const d = c.alarm.detection_time || {}, own = d.kinds?.person; return Number(own == null || own === "alarm" ? d.seconds : own) || 0; };
-  const needs = [...new Set([...triggered, ...reports, ...runs])].map(lasts), need = Math.max(0, ...needs);
+  const needs = [...new Set([...triggered, ...reports, ...runs, ...quiet])].map(lasts), need = Math.max(0, ...needs);
 
   const says = [];
   if (triggered.length) says.push(`${names(triggered)} ${one(triggered, "is", "are")} triggered${waits.length === triggered.length ? " after the entry delay" : ""}.`);
   else if (!zoneOn) says.push("No alarm is triggered, because this zone is off.");
   else if (armed.length) says.push("No alarm is triggered.");
   else says.push(`No alarm is triggered, because ${one(covering, `${names(covering)} is`, "they are all")} Disarmed.`);
+  if (still.length) says.push(`${names(still)} ${one(still, "runs no actions", "run no actions")} for a person.`);
   // Limits, such as only at night, are checked when it happens.
   if (reports.length) says.push(`${names(reports)} can send a report.`);
   if (runs.length) says.push(`${names(runs)} ${one(runs, "runs its", "run their")} actions for ${zoneOn ? "Disarmed" : "Zone off"}.`);
+  if (quiet.length) says.push(`${names(quiet)} ${one(quiet, "runs its", "run their")} actions for Armed, not triggered.`);
   if (need) says.push(needs.every(n => n === need) ? `Only if it lasts ${need} second${need === 1 ? "" : "s"}.` : `Some alarms wait until it has lasted up to ${need} second${need === 1 ? "" : "s"}.`);
   return says.join(" ");
 }

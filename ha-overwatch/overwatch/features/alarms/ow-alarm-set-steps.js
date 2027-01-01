@@ -21,7 +21,7 @@ const OW_AlarmSetSteps = (() => {
       if (a.type === "siren") return [{ id: uid(), type: "siren", ...devices(a, "sirens", "entity_ids_extra") }];
       if (a.type === "script") return a.entities.map(entity_id => ({ id: uid(), type: "entity", picker: "script", entity_id, service: "turn_on" }));
       return [{ id: uid(), type: "notify", target: a.targets[0] || "", phone: { targets: a.targets, critical: false, picture: false, buttons: [], minutes: 30 },
-        title: words(a.title || `HA-Overwatch - Alarm - ${alarm.name}`), message: words(a.message || ({ triggered_disarmed: `Detection in ${alarm.name} while Disarmed.`, zone_off: `Detection in ${alarm.name} in a zone that is off.`, shared: `Detection in ${alarm.name}.` }[scope] || `Alarm ${alarm.name} triggered.`)) }];
+        title: words(a.title || `HA-Overwatch - Alarm - ${alarm.name}`), message: words(a.message || ({ armed_not_triggered: `Detection in ${alarm.name} while Armed, without triggering it.`, triggered_disarmed: `Detection in ${alarm.name} while Disarmed.`, zone_off: `Detection in ${alarm.name} in a zone that is off.`, shared: `Detection in ${alarm.name}.` }[scope] || `Alarm ${alarm.name} triggered.`)) }];
     });
   }
 

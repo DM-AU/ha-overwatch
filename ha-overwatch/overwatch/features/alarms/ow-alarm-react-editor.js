@@ -5,9 +5,9 @@
 const OW_AlarmReactEditor = (() => {
   const TYPES = { person: "Person", animal: "Animal", vehicle: "Vehicle", motion: "Motion", door: "Door", window: "Window", smoke: "Smoke", gas: "Gas / CO", sound: "Sound" };
   const HINTS = { sound: "Talking, barking, crying, glass breaking" };
-  const CHOICES = { trigger: "Trigger", report: "Report", none: "Nothing", actions: "Actions" };
-  // Armed: one of three. Otherwise each button is on or off by itself.
-  const WHEN = { armed: ["Armed, zone on", "pick one", ["trigger", "report", "none"]], disarmed: ["Disarmed, zone on", "one, both or neither", ["report", "actions"]], off: ["Zone off", "one, both or neither", ["report", "actions"]] };
+  const CHOICES = { trigger: "Trigger", report: "Report", actions: "Actions" };
+  // Each button is on or off by itself, but Trigger and Report exclude each other, and Actions goes along with Trigger (D-129).
+  const WHEN = { armed: ["Armed, zone on", "Trigger or Report, with or without Actions", ["trigger", "report", "actions"]], disarmed: ["Disarmed, zone on", "one, both or neither", ["report", "actions"]], off: ["Zone off", "one, both or neither", ["report", "actions"]] };
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const isPhone = t => t.startsWith("notify.mobile_app_");
   let names = {};   // target id -> name, once loaded
@@ -17,29 +17,37 @@ const OW_AlarmReactEditor = (() => {
   // An alarm that is new here runs its actions for whatever triggers it.
   function actions(draft) {
     const own = () => Object.keys(TYPES).filter(t => draft.trigger_filters[t]);
-    return (draft.detection_actions ||= { disarmed: own(), off: own() });
+    return (draft.detection_actions ||= { armed: own(), disarmed: own(), off: own() });
   }
   // Without `off` the server takes the choices for ones from before 0.05.37.27.
-  function prepare(draft) { reports(draft).off ||= []; actions(draft); }
+  function prepare(draft) { reports(draft).off ||= []; actions(draft).armed ||= Object.keys(TYPES).filter(t => draft.trigger_filters[t]); }
   const triggers = (draft, type) => draft.trigger_filters[type] === true;
   function isChosen(draft, type, when, value) {
     if (value === "trigger") return triggers(draft, type);
     if (value === "actions") return (actions(draft)[when] || []).includes(type);
     const reported = !(when === "armed" && triggers(draft, type)) && kinds(draft, when).includes(type);
-    return value === "report" ? reported : !reported && !triggers(draft, type);
+    return reported;
   }
   const put = (list, type, on) => [...(list || []).filter(t => t !== type), ...(on ? [type] : [])];
   function choose(draft, type, when, value) {
     if (when === "armed") {
-      actions(draft);   // before what triggers the alarm changes
-      draft.trigger_filters[type] = value === "trigger";
-      reports(draft).armed = put(kinds(draft, "armed"), type, value === "report");
+      const act = actions(draft), on = !isChosen(draft, type, when, value), was = triggers(draft, type);   // before what triggers the alarm changes
+      if (value === "actions") { act.armed = put(act.armed, type, on); return; }
+      draft.trigger_filters[type] = value === "trigger" && on;
+      reports(draft).armed = put(kinds(draft, "armed"), type, value === "report" && on);
+      if (was !== triggers(draft, type)) act.armed = put(act.armed, type, !was);
     } else {
       const lists = value === "actions" ? actions(draft) : reports(draft);
       lists[when] = put(lists[when], type, !isChosen(draft, type, when, value));
     }
   }
   const namesOf = types => types.map(t => TYPES[t]).join(", ");
+  // Kinds that run actions while Armed without triggering the alarm.
+  const quietKinds = draft => Object.keys(TYPES).filter(t => !triggers(draft, t) && isChosen(draft, t, "armed", "actions"));
+  const quietWithout = draft => {
+    const list = draft.responses?.shared?.actions || [], kinds = quietKinds(draft);
+    return kinds.length && !list.some(a => a.scopes?.includes("armed_not_triggered")) ? `${namesOf(kinds)}: set to Actions without Trigger, but no action is ticked for "Armed, not triggered", so nothing runs. Tick that under "Actions".` : "";
+  };
   const reported = draft => Object.keys(TYPES).filter(t => Object.keys(WHEN).some(when => isChosen(draft, t, when, "report")));
 
   // when: one tab of the editor (#196). Armed says what triggers the alarm; the others what is reported and what runs actions.
@@ -54,6 +62,7 @@ const OW_AlarmReactEditor = (() => {
       !ignored.length ? "Trigger: anything detected" : ignored.join() === "sound" ? "Trigger: anything detected except sounds" : trigger.length ? `Trigger: ${namesOf(trigger)}` : "Nothing triggers this alarm",
       !when && report.length && `Report: ${namesOf(report)}`,
       when && (() => { const r = all.filter(t => isChosen(draft, t, "armed", "report")); return r.length && `Report: ${namesOf(r)}`; })(),
+      (() => { const a = all.filter(t => isChosen(draft, t, "armed", "actions")); return a.join() !== trigger.join() && (a.length ? `Actions: ${namesOf(a)}` : "No actions"); })(),
     ].filter(Boolean).join(". ");
   }
   function reportsSummary(draft) {
@@ -66,8 +75,10 @@ const OW_AlarmReactEditor = (() => {
   const nameOf = id => names[id] || id.replace(/^notify\.(mobile_app_)?/, "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 
   const html = () => `
-    <p class="owa-muted">Trigger triggers the alarm. Report tells the people chosen under Alerts, "For what is set to Report", without triggering it. Actions runs the actions ticked for this case under "Actions". Automations can start from any detection, whatever you choose here.</p>
+    <p class="owa-muted">Trigger triggers the alarm. Report tells the people chosen under Alerts, "For what is set to Report", without triggering it. Actions runs the actions ticked for that case under "Actions". Automations can start from any detection, whatever you choose here.</p>
+    <p class="owa-muted" data-when="armed">Trigger or Report, with or without Actions. Press none to do nothing. Trigger without Actions triggers the alarm with its alerts and report, but runs none of its actions.</p>
     <div data-react></div>
+    <p class="owa-muted own-warn" data-react-quiet hidden></p>
     <p class="owa-muted own-warn" data-react-none hidden>Nothing is set to Trigger, so this alarm is never triggered.</p>
     <p class="owa-muted own-warn" data-react-onezone hidden>This alarm has one zone and is armed when that zone is turned on, so "Disarmed, zone on" is never used. To use it, untick "Arm when all its zones are turned on" under Automatic arming.</p>
     <p class="owa-muted own-warn" data-react-nobody hidden>Nobody gets the reports yet. Choose who does under Alerts, "For what is set to Report".</p>
@@ -121,6 +132,9 @@ const OW_AlarmReactEditor = (() => {
     const r = reports(draft);
     const notes = () => {
       react.querySelector("[data-react-none]").hidden = Object.values(draft.trigger_filters).some(Boolean);
+      const quiet = react.querySelector("[data-react-quiet]"), says = quietWithout(draft);
+      quiet.textContent = says;
+      quiet.hidden = !says;
       react.querySelector("[data-react-onezone]").hidden = draft.zones_arm === false || zoneCount() !== 1;
       react.querySelector("[data-react-nobody]").hidden = !reported(draft).length || !!(r.phones?.length || r.emails?.length);
       react.querySelector("[data-react-checked]").hidden = !reported(draft).length || !r.emails?.length || r.email_all === true;
@@ -208,5 +222,5 @@ const OW_AlarmReactEditor = (() => {
     changed();
   }
 
-  return { prepare, html, reportsHtml, wire, summary, reportsSummary };
+  return { isChosen, choose, quietWithout, prepare, html, reportsHtml, wire, summary, reportsSummary };
 })();

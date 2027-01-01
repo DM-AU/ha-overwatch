@@ -16,10 +16,13 @@ const joined = actions.join(stored);
 assert.deepStrictEqual(joined.shared.actions.map(a => [a.id, a.scopes.length]), [["a", 1], ["b", 1], ["c", 1], ["c_off", 1], ["s", 2]]);
 assert.deepStrictEqual(actions.split(joined), stored);
 const old = actions.join({ shared: set({ id: "x" }), triggered_armed: set({ id: "x" }), triggered_disarmed: set(), zone_off: set() });
-assert.deepStrictEqual(old.shared.actions, [{ id: "x", scopes: ["triggered_armed"] }, { id: "x_2", scopes: ALL }], "an old shared action runs always; ids stay apart");
+assert.deepStrictEqual(old.shared.actions, [{ id: "x", scopes: ["triggered_armed"] }, { id: "x_2", scopes: ALL.filter(x => x !== "armed_not_triggered") }], "an old shared action runs always; ids stay apart");
 old.shared.actions[1].scopes = [];
 assert.deepStrictEqual(actions.split(old).shared.actions, [{ id: "x_2", scopes: [] }], "nothing ticked is kept, and runs never");
 assert.strictEqual(actions.when(["triggered_armed", "zone_off"]), "the alarm is triggered, or something is detected in a zone that is off");
+const quiet = actions.join({ shared: set({ id: "q", scopes: ["armed_not_triggered"] }) });
+assert.deepStrictEqual(actions.split(quiet).shared.actions, [{ id: "q", scopes: ["armed_not_triggered"] }], "the new situation has no list of its own");
+assert.strictEqual(actions.when(ALL), "something is detected, whether the alarm is Armed or not");
 console.log("ok   actions as one list, stored as before");
 
 // The editor and the server agree on the time of every kind.
@@ -34,6 +37,8 @@ assert.deepStrictEqual(show("person").steps.map(s => s.text), ["Person seen", "1
 assert.strictEqual(show("person").total, "Triggered 40 seconds after a person is first seen.");
 assert.strictEqual(show("door", { skips: true }).total, "Triggered 30 seconds after a door is opened. In zones that skip the entry delay: at once.");
 assert.strictEqual(show("animal").kind, "person", "only what triggers it");
+draft.detection_actions.armed = ["person"];
+assert.ok(show("door").steps.some(s => s.text === "Triggered: phone told; no actions"), "a kind that only triggers the alarm");
 assert.deepStrictEqual(glance.glance({ trigger_filters: {} }, "", {}).steps, []);
 assert.strictEqual(glance.time(3661), "1 hour 1 minute 1 second");
 console.log("ok   the summary");
@@ -43,3 +48,19 @@ assert.strictEqual(times.summary({}), "At once");
 const s = (from, to) => [from * 1000, to * 1000], found = [{ zone: "z", type: "person", spans: [s(0, 5), s(8, 12), s(100, 104)] }, { zone: "y", type: "person", spans: [s(6, 7)] }];
 assert.deepStrictEqual([times.wouldCount(found, "person", 10, 10), times.wouldCount(found, "person", 10, 0), times.wouldCount(found, "person", 0, 10)], [{ total: 3, counted: 1 }, { total: 4, counted: 0 }, { total: 3, counted: 3 }]);
 console.log("ok   what the sensors would have done");
+
+// The buttons for "Armed, zone on" (D-129).
+const react = new Function(`${require("fs").readFileSync(require("path").join(__dirname, dir, "features/alarms/ow-alarm-react-editor.js"), "utf8")}; return OW_AlarmReactEditor;`)();
+{
+  const d = withChoices({ trigger_filters: { person: true, animal: false }, detection_reports: { armed: ["animal"], disarmed: [], off: [] }, responses: { shared: set() } });
+  const pressed = type => ["trigger", "report", "actions"].filter(v => react.isChosen(d, type, "armed", v)).join();
+  const press = (type, value) => { react.choose(d, type, "armed", value); return pressed(type); };
+  assert.deepStrictEqual([pressed("person"), pressed("animal")], ["trigger,actions", "report"], "an alarm from before");
+  assert.deepStrictEqual([press("animal", "actions"), press("animal", "report"), press("animal", "actions")], ["report,actions", "actions", ""]);
+  assert.deepStrictEqual([press("person", "actions"), press("person", "report"), press("person", "trigger"), press("person", "trigger")], ["trigger", "report", "trigger,actions", ""], "Actions goes along with Trigger, and can be changed");
+  press("animal", "actions");
+  assert.ok(react.quietWithout(d).startsWith("Animal"));
+  d.responses.shared.actions.push({ scopes: ["armed_not_triggered"] });
+  assert.strictEqual(react.quietWithout(d), "");
+}
+console.log("ok   Trigger, Report and Actions while Armed");

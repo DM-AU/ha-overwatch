@@ -231,11 +231,14 @@ function createRecorder(deps, now, save, cur, others) {
   function checkSirens(rec, sirens) {
     if (Array.isArray(rec.sirens)) rec.sirens = Object.fromEntries(rec.sirens.map(name => [name, { name, result: "set" }]));   // before 0.05.36.51
     rec.sirens ||= {};
+    // Triggered by something that runs no actions (D-129): what starts them later starts their delays too.
+    if (!sirens.length) rec.noSirens = true;
+    else if (rec.noSirens) { rec.actsAt = now(); delete rec.noSirens; }
     for (const s of sirens) {
       const r = rec.sirens[s.id] ||= { name: s.name, result: "waiting", done: [] };
       if (r.result === "set") continue;
       (s.uses || []).forEach((use, i) => {
-        if (r.done.includes(i) || now() - rec.triggeredAt < use.delayMs) return;
+        if (r.done.includes(i) || now() - (rec.actsAt || rec.triggeredAt) < use.delayMs) return;
         r.done.push(i);
         if (r.result === "set") return;
         r.result = use.runs === false ? "skipped" : "set";

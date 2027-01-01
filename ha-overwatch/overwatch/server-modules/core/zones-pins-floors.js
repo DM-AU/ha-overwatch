@@ -6,7 +6,7 @@ const path    = require("path");
 const S = require("./shared");
 const { owStatusWords } = require("../../core/ow-device-status");
 const groupFloors = require("../../features/pickers/ow-group-floors");
-const { withChoices } = require("./alarm-choices");
+const { KINDS, triggers, withChoices } = require("./alarm-choices");
 require("./camera-merges");
 
 S.loadZones = loadZones;
@@ -241,7 +241,11 @@ function withoutRevived(alarms, before) {
 function withNewerChoices(alarms, before) {
   const actionsOf = a => Object.values(a?.responses || {}).flatMap(r => r?.actions || []);
   for (const a of alarms) {
-    const had = new Map(actionsOf(before.find(b => b.id === a?.id)).map(x => [x.id, x]));
+    const old = before.find(b => b.id === a?.id), had = new Map(actionsOf(old).map(x => [x.id, x]));
+    // What runs actions while Armed (D-129): as it was, and what that page newly set to Trigger runs them, as it did there.
+    if (old && a.detection_actions && !Array.isArray(a.detection_actions.armed)) {
+      a.detection_actions.armed = KINDS.filter(k => old.detection_actions?.armed?.includes(k) || (triggers(a, k) && !triggers(old, k)));
+    }
     for (const x of actionsOf(a)) {
       if (!x || "repeat_s" in x || !had.has(x.id)) continue;
       for (const k of ["scopes", "maintain_state", "repeat_s"]) if (had.get(x.id)[k] !== undefined) x[k] = had.get(x.id)[k];

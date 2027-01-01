@@ -148,6 +148,24 @@ server.listen(0, "127.0.0.1", async () => {
     const sirens = scopes => S.alarmSirenList({ ...alarm("z", "Lists"), responses: { shared: { actions: [{ id: "a", enabled: true, ...horn, scopes }] } } }).map(s => [s.armed, s.repeatMs, s.clearMs]);
     assert.deepStrictEqual([sirens(["triggered_armed"]), sirens(["zone_off"])], [[[true, 30000, null]], [[false, 0, 0]]], "there is nothing to disarm while the zone is off");
     assert.deepStrictEqual(Object.keys(await made2({ ...bulb, scopes: [] })), [], "no situation ticked: nothing is made");
+    // Actions per kind while Armed (D-129).
+    const perKind = async (armed, action) => {
+      await sync([{ ...alarm("z", "Lists"), trigger_filters: { ...Object.fromEntries(["animal", "motion", "window", "vehicle", "smoke", "gas"].map(k => [k, false])), person: true, door: true }, detection_actions: { armed, disarmed: [], off: [] }, responses: { shared: { actions: [{ id: "a", enabled: true, ...action }] }, zone_off: { actions: [] } } }]);
+      return Object.fromEntries(read().filter(x => x.id.startsWith("ow_alarm_lists_shared_")).map(x => [x.id.replace("ow_alarm_lists_shared_", ""), x]));
+    };
+    const armedSensor = "binary_sensor.overwatch_alarm_lists_triggered_armed";
+    both = await perKind(["person", "door", "animal"], { ...bulb, scopes: ["triggered_armed"] });
+    assert.deepStrictEqual(both.response.triggers, [{ trigger: "state", entity_id: armedSensor, to: "on", id: "response_a_0" }], "all that triggers runs actions: as before");
+    both = await perKind(["person"], { ...bulb, scopes: ["triggered_armed"] });
+    assert.ok(both.response.triggers.length === 1 && both.response.triggers[0].trigger === "template" && both.response.triggers[0].value_template.includes(armedSensor) && both.response.triggers[0].value_template.includes("'triggered'"));
+    both = await perKind(["person", "door", "animal"], { ...bulb, scopes: ["armed_not_triggered"] });
+    assert.ok(both.response.triggers.length === 1 && both.response.triggers[0].value_template.includes(sensor) && both.response.triggers[0].value_template.includes("'armed'"), "never on the sensors themselves");
+    assert.strictEqual(both.cleanup_response.triggers[0].for, "00:01:00");
+    both = await perKind(["person", "door", "animal"], { ...bulb, scopes: ["triggered_armed", "armed_not_triggered", "zone_off"] });
+    assert.deepStrictEqual([both.response.triggers.length, both.cleanup_response.triggers.length], [3, 3]);
+    assert.ok(both.cleanup_response.actions[0].choose[0].conditions[0].id.includes("cleanup_a_clear_2"));
+    both = await perKind(["animal"], { ...horn, scopes: ["armed_not_triggered", "triggered_disarmed"] });
+    assert.ok(/trigger\.id in \["response_a_1"\]/.test(both.response.actions[0].choose[0].conditions.at(-1).value_template), JSON.stringify(both.response.actions[0].choose[0].conditions));
     write(before);
     console.log("ok   one action in several situations, a light kept on, a siren until disarmed");
 

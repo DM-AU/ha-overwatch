@@ -41,7 +41,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] A zone-triggered light automation turns its lights on within about a second of the sensor, every time
 - [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone
 - [ ] With its zone armed, opening a real gate or door sets off the alarm as a door; talking or barking at a camera named after that gate does not, and a person there is reported as a person
-- [ ] In the alarm editor, "What it reacts to" has Sound on Nothing; on Report, talking near a camera in one of the alarm's zones sends a report and does not set the alarm off
+- [ ] In the alarm editor, "What it reacts to" has nothing pressed for Sound; on Report, talking near a camera in one of the alarm's zones sends a report and does not set the alarm off
 - [ ] Cameras and zone clear after cooldown, on every zone
 - [ ] An unavailable door or light shows as Fault, not as closed or off
 - [ ] A disarmed zone with an active sensor, and group-flash zones, fade out when they clear
@@ -206,6 +206,9 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Alarm editor: an alarm from before 0.8.0 shows its actions with the right ticks, and saving it without a change sends nothing new to Home Assistant
 - [ ] An alarm with "A detection must last" on 10 seconds: walking past quickly does not trigger it and is in the History under "Too short"; staying in view triggers it. Smoke still triggers at once, and a door does unless it has a time
 - [ ] A light ticked for all three situations comes on in each, and goes out only when nothing is detected any more. With "Keep forcing ON", turning it off by hand brings it back within 20 seconds
+- [ ] An alarm from before 0.9.0: under "Armed, zone on" every kind on Trigger also has Actions, nothing else has, and saving it without a change sends nothing new to Home Assistant
+- [ ] Door on Trigger without Actions, Person on Trigger with Actions: opening the door while Armed triggers the alarm with its alerts but without lights or sirens; a person seen while it is still Triggered starts them. The other way round they go on until the alarm is over
+- [ ] Animal on Report with Actions, and a light ticked for "Armed, not triggered": while Armed an animal turns it on, the alarm is not triggered, no siren sounds, and the light goes off when the animal is gone or the alarm is disarmed
 - [ ] A siren with "Sound again every": it sounds again until the alarm is disarmed, and disarming stops it at once
 - [ ] Zone pop-up: On and Off change the zone, "If a person walks in now" says what each alarm would do and changes with the zone and the alarms, and Arm or Disarm beside an alarm works. A siren there says Silent or Sounding, and its button Sound or Silence
 - [ ] No screen, phone notification or report says that a zone is Armed or Disarmed, or that an alarm "goes off"
