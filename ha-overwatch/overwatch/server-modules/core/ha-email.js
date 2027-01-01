@@ -6,6 +6,7 @@
  *   - an SMTP entity gets the HTML and pictures,
  *   - any other notify entity, and any other notify action, gets the plain text,
  *   - an old SMTP action (chosen in the settings before) is sent through the entities that replaced it. */
+const crypto = require("crypto");
 const S = require("./shared");
 
 S.sendHaMessage = sendHaMessage;
@@ -40,17 +41,20 @@ function isEmailTarget(target) {
 
 // message: { subject, text, html, pictures: [{ media_id, content_type, cid }], files: [{ media_id, content_type, filename }] }
 // Pictures are shown in the HTML where it uses their cid; files are attached. Only an email gets them.
+// Each email gives its pictures names of their own (D-134): with the same names in every email, a mail program can show a
+// picture that it kept from an older one.
 async function sendHaMessage(target, { subject, text, html, pictures = [], files = [] }) {
   if (!/^notify\.[a-z0-9_]+$/.test(target)) throw new Error(`${target} is not a notify entity or action`);
   const entity = registry().find(e => e.entity_id === target);
   const smtp = entity ? (entity.platform === "smtp" ? [target] : []) : smtpEntitiesFor(target);
   if (smtp.length) {
+    const mark = crypto.randomBytes(8).toString("hex"), cids = new Set(pictures.map(p => p.cid)), own = cid => `${mark}-${cid}`;
     await call("smtp", "send_message", {
       entity_id: smtp, title: subject, message: text,
       ...(html ? {
-        html,
+        html: html.replace(/cid:([^"]+)/g, (all, cid) => (cids.has(cid) ? `cid:${own(cid)}` : all)),
         attachments: [
-          ...pictures.map((p, i) => ({ ...p, filename: `picture-${i + 1}.${p.media_id.split(".").pop()}` })), ...files,
+          ...pictures.map((p, i) => ({ ...p, cid: own(p.cid), filename: `picture-${i + 1}-${mark}.${p.media_id.split(".").pop()}` })), ...files,
         ].map(f => ({
           media_source: { media_content_id: f.media_id, media_content_type: f.content_type },
           filename: f.filename,

@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.6] - 2027-01-02
+### Fixed
+- Reports by email could show a picture from an older report, with the time and camera name of the new one. The pictures in every email had the same names ("picture1", "picture2"), so a phone's mail app could show one it had kept from an earlier email. Each email now names its pictures for itself. The pictures in the PDF and the History were always the right ones. Emails you already have cannot be changed.
+### Changed
+- "Also show the other cameras in the area" (in an alarm, under Alerts) now also counts for the emails about what is set to Report. Before, those always had pictures from cameras nearby, whatever you chose. An alarm where it is not ticked no longer gets them: tick it to have them back.
+
 ## [0.10.5] - 2027-01-01
 ### Added
 - "Only for these zones" on an alarm's light action. The action starts and ends by what is detected in the zones you tick. So one alarm can have an action for each zone or a few zones, with its own off time, "Only run" and lights. With "All of the zones chosen above", a detection in any of them turns on the lights of all of them. With none ticked it is for all of the alarm's zones, as now.

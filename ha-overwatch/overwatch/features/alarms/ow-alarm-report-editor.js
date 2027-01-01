@@ -1,6 +1,6 @@
 /* HA Overwatch: "After the event" under Alerts in the alarm editor (D-054). It edits draft.report:
  * { enabled, targets: [notify entity or action], disarmed_zones: false to leave those out,
- * area_cameras: true for a picture from the other cameras nearby when the alarm is triggered, lead_min: minutes before the alarm that are included }. The server records and sends (server-modules/core/incident-reports.js).
+ * area_cameras: true for a picture from the other cameras nearby, here and in the reports of what is set to Report (D-134), lead_min: minutes before the alarm that are included }. The server records and sends (server-modules/core/incident-reports.js).
  * What counts for every alarm (the largest email, the address for links) is on the Reports page, and how long reports are kept in the History (D-112).
  * Classic script; loaded before modules/ow-alarms.js, which calls it. */
 const OW_AlarmReportEditor = (() => {
@@ -14,7 +14,7 @@ const OW_AlarmReportEditor = (() => {
       <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportDisarmed" ${draft.report?.disarmed_zones === false ? "" : "checked"}><span>Include this alarm's zones that are off</span></label>
       <p class="owa-muted">What they detected, marked as off. The report then also shows how someone got to the alarm: the zones they came through, of any alarm, on the floor plan and with a picture of each.</p>
       <label class="owa-row" style="margin-top:10px"><input type="checkbox" id="owaReportAround" ${draft.report?.area_cameras ? "checked" : ""}><span>Also show the other cameras in the area</span></label>
-      <p class="owa-muted">One small picture from each, at the moment the alarm is triggered. The area is the zone group where it was triggered, as far as this alarm covers it. After that, those cameras only take a picture when they detect something themselves.</p>
+      <p class="owa-muted">This also counts for the emails about what is set to Report. One small picture from each, at the moment the alarm is triggered or, for what is set to Report, up to three when something is detected. The area is the zone group where it was triggered, as far as this alarm covers it. After that, those cameras only take a picture when they detect something themselves.</p>
       <label class="owa-field" style="margin-top:10px"><span>Minutes before the alarm to include from its other zones. 0 leaves out anything before the alarm, except the way someone came.</span><input id="owaReportLead" class="owa-input" type="number" min="0" max="60" value="${esc(draft.report?.lead_min ?? 1)}"></label>
       <button type="button" class="owa-btn" id="owaReportTest" style="margin:10px 0">Send a test report</button>
       <p class="owa-muted" id="owaReportStatus" role="status"></p>`;

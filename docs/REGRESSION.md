@@ -103,7 +103,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] In that report, the line of the detection that triggered the alarm has a picture from within a second or two; the add-on log has a "Report picture from" line for each picture with its delays
 - [ ] "Send a test report" arrives with a PDF that opens; with one of the alarm's zones disarmed, a real report names it and shows what it detected as disarmed
 - [ ] A report says who disarmed the alarm, once by a button on the dashboard inside Home Assistant and once by an automation
-- [ ] With "Also show the other cameras in the area" on, a real report has one small picture from each other camera in the zone group, below "alarm triggered", and with it off it has none
+- [ ] With "Also show the other cameras in the area" on, a real report has one small picture from each other camera in the zone group, below "alarm triggered", and with it off it has none; the same goes for a detection report of that alarm, where they are marked "(nearby)"
+- [ ] Two detection reports opened one after the other in a phone's mail app each show their own pictures: the time in a camera's picture is the time below it
 - [ ] The link in a test report opens Home Assistant on a phone away from home, asks for a sign-in if needed, and downloads the PDF
 - [ ] Several cameras of one area that detect the same person are one block in the email, with up to three pictures, and have all their pictures in the PDF
 - [ ] Settings > Alarm > Reports > Daily Report: "Send a test" arrives in the blue layout, a device name opens that device in Home Assistant, and zones without a Home Assistant area are listed
@@ -143,7 +144,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] That email, and "Send a test report" there, has a PDF attached that opens and shows the detections with their pictures; its name has the time and the alarm, and the subject names the alarm
 - [ ] With one alarm that covers the whole home, an animal in one place and a person in another, not next to it, give two reports; someone who walks from one zone to the next still gives one
 - [ ] A detection report starts with its severity ("Check: ..."), says why it counts and why no alarm was triggered, shows the right status for each alarm, and has one block for each visit instead of a line for every detection
-- [ ] In the PDF of a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts; a door left open adds no pictures
+- [ ] In the PDF of a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts if the alarm has that ticked; a door left open adds no pictures
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
 - [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone as "Led up to it"
 - [ ] Go out through a door that is reported and pauses another alarm: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
