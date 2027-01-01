@@ -10,7 +10,7 @@ const { createAlarmArming } = require("./alarm-arming");
 const { createSensorGroups } = require("./sensor-groups");
 const { createAlarmSirens } = require("./alarm-sirens");
 const { createDetectionTimes, cleanDetectionTime } = require("./alarm-lasting");
-const { strings } = require("./alarm-choices");
+const { strings, triggersAct } = require("./alarm-choices");
 const { jsonFile } = require("./json-file");
 const { detectionKind } = require("./detection-kind");
 require("./camera-merges");
@@ -263,7 +263,9 @@ const seconds = (value, max) => Math.min(Math.max(Number(value) || 0, 0), max) *
 
 // Each alarm is checked on its own (D-038). A detection counts as "armed" when the alarm and the zone are on. Otherwise it
 // counts as "disarmed" when it is of a kind that runs the alarm's actions then; `runs` says which list: "disarmed" while the
-// zone is on, "off" while it is not (D-099).
+// zone is on, "off" while it is not (D-099). A kind that runs actions while Armed without triggering the alarm gives a row with
+// runs: "armed"; it makes neither of the alarm's sensors turn on. Where something triggers the alarm without running its actions,
+// the rows of a Triggered alarm get runs: "triggered" once something that does run them was seen, until the alarm is over (D-129).
 function buildAlarmTriggeredState() {
   const zones = S.loadZones();
   const groups = loadGroups();
@@ -288,6 +290,9 @@ function buildAlarmTriggeredState() {
       let triggered_armed = false;
       let triggered_disarmed = false;
       let triggered_zones = [];
+      const acting = new Set(strings(alarm.detection_actions.armed)), alwaysActs = triggersAct(alarm);
+      const quiet = [];   // zones with something that runs the actions for "Armed, not triggered"
+      let acts = false;
       const seen = [];   // the zones that detect what triggers this alarm, armed or not
 
       const known = knownOn(S.alarmSwitchEntityIds(alarm)), waits = cleanDetectionTime(alarm).any;
@@ -312,9 +317,12 @@ function buildAlarmTriggeredState() {
           continue;
         }
         if (alarmArming.isLeaving(zone.id)) continue;
-        const open = alarmArming.openIn(zone.id);
-        matches = matches.filter(m => !sensorGroups.activeIn(m.entity_id).every(id => open.includes(id)));
+        const open = alarmArming.openIn(zone.id), counts = m => !sensorGroups.activeIn(m.entity_id).every(id => open.includes(id));
+        const acted = [...new Map([...gone, ...all].map(m => [m.entity_id, m])).values()].filter(m => acting.has(m.type) && !enabledTypes.has(m.type) && counts(m));
+        if (acted.length) quiet.push({ ...row(acted), armed: false, runs: "armed" });
+        matches = matches.filter(counts);
         if (!matches.length) continue;
+        if (matches.some(m => acting.has(m.type))) acts = true;
         const hit = row(matches);
         triggered_zones.push(hit);
         seen.push(hit);
@@ -331,15 +339,18 @@ function buildAlarmTriggeredState() {
         holdMs: seconds(alarm.triggered_for_s, 86400),
         instant: new Set(alarm.instant_zone_ids || []),
         waited: waits,
+        acts,
         hits,
       }, zoneOn);
-      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, hits, zones: held?.zones || [], others: seen.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
+      watched.push({ alarm, on: known, phase: held?.state || null, since: held?.since || null, ends_at: held?.ends_at || null, acts: alwaysActs || !!held?.acts, hits, zones: held?.zones || [], others: seen.filter(z => !inHits.includes(z)).map(z => ({ ...z, disarmed: zoneOn(z.zone_raw_id) === false })) });
       if (held) {
         const heldIds = new Set(held.zones.map(z => z.zone_raw_id));
         const others = triggered_zones.filter(z => !heldIds.has(z.zone_raw_id));
         triggered_armed = held.state === "triggered" || others.some(z => z.armed);
         triggered_zones = [...held.zones, ...others];
       }
+      if (!alwaysActs && triggered_armed && (held?.state === "triggered" ? held.acts : acts)) triggered_zones = triggered_zones.map(z => (z.armed ? { ...z, runs: "triggered" } : z));
+      triggered_zones.push(...quiet);
       const pending = held?.state === "pending" && !triggered_armed;
 
       const state = pending ? "pending" : triggered_armed ? "triggered_armed" : (triggered_disarmed ? "triggered_disarmed" : "clear");
@@ -366,11 +377,14 @@ function buildAlarmTriggeredState() {
   _lastTriggered = { at: Date.now(), result };
   alarmSirens.update(alarms.map((alarm, i) => {
     const { triggered_armed, triggered_zones } = result.alarms[i];
+    const triggered = triggered_armed && (triggersAct(alarm) || triggered_zones.some(z => z.runs === "triggered"));
+    const quiet = triggered_zones.filter(z => z.runs === "armed");
     return {
       id: alarm.id,
       on: knownOn(S.alarmSwitchEntityIds(alarm)),
-      triggered: triggered_armed,
-      zones: triggered_armed ? triggered_zones.filter(z => z.armed).map(z => z.zone_raw_id) : [],
+      triggered,
+      quiet: quiet.length > 0,
+      zones: [...new Set([...(triggered ? triggered_zones.filter(z => z.armed) : []), ...quiet].map(z => z.zone_raw_id))],
       get sirens() { return S.alarmSirenList(alarm); },   // looked up only for an alarm that went off
     };
   }), zoneOn);

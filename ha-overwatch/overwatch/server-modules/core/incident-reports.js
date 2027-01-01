@@ -253,7 +253,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
       armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: silent ? [] : r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(z => S.withMembers(z)),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
       camerasOf: silent ? () => [] : S.detectingCameraIds, areaOf, zoneOn, around: !silent && r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
-      get sirens() { return sirensOf(r.alarm); },
+      get sirens() { return r.acts ? sirensOf(r.alarm) : []; },
     };
   };
   incidents.update(mine.map(asSeen(false)));

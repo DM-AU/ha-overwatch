@@ -64,8 +64,7 @@ An alarm is at one of these, and one tap changes it (D-106).
 | **Visit** | What one zone detected of one kind, such as a person, until five minutes passed without it. A report shows it as one block with its start, its end and up to three pictures (D-119). |  |
 | **Too short** | A detection that did not last as long as the alarm asks (D-127). The alarm does nothing with it; the History lists it. |  |
 | **Seen again within** | Lost for a moment and seen again within this time is still the same detection. |  |
-| **Nothing** | This alarm does nothing with the detection. Automations still can. |  |
-| **Actions** | What an alarm does itself, such as turning on lights. Each action is ticked for when it runs: Armed with the zone on, Disarmed with the zone on, Zone off. | Response |
+| **Actions** | What an alarm does itself, such as turning on lights. Each action is ticked for when it runs: Alarm triggered; Armed, not triggered; Disarmed, zone on; Zone off. It runs for the kinds of detection set to Actions in that case. | Response |
 | **Automation** | A rule made in the Automation Editor. It can start from any detection, Armed or not. |  |
 | **Alert** | A phone notification sent the moment an alarm is triggered. | Instant alert |
 | **Acknowledge** | Hide the last triggered notice until the next one. |  |
@@ -76,7 +75,7 @@ Each alarm decides for itself, by its own state and that of the zone.
 
 | | Alarm Armed, zone on | Alarm Disarmed, zone on | Zone off |
 |---|---|---|---|
-| **Choices for each kind of detection** | Trigger, Report or Nothing | Report, Actions, both or neither | Report, Actions, both or neither |
+| **Choices for each kind of detection** | Trigger or Report, with or without Actions, or nothing (D-129) | Report, Actions, both or neither | Report, Actions, both or neither |
 | **Automations** | Can start | Can start | Can start |
 
 Arming an alarm turns all its zones on, and disarming it turns them all off, also zones it shares with other alarms (D-038). A single zone can be turned on or off by itself. An alarm is also Armed when all its zones have been turned on, unless that is unticked for the alarm (D-102); then its zones can be on while it is Disarmed. Putting an alarm on "Disarmed, zones on" does the same for once, until it is armed again, its zones are all turned on by something else, or its last zone is turned off (D-106).

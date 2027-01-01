@@ -26,4 +26,10 @@ assert.ok(zoneOutlook("z", false, [alarm("Yard", false, ticked(["zone_off"]))]).
 assert.ok(!zoneOutlook("z", false, [alarm("Yard", false, ticked(["triggered_armed"]))]).includes("actions"));
 assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true, { detection_time: { seconds: 10 } })]), "Yard is triggered. Only if it lasts 10 seconds.");
 assert.strictEqual(zoneOutlook("z", true, [alarm("Yard", true, { detection_time: { seconds: 10 } }), alarm("Shed", true)]), "Yard and Shed are triggered. Some alarms wait until it has lasted up to 10 seconds.");
+// Actions per kind while Armed (D-129).
+const armedActs = (person, armed, scopes) => zoneOutlook("z", true, [alarm("Yard", true, { trigger_filters: { person }, detection_actions: { armed, disarmed: [], off: [] }, responses: ticked(scopes).responses })]);
+assert.strictEqual(armedActs(false, ["person"], ["armed_not_triggered"]), "No alarm is triggered. Yard runs its actions for Armed, not triggered.");
+assert.strictEqual(armedActs(false, ["person"], ["triggered_armed"]), "No alarm is triggered.");
+assert.strictEqual(armedActs(true, ["person"], ["triggered_armed"]), "Yard is triggered.");
+assert.strictEqual(armedActs(true, [], ["triggered_armed"]), "Yard is triggered. Yard runs no actions for a person.");
 console.log("ok   what a detection would do, by the state of the zone and its alarms");
