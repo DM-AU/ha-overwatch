@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.7
+*2027-01-02*
+
+### Added
+- "Put in one report" in each alarm, under Alerts, "For what is set to Report": "What happens in one place", as now, or "Everything this alarm sees, in any zone". The second gives one email for everything the alarm saw until it has seen nothing for the minutes you set, for example all animals around the house. Nothing changes until you choose it, and the reports of other alarms stay as they are. Phones are still alerted for each new place. If it goes on for an hour, the next report begins.
+- A report with several detections says why they are in one report, under "In one report".
+### Changed
+- The alarm editor explains better when detections become one report: the same zone within the alarm's minutes, and zones near each other within 1 minute, which you can change on the Reports page.
+
 ## 0.10.6
 *2027-01-02*
 
@@ -164,17 +173,6 @@
 - The Alarm Summary follows in the next version.
 ### Fixed
 - The large picture of an alarm report is now of what triggered the alarm, when a camera saw it. It could be of someone who came by later.
-
-## 0.05.37.53
-*2026-12-31*
-
-### Changed
-- The alarm editor is grouped by what happens (#196). Nothing is removed and saved alarms stay as they are.
-  - "When something is detected" has three tabs: Armed, zone on; Disarmed, zone on; Zone off. Each shows what the alarm reacts to in that situation and what then happens. Armed: delays, "Alert phones at once", its actions and "Report email afterwards". The two Disarmed tabs: who gets reports, and that tab's actions.
-  - "Arming and disarming" gathers "Arm when all its zones are turned on" (it was under Zones), "Arms and disarms by itself" (was Automatic level), the pause, the PIN and "Disarm for" (was Timer buttons, with what it does to the zones).
-  - "In Home Assistant" shows the alarm's real Home Assistant name first, then the description.
-  - Settings for the whole home are no longer buttons inside the alarm's sections: one box at the end opens the Reports page, Settings (Alarm: people and PINs) and the History.
-  - Wording: alarms that are triggered together share one report (it said "go off").
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

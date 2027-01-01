@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.7] - 2027-01-02
+### Added
+- "Put in one report" in each alarm, under Alerts, "For what is set to Report": "What happens in one place", as now, or "Everything this alarm sees, in any zone". The second gives one email for everything the alarm saw until it has seen nothing for the minutes you set, for example all animals around the house. Nothing changes until you choose it, and the reports of other alarms stay as they are. Phones are still alerted for each new place. If it goes on for an hour, the next report begins.
+- A report with several detections says why they are in one report, under "In one report".
+### Changed
+- The alarm editor explains better when detections become one report: the same zone within the alarm's minutes, and zones near each other within 1 minute, which you can change on the Reports page.
+
 ## [0.10.6] - 2027-01-02
 ### Fixed
 - Reports by email could show a picture from an older report, with the time and camera name of the new one. The pictures in every email had the same names ("picture1", "picture2"), so a phone's mail app could show one it had kept from an earlier email. Each email now names its pictures for itself. The pictures in the PDF and the History were always the right ones. Emails you already have cannot be changed.
