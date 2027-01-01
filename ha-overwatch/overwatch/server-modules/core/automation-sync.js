@@ -93,7 +93,7 @@ async function syncAutomations() {
   }
   if (left.length) console.log(`[OW-Auto] Left alone, changed in Home Assistant or saved by an older version: ${left.join(", ")}`);
   // "All lights / sirens in this alarm's zones" and the action sets in alarms are written out in the same way.
-  const inAlarms = S.loadAlarms().some(a => JSON.stringify(a.responses || {}).includes('"auto_zones":true') || Object.values(a.responses || {}).some(r => (r?.actions || []).some(isUse)));
+  const inAlarms = S.loadAlarms().some(a => JSON.stringify(a.responses || {}).includes('"auto_zones":true') || Object.values(a.responses || {}).some(r => (r?.actions || []).some(x => isUse(x) || x?.zone_ids?.length)));
   if (inAlarms && (await S.syncAlarmResponseAutomations()).errors.length) failed = true;
   if (!failed) file.save(now);
   return !failed;

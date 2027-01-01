@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.5] - 2027-01-01
+### Added
+- "Only for these zones" on an alarm's light action. The action starts and ends by what is detected in the zones you tick. So one alarm can have an action for each zone or a few zones, with its own off time, "Only run" and lights. With "All of the zones chosen above", a detection in any of them turns on the lights of all of them. With none ticked it is for all of the alarm's zones, as now.
+- "Leave these lights out" on an alarm's light action that uses the lights of zones. The editor warns when a group you kept turns on a light that you leave out.
+- With a second light action in an alarm, a button ticks the zones that no other light action is for.
+
 ## [0.10.4] - 2027-01-01
 ### Changed
 - The zone pop-up has "All on" and "All off" beside Lights, in a zone with two or more lights. Before, one button did both, and it became "All off" only when every light was on, so you could not turn off a zone with only some lights on.

@@ -249,8 +249,10 @@ function withNewerChoices(alarms, before) {
     for (const x of actionsOf(a)) {
       // Before 0.10.0 a page did not know "only the zone where something is detected" (D-130).
       if (x?.auto_zones && !("only_detected" in x) && had.get(x.id)?.only_detected) x.only_detected = true;
-      // Before 0.10.2 it did not know that each zone's lights can go off by themselves (D-132).
-      if (x?.only_detected && !("off_per_zone" in x) && had.get(x.id)?.off_per_zone) x.off_per_zone = true;
+      // Before 0.10.3 it did not know that each zone's lights can go off by themselves (D-132).
+      if (x && !("off_per_zone" in x) && had.get(x.id)?.off_per_zone) x.off_per_zone = true;
+      // Nor, before 0.10.5, that it can be for some zones only and leave lights out (D-133).
+      for (const k of ["zone_ids", "skip_entities"]) if (x && !(k in x) && had.get(x.id)?.[k]) x[k] = had.get(x.id)[k];
       if (!x || "repeat_s" in x || !had.has(x.id)) continue;
       for (const k of ["scopes", "maintain_state", "repeat_s"]) if (had.get(x.id)[k] !== undefined) x[k] = had.get(x.id)[k];
     }
