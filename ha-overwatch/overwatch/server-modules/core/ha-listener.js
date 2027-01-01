@@ -8,7 +8,7 @@ const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
 const { startAlarmAuto } = require("./alarm-auto-run");
-const { createZoneTriggerPush } = require("./zone-trigger-push");
+const { createZoneTriggerPush, createAlarmTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
 const { createDoorLog, doorEntities } = require("./door-log");
 const { jsonFile } = require("./json-file");
@@ -20,6 +20,7 @@ S.startHAListener = startHAListener;
 const COMMAND_EVENT = "ha_overwatch_command"; // must match EVENT_COMMAND in the integration's const.py
 const TIMER_EVENT = "ha_overwatch_timer_command"; // EVENT_TIMER there
 const TRIGGERED_EVENT = "ha_overwatch_zones_triggered"; // EVENT_TRIGGERED there
+const ALARMS_TRIGGERED_EVENT = "ha_overwatch_alarms_triggered"; // EVENT_ALARMS_TRIGGERED there
 const STARTED_EVENT = "ha_overwatch_action_started"; // sent by the automations alarm-responses.js makes
 const RUN_EVENTS = { automation_triggered: "automation", script_started: "script" }; // sent by HA itself
 
@@ -71,6 +72,11 @@ function startHAListener() {
     snapshot: S.buildTriggeredSnapshot,
     send: zones => haConn.send({ type: "fire_event", event_type: TRIGGERED_EVENT, event_data: { zones } }),
   });
+  // And alarms, so that an alarm's lights come on as fast as those of a zone (D-132).
+  const alarmTriggerPush = createAlarmTriggerPush({
+    send: alarms => haConn.send({ type: "fire_event", event_type: ALARMS_TRIGGERED_EVENT, event_data: { alarms } }),
+  });
+  S.onAlarmsTriggered = alarmTriggerPush.onAlarms;
 
   function refreshZoneCache() {
     cachedZones   = S.loadZones();
@@ -93,6 +99,7 @@ function startHAListener() {
     S.markHaStatesReset();
     S.cameraBackoff.clear();
     zoneTriggerPush.stop();
+    alarmTriggerPush.stop();
     refreshZoneCache();
     if (zoneCacheTimer) clearInterval(zoneCacheTimer);
     zoneCacheTimer = setInterval(refreshZoneCache, 60000); // keep cache fresh
@@ -131,6 +138,7 @@ function startHAListener() {
       if (S.handleHARegistryResult(msg)) return;
       S.replaceServerHaStatesFromArray(msg.result, "websocket get_states");
       zoneTriggerPush.start();
+      alarmTriggerPush.start();
       // Seed triggered zone state from current HA states — catches sensors already on at startup
       // Without this, zones stay un-triggered until the next state_changed event
       let seeded = 0;

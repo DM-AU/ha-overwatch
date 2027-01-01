@@ -25,6 +25,21 @@ assert.deepStrictEqual(actions.split(quiet).shared.actions, [{ id: "q", scopes: 
 assert.strictEqual(actions.when(ALL), "something is detected, whether the alarm is Armed or not");
 console.log("ok   actions as one list, stored as before");
 
+// The turn-off says outright when each zone's lights go off (D-132).
+{
+  const off = (more, wait = "2 minutes") => actions.off({ type: "light", auto_zones: true, only_detected: true, entities: [], clear_mode: "when_alarm_clears", scopes: ALL, ...more }, wait);
+  const again = "If something is detected again in that time, the time starts again.", stays = "Disarming the alarm does not turn them off while something is still detected.";
+  assert.deepStrictEqual(off(), ["While the alarm is triggered: the lights of every zone where something was detected stay on. They go off 2 minutes after the alarm is no longer triggered.", "While it is not triggered: each zone's lights go off 2 minutes after nothing is detected in that zone any more.", again, stays]);
+  assert.deepStrictEqual(off({ off_per_zone: true }), ["Each zone's lights go off 2 minutes after nothing is detected in that zone any more, also while the alarm is still triggered.", again, stays]);
+  assert.deepStrictEqual(off({ scopes: ["triggered_disarmed", "zone_off"], off_per_zone: true }, ""), ["Each zone's lights go off as soon as nothing is detected in that zone any more.", stays]);
+  assert.ok(off({ clear_mode: "when_alarm_clears_or_disarmed" }).at(-1).includes("2 minutes later, even while something is still detected"));
+  assert.strictEqual(off({ only_detected: false })[0], "All of these lights go off together, 2 minutes after the alarm is no longer triggered and nothing is detected in any of the alarm's zones any more.");
+  assert.ok(off({ type: "siren", scopes: ["triggered_armed"] })[0].includes("They stop 2 minutes after"));
+  assert.deepStrictEqual(off({ type: "siren", off_per_zone: true }), off({ type: "siren" }), "lights only");
+  assert.deepStrictEqual(off({ clear_mode: "none" }), ["The alarm never turns these lights off."]);
+}
+console.log("ok   when the lights go off, in words");
+
 // The editor and the server agree on the time of every kind.
 for (const detection_time of [undefined, { seconds: 8 }, { seconds: 8, kinds: { person: 0, door: "alarm", sound: 4, gas: 9 } }]) {
   const { needMs } = cleanDetectionTime({ detection_time });

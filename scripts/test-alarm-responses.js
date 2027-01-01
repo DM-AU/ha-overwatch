@@ -178,6 +178,12 @@ server.listen(0, "127.0.0.1", async () => {
     assert.deepStrictEqual([Object.keys(both).length, Object.keys(both).some(k => k.startsWith("cleanup"))], [4, false], "disarming only turns off zones that were turned on");
     both = await made2({ ...horn, ...zoned, entities: [], repeat_s: 0, scopes: ["triggered_armed"] });
     assert.ok(both.cleanup_response.triggers.every(t => t.id.includes("_clear_0")), "the add-on itself stops them on disarming");
+    // Each zone by itself, also while the alarm is triggered (D-132).
+    const plain = await made2({ ...bulb, ...zoned, entities: [], scopes: ["triggered_armed", "zone_off"] }), alone = await made2({ ...bulb, ...zoned, entities: [], off_per_zone: true, scopes: ["triggered_armed", "zone_off"] });
+    assert.strictEqual(JSON.stringify(alone), JSON.stringify(plain).replaceAll("triggered_zone\\\"]", "triggered_now\\\"]"), "only what it looks at is different");
+    assert.ok(JSON.stringify(alone).includes("triggered_now") && !JSON.stringify(plain).includes("triggered_now"));
+    const byHand = { ...bulb, entities: ["light.x"], scopes: ["triggered_armed"] };
+    assert.deepStrictEqual(await made2({ ...byHand, off_per_zone: true }), await made2(byHand), "what was picked by hand is for the whole alarm");
     const zonal = { ...alarm("z", "Lists"), responses: { shared: { actions: [{ id: "a", enabled: true, ...horn, ...zoned, entities: [], scopes: ["triggered_armed"] }] } } };
     assert.deepStrictEqual(S.alarmSirenList(zonal).map(s => [s.id, s.zones]), [["siren.a", ["a"]], ["siren.b", ["b"]]]);
     assert.deepStrictEqual(S.alarmSirenPlan(zonal, null, ["b"]).map(s => s.id), ["siren.b"]);

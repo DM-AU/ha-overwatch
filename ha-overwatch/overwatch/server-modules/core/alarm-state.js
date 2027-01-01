@@ -267,7 +267,8 @@ const seconds = (value, max) => Math.min(Math.max(Number(value) || 0, 0), max) *
 // runs: "armed"; it makes neither of the alarm's sensors turn on. Where something triggers the alarm without running its actions,
 // the rows of a Triggered alarm get runs: "triggered" once something until the alarm is over (D-129).
 // An alarm with actions for only the zone that detects something also gets a row with runs: "triggered_zone" for each zone where
-// something that runs actions was seen since it was triggered (D-130).
+// something that runs actions was seen since it was triggered (D-130), and one whose lights go off per zone then a row with
+// runs: "triggered_now" for each zone where something that runs actions is detected at this moment (D-132).
 function buildAlarmTriggeredState() {
   const zones = S.loadZones();
   const groups = loadGroups();
@@ -353,10 +354,11 @@ function buildAlarmTriggeredState() {
         triggered_zones = [...held.zones, ...others];
       }
       if (!alwaysActs && triggered_armed && (held?.state === "triggered" ? held.acts : actingZones.length)) triggered_zones = triggered_zones.map(z => (z.armed ? { ...z, runs: "triggered" } : z));
+      const zoneRow = (id, runs) => { const name = zones.find(z => z.id === id)?.name || id; return { zone_id: S.nameSlug(name) || id, zone_raw_id: id, zone_name: name, armed: false, runs, matches: [] }; };
       if (triggered_armed && S.alarmActsPerZone?.(alarm)) {
-        const names = new Map(zones.map(z => [z.id, z.name || z.id]));
-        for (const id of new Set([...(held?.state === "triggered" ? held.acted : []), ...actingZones])) triggered_zones.push({ zone_id: S.nameSlug(names.get(id)) || id, zone_raw_id: id, zone_name: names.get(id) || id, armed: false, runs: "triggered_zone", matches: [] });
+        for (const id of new Set([...(held?.state === "triggered" ? held.acted : []), ...actingZones])) triggered_zones.push(zoneRow(id, "triggered_zone"));
       }
+      if (triggered_armed && S.alarmEndsPerZone?.(alarm)) for (const id of actingZones) triggered_zones.push(zoneRow(id, "triggered_now"));
       triggered_zones.push(...quiet);
       const pending = held?.state === "pending" && !triggered_armed;
 
@@ -380,6 +382,7 @@ function buildAlarmTriggeredState() {
     }),
     generated_at: new Date().toISOString(),
   };
+  S.onAlarmsTriggered?.(result.alarms);
   detectionTimes.sweep();
   _lastTriggered = { at: Date.now(), result };
   alarmSirens.update(alarms.map((alarm, i) => {

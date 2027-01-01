@@ -11,3 +11,5 @@ EVENT_COMMAND = "ha_overwatch_command"
 EVENT_TIMER = "ha_overwatch_timer_command"
 # Must match TRIGGERED_EVENT there. Sent by the add-on.
 EVENT_TRIGGERED = "ha_overwatch_zones_triggered"
+# Must match ALARMS_TRIGGERED_EVENT there. Sent by the add-on.
+EVENT_ALARMS_TRIGGERED = "ha_overwatch_alarms_triggered"

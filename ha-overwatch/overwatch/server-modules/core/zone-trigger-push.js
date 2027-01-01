@@ -29,4 +29,22 @@ function createZoneTriggerPush(deps) {
   return { refreshSources, onState, stop, start };
 }
 
-module.exports = { createZoneTriggerPush };
+/* The same for alarms (D-132). Everything about an alarm is worked out in alarm-state.js, which gives the whole list each time;
+ * send([alarm]) gets the ones that changed, as in /ow/alarms/triggered, and is falsy when HA is not connected. */
+function createAlarmTriggerPush({ send }) {
+  let sent = null;   // alarm id -> what HA was last told
+  // Cameras and sensors report again while nothing changes, which is no news.
+  const keyOf = alarm => JSON.stringify(alarm, (k, v) => (k === "last_updated" ? undefined : v));
+
+  function onAlarms(alarms) {
+    if (!sent) return;
+    const now = new Map(alarms.map(a => [a.raw_id, keyOf(a)]));
+    const changed = alarms.filter(a => sent.get(a.raw_id) !== now.get(a.raw_id));
+    if (!changed.length || send(changed)) sent = now;
+  }
+  const stop = () => { sent = null; };
+  const start = () => { sent = new Map(); };
+  return { onAlarms, stop, start };
+}
+
+module.exports = { createZoneTriggerPush, createAlarmTriggerPush };
