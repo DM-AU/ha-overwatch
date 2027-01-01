@@ -4,6 +4,15 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.1] - 2027-01-01
+### Added
+- Each alarm can say what Disarm does to its zones: turn them off, as now, or leave them on. It is in the alarm editor under "Arming and disarming by hand", "What disarming does to its zones". It counts for the alarm's switch in the status overlay and the Alarm Manager, its Disarm button in the zone pop-up, and Disarm on a phone alert. Nothing changes until you choose it. The buttons "Disarmed, zones on" and "Disarmed, zones off" do what they say, and Home Assistant's own alarm panel and your automations still turn the zones off.
+### Changed
+- The choice for "Disarm for" is in the same place, and says where it counts and that a Home Assistant card can have its own.
+- Version numbers go up more slowly: the middle number is now only for a substantial new feature.
+### Fixed
+- After closing the PIN keypad without a PIN, a dashboard could show an alarm as Disarmed, or a zone as off, for a moment while nothing had changed.
+
 ## [0.10.0] - 2027-01-01
 ### Added
 - Lights and sirens of an alarm can be only for the zone where something is detected. "Which lights" and "Which sirens" on the action have three choices: only the ones you tick, only the zone where something is detected, or all of the alarm's zones. More zones join as something is detected in them. Once the alarm is triggered, the zones that joined stay on until it is over. When the alarm is not triggered, each zone ends by itself.

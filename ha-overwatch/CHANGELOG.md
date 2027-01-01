@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.1
+*2027-01-01*
+
+### Added
+- Each alarm can say what Disarm does to its zones: turn them off, as now, or leave them on. It is in the alarm editor under "Arming and disarming by hand", "What disarming does to its zones". It counts for the alarm's switch in the status overlay and the Alarm Manager, its Disarm button in the zone pop-up, and Disarm on a phone alert. Nothing changes until you choose it. The buttons "Disarmed, zones on" and "Disarmed, zones off" do what they say, and Home Assistant's own alarm panel and your automations still turn the zones off.
+### Changed
+- The choice for "Disarm for" is in the same place, and says where it counts and that a Home Assistant card can have its own.
+- Version numbers go up more slowly: the middle number is now only for a substantial new feature.
+### Fixed
+- After closing the PIN keypad without a PIN, a dashboard could show an alarm as Disarmed, or a zone as off, for a moment while nothing had changed.
+
 ## 0.10.0
 *2027-01-01*
 
@@ -162,19 +173,6 @@ Computers and tablets keep the window as it was.
 ### Added
 - Alarm card in Home Assistant: options to hide the Armed button, either Disarmed button and the zone list, and to leave the "zones on" and "zones off" words off the buttons (#221). Everything shows, as before, until an option is ticked.
 - What "Disarm for" does to an alarm's zones (#222). In the alarm editor, under Timer buttons: "Disarm and turn its zones off" (as before, the default) or "Disarm and leave its zones on". It counts for every timed disarm: the plus buttons on dashboards and on the card, phone alert buttons and the pause when someone goes out. A card can choose otherwise for itself ("Disarm for: zones"). When the time is up the alarm arms again as it was, a Partial alarm with the same zones. The card's choice needs one restart of Home Assistant; until then that card asks for it.
-
-## 0.05.37.47
-*2026-12-31*
-
-### Added
-- Zone Editor on a touch screen: hold a zone's point to remove it, which needed a right-click before, and tap the first point of a new zone to finish it. "Finish shape" does the same. The hint in the editor says what to do with a finger or with a mouse.
-- The floor plan zooms with two fingers. That worked only with two floors side by side.
-### Changed
-- Zone Editor on a touch screen: a tap adds a point when the finger leaves the screen, so moving or zooming the map no longer adds points or loses the selected zone. A point can be grabbed from beside it, and the map can be moved while a zone is drawn.
-- Undo in the Zone Editor also takes back a point or zone moved with a finger.
-### Fixed
-- Zone Editor: a point that another zone lies over can be moved and removed. On some computers a right-click on a point did nothing.
-- Zone Editor on a phone: fields no longer run off the right side of the window, and the floor's settings fit on the screen and can be moved with a finger.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

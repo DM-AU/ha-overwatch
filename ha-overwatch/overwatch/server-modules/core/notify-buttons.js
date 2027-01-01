@@ -69,7 +69,12 @@ async function press(data, context) {
   }
   const armed = entities.filter(id => stateOf(id) !== "off");
   if (!armed.length) return say(`${names(chosen)} was already ${isZone ? "off" : "Disarmed"}.`);
-  because(() => S.setOverwatchSwitches(armed, false));
+  because(() => {
+    // An alarm that leaves its zones on when it is disarmed (D-131). If Home Assistant has not reported all of them, it is disarmed the plain way.
+    const left = isZone ? [] : alarms.filter(a => a.disarm_to === "zones_on" && armed.includes(alarmSwitch(a)) && S.alarmRules?.setLevel(alarmSwitch(a), "zones_on", true)).map(alarmSwitch);
+    const rest = armed.filter(id => !left.includes(id));
+    if (rest.length) S.setOverwatchSwitches(rest, false);
+  });
   return say(`${b.kind === "disarm_zone" ? names(zones) : alarms.map(alarmName).join(", ")} ${isZone ? "turned off" : "disarmed"} by ${by}.`);
 }
 

@@ -24,13 +24,13 @@ HA Overwatch is a Home Assistant add-on: a full-screen floor-plan alarm, zone, d
 
 ## Versioning
 
-Three numbers without leading zeros, `MAJOR.MINOR.PATCH` (D-125), one step for each merged change to the add-on:
+Three numbers without leading zeros, `MAJOR.MINOR.PATCH` (D-125), one step for each merged change to the add-on. Related changes go out together in one version where they can:
 
 - **First:** a major milestone, or a change that needs the user to do some setup again. Only the owner decides on it; `1.0.0` comes when they have done their live checks and say so.
-- **Middle:** something new (`0.6.3` becomes `0.7.0`).
-- **Last:** only fixes and small tweaks (`0.6.3` becomes `0.6.4`). After 9 comes 10.
+- **Middle:** only a substantial new feature, such as a new page or a new way of working (`0.6.3` becomes `0.7.0`).
+- **Last:** everything else: fixes, tweaks, and additions or improvements to what is already there, such as a new setting or choice (`0.6.3` becomes `0.6.4`). After 9 comes 10.
 
-When a change has both, something new wins. If another pull request took the number first, take the next one. Versions up to `0.05.37.61` keep their old numbers.
+When in doubt, move the last number. If another pull request took the number first, take the next one. Versions up to `0.05.37.61` keep their old numbers.
 
 ## Terminology (locked, see D-099)
 

@@ -5,7 +5,14 @@ const ARM_WAIT_MS = 2 * 60 * 1000;
 const ARM_RECHECK_MS = 2000;
 
 const alarmSwitchOf = alarm => `switch.overwatch_alarm_${nameSlug(alarm.name) || alarm.id}`;
-const disarmAlarm = alarm => owDisarmByPerson([alarmSwitchOf(alarm)]);
+
+// Disarm, without saying what happens to the zones: each alarm has its own choice for that (D-131). Resolves to whether it was disarmed.
+async function disarmAlarm(alarm) {
+  if (alarm.disarm_to !== "zones_on") return (await owDisarmByPerson([alarmSwitchOf(alarm)])).ok;
+  const done = await setDisarmedLevel(alarm, "zones_on");
+  if (!done) owRedrawArming();
+  return done;
+}
 
 async function armCheckProblems(alarm) {
   const r = await fetch(apiPath(`ow/alarms/arm-check?alarm_id=${encodeURIComponent(alarm.id)}`), { cache: "no-store", signal: AbortSignal.timeout?.(4000) });

@@ -75,15 +75,17 @@ const sendAlarmLevel = (alarmId, level) =>
 const dismissAlarmNotice = alarmId =>
   postAlarmChange("ow/alarms/notice/dismiss", { alarm_id: alarmId }, "Not dismissed");
 
+// Resolves to whether it was done; closing the PIN keypad means it was not.
 async function postAlarmChange(path, body, failed) {
-  let problem = "";
+  let problem = "", done = false;
   try {
     const res = await owPostWithPin(path, body);
+    done = res.ok;
     if (res.ok) applyAlarmTimers(res.data);
     else if (!res.cancelled) problem = res.data.error || `error ${res.status}`;
   } catch (e) { problem = e.message; }
   if (problem) showToast(`${failed}: ${problem}`, "error");
-  return !problem;
+  return done;
 }
 
 function alarmTimeLeft(timer) {
@@ -284,7 +286,7 @@ function updateAlarmCountdowns() {
 }
 
 async function toggleAlarmRow(alarm, box) {
-  if (!box.checked) { if (!(await disarmAlarm(alarm)).ok) return; }
+  if (!box.checked) { if (!await disarmAlarm(alarm)) return; }
   else {
     box.checked = false; // on only once it really is armed
     if (!await armAlarmChecked(alarm)) return;
@@ -299,7 +301,12 @@ async function chooseAlarmLevel(alarm, level) {
     if (window.OW_Alarms.getAlarmEffectiveState(alarm).state !== "armed") toggleAlarmRow(alarm, { checked: true });
     return;
   }
-  if (!await sendAlarmLevel(alarm.id, level)) return;
+  setDisarmedLevel(alarm, level);
+}
+
+// level: "zones_on" or "zones_off". Resolves to whether it was done.
+async function setDisarmedLevel(alarm, level) {
+  if (!await sendAlarmLevel(alarm.id, level)) return false;
   // Show it at once, as the switches do; Home Assistant reports the same a moment later.
   const eff = window.OW_Alarms.getAlarmEffectiveState(alarm);
   const show = (id, on) => { haStates[id] = { ...(haStates[id] || {}), state: on ? "on" : "off" }; };
@@ -307,6 +314,7 @@ async function chooseAlarmLevel(alarm, level) {
   zones.filter(z => eff.selectedZoneIds.includes(z.id)).forEach(z => show(`switch.overwatch_zone_${zoneSlug(z)}`, level === "zones_on"));
   renderAlarmRows();
   if (typeof refreshZonePopupIfOpen === "function") refreshZonePopupIfOpen();
+  return true;
 }
 
 // The dropdown rebuilds its body on opening; this fills in the alarms part and handles its buttons.

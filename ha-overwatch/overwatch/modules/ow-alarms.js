@@ -487,13 +487,17 @@ document.head.appendChild(s);
     detections: () => OW_AlarmReactEditor.reportsSummary(draft),
     alerts: () => `At once: ${lower(SECTION_SUMMARY.alert())}. After the event: ${lower(SECTION_SUMMARY.report())}. Not triggered: ${lower(SECTION_SUMMARY.detections())}`,
     autoarm: () => `${draft.zones_arm === false ? '' : 'Arms when all its zones are on. '}By itself: ${lower(SECTION_SUMMARY.auto())}. Pause: ${lower(SECTION_SUMMARY.pause())}`,
-    byhand: () => `${draft.leaving_delay_s ? `${secondsText(draft.leaving_delay_s)} to get out` : 'No time to get out'}. ${draft.ask_pin ? 'PIN to disarm' : 'No PIN'}. Disarm for a while: ${SECTION_SUMMARY.timer()}`,
+    byhand: () => `${draft.leaving_delay_s ? `${secondsText(draft.leaving_delay_s)} to get out` : 'No time to get out'}. ${draft.ask_pin ? 'PIN to disarm' : 'No PIN'}. Disarming: ${lower(SECTION_SUMMARY.disarmzones())}. Disarm for: ${SECTION_SUMMARY.timer()}`,
     leaving: () => draft.leaving_delay_s ? secondsText(draft.leaving_delay_s) : 'None',
     auto: () => OW_AlarmAutoEditor.summary(draft),
     pause: () => OW_AlarmPauseEditor.summary(draft, haStates()),
     report: () => OW_AlarmReportEditor.summary(draft),
     pin: () => draft.ask_pin ? 'Asked for when disarming on a dashboard' : 'Not asked for',
-    timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min' + (draft.timer_disarm === 'zones_on' ? ', zones stay on' : ''),
+    timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min',
+    disarmzones() {
+      const zonesAre = level => level === 'zones_on' ? 'stay on' : 'turn off';
+      return draft.disarm_to === draft.timer_disarm ? `Zones ${zonesAre(draft.disarm_to)}` : `Zones ${zonesAre(draft.disarm_to)}. For a while: ${zonesAre(draft.timer_disarm)}`;
+    },
     alert: () => OW_AlarmAlertEditor.summary(draft),
     actions() {
       const names = editedActions().map(a => `${actionName(a)}${a.scopes.length ? '' : ' (never runs)'}`);
@@ -517,6 +521,10 @@ document.head.appendChild(s);
       <button type="button" class="owa-btn" data-owa-whole="settings">People and PINs</button>
       <button type="button" class="owa-btn" data-owa-whole="history">How long reports are kept</button>
     </div>`;
+  // Whether its zones stay on when the alarm is disarmed (D-114, D-131).
+  const disarmChoiceHtml = (name, title, chosen) => `<div class="owa-field"><span>${title}</span>
+            <label class="owa-row"><input type="radio" name="${name}" value="zones_off" ${chosen === 'zones_on' ? '' : 'checked'}><span>Disarm and turn its zones off</span></label>
+            <label class="owa-row"><input type="radio" name="${name}" value="zones_on" ${chosen === 'zones_on' ? 'checked' : ''}><span>Disarm and leave its zones on</span></label></div>`;
   const sectionHtml = (id, title, body) => `
     <details class="owa-part" data-part="${id}" ${openSections.has(id) ? 'open' : ''}>
       <summary><span class="owa-part-name"><b>${title}</b><span data-part-summary="${id}"></span></span></summary>
@@ -619,11 +627,12 @@ document.head.appendChild(s);
         ${sectionHtml('leaving', 'Time to get out', leavingHtml())}
         ${sectionHtml('pin', 'PIN to disarm', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
           <p class="owa-muted">Also for turning off its zones while the alarm is Armed, and for "Disarm for". Add people and their PINs in Settings, Alarm tab. Until someone has a PIN, none is asked for. Automations and Home Assistant never need one.</p>`)}
-        ${sectionHtml('timer', 'Disarm for a while', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>
-          <div class="owa-field"><span>When "Disarm for" disarms this alarm</span>
-            <label class="owa-row"><input type="radio" name="owaTimerDisarm" value="zones_off" ${draft.timer_disarm === 'zones_on' ? '' : 'checked'}><span>Disarm and turn its zones off</span></label>
-            <label class="owa-row"><input type="radio" name="owaTimerDisarm" value="zones_on" ${draft.timer_disarm === 'zones_on' ? 'checked' : ''}><span>Disarm and leave its zones on</span></label></div>
-          <p class="owa-muted">For every timed disarm: the plus buttons here and on the Home Assistant card, phone alert buttons, and the pause when someone goes out. A card can choose otherwise for itself. When the time is up the alarm arms again as it was.</p>`)}`)}
+        ${sectionHtml('disarmzones', 'What disarming does to its zones', `${disarmChoiceHtml('owaDisarmTo', 'When you press Disarm', draft.disarm_to)}
+          <p class="owa-muted">For the switch or Disarm button of this alarm on a dashboard, and Disarm on a phone alert. The buttons "Disarmed, zones on" and "Disarmed, zones off" always do what they say. Home Assistant's own alarm panel, and automations that disarm the alarm, turn its zones off.</p>
+          ${disarmChoiceHtml('owaTimerDisarm', 'When it is disarmed for a while', draft.timer_disarm)}
+          <p class="owa-muted">For the plus buttons under "Disarm for", here and on the Home Assistant card, a phone alert, and the pause when someone goes out. A Home Assistant card can have its own choice, which then counts for that card only. When the time is up the alarm arms again as it was.</p>
+          <p class="owa-muted">With zones on, every zone of the alarm is on, also one that was off before.</p>`)}
+        ${sectionHtml('timer', 'Plus buttons for "Disarm for"', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}`)}
         ${wholeHomeHtml()}
       </div></div>`;
     panel.querySelectorAll('[data-part]').forEach(el => { el.ontoggle = () => el.open ? openSections.add(el.dataset.part) : openSections.delete(el.dataset.part); });
@@ -648,8 +657,8 @@ document.head.appendChild(s);
     panel.querySelector('#owaDesc').oninput = e => { draft.description = e.target.value; };
     // Amounts for the plus buttons on this alarm's timer; empty means 15, 30 and 60.
     panel.querySelector('#owaTimerSteps').oninput = e => { draft.timer_steps = (e.target.value.match(/\d+/g) || []).map(Number).filter(n => n > 0 && n <= 1440).slice(0, 6); };
-    // How a timed disarm leaves the zones (#222). Turning them off, as before, is the default and is not stored.
-    panel.querySelectorAll('[name=owaTimerDisarm]').forEach(r => { r.onchange = () => { if (r.value === 'zones_on') draft.timer_disarm = 'zones_on'; else delete draft.timer_disarm; }; });
+    // How disarming leaves the zones (#222, D-131). Turning them off, as before, is the default and is not stored.
+    [['owaDisarmTo', 'disarm_to'], ['owaTimerDisarm', 'timer_disarm']].forEach(([name, field]) => panel.querySelectorAll(`[name=${name}]`).forEach(r => { r.onchange = () => { if (r.value === 'zones_on') draft[field] = 'zones_on'; else delete draft[field]; }; }));
     panel.querySelector('#owaAskPin').onchange = e => { draft.ask_pin = e.target.checked; };
     panel.querySelector('#owaZonesArm').onchange = e => { draft.zones_arm = e.target.checked; };
     wireTiming();
