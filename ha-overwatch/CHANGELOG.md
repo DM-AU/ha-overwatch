@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.05.37.61
+*2027-01-01*
+
+### Changed
+- The Home and Away alarms can be deleted, like any other alarm. A deleted one does not come back after a restart or an update, or when a dashboard that was still open saves an alarm. You can also delete every alarm. A new installation still starts with both. Before you delete one, check what uses it: its reports and alerts stop, its entities leave Home Assistant, and automations, dashboard cards and "Don't pause while one of these alarms is Armed" in other alarms no longer see it. Zones stay as they are.
+### Fixed
+- If the file with the alarms cannot be read, Overwatch keeps the alarms it last read, instead of going back to only Home and Away.
+
 ## 0.05.37.60
 *2027-01-01*
 
@@ -171,13 +179,6 @@ Computers and tablets keep the window as it was.
 ### Fixed
 - A lock that is jammed or that Home Assistant can't reach had an unlocked padlock on the floor plan. It is orange now. A garage door's opener no longer has a padlock.
 - A lock chosen as a door's sensor was drawn on the floor plan as a closed door in green while it was locked. It is red now.
-
-## 0.05.37.41
-*2026-12-26*
-
-### Added
-- Every report starts with "Why you got this": its daily time, the alarm that was triggered, which alarm is set to report what was detected, or that someone pressed "Send one now", "Send a test report" or "Send again". It also says where to change that. The PDF says it as "Why sent" (D-110).
-- The Alarm Summary has a "Needs a look" list before the timeline, as the Overnight Summary had: alarms that were triggered, cameras that were offline, and times that Overwatch was not running.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

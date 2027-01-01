@@ -44,7 +44,7 @@ Format `0.MM.PP.BB` (current scheme in `config.yaml`). Bump the last segment for
 - A Disarmed alarm turns on only when it is armed, or when all its zones become armed (unless that is unticked for the alarm, D-102, or it was put on Disarmed with its zones on, D-106). An alarm turns off when it is disarmed or its last zone is.
 - A Disarmed alarm never holds back another alarm's zones. Each alarm decides from its own state and the zone's which of three choices counts for a detection: Armed with the zone on, Disarmed with the zone on, or zone off (D-099).
 - Never change alarms or zones on missing information: Home Assistant restarting must leave every switch as it was.
-- The Away alarm covers every zone and its membership is not user-editable.
+- The Away alarm, while it exists, covers every zone and its membership is not user-editable. Any alarm can be deleted, Home and Away too, and a deleted one never comes back by itself (D-124).
 - Selecting a floor, group or zone in an alarm or automation stores the scope, so devices added later are included.
 - Renaming an alarm updates its Overwatch-managed HA entities and generated automations.
 - Never modify or delete automations the owner wrote themselves. Identify Overwatch-managed automations by their stored id, never by loose name or description matching.

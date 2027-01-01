@@ -21,6 +21,7 @@ S.loadFloors = loadFloors;
 S.saveFloors = saveFloors;
 S.loadAlarms = loadAlarms;
 S.saveAlarms = saveAlarms;
+S.withoutRevived = withoutRevived;
 S.isTriggeredStateValue = isTriggeredStateValue;
 S.buildTriggeredSnapshot = buildTriggeredSnapshot;
 S.allZoneTriggerSourceIds = allZoneTriggerSourceIds;
@@ -205,23 +206,35 @@ function saveFloors(floors) {
 
 // ── Alarms (config/alarms.json) ─────────────────────────────
 const ALARMS_FILE = () => path.join(S.DATA_DIR, "config", "alarms.json");
+// What a new home starts with. They are ordinary alarms: once the list is saved it is used as it is, also an empty one (D-124).
 function defaultAlarms() {
   return [
-    { id: "away", name: "Away", role: "away", builtin: true, locked: true, default_armed: true,
+    { id: "away", name: "Away", role: "away", default_armed: true,
       members: { floor_ids: ["*"], group_ids: ["*"], zone_ids: ["*"] } },
-    { id: "home", name: "Home", role: "home", builtin: true, locked: false, default_armed: false,
+    { id: "home", name: "Home", role: "home", default_armed: false,
       members: { floor_ids: [], group_ids: [], zone_ids: [] } },
   ];
 }
+let _lastAlarms = [], _alarmsUnreadable = false;
 function loadAlarms() {
   try {
     const txt = fs.readFileSync(ALARMS_FILE(), "utf8");
     const data = JSON.parse(txt);
-    const alarms = Array.isArray(data) ? data : (data.alarms || []);
-    return (alarms.length ? alarms : defaultAlarms()).map(withChoices);
-  } catch {
-    return defaultAlarms().map(withChoices);
+    const alarms = Array.isArray(data) ? data : data.alarms;
+    if (!Array.isArray(alarms)) throw new Error("no list of alarms in it");
+    _alarmsUnreadable = false;
+    _lastAlarms = alarms.map(withChoices);
+    return _lastAlarms.slice();
+  } catch (e) {
+    if (e.code === "ENOENT") return defaultAlarms().map(withChoices);
+    if (!_alarmsUnreadable) console.error(`[HA-Overwatch] alarms.json cannot be read: ${e.message}`);
+    _alarmsUnreadable = true;
+    return _lastAlarms.slice();   // never the alarms of a new home: a deleted one would be back
   }
+}
+// A page opened before D-124 adds Home and Away to what it saves, marked builtin. Kept only where they still exist.
+function withoutRevived(alarms, before) {
+  return alarms.filter(a => !(a?.builtin && ["away", "home"].includes(a.id) && !before.some(b => b.id === a.id)));
 }
 function saveAlarms(alarms) {
   const p = ALARMS_FILE();

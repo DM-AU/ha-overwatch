@@ -164,9 +164,8 @@ function linesToArray(value) { return String(value || '').split(/\r?\n/).map(s =
   function ungroupedZonesForFloor(fid) { const grouped = new Set(groups().flatMap(g => g.zone_ids || [])); return zonesForFloor(fid).filter(z => !grouped.has(z.id)); }
 
   function ensureDefaults() {
-    if (!alarms.some(a => a.role === 'away')) alarms.unshift({ id:'away', name:'Away', role:'away', builtin:true, default_armed:true, members:{ floor_ids:[], group_ids:[], zone_ids:['*'] }});
-    if (!alarms.some(a => a.role === 'home')) alarms.unshift({ id:'home', name:'Home', role:'home', builtin:true, default_armed:false, configured:false, members:{ floor_ids:[], group_ids:[], zone_ids: allZoneIds() }});
     alarms.forEach(a => {
+      delete a.builtin; delete a.locked;   // Home and Away could not be deleted before D-124
       a.id ||= uid();
       a.name ||= a.id;
       const mem = m(a);
@@ -397,16 +396,16 @@ document.head.appendChild(s);
           <button id="owaClose" class="owa-btn">Close</button>
         </div>
       </div>
-      <div data-owa-list style="flex:1;overflow:auto;padding:14px 20px 20px">${displayAlarms.map(cardHtml).join('') || '<div class="owa-muted">No alarms configured.</div>'}</div>`;
+      <div data-owa-list style="flex:1;overflow:auto;padding:14px 20px 20px">${displayAlarms.map(cardHtml).join('') || '<div class="owa-muted">No alarms. Press "+ New" to make one.</div>'}</div>`;
 
     panel.querySelector('#owaClose').onclick = close;
     panel.querySelector('#owaSortMode').onchange = e => { sortMode = e.target.value; persistSort(); renderList(true); };
     panel.querySelector('#owaSortReverse').onclick = () => { sortReverse = !sortReverse; persistSort(); renderList(false); };
-    panel.querySelector('#owaNew').onclick = () => { editingId = 'new'; draft = { id:uid(), name:'', description:'', role:'custom', builtin:false, default_armed:false, configured:true, trigger_filters: defaultTriggerFilters(), members:{ floor_ids:[], group_ids:[], zone_ids:[] } }; startEditing(); };
+    panel.querySelector('#owaNew').onclick = () => { editingId = 'new'; draft = { id:uid(), name:'', description:'', role:'custom', default_armed:false, configured:true, trigger_filters: defaultTriggerFilters(), members:{ floor_ids:[], group_ids:[], zone_ids:[] } }; startEditing(); };
     panel.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const a = alarms.find(x => x.id === el.dataset.edit); if (!a) return; editingId = a.id; draft = JSON.parse(JSON.stringify(a)); startEditing(); });
     panel.querySelectorAll('.owa-card .zone-toggle-switch').forEach(el => { el.onclick = e => e.stopPropagation(); });
     panel.querySelectorAll('[data-toggle]').forEach(btn => btn.onchange = () => { const a = alarms.find(x => x.id === btn.dataset.toggle); if (!a || !canToggle()) return; const done = alarmArmed(a) ? disarmAlarm(a) : armAlarmChecked(a); done.then(() => setTimeout(() => renderList(false), 250)); });
-    panel.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.delete); if (!a || a.builtin) return; if (!confirm(`Delete ${a.name}?`) || !await canSave()) return; const before = alarms; btn.disabled = true; btn.textContent = '…'; alarms = alarms.filter(x => x.id !== a.id); try { await saveAlarms(); } catch (err) { alarms = before; window.showToast?.(`Could not delete the alarm: ${err.message}`, 'error'); } renderList(true); });
+    panel.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = async e => { e.stopPropagation(); const a = alarms.find(x => x.id === btn.dataset.delete); if (!a) return; if (!confirm(`Delete ${a.name}?`) || !await canSave()) return; const before = alarms; btn.disabled = true; btn.textContent = '…'; alarms = alarms.filter(x => x.id !== a.id); try { await saveAlarms(); } catch (err) { alarms = before; window.showToast?.(`Could not delete the alarm: ${err.message}`, 'error'); } renderList(true); });
     const list = panel.querySelector('[data-owa-list]');
     if (list && !resetScroll) list.scrollTop = scrollTop;
   }
@@ -427,7 +426,7 @@ document.head.appendChild(s);
       <button type="button" class="owa-card-name"><b>${name}</b><span class="owa-muted">${esc(detail)}</span></button>
       <span class="ow-alarm-state" style="color:${colour}">${label}</span>
       <label class="zone-toggle-switch"><input type="checkbox" data-toggle="${id}" aria-label="Arm ${name}" ${alarmArmed(a) ? 'checked' : ''} ${canToggle() ? '' : 'disabled'}><span class="zone-toggle-track"></span></label>
-      ${a.builtin ? '' : `<button class="owa-btn" data-delete="${id}" aria-label="Delete ${name}">🗑</button>`}
+      <button class="owa-btn" data-delete="${id}" aria-label="Delete ${name}">🗑</button>
     </div>`;
   }
 

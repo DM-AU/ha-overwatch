@@ -68,8 +68,9 @@ async function handle(req, res, pathname, requestSearch, who) {
   if (pathname === "/ow/alarms" && req.method === "POST") {
     try {
       const body = await readBody(req);
-      const alarms = Array.isArray(body) ? body : (body?.alarms || []);
-      const before = loadAlarms();
+      const sent = Array.isArray(body) ? body : body?.alarms;
+      if (!Array.isArray(sent)) { err(res, "No list of alarms", 400); return true; }   // an empty list deletes them all
+      const before = loadAlarms(), alarms = S.withoutRevived(sent, before);
       saveAlarms(alarms);
       logActionChanges(before, alarms);
       S.alarmRules?.scheduleEvaluate();
