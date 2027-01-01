@@ -7,7 +7,7 @@
 const http = require("http");
 const S = require("./shared");
 const { createAlarmAlerts } = require("./alarm-alerts");
-const { cleanOptions, alarmText, makeButtons, phoneData, BUTTON_MS } = require("./notify-message");
+const { cleanOptions, alarmText, fromOverwatch, makeButtons, phoneData, BUTTON_MS } = require("./notify-message");
 const { jsonFile } = require("./json-file");
 
 const RETRY_MS = [3000, 15000];
@@ -26,6 +26,11 @@ S.sendPhoneMessage = sendAlert;
 const log = text => console.log(`[HA-Overwatch] ${text}`);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const isPhone = target => target.startsWith("notify.mobile_app_");
+// Home Assistant names a phone's notify action after the name that the phone gave itself. Unknown: not an Apple device.
+const slug = text => String(text || "").normalize("NFKD").toLowerCase().replace(/['\u2019\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+const isApple = target => isPhone(target) && (S.haRegistry?.devices || []).some(d => d.manufacturer === "Apple" && slug(d.name) === target.slice("notify.mobile_app_".length));
+// own: Overwatch's own alert, and not one that an automation of the owner sends under its own title.
+const dressed = (target, payload, own) => (own && isApple(target) ? fromOverwatch(payload) : payload);
 const tagOf = at => `overwatch-${at}`;
 
 // Who got which notification, to tell the same phones what a button did.
@@ -33,11 +38,11 @@ const recent = new Map();
 // What a phone shows under a tag: at: the newest alert, waiting: not on the phone yet, answered: a button was used.
 const shown = new Map();
 const shownOn = (tag, phone) => shown.get(`${tag} ${phone}`);
-function remember(at, title, targets, buttons, tag = tagOf(at)) {
+function remember(at, title, targets, buttons, tag = tagOf(at), own = false) {
   for (const old of recent.keys()) if (Date.now() - old > BUTTON_MS) recent.delete(old);
   for (const [key, s] of shown) if (Date.now() - s.at > BUTTON_MS) shown.delete(key);
   const phones = targets.filter(isPhone);
-  recent.set(at, { title, phones, buttons, tag });
+  recent.set(at, { title, phones, buttons, tag, own });
   for (const phone of phones) shown.set(`${tag} ${phone}`, { at, waiting: shownOn(tag, phone)?.waiting });
 }
 
@@ -80,14 +85,14 @@ async function deliver(target, payload, retries, wanted = () => true) {
 }
 
 async function sendAlert(alert, { test = false, camera } = {}) {
-  const { alarms, zones, options, quiet } = alert;
+  const { alarms, zones, options, quiet, own = true } = alert;
   const at = newStamp(), tag = tagOf(alert.tag || at);
   const [time, url, blocked] = await Promise.all([clockTime(), overwatchPage(), test ? new Set() : S.buttonsNeedingPin(zones.map(z => z.zone_raw_id), alarms.map(a => a.id))]);
   const text = typeof alert.text === "function" ? alert.text(time) : alert.text || alarmText(alert, time);
   if (test) text.title = `Test: ${text.title}`;
   const buttons = makeButtons({ options, zones: zones.map(z => ({ id: z.zone_raw_id, name: z.zone_name })), alarms, at, blocked, test });
-  const look = { at, tag, url, critical: options.critical, buttons };
-  remember(at, text.title, options.targets, buttons, tag);
+  const look = { at, tag, url, critical: options.critical, buttons, own };
+  remember(at, text.title, options.targets, buttons, tag, own);
   // Taken meanwhile, and added phone by phone: one that cannot be reached holds up nobody else.
   let live = null;      // for the test: a camera that is not shown at once on an iPhone, and why
   let picture = null;   // for the test: what became of the picture, or null when not wanted or nobody can get one
@@ -100,7 +105,7 @@ async function sendAlert(alert, { test = false, camera } = {}) {
     if (quiet && !mine.waiting) { await addPicture([target], text, look, shot); return { target, ok: true }; }
     if (mine) mine.waiting = true;
     try {
-      await deliver(target, { ...text, data: phoneData(look) }, test ? [] : RETRY_MS, () => !mine || shownOn(tag, target) === mine);
+      await deliver(target, dressed(target, { ...text, data: phoneData(look) }, own), test ? [] : RETRY_MS, () => !mine || shownOn(tag, target) === mine);
       if (mine && shownOn(tag, target)) shownOn(tag, target).waiting = false;
     }
     catch (e) { console.error(`[HA-Overwatch] Alert to ${target} failed: ${e.message}`); return { target, ok: false, error: e.message }; }
@@ -115,7 +120,7 @@ async function sendAlert(alert, { test = false, camera } = {}) {
 // The same notification again, silently, unless a button on it has been used or a newer alert has replaced it meanwhile.
 async function update(phones, text, look) {
   const current = phones.filter(p => { const s = shownOn(look.tag, p); return !s || (s.at === look.at && !s.answered); });
-  await Promise.all(current.map(target => post(target, { ...text, data: phoneData({ ...look, quiet: true }) }).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
+  await Promise.all(current.map(target => post(target, dressed(target, { ...text, data: phoneData({ ...look, quiet: true }) }, look.own)).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
 }
 
 /* A generated automation has sent the words itself and asks for the rest: { at, title, message, options, source, camera }.
@@ -151,7 +156,7 @@ async function replyToNotification(at, message, { failed = false, keep = () => f
   if (!sent) return;   // the add-on restarted since
   for (const phone of sent.phones) if (!failed && shownOn(sent.tag, phone)) shownOn(sent.tag, phone).answered = true;
   const data = phoneData({ tag: sent.tag, url: await overwatchPage(), quiet: !failed, buttons: sent.buttons.filter(b => keep(b.action)) });
-  await Promise.all(sent.phones.map(target => post(target, { title: sent.title, message, data }).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
+  await Promise.all(sent.phones.map(target => post(target, dressed(target, { title: sent.title, message, data }, sent.own)).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
 }
 
 const chosenCamera = id => (/^camera\.[a-z0-9_]+$/.test(id || "") ? [id] : null);
@@ -227,5 +232,5 @@ async function testNotification({ name, automation, zone_ids, camera, options: r
   const zone = own.find(z => S.zoneCameraIds([z.id]).length) || own[0] || { id: "none", name: "a zone" };
   const zones = [{ zone_raw_id: zone.id, zone_name: zone.name || zone.id, matches: [{ type: "person", name: "This is only a test" }] }];
   const text = automation ? { title: String(automation), message: "This is only a test." } : null;
-  return sendAlert({ alarms: [{ id: "test", name: String(name || "Alarm") }], zones, options, text }, { test: true, camera });
+  return sendAlert({ alarms: [{ id: "test", name: String(name || "Alarm") }], zones, options, text, own: !automation }, { test: true, camera });
 }

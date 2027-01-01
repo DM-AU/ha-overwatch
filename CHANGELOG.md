@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+### Changed
+- Alerts from alarms on an iPhone or iPad say that they come from Overwatch: the name "Overwatch" with a shield next to it, where the Home Assistant icon was. The name of the alarm is now the first line of the text, followed by what was seen and where. This also counts for the alerts about what an alarm reports. Android phones and notifications from your own automations stay as they were.
+
 ## [0.6.0] - 2027-01-01
 ### Changed
 - Version numbers now have three parts that each say something. The first is for a major milestone, or a change that needs some setup done again. The middle one is for something new. The last one is for fixes and small tweaks. This version follows 0.05.37.61 and is the same app: only the number is new.
