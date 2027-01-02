@@ -67,7 +67,7 @@ const own = new Map();    // file -> its shot, of the pictures taken here
 
 S.alarmWatchers.push((rows, zoneOn) => {
   const t = Date.now(), now = new Set();
-  const wants = rows.filter(r => r.on && r.alarm.report?.enabled === true && r.alarm.report.disarmed_zones !== false);
+  const wants = rows.filter(r => r.on && r.alarm.report?.enabled === true && r.alarm.report.disarmed_zones !== false && r.alarm.report.nearby !== false);
   let armed;   // the cameras of armed zones: they are kept free for the alarm
   for (const zone of S.loadZones()) for (const m of S.zoneDetections(zone)) {
     if (!ON_THE_WAY.includes(m.type)) continue;

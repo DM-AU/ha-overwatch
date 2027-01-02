@@ -127,6 +127,7 @@ turn("dog", false); run(); clock += 5 * MIN; assert.deepStrictEqual(run().emails
   reset(); began = clock; turn("dog", true); at(0, quiet, other);
   assert.deepStrictEqual([at(15, quiet, other), at(40, quiet, other)], [[["notify.f", true]], []], "only for the alarm that wants it");
   turn("dog", false); at(40.1, quiet, other); assert.deepStrictEqual(at(51, quiet, other), [["notify.e,notify.f", false]]);
+  assert.deepStrictEqual([{}, { nearby: false }].map(r => cleanDetectionReports({ detection_reports: r }).nearby), [true, false]);
   assert.deepStrictEqual([{}, { so_far: false }].map(r => cleanDetectionReports({ detection_reports: r }).so_far), [true, false]);
   clock = was;
 }

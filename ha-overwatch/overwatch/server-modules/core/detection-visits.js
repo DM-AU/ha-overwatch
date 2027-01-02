@@ -28,7 +28,7 @@ const targets = x => [...new Set(strings(x).filter(t => /^notify\.[a-z0-9_]+$/.t
  * { armed: [types reported while the alarm is Armed and the zone on], disarmed: [types while the alarm is Disarmed and the zone on],
  *   off: [types in a zone that is off], triggers: [types that trigger the alarm], phones, emails: [notify targets],
  *   email_all: email everything, not only what needs checking (severity.js), gap_min, join: "all" for one report of everything it sees, else "place",
- *   so_far: email what there is when it still goes on after PART_MS, night: only at night, entity and entity_state: only while it is on or off,
+ *   so_far: email what there is when it still goes on after PART_MS, nearby: show what the zones next to it detected (D-138), night: only at night, entity and entity_state: only while it is on or off,
  *   people: [person entities], people_state: "home" or "away", people_match: "any" or "all" }
  * A type that triggers the alarm is not reported then as well (D-099). */
 function cleanDetectionReports(alarm) {
@@ -38,7 +38,7 @@ function cleanDetectionReports(alarm) {
     armed: chosen("armed").filter(t => !triggers(alarm, t)), disarmed: chosen("disarmed"), off: chosen("off"),
     triggers: TYPES.filter(t => triggers(alarm, t)),
     phones: targets(r.phones), emails: targets(r.emails), email_all: r.email_all === true,
-    gap_min: gap >= 1 && gap <= 60 ? gap : 5, join: r.join === "all" ? "all" : "place", so_far: r.so_far !== false,
+    gap_min: gap >= 1 && gap <= 60 ? gap : 5, join: r.join === "all" ? "all" : "place", so_far: r.so_far !== false, nearby: r.nearby !== false,
     night: r.night === true,
     entity: String(r.entity || ""), entity_state: r.entity_state === "off" ? "off" : "on",
     people: strings(r.people).filter(id => id.startsWith("person.")),

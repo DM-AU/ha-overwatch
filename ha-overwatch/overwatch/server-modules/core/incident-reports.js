@@ -5,6 +5,7 @@
  * alarm-incidents.js records an incident, incident-email.js writes the email and ha-email.js sends it. This file joins them
  * to the alarms, the cameras and Home Assistant, notes who armed and disarmed, retries an email that could not be sent, and
  * deletes old pictures. A report that is too big to email gets a link that needs a Home Assistant sign-in (D-057). An alarm reports when its `report` setting says so: { enabled, targets: [notify entity or action],
+ * nearby: false for only the zones where it was triggered, without the way there and its other zones (D-138),
  * disarmed_zones: false to leave out what its disarmed zones detected, lead_min: minutes before it that its other zones
  * are included, 1 when not set, area_cameras: true for a picture from the other cameras nearby when it is triggered }. */
 const fs = require("fs");
@@ -182,7 +183,7 @@ S.recordsDetection = entity => incidents.open().some(i => i.detecting?.[entity]?
 const walks = new Map();   // incident id -> the way to it, as it was when the alarm went off
 // Looked at when it goes off, so that its pictures are kept, and again for the report, because it goes on.
 function walkOf(incident) {
-  const wanted = S.loadAlarms().some(a => incident.alarms[a.id]?.triggered && a.report?.disarmed_zones !== false);
+  const wanted = S.loadAlarms().some(a => incident.alarms[a.id]?.triggered && a.report?.disarmed_zones !== false && a.report?.nearby !== false);
   const first = incident.events.filter(e => e.kind === "detected").sort((a, b) => a.at - b.at)[0];
   const walk = (wanted && first && S.walkTo(first.entity, first.at)) || walks.get(incident.id) || null;
   walks.set(incident.id, walk);
@@ -246,11 +247,17 @@ S.alarmWatchers.push((rows, zoneOn) => {
     const near = new Set(zoneIds.flatMap(id => [id, ...(groupOf(id)?.zone_ids || [])]));
     return S.otherCameraIds(zonesOf(alarm).map(z => z.id).filter(id => near.has(id) && (zoneOn(id) !== false || alarm.report.disarmed_zones !== false)), seen);
   };
+  // Whether the report of this alarm shows what another sensor detects in this zone. Without what is nearby: only where it was triggered.
+  const shows = r => {
+    const { disarmed_zones, nearby } = r.alarm.report;
+    const there = nearby === false && new Set([...r.hits.map(z => z.zone_raw_id), ...incidents.open().flatMap(i => Object.keys(i.alarms[r.alarm.id]?.zones || {}))]);
+    return z => (!z.disarmed || disarmed_zones !== false) && (!there || there.has(z.zone_raw_id));
+  };
   const asSeen = silent => r => {
     const armed = (state.flips[r.alarm.id] || []).at(-1);
     return {
       id: r.alarm.id, name: r.alarm.name || r.alarm.id, leadMs: silent ? 0 : leadMs(r.alarm.report), on: r.on, phase: r.phase, since: r.since, ends_at: r.ends_at,
-      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: silent ? [] : r.others.filter(z => !z.disarmed || r.alarm.report.disarmed_zones !== false).map(z => S.withMembers(z)),
+      armedAt: armed?.on ? armed.at : null, hits: r.hits, zones: r.zones, others: silent ? [] : r.others.filter(shows(r)).map(z => S.withMembers(z)),
       get disarmedZones() { return zonesOf(r.alarm).filter(z => zoneOn(z.id) === false).map(z => z.name || z.id); },
       camerasOf: silent ? () => [] : S.detectingCameraIds, areaOf, zoneOn, around: !silent && r.alarm.report.area_cameras === true ? camerasAround(r.alarm) : null,
       get sirens() { return r.acts ? sirensOf(r.alarm, r.acted) : []; },

@@ -1,4 +1,4 @@
-/* HA Overwatch: the "At once" part of Alerts in the alarm editor (D-053). It edits draft.alert; the settings themselves are
+/* HA Overwatch: the "When it is triggered" part of Alerts in the alarm editor (D-053). It edits draft.alert; the settings themselves are
  * features/notifications/ow-notify-options.js, shared with the Automation Editor. Classic script; loaded before
  * modules/ow-alarms.js, which calls it. */
 const OW_AlarmAlertEditor = (() => {

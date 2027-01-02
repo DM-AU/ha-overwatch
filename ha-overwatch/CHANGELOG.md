@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.11
+*2027-01-02*
+
+### Added
+- Reports can leave out what was detected nearby. Each alarm has two ticks for it under Alerts: "Also show what other zones detected" for when it is triggered, and "Also show what zones next to it detected" for what is set to Report. Both are on, so your reports stay as they are until you untick them.
+### Changed
+- In the alarm editor, "After the event" under Alerts is now "After the triggered event", because it is only about a triggered alarm. "At once" is now "When it is triggered".
+
 ## 0.10.10
 *2027-01-02*
 
@@ -159,16 +167,6 @@
 ### Changed
 - The History opens on "To check" while something is left to review. It starts with the last two days, and lists at most 30 days.
 - The History shows the time at home, the same as the emails, also on a device in another time zone.
-
-## 0.05.37.57
-*2026-12-31*
-
-### Fixed
-- The Alarm Summary listed detections from before 0.05.37.50 under "Look at these first" whatever they were, also sounds while Sound is unticked under "What needs checking". They now follow the same choices as new ones.
-### Changed
-- Everything under "Look at these first" has its own line with its own time, instead of "again at 1:11 pm, 1:20 pm and 1 more". A tap on a line goes to its place further down, in the PDF too. Some mail programs do not follow such links inside an email.
-### Removed
-- The table with how each alarm was when the Alarm Summary was sent, which said nothing about the day. When alarms were armed and disarmed is still in the day itself.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

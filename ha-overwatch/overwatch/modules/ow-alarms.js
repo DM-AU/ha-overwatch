@@ -487,7 +487,7 @@ document.head.appendChild(s);
     lasts: () => `${OW_AlarmTimesEditor.summary(draft)}. Smoke and gas at once`,
     timing: () => `${draft.entry_delay_s ? `Entry ${secondsText(draft.entry_delay_s)}` : 'No entry delay'}. ${draft.triggered_for_s ? `Stays Triggered ${secondsText(draft.triggered_for_s)}` : 'Triggered until it clears'}`,
     detections: () => OW_AlarmReactEditor.reportsSummary(draft),
-    alerts: () => `At once: ${lower(SECTION_SUMMARY.alert())}. After the event: ${lower(SECTION_SUMMARY.report())}. Not triggered: ${lower(SECTION_SUMMARY.detections())}`,
+    alerts: () => `When triggered: ${lower(SECTION_SUMMARY.alert())}. After the triggered event: ${lower(SECTION_SUMMARY.report())}. Set to Report: ${lower(SECTION_SUMMARY.detections())}`,
     autoarm: () => `${draft.zones_arm === false ? '' : 'Arms when all its zones are on. '}By itself: ${lower(SECTION_SUMMARY.auto())}. Pause: ${lower(SECTION_SUMMARY.pause())}`,
     byhand: () => `${draft.leaving_delay_s ? `${secondsText(draft.leaving_delay_s)} to get out` : 'No time to get out'}. ${draft.ask_pin ? 'PIN to disarm' : 'No PIN'}. Disarming: ${lower(SECTION_SUMMARY.disarmzones())}. Disarm for: ${SECTION_SUMMARY.timer()}`,
     leaving: () => draft.leaving_delay_s ? secondsText(draft.leaving_delay_s) : 'None',
@@ -617,8 +617,8 @@ document.head.appendChild(s);
         ${sectionHtml('timing', 'Delays', timingHtml())}`)}
         ${stepHtml('actions', 'Actions', `<div class="owa-plain">${responseProfileHtml()}</div>`)}
         ${stepHtml('alerts', 'Alerts', `
-        ${sectionHtml('alert', 'At once', OW_AlarmAlertEditor.html())}
-        ${sectionHtml('report', 'After the event', OW_AlarmReportEditor.html(draft))}
+        ${sectionHtml('alert', 'When it is triggered', OW_AlarmAlertEditor.html())}
+        ${sectionHtml('report', 'After the triggered event', OW_AlarmReportEditor.html(draft))}
         ${sectionHtml('detections', 'For what is set to Report', OW_AlarmReactEditor.reportsHtml())}`)}
         ${stepHtml('autoarm', 'Automatic arming', `
         ${sectionHtml('arm', 'Arm when all its zones are turned on', `<label class="owa-row"><input type="checkbox" id="owaZonesArm" ${draft.zones_arm === false ? '' : 'checked'}><span style="white-space:normal">Arm this alarm when all its zones are turned on</span></label>
