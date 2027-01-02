@@ -241,7 +241,10 @@ function withoutRevived(alarms, before) {
 function withNewerChoices(alarms, before) {
   const actionsOf = a => Object.values(a?.responses || {}).flatMap(r => r?.actions || []);
   for (const a of alarms) {
-    const old = before.find(b => b.id === a?.id), had = new Map(actionsOf(old).map(x => [x.id, x]));
+    const old = before.find(b => b.id === a?.id);
+    // Before 0.10.15 a page did not know the zones chosen as a whole for doors and movement (D-142).
+    for (const part of ["pause", "auto"]) for (const k of ["doors_in", "motion_in"]) if (a?.[part] && !(k in a[part]) && old?.[part]?.[k]) a[part][k] = old[part][k];
+    const had = new Map(actionsOf(old).map(x => [x.id, x]));
     // What runs actions while Armed (D-129): as it was, and what that page newly set to Trigger runs them, as it did there.
     if (old && a.detection_actions && !Array.isArray(a.detection_actions.armed)) {
       a.detection_actions.armed = KINDS.filter(k => old.detection_actions?.armed?.includes(k) || (triggers(a, k) && !triggers(old, k)));

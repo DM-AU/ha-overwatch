@@ -55,6 +55,7 @@ node scripts/test-alarm-pins.js
 node scripts/test-notifications.js
 node scripts/test-alert-picture.js
 node scripts/test-sensor-groups.js
+node scripts/test-sensor-picker.js
 node scripts/test-incident-watch.js
 node scripts/test-alarm-sirens.js
 node scripts/test-alarm-incidents.js

@@ -1,6 +1,7 @@
 /* HA Overwatch server: runs the automatic rules and the Guests switch (alarm-auto.js, D-111) on the live home.
  * startAlarmAuto() is called once by ha-listener.js, which also passes on state changes and changes made by hand. */
 const { createAlarmAuto, guestsUntil, placeOf, TICK_MS } = require("./alarm-auto");
+const { alarmsWithSensors } = require("./alarm-sensors");
 const { jsonFile } = require("./json-file");
 const S = require("./shared");
 
@@ -17,7 +18,7 @@ function startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who }) {
     version = S.dataVersion;
     listAt = Date.now();
     const zones = S.loadZones(), groups = S.loadGroups(), floors = S.loadFloors();
-    list = S.loadAlarms().filter(a => a.auto).map(a => {
+    list = alarmsWithSensors().filter(a => a.auto).map(a => {
       const own = S.alarmSelectedZones(a, zones, groups, floors);
       const hidden = new Set(own.flatMap(z => z.ha_excluded_entities || []));
       const movement = [...new Set(own.flatMap(z => z.sensors || []).filter(id => !hidden.has(id)).flatMap(S.movementSensorsIn))];

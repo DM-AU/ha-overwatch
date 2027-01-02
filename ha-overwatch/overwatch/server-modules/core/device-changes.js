@@ -24,6 +24,7 @@ const { buildDeviceEmail } = require("./device-email");
 const { dailyReason } = require("./report-reason");
 const { clockText } = require("./report-words");
 const { collectProblems, AREAS } = require("./report-problems");
+const { alarmsWithSensors } = require("./alarm-sensors");
 const pauseEditor = require("../../features/alarms/ow-alarm-pause-editor");
 const { HA_AREA_FILTERS } = require("../../core/ow-ha-filters")(entityId => (S.serverHaStates || {})[entityId]);
 
@@ -394,7 +395,7 @@ async function reportProblems({ timeZone, locale }, today) {
   const services = running && await attempt(async () => Object.keys(JSON.parse((await S._haApiRequest("GET", "/api/services")).body).find(d => d.domain === "notify")?.services || {}), null);
   return attempt(async () => collectProblems({
     time: ms => clock.format(ms), nameOf, nameOfTarget: S.notifyTargetName,
-    alarms: S.loadAlarms(), missed: S.historyMissed(from, today), health: S.appHealth.since(from),
+    alarms: alarmsWithSensors(), missed: S.historyMissed(from, today), health: S.appHealth.since(from),
     automations: S.automationProblems.list().filter(p => Date.parse(p.last_at) >= from),
     unloaded: running ? await attempt(() => S.unloadedAutomations(), []) : [],
     known: target => (services ? services.includes(target.slice("notify.".length)) || S.isPlainMessageTarget(target) : null),

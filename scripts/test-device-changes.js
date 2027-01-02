@@ -210,6 +210,7 @@ S.historyDaily = x => noted.push(x);
   assert.strictEqual((await S.sendDeviceChangesEmail()).sent, false);
 
   // Only a problem: a report, with each kind under its own heading (D-103).
+  S.dataVersion = (S.dataVersion || 0) + 1;   // as when alarms are saved
   alarms = [{ id: "y", name: "Yard <1>", trigger_filters: {}, alert: { targets: ["notify.here", "notify.gone"] } }];
   health = { ...health, notes: [{ kind: "crash", key: "server", name: "", error: "boom", times: [Date.now(), Date.now()] }] };
   assert.strictEqual((await S.sendDeviceChangesEmail()).sent, true);

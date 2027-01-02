@@ -322,6 +322,9 @@ document.head.appendChild(s);
     panel.id = 'owAlarmsPanel';
     panel.style.cssText = 'position:fixed;inset:0;z-index:9600;background:rgba(8,8,10,.98);color:#e0e0e0;font:var(--text-small) var(--font)"Segoe UI",sans-serif;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .18s ease;';
     document.body.appendChild(panel);
+    // What the editor opens lies over it (styles/10-alarm-manager.css), so Settings that were open before go.
+    document.getElementById('settingsPanel')?.classList.remove('open');
+    document.body.classList.add('alarms-open');
     injectStyles();
   }
 
@@ -358,7 +361,7 @@ document.head.appendChild(s);
     editingId = null;
     stopDynamicRefresh();
     document.getElementById('alarmsBtn')?.classList.remove('active');
-    if (panel) { panel.style.opacity = '0'; panel.style.pointerEvents = 'none'; setTimeout(() => { panel?.remove(); panel = null; }, 180); }
+    if (panel) { panel.style.opacity = '0'; panel.style.pointerEvents = 'none'; setTimeout(() => { panel?.remove(); panel = null; document.body.classList.remove('alarms-open'); }, 180); }
   }
 
   function toggle() { openState ? close() : open(); }
@@ -624,7 +627,7 @@ document.head.appendChild(s);
         ${sectionHtml('arm', 'Arm when all its zones are turned on', `<label class="owa-row"><input type="checkbox" id="owaZonesArm" ${draft.zones_arm === false ? '' : 'checked'}><span style="white-space:normal">Arm this alarm when all its zones are turned on</span></label>
           <p class="owa-muted">Untick it to have the zones on while the alarm is Disarmed. Then the alarm is Armed only when you or an automation arm it, not by turning on zones or arming another alarm.</p>`)}
         ${sectionHtml('auto', 'Arms and disarms by itself', OW_AlarmAutoEditor.html())}
-        ${sectionHtml('pause', 'Disarm when someone goes out', OW_AlarmPauseEditor.html(draft, alarms, haStates()))}`)}
+        ${sectionHtml('pause', 'Disarm when someone goes out', OW_AlarmPauseEditor.html(draft, alarms))}`)}
         ${stepHtml('byhand', 'Arming and disarming by hand', `
         ${sectionHtml('leaving', 'Time to get out', leavingHtml())}
         ${sectionHtml('pin', 'PIN to disarm', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
@@ -653,7 +656,7 @@ document.head.appendChild(s);
       showTab(TABS[(i + step + TABS.length) % TABS.length][0]);
       panel.querySelector(`[data-owa-tab="${editorTab}"]`).focus();
     };
-    const whole = { reports: () => openReports(), settings: () => openSettings('alarm'), history: () => openHistory() };
+    const whole = { reports: () => openReports(), settings: () => openSettings('alarm'), history: () => openHistory('', false, true) };
     panel.querySelectorAll('[data-owa-whole]').forEach(b => { b.onclick = () => whole[b.dataset.owaWhole](); });
     panel.querySelector('#owaName').oninput = e => { draft.name = e.target.value; panel.querySelector('#owaEntity').textContent = alarmSwitchId(draft); };
     panel.querySelector('#owaDesc').oninput = e => { draft.description = e.target.value; };

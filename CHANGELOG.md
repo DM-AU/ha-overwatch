@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.15] - 2027-01-02
+### Changed
+- "Doors people go out by" and the movement sensors below it are now chosen like the zones under "Where": by floor, group or zone. Tick a zone to use all its doors, also those you add to it later, or open it to tick single doors. "Arms and disarms by itself" has the same lists. What you ticked before stays as it was, one by one.
+- The movement list no longer has animal detections, nor sensors in zones marked as outside, because neither shows that someone is going out. What you ticked before keeps working, and any sensor is still under "Choose another sensor from Home Assistant".
+### Fixed
+- "People and PINs" and "How long reports are kept" in the alarm editor seemed to do nothing: they opened behind the editor. They now open on top of it, and your unsaved changes are still there when you close them. "How long reports are kept" goes straight to that setting.
+
 ## [0.10.14] - 2027-01-02
 ### Fixed
 - "Doors people go out by" in the alarm editor still listed sensors that are not doors, such as the sounds that a camera called "Gate" hears. It now lists exactly the doors in the Zone Editor and nothing else. A door that is ignored there, or still waits to be added, is not listed.
