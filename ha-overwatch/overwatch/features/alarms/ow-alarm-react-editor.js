@@ -92,7 +92,7 @@ const OW_AlarmReactEditor = (() => {
   }
 
   const reportsHtml = () => `
-    <p class="owa-muted">What is set to Report under "Reacts to" goes here, whether the alarm is Armed or not, with a camera picture. The alarm is not triggered, and a phone on silent stays silent. A phone is told at once. The email comes when the visit is over, or after 15 minutes if it is still going on.</p>
+    <p class="owa-muted">What is set to Report under "Reacts to" goes here, whether the alarm is Armed or not, with a camera picture. The alarm is not triggered, and a phone on silent stays silent. A phone is told at once. The email comes when it is over.</p>
     <div class="owr-two">
       <fieldset class="owa-pick"><legend>Notify</legend><div class="owa-tree" data-dr-list="phones"><div class="owa-muted">Loading…</div></div></fieldset>
       <fieldset class="owa-pick"><legend>Email</legend><div class="owa-tree" data-dr-list="emails"><div class="owa-muted">Loading…</div></div></fieldset>
@@ -103,6 +103,8 @@ const OW_AlarmReactEditor = (() => {
       <p class="owa-muted">The rest is in the History, and in the Alarm Summary when that is on. What needs checking is set once for the whole home, on the Reports page. Phones are told about everything that is set to Report.</p>
     </fieldset>
     <label class="owa-field" style="margin-top:14px"><span>Minutes with nothing seen before a report is sent</span><input class="owa-input" type="number" min="1" max="60" data-dr-gap></label>
+    <label class="own-row"><input type="checkbox" data-dr-sofar><span>Also email what there is so far when something is still being detected after 15 minutes</span></label>
+    <p class="owa-muted">The full report still follows when it is over. Untick it for one email only, which can then be over an hour after it began. Phones are told at once either way.</p>
     <fieldset class="owa-pick" data-dr-join><legend>Put in one report</legend>
       <label class="own-row"><input type="radio" name="drJoin" value="place"><span>What happens in one place (recommended)</span></label>
       <p class="owa-muted">The same zone within the minutes above, and on from there to zones near it: someone who walks through gives one report with their path, also when the zones belong to different alarms. How soon the next zone has to see something is set for the whole home on the Reports page, and is 1 minute unless you change it. Anything else is a separate report.</p>
@@ -156,6 +158,8 @@ const OW_AlarmReactEditor = (() => {
     react.addEventListener("toggle", notes);
 
     $("[data-dr-gap]").value = r.gap_min || 5;
+    $("[data-dr-sofar]").checked = r.so_far !== false;
+    $("[data-dr-sofar]").onchange = e => { if (e.target.checked) delete r.so_far; else r.so_far = false; };
     $("[data-dr-gap]").onchange = e => { r.gap_min = Math.min(Math.max(Math.round(Number(e.target.value)) || 5, 1), 60); e.target.value = r.gap_min; };
 
     $(`[data-dr-join] [value=${r.join === "all" ? "all" : "place"}]`).checked = true;
