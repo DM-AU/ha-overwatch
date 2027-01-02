@@ -21,6 +21,7 @@ const DEFAULT_STEPS = [15, 30, 60];
  *       moving(alarm) -> bool: something moves in its own zones, for a timer with `still`
  *       timeUp(alarm) -> true when something else decided what the alarm does now that its time is over
  *       doorOpen(entity) -> bool, or null while it does not report; nameOf(entity)   for the doors a timer waits for
+ *       doorsOf(alarm) -> [entity]: the doors and gates chosen for the alarm
  *       stillOpen(alarm, doors: [entity])  a door has kept it waiting for an hour
  *       connected(), load() -> [timer], save([timer]), log(text), now()
  * timer: { alarm_id, kind: "disarm" | "arm", ends_at, started_at, by: who or what last changed ends_at, zones, level,
@@ -163,8 +164,10 @@ function createAlarmTimers(deps) {
     if (t?.kind !== "disarm") return;
     if (still && t.still !== minutes) { t.still = minutes; save(); }
     if (!doors) return;
-    t.hold = { minutes, by, doors: { ...t.hold?.doors, ...Object.fromEntries(Object.entries(doors).map(([door, open]) => [door, { open }])) } };
-    if (Object.values(doors).includes(true)) t.waiting ||= now();
+    // A door that was open already, such as when the alarm was armed with it open, is not secured either (D-151).
+    const others = (deps.doorsOf?.(deps.findAlarm(id)) || []).filter(door => !t.hold?.doors[door] && deps.doorOpen?.(door));
+    t.hold = { minutes, by, doors: { ...Object.fromEntries(others.map(door => [door, { open: true }])), ...t.hold?.doors, ...Object.fromEntries(Object.entries(doors).map(([door, open]) => [door, { open }])) } };
+    if (others.length || Object.values(doors).includes(true)) t.waiting ||= now();
     save();
   }
 

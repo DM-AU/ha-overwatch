@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.21
+*2027-01-02*
+
+### Fixed
+- The time to arm again could count down while a door was still open. This happened when the alarm was armed with that door open, such as with Stop on the alarm card, and another door then disarmed it: it waited only for the door opened last. It now waits for every door and gate chosen under "Automatic arming" that is open, and names them all.
+
 ## 0.10.20
 *2027-01-02*
 
@@ -166,17 +172,6 @@
 - The search box of the Automation Editor lost the cursor after every letter. You can now type on, and a phone's keyboard stays open, also while the list is refreshing.
 - The search box in "Devices to sort out" is kept while you type too. Before, it was replaced at every letter.
 - A box you are typing in, in an open automation, no longer loses the cursor when Home Assistant's list of devices changes.
-
-## 0.10.1
-*2027-01-01*
-
-### Added
-- Each alarm can say what Disarm does to its zones: turn them off, as now, or leave them on. It is in the alarm editor under "Arming and disarming by hand", "What disarming does to its zones". It counts for the alarm's switch in the status overlay and the Alarm Manager, its Disarm button in the zone pop-up, and Disarm on a phone alert. Nothing changes until you choose it. The buttons "Disarmed, zones on" and "Disarmed, zones off" do what they say, and Home Assistant's own alarm panel and your automations still turn the zones off.
-### Changed
-- The choice for "Disarm for" is in the same place, and says where it counts and that a Home Assistant card can have its own.
-- Version numbers go up more slowly: the middle number is now only for a substantial new feature.
-### Fixed
-- After closing the PIN keypad without a PIN, a dashboard could show an alarm as Disarmed, or a zone as off, for a moment while nothing had changed.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
