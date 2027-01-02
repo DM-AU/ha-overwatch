@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.14
+*2027-01-02*
+
+### Fixed
+- "Doors people go out by" in the alarm editor still listed sensors that are not doors, such as the sounds that a camera called "Gate" hears. It now lists exactly the doors in the Zone Editor and nothing else. A door that is ignored there, or still waits to be added, is not listed.
+- The movement list leaves out doorbells, and what only has a word like "car" somewhere in its name.
+- A door or sensor that you chose before stays chosen, and says so when it is ignored in the Zone Editor.
+
 ## 0.10.13
 *2027-01-02*
 
@@ -159,12 +167,6 @@
 - The Home and Away alarms can be deleted, like any other alarm. A deleted one does not come back after a restart or an update, or when a dashboard that was still open saves an alarm. You can also delete every alarm. A new installation still starts with both. Before you delete one, check what uses it: its reports and alerts stop, its entities leave Home Assistant, and automations, dashboard cards and "Don't pause while one of these alarms is Armed" in other alarms no longer see it. Zones stay as they are.
 ### Fixed
 - If the file with the alarms cannot be read, Overwatch keeps the alarms it last read, instead of going back to only Home and Away.
-
-## 0.05.37.60
-*2027-01-01*
-
-### Changed
-- The alarm editor says it under "Reacts to" when not everything that is set to Report is emailed, and where to change that. Since 0.05.37.50 an alarm emails only what needs checking, unless "Email about" under "Who gets reports" is "Everything that is set to Report". That also changed alarms that were set up before, which that version did not make clear. The line under "Who gets reports" and the History say it too.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

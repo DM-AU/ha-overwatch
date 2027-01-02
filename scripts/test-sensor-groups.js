@@ -48,18 +48,19 @@ assert.deepStrictEqual(groups.activeIn("g"), ["g"]);
 {
   const editor = require("../ha-overwatch/overwatch/features/alarms/ow-alarm-pause-editor.js");
   const st = (name, device_class) => ({ state: "off", attributes: { friendly_name: name, device_class } });
-  const s = { "binary_sensor.front": st("Front contact", "opening"), "binary_sensor.lock": st("Lock"), "binary_sensor.back": st("Back door", "door"), "binary_sensor.win": st("Window", "window"), "binary_sensor.hall": st("Hall", "motion"),
-    "binary_sensor.hall2": st("Hall copy", "motion"), "binary_sensor.ghost": st("Ghost", "motion"), "binary_sensor.fridge": st("Fridge door", "door"), "binary_sensor.wifi": st("Wifi", "connectivity"), "binary_sensor.overwatch_x": st("Own", "motion"), "light.x": st("Lamp"),
+  const s = { "binary_sensor.front": st("Front contact", "opening"), "binary_sensor.lock": st("Lock"), "binary_sensor.horn": st("Side Gate - House Car horn detected"), "binary_sensor.alarm": st("Side Gate Car alarm detected"), "binary_sensor.seen": st("Side Gate Person detected"), "binary_sensor.bell": st("Side Gate Doorbell", "occupancy"), "binary_sensor.new": st("New motion", "motion"), "binary_sensor.back": st("Back door", "door"), "binary_sensor.win": st("Window", "window"), "binary_sensor.hall": st("Hall", "motion"),
+    "binary_sensor.hall2": st("Hall copy", "motion"), "binary_sensor.ghost": st("Ghost", "motion"), "binary_sensor.fridge": st("Fridge door", "door"), "binary_sensor.wifi": st("Wifi", "connectivity"), "binary_sensor.overwatch_x": st("Own", "motion"), "light.x": st("Lamp"), "binary_sensor.hold": st("Hold"),
     "binary_sensor.doors": { state: "off", attributes: { friendly_name: "All doors", entity_id: ["binary_sensor.front"] } } };
-  const from = { zones: [{ id: "a", name: "Entry", sensors: ["binary_sensor.hall", "binary_sensor.hall2", "binary_sensor.ghost", "binary_sensor.win", "binary_sensor.back"], ha_excluded_entities: ["binary_sensor.ghost"] }, { id: "b", name: "Yard", sensors: [] }],
-    pins: [{ name: "Front door", sensor_entity: "binary_sensor.front", zone_ids: ["a", "b"] }, { name: "Front lock", sensor_entity: "binary_sensor.lock", zone_id: "a" }],
+  const from = { zones: [{ id: "a", name: "Entry", sensors: ["binary_sensor.hall", "binary_sensor.hall2", "binary_sensor.ghost", "binary_sensor.win", "binary_sensor.back", "binary_sensor.horn", "binary_sensor.alarm", "binary_sensor.seen", "binary_sensor.bell", "binary_sensor.new"], ha_excluded_entities: ["binary_sensor.ghost", "binary_sensor.hold"] }, { id: "b", name: "Yard", sensors: [] }],
+    pins: [{ name: "Front door", sensor_entity: "binary_sensor.front", zone_ids: ["a", "b"] }, { name: "Front lock", sensor_entity: "binary_sensor.lock", zone_id: "a" }, { name: "Front hold open", sensor_entity: "binary_sensor.hold", zone_id: "a" }],
+    waiting: id => new Set(id === "a" ? ["binary_sensor.new"] : []),
     copies: id => (id.startsWith("binary_sensor.hall") ? ["binary_sensor.hall", "binary_sensor.hall2"] : [id]) };
   const rows = (kind, chosen) => editor.sensors(s, kind, chosen, from).map(r => `${r.name} | ${r.where}`);
-  assert.deepStrictEqual(rows("doors", []), ["Back door | Entry", "Front door | Entry, Yard", "Front lock | Entry"]);
-  assert.deepStrictEqual(rows("motion", []), ["Hall | Entry"], "one row for the copies of a merged camera, none for what is ghosted");
+  assert.deepStrictEqual(rows("doors", []), ["Front door | Entry, Yard", "Front lock | Entry"], "the doors of the Zone Editor, less what is ghosted, and nothing that only looks like one");
+  assert.deepStrictEqual(rows("motion", []), ["Hall | Entry", "Side Gate Person detected | Entry"], "one row for the copies of a merged camera, none for sounds, a doorbell, or what is ghosted or waits");
   // What an alarm already has stays in sight and on top, whatever it is.
-  assert.deepStrictEqual(rows("doors", ["binary_sensor.wifi", "binary_sensor.front", "binary_sensor.gone"]),
-    ["binary_sensor.gone | Not in Home Assistant now", "Front door | Entry, Yard", "Wifi | Not a door in the Zone Editor", "Back door | Entry", "Front lock | Entry"]);
+  assert.deepStrictEqual(rows("doors", ["binary_sensor.wifi", "binary_sensor.front", "binary_sensor.gone", "binary_sensor.hold"]),
+    ["binary_sensor.gone | Not in Home Assistant now", "Front door | Entry, Yard", "Front hold open | Ignored in the Zone Editor", "Wifi | Not a door in the Zone Editor", "Front lock | Entry"]);
   const other = kind => editor.others(s, kind, ["binary_sensor.front"]).map(r => r.name);
   assert.deepStrictEqual(other("doors").slice(0, 3), ["All doors", "Back door", "Fridge door"], "doors first");
   assert.ok(other("doors").includes("Wifi") && !other("doors").includes("Own") && !other("doors").includes("Lamp"));
