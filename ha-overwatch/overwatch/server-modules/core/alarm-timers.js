@@ -68,6 +68,13 @@ function createAlarmTimers(deps) {
     return `${doors.join(", ").replace(/, ([^,]*)$/, " and $1")} close${doors.length === 1 ? "s" : ""}`;
   }
 
+  // The same for a notice: { open: "Front Gate is open", then: "it closes" }
+  function waitingNotice(t) {
+    const ids = openDoors(t), one = ids.length === 1, locks = one && ids[0].startsWith("lock."), lost = one && t.hold.doors[ids[0]].lost;
+    const names = ids.map(id => deps.nameOf?.(id) || id).join(", ").replace(/, ([^,]*)$/, " and $1");
+    return { open: lost ? `${names} was ${locks ? "unlocked" : "open"} and no longer reports` : `${names} ${one ? "is" : "are"} ${locks ? "unlocked" : "open"}`, then: locks ? "it is locked" : one ? "it closes" : "they close" };
+  }
+
   function remove(id, why) {
     if (!timers.delete(id)) return;
     save();
@@ -174,7 +181,7 @@ function createAlarmTimers(deps) {
 
   function get(id) {
     const t = timers.get(id);
-    return t ? { kind: t.kind, ends_at: new Date(t.ends_at).toISOString(), by: t.by, level: t.level || null, ...(t.waiting && { waiting: waitingText(t), waiting_min: t.hold.minutes }) } : null;
+    return t ? { kind: t.kind, ends_at: new Date(t.ends_at).toISOString(), by: t.by, level: t.level || null, ...(t.waiting && { waiting: waitingText(t), waiting_min: t.hold.minutes, waiting_open: waitingNotice(t).open, waiting_then: waitingNotice(t).then }) } : null;
   }
   const list = () => [...timers.keys()].map(id => ({ alarm_id: id, ...get(id) }));
 

@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.17] - 2027-01-02
+### Changed
+- It is now obvious when an alarm stays Disarmed because a door is open. The Home Assistant card has a large orange notice with the door, such as "Front Gate is open", and "Arms 15 min after it closes". Once it closes, the time counts down in large figures in the same place. Restart Home Assistant once to get the new card.
+- The dashboard and the zone pop-up show the same under the alarm, also without opening its timer.
+
 ## [0.10.16] - 2027-01-02
 ### Added
 - "Disarm when someone is let in", in the alarm editor under "Automatic arming". Choose gates or doors with access control, such as UniFi Access, and the alarm is disarmed when someone is let in there, also when it is Pending or Triggered (its report is still sent). Choose whether anyone counts or only some people, and whether opening it from Home Assistant counts too. An opening by one of your automations counts as authorised too. Someone who is refused, someone going out, and a press that closes an open gate do not disarm it. It is off until you choose a gate.

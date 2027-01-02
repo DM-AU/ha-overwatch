@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.17
+*2027-01-02*
+
+### Changed
+- It is now obvious when an alarm stays Disarmed because a door is open. The Home Assistant card has a large orange notice with the door, such as "Front Gate is open", and "Arms 15 min after it closes". Once it closes, the time counts down in large figures in the same place. Restart Home Assistant once to get the new card.
+- The dashboard and the zone pop-up show the same under the alarm, also without opening its timer.
+
 ## 0.10.16
 *2027-01-02*
 
@@ -168,12 +175,6 @@
 ### Changed
 - The alarm editor is a flow of seven sections with arrows: Details, Where, What, Actions, Alerts, Automatic arming, and Arming and disarming by hand. Each opens and closes and says in a line what is set; "Open all" opens every one. The same settings are still there. "Who gets reports" is now "For what is set to Report", under Alerts.
 - Times in the alarm editor are set in whole seconds, with a minus and a plus, or typed.
-
-## 0.7.0
-*2027-01-01*
-
-### Changed
-- Alerts from alarms on an iPhone or iPad say that they come from Overwatch: the name "Overwatch" with a shield next to it, where the Home Assistant icon was. The name of the alarm is now the first line of the text, followed by what was seen and where. This also counts for the alerts about what an alarm reports. Android phones and notifications from your own automations stay as they were.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

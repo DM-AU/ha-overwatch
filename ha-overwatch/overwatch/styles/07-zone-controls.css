@@ -175,6 +175,14 @@
 .ow-alarm-prompt, .ow-alarm-running { font-size: var(--text-main); color: #c4c8cc; }
 .ow-alarm-running { text-align: center; }
 .ow-alarm-running b { display: block; font-size: 38px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+/* Disarmed for now: an open door that it waits for has the orange edge of what needs a look, the time the blue of a timer. */
+.ow-alarm-wait { display: flex; align-items: center; gap: 12px; margin: 4px 14px 12px; padding: 8px 12px; border: 2px solid #8fc1ea; border-radius: 8px; color: #e4e6e8; }
+.ow-alarm-wait.door { border-color: #ff9f0a; background: rgba(255,159,10,0.14); }
+.ow-alarm-wait svg { flex: none; color: #ff9f0a; }
+.ow-alarm-wait div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ow-alarm-wait div b { display: block; font-size: 20px; line-height: 1.25; color: #fff; }
+.ow-alarm-wait span { font-size: var(--text-main); }
+.ow-alarm-wait .time { font-size: 32px; line-height: 1.15; color: #8fc1ea; font-variant-numeric: tabular-nums; }
 .ow-alarm-steps { display: flex; flex-wrap: wrap; gap: 8px; }
 .ow-alarm-steps button { flex: 1; min-width: 70px; min-height: 44px; border-radius: 8px; border: 1px solid #50545a; background: #26292c; color: #fff; font-size: var(--text-main); font-weight: 700; font-family: inherit; white-space: nowrap; cursor: pointer; }
 .ow-alarm-steps .ow-alarm-stop { border-color: #8fc1ea; }

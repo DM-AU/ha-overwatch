@@ -138,6 +138,8 @@ An alarm's colour is only about the alarm and never about its zones.
 
 "With white text" is for the Home Assistant card, emails and PDFs.
 
+An alarm that waits for an open door is Disarmed and stays green. The notice under it that names the door has the orange of something to look at.
+
 ### Zones
 
 Zones are blue or grey, so that they cannot be taken for alarms.

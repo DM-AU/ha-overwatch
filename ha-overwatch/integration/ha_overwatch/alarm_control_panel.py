@@ -235,6 +235,9 @@ class OverwatchAlarmPanel(CoordinatorEntity, AlarmControlPanelEntity):
             # While a door is open the timer waits: "Front Gate closes". Then it runs for this many minutes.
             "timer_waiting_for": timer.get("waiting"),
             "timer_minutes_after": timer.get("waiting_min"),
+            # The same as a notice: "Front Gate is open", "it closes".
+            "timer_waiting_open": timer.get("waiting_open"),
+            "timer_waiting_then": timer.get("waiting_then"),
         }
 
     async def async_alarm_arm_away(self, code: str | None = None) -> None:

@@ -163,6 +163,15 @@
     .by { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .who { display: inline-block; max-width: 100%; padding: 1px 8px; border-radius: 999px; background: var(--who); color: #fff; font-weight: 600; vertical-align: baseline; }
     .running b { font-size: 28px; line-height: 1.2; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+    /* Disarmed for now: the time, or the open door that it waits for, which has to be seen from across the room. */
+    .timed, .wait { padding: 6px 10px; border: 2px solid var(--primary-color); border-radius: 8px; }
+    .wait { flex-wrap: nowrap; gap: 10px; border-color: #b45309; background: #b45309; color: #fff; }
+    .wait ha-icon { flex: none; --mdc-icon-size: 34px; }
+    .wait div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+    .wait strong { font-size: 20px; line-height: 1.2; }
+    .wait div > span { font-size: 16px; }
+    .wait em { font-style: normal; font-weight: 800; }
+    .wait .by { font-size: 13px; white-space: normal; }
     .open { font-size: 13px; }
     .last { display: flex; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--divider-color); font-size: 13px; line-height: 1.35;
       color: var(--secondary-text-color); overflow-wrap: anywhere; transition: opacity ${FADE_MS}ms; }
@@ -363,11 +372,12 @@
       const canStop = timer && !(timedOnly && a.timer === "arm");
       const countdown = (label, endsAt, by = "") =>
         `<div class="running"><span>${label}</span><b data-ends="${esc(endsAt)}">${timeLeft(endsAt)}</b>${by ? `<span class="by">${by}</span>` : ""}</div>`;
+      const setBy = a.timer_started_by ? `<span class="by">set by ${whoChip(a.timer_started_by)}</span>` : "";
       const running = timer && a.timer_waiting_for
-        ? `<div class="running"><span>Disarmed until ${esc(a.timer_waiting_for)}, then arms in ${esc(a.timer_minutes_after)} min</span>${a.timer_started_by ? `<span class="by">set by ${whoChip(a.timer_started_by)}</span>` : ""}</div>`
+        ? `<div class="running wait"><ha-icon icon="mdi:door-open"></ha-icon><div><strong>${esc(a.timer_waiting_open || `Until ${a.timer_waiting_for}`)}</strong><span>Arms <em>${esc(a.timer_minutes_after)} min</em> after ${esc(a.timer_waiting_then || "that")}</span>${adding ? `<span class="by">Adding ${adding.min} min…</span>` : setBy}</div></div>`
         : timer
         ? countdown(a.timer === "disarm" ? "Arms again in" : "Arms in", a.timer_ends_at,
-          adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${whoChip(a.timer_started_by)}` : "")
+          adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${whoChip(a.timer_started_by)}` : "").replace('class="running"', `class="running${a.timer === "disarm" ? " timed" : ""}"`)
         : adding ? `<div class="running">Setting ${adding.min} min…</div>` : "";
       return this._shell(id, known, detail, `
           ${a.arming_ends_at ? countdown("Time to leave", a.arming_ends_at) : ""}
