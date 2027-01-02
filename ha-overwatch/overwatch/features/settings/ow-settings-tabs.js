@@ -258,6 +258,7 @@ function settingsZonesTabHtml(c) {
               <button class="settings-toggle ${eff('ow_flash_mode','zone_flash_mode','zone') === 'group' ? 'active' : ''}" data-flash="group">Whole group</button>
             </div>
             <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;"><b>Zone only:</b> just the zone that is Detecting flashes.<br><b>Whole group:</b> all zones in the group flash.</div>
+            <div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;"><b style="color:${ZONE_DETECTING.armed.text};">Red:</b> an alarm that is Armed covers the zone. <b style="color:${ZONE_DETECTING.on.text};">Blue:</b> the zone is on and its alarms are Disarmed. <b style="color:${ZONE_DETECTING.off.text};">Grey:</b> the zone is off. Smoke and gas are always red.</div>
           </div>
           <div class="settings-field">
             <label>Zone flash for doors and windows</label>
@@ -271,11 +272,6 @@ function settingsZonesTabHtml(c) {
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;">
               <input type="checkbox" id="hideDisarmedFlashChk" ${localStorage.getItem('ow_hide_disarmed_flash') === 'true' ? 'checked' : ''}>
               Do not flash when a zone that is off is Detecting
-            </label>
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;">
-              <input type="checkbox" id="smokeCoAlwaysArmedChk" ${localStorage.getItem('ow_smoke_co_always_armed') === 'true' ? 'checked' : ''}>
-              Show smoke and gas as in a zone that is on
-              <span style="font-size:var(--text-note);color:#a9adb2;margin-left:2px;">(also when the zone is off)</span>
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;">
               <input type="checkbox" id="hideDoorAlertDisarmedChk" ${localStorage.getItem('ow_hide_door_alert_disarmed') === 'true' ? 'checked' : ''}>
@@ -305,44 +301,6 @@ function settingsZonesTabHtml(c) {
               </label>
             </div>
           </div>
-        </div>
-
-        <div class="settings-section">
-          <div class="settings-section-title" id="zoneColourToggle"
-            style="cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;">
-            <span>Detection colours ${perDeviceBadge}</span>
-            <span id="zoneColourChevron" style="font-size:var(--text-note);color:#a9adb2;transition:transform 0.2s;">▼</span>
-          </div>
-          <div id="zoneColourBody" style="display:none;">
-          <div style="font-size:var(--text-note);color:#a9adb2;margin-bottom:6px;">The colours of a zone that detects something, and of an open door on the floor plan. An open door always has the first Door colour. Admin sets server defaults. Browser saves locally and overrides them per device.</div>
-          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:4px;">Detection, zone on</div>
-          <div class="settings-color-grid">
-            <div class="settings-color-item"><label>Person</label><input type="color" id="cfgColOnPerson" value="${eff('ow_color_on_person','color_on_person','#ff3b30')}"></div>
-            <div class="settings-color-item"><label>Motion</label><input type="color" id="cfgColOnMotion" value="${eff('ow_color_on_motion','color_on_motion','#ff9500')}"></div>
-            <div class="settings-color-item"><label>Door</label><input type="color" id="cfgColOnDoor" value="${eff('ow_color_on_door','color_on_door','#ff6b35')}"></div>
-            <div class="settings-color-item"><label>Window</label><input type="color" id="cfgColOnWindow" value="${eff('ow_color_on_window','color_on_window','#ff9f0a')}"></div>
-            <div class="settings-color-item"><label>Animal</label><input type="color" id="cfgColOnAnimal" value="${eff('ow_color_on_animal','color_on_animal','#ff6b00')}"></div>
-            <div class="settings-color-item"><label>Vehicle</label><input type="color" id="cfgColOnVehicle" value="${eff('ow_color_on_vehicle','color_on_vehicle','#ff3b80')}"></div>
-            <div class="settings-color-item"><label>Smoke</label><input type="color" id="cfgColOnSmoke" value="${eff('ow_color_on_smoke','color_on_smoke','#ff2d55')}"></div>
-            <div class="settings-color-item"><label>CO/Gas</label><input type="color" id="cfgColOnCo" value="${eff('ow_color_on_co','color_on_co','#bf5af2')}"></div>
-          </div>
-          <div class="settings-section-title" style="font-size:var(--text-note);margin-top:10px;">Detection, zone off</div>
-          <div class="settings-color-grid">
-            <div class="settings-color-item"><label>Person</label><input type="color" id="cfgColOffPerson" value="${eff('ow_color_off_person','color_off_person','#4cd964')}"></div>
-            <div class="settings-color-item"><label>Motion</label><input type="color" id="cfgColOffMotion" value="${eff('ow_color_off_motion','color_off_motion','#5ac8fa')}"></div>
-            <div class="settings-color-item"><label>Door</label><input type="color" id="cfgColOffDoor" value="${eff('ow_color_off_door','color_off_door','#ffcc00')}"></div>
-            <div class="settings-color-item"><label>Window</label><input type="color" id="cfgColOffWindow" value="${eff('ow_color_off_window','color_off_window','#ffcc00')}"></div>
-            <div class="settings-color-item"><label>Animal</label><input type="color" id="cfgColOffAnimal" value="${eff('ow_color_off_animal','color_off_animal','#aad400')}"></div>
-            <div class="settings-color-item"><label>Vehicle</label><input type="color" id="cfgColOffVehicle" value="${eff('ow_color_off_vehicle','color_off_vehicle','#00c7be')}"></div>
-            <div class="settings-color-item"><label>Smoke</label><input type="color" id="cfgColOffSmoke" value="${eff('ow_color_off_smoke','color_off_smoke','#ff6b6b')}"></div>
-            <div class="settings-color-item"><label>CO/Gas</label><input type="color" id="cfgColOffCo" value="${eff('ow_color_off_co','color_off_co','#cc73f8')}"></div>
-          </div>
-          ${isAdmin ? `<div style="font-size:var(--text-note);color:#a9adb2;margin-top:4px;">Admin: <a href="#" id="settingsSaveColoursYamlLink" style="color:#a9adb2;">Save as server default</a></div>` : `
-          <div style="margin-top:8px;">
-            <button id="resetColoursBtn" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);color:#888;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:var(--text-note);">Reset to server defaults</button>
-            <span id="resetColoursStatus" style="font-size:var(--text-note);color:#a9adb2;margin-left:6px;"></span>
-          </div>`}
-          </div><!-- /zoneColourBody -->
         </div>
 ${settingsDeviceChangesHtml(c)}
       </div>

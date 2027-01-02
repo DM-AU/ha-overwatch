@@ -6,7 +6,7 @@
 .zp-title h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--text-title); font-weight: 700; overflow-wrap: anywhere; }
 #zpArmStatus { font-size: var(--text-main); font-weight: 600; }
 #zpClose { width: 40px; height: 40px; margin-right: -6px; border: 1px solid #3a3d41; border-radius: 8px; background: #26292c; color: #fff; font: inherit; cursor: pointer; }
-#zpLitReason { margin-bottom: 12px; font-size: var(--text-small); line-height: 1.4; color: #ff6b61; }
+#zpLitReason { margin-bottom: 12px; font-size: var(--text-small); line-height: 1.4; }
 
 /* A section header: centred on its own band, edge to edge, so it is never taken for a device */
 .zp-head, #zpAlarms h2 { margin: 0 -18px; padding: 7px 18px; background: var(--band); }

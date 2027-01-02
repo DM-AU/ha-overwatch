@@ -38,26 +38,11 @@ function updateStatusDropdownInPlace() {
 
     const row = chk.closest(".status-dd-zone");
     if (!row) return;
-    const isOff = _zst === "disabled";
-    const st    = getZoneState(zone);
-    const isTriggeredZone = st === "triggered";
-    const activeEntity = haConnected ? zoneActiveTriggerEntity(zone) : '';
-    const anyActive = !!activeEntity;
-    const isDisarmedActive = isOff && anyActive;
-
-    const dotColour = isTriggeredZone ? "#ff3b30"
-      : isDisarmedActive ? resolveColour(entityTypeColourOff(detectEntityType(activeEntity || "door")))
-      : st === "fault" ? "#ff9500"
-      : isOff ? (zone.colorHex || "#0096ff")
-      :          "#7cc0ff";
-    const dotOpacity = (isOff && !isDisarmedActive) ? 0.3 : 1;
-    const stateLabel = isTriggeredZone ? "detecting" : st === "fault" ? "fault" : isOff ? "off" : "on";
-
-    const dot = row.querySelector(`.zone-list-dot[data-zone-id="${zone.id}"]`);
-    if (dot) { dot.style.background = dotColour; dot.style.opacity = String(dotOpacity); }
+    const view = zoneDotView(zone);
+    paintDot(row.querySelector(`.zone-list-dot[data-zone-id="${zone.id}"]`), view);
 
     const stateEl = row.querySelector(".status-dd-state");
-    if (stateEl) { stateEl.textContent = stateLabel; stateEl.className = `status-dd-state ${stateLabel}`; }
+    if (stateEl) { stateEl.textContent = view.label; stateEl.className = `status-dd-state ${view.label}`; stateEl.style.color = view.labelColour; }
 
     const nameEl = row.querySelector(".status-dd-zname");
     if (nameEl) nameEl.style.opacity = zone.hidden ? "0.5" : "1";
@@ -82,15 +67,9 @@ function updateStatusDropdownInPlace() {
 
     const hdr = chk.closest(".status-dd-group-header");
     if (!hdr) return;
-    const allDisarmed  = members.every(z => getZoneState(z) === "disabled");
-    const someArmed    = !allArmed && !allDisarmed;
-    const anyTriggered = members.some(z => getZoneState(z) === "triggered");
-    const gHex  = group.colorHex || "#888";
-    const colour = allDisarmed ? gHex : anyTriggered ? "#ff3b30" : someArmed ? "#ff9500" : "#7cc0ff";
-    const opacity = allDisarmed ? 0.35 : 1;
-
-    const dot = hdr.querySelector(`.zone-list-dot[data-group-dot="${group.id}"]`);
-    if (dot) { dot.style.background = colour; dot.style.opacity = String(opacity); dot.classList.toggle("flashing", anyTriggered && !allDisarmed); }
+    const view = groupDotView(members, group.colorHex || "#888");
+    paintDot(hdr.querySelector(`.zone-list-dot[data-group-dot="${group.id}"]`), view);
+    paintZoneCount(hdr, view);
 
     const allMembHidden = members.length > 0 && members.every(z => z.hidden);
     const eyeBtn = hdr.querySelector(".group-eye-btn");
@@ -103,26 +82,36 @@ function updateStatusDropdownInPlace() {
     const groupedIds = new Set(groups.flatMap(g => g.zone_ids || []));
     const ung = zones.filter(z => !groupedIds.has(z.id));
     const allArmed   = ung.length > 0 && ung.every(z => getZoneState(z) !== 'disabled');
-    const allDisarmed = ung.every(z => getZoneState(z) === "disabled");
-    const someArmed  = !allArmed && !allDisarmed;
-    const anyTriggered = ung.some(z => getZoneState(z) === "triggered");
     ungroupedChk.checked = allArmed;
     const hdr = ungroupedChk.closest(".status-dd-group-header");
     if (hdr) {
-      const colour  = allDisarmed ? "#888" : anyTriggered ? "#ff3b30" : someArmed ? "#ff9500" : "#7cc0ff";
-      const opacity = allDisarmed ? 0.35 : 1;
-      const dot = hdr.querySelector(".zone-list-dot[data-group-dot='__ungrouped']");
-      if (dot) { dot.style.background = colour; dot.style.opacity = String(opacity); dot.classList.toggle("flashing", anyTriggered && !allDisarmed); }
+      const view = groupDotView(ung, "#888");
+      paintDot(hdr.querySelector(".zone-list-dot[data-group-dot='__ungrouped']"), view);
+      paintZoneCount(hdr, view);
       const allHidn = ung.length > 0 && ung.every(z => z.hidden);
       const eyeBtn  = hdr.querySelector(".ungrouped-eye-btn");
       if (eyeBtn) { eyeBtn.innerHTML = allHidn ? eyeClosed : eyeOpen; eyeBtn.style.color = allHidn ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.65)"; }
     }
   }
 
+  paintZoneCount(body.querySelector(".status-dd-master"), groupDotView(zones, ""));
+
   // Master eye
   const allHidden = zones.length > 0 && zones.every(z => z.hidden);
   const masterEye = body.querySelector("#masterEyeBtn");
   if (masterEye) { masterEye.innerHTML = allHidden ? eyeClosed : eyeOpen; masterEye.style.color = allHidden ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.65)"; }
+}
+
+// "3/5 zones": how many of these zones are on, beside the count of their cameras.
+const zoneCountTitle = view => `${view.on} of ${view.total} zones on`;
+function zoneCountHtml(view) {
+  return view.total ? `<span class="ow-zone-count" title="${zoneCountTitle(view)}">${view.on}/${view.total} zones</span>` : "";
+}
+function paintZoneCount(row, view) {
+  const el = row?.querySelector(".ow-zone-count");
+  if (!el) return;
+  el.textContent = `${view.on}/${view.total} zones`;
+  el.title = zoneCountTitle(view);
 }
 
 function renderStatusDropdown() {
@@ -136,27 +125,14 @@ function renderStatusDropdown() {
 
   // Build zone row HTML (shared by group members and ungrouped)
   function zoneRow(z, indented = false) {
-    const state = getZoneState(z);
-    const isOff = getZoneState(z) === 'disabled';
-    const isTriggeredZone = state === "triggered";
-    const activeEntity = haConnected ? zoneActiveTriggerEntity(z) : '';
-    const anyActive = !!activeEntity;
-    const isDisarmedActive = isOff && anyActive;
     // Locked = server mode on a Direct Mode browser (no WS to call HA switches)
     const zoneLocked = !canArmDisarm();
-    const dotColour = isTriggeredZone ? "#ff3b30"
-      : isDisarmedActive ? resolveColour(entityTypeColourOff(detectEntityType(activeEntity || "door")))
-      : state === "fault" ? "#ff9500"
-      : isOff ? (z.colorHex || "#0096ff")  // disarmed + clear → zone colour (dimmed by opacity)
-      :          "#7cc0ff";                  // on + clear → blue
-    const dotFlashing = isTriggeredZone || isDisarmedActive;
-    const dotOpacity  = (isOff && !isDisarmedActive) ? 0.3 : 1;
-    const stateLabel  = isTriggeredZone ? "detecting" : state === "fault" ? "fault" : isOff ? "off" : "on";
+    const view = zoneDotView(z);
     return `
       <div class="status-dd-zone status-dd-zone-indented">
-        <div class="zone-list-dot${dotFlashing ? ' flashing' : ''}" data-zone-id="${z.id}" style="background:${dotColour};flex-shrink:0;opacity:${dotOpacity};"></div>
+        <div class="zone-list-dot${view.flashing ? ' flashing' : ''}" data-zone-id="${z.id}" style="background:${view.colour};flex-shrink:0;opacity:${view.opacity};"></div>
         <span class="status-dd-zname" style="opacity:${z.hidden ? 0.5 : 1}">${escapeHtml(z.name || z.id)}</span>
-        <span class="status-dd-state ${stateLabel}">${stateLabel}</span>
+        <span class="status-dd-state ${view.label}" style="color:${view.labelColour}">${view.label}</span>
         <span data-cam-scope="zone:${z.id}"></span>
         <button class="zone-eye-btn" data-zone-id="${z.id}"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${z.hidden ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
@@ -176,27 +152,18 @@ function renderStatusDropdown() {
       .filter(Boolean)
       .sort((a, b) => (a.name||a.id).localeCompare(b.name||b.id));
     const allArmed    = members.length > 0 && members.every(z => getZoneState(z) !== 'disabled');
-    const allDisarmed = members.length === 0 || members.every(z => getZoneState(z) === 'disabled');
-    const anyTriggered = members.some(z => getZoneState(z) === "triggered");
     const allMembHidden = members.length > 0 && members.every(z => z.hidden);
-    const gHex        = g.colorHex || "#888";
-    const anyArmed    = !allDisarmed;
-    const someArmed   = anyArmed && !allArmed;   // mixed
-    const gDotColour  = allDisarmed ? gHex
-                      : anyTriggered ? "#ff3b30"  // red = detecting
-                      : someArmed   ? "#ff9500"   // orange = mixed
-                      :               "#7cc0ff";  // blue = all on
-    const gDotOpacity = allDisarmed ? 0.35 : 1;
-    const gDotFlash   = anyTriggered && !allDisarmed;
+    const view        = groupDotView(members, g.colorHex || "#888");
     const storageKey  = `ddGroup_${g.id}`;
     const collapsed   = localStorage.getItem(storageKey) === "collapsed";
     return `
       <section class="ow-area">
       <div class="status-dd-group-header" data-group-id="${g.id}" data-storage-key="${storageKey}">
         <span class="status-dd-chevron" style="font-size:var(--text-note);color:#555;width:10px;flex-shrink:0;transition:transform 0.2s;display:inline-block;transform:rotate(${collapsed ? '-90' : '0'}deg);">▾</span>
-        <div class="zone-list-dot${gDotFlash ? ' flashing' : ''}" data-group-dot="${g.id}"
-          style="background:${gDotColour};opacity:${gDotOpacity};flex-shrink:0;width:8px;height:8px;border-radius:50%;"></div>
+        <div class="zone-list-dot${view.flashing ? ' flashing' : ''}" data-group-dot="${g.id}"
+          style="background:${view.colour};opacity:${view.opacity};flex-shrink:0;width:8px;height:8px;border-radius:50%;"></div>
         <span class="ow-area-name">${escapeHtml(g.name || g.id)}</span>
+        ${zoneCountHtml(view)}
         <span data-cam-scope="group:${g.id}"></span>
         <button class="zone-eye-btn group-eye-btn" data-group-id="${g.id}"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${allMembHidden ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
@@ -216,23 +183,16 @@ function renderStatusDropdown() {
     const storageKey  = "ddGroup___ungrouped";
     const collapsed   = localStorage.getItem(storageKey) === "collapsed";
     const allArmed    = ungroupedZones.length > 0 && ungroupedZones.every(z => getZoneState(z) !== 'disabled');
-    const allDisarmed = ungroupedZones.every(z => !zoneIsArmed(z));
-    const anyTriggered = ungroupedZones.some(z => getZoneState(z) === "triggered");
-    const someArmed   = !allArmed && !allDisarmed;
+    const view        = groupDotView(ungroupedZones, "#888");
     const allHidn     = ungroupedZones.length > 0 && ungroupedZones.every(z => z.hidden);
-    const dotColour   = allDisarmed ? "#888"
-                      : anyTriggered ? "#ff3b30"
-                      : someArmed   ? "#ff9500"
-                      :               "#7cc0ff";
-    const dotOpacity  = allDisarmed ? 0.35 : 1;
-    const dotFlash    = anyTriggered && !allDisarmed;
     return `
       <section class="ow-area">
       <div class="status-dd-group-header ungrouped-header" data-group-id="__ungrouped" data-storage-key="${storageKey}">
         <span class="status-dd-chevron" style="font-size:var(--text-note);color:#555;width:10px;flex-shrink:0;transition:transform 0.2s;display:inline-block;transform:rotate(${collapsed ? '-90' : '0'}deg);">▾</span>
-        <div class="zone-list-dot${dotFlash ? ' flashing' : ''}" data-group-dot="__ungrouped"
-          style="background:${dotColour};opacity:${dotOpacity};flex-shrink:0;width:8px;height:8px;border-radius:50%;"></div>
+        <div class="zone-list-dot${view.flashing ? ' flashing' : ''}" data-group-dot="__ungrouped"
+          style="background:${view.colour};opacity:${view.opacity};flex-shrink:0;width:8px;height:8px;border-radius:50%;"></div>
         <span class="ow-area-name">Ungrouped</span>
+        ${zoneCountHtml(view)}
         <span data-cam-scope="none"></span>
         <button class="zone-eye-btn ungrouped-eye-btn"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${allHidn ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"
@@ -264,6 +224,7 @@ function renderStatusDropdown() {
         <div id="masterStateDot" class="zone-list-dot${masterMon.state === 'triggered' ? ' flashing' : ''}" style="background:${masterMon.colour};width:8px;height:8px;border-radius:50%;flex-shrink:0;opacity:${masterMon.state === 'disarmed' ? 0.85 : 1};"></div>
         <span class="ow-area-name">All zones</span>
         <span id="masterStateLabel" class="status-dd-state" style="color:${masterMon.colour};">${masterStateText}</span>
+        ${zoneCountHtml(groupDotView(zones, ""))}
         <span data-cam-scope="all"></span>
         <button class="zone-eye-btn" id="masterEyeBtn"
           style="background:none;border:none;padding:0 2px;cursor:pointer;color:${allHidden ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.65)'};line-height:0;flex-shrink:0;"

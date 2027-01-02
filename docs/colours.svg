@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730 1830" width="730" height="1830" font-family="Arial, Helvetica, sans-serif" fill="#17191c">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730 1780" width="730" height="1780" font-family="Arial, Helvetica, sans-serif" fill="#17191c">
 <title>HA Overwatch colours</title>
-<rect width="730" height="1830" fill="#ffffff"/>
+<rect width="730" height="1780" fill="#ffffff"/>
 <text x="16" y="34" font-size="18" font-weight="700">Alarms</text>
 <text x="150" y="58" font-size="12" fill="#454a50">Text on dark pages</text>
 <text x="340" y="58" font-size="12" fill="#454a50">Dot</text>
@@ -67,158 +67,131 @@
 <text x="162" y="434" font-size="13" font-weight="700" fill="#c3c7cc">Off  #c3c7cc</text>
 <rect x="530" y="414" width="178" height="30" rx="6" fill="#555a60"/>
 <text x="542" y="434" font-size="13" font-weight="700" fill="#ffffff">Off  #555a60</text>
-<text x="16" y="470" font-size="14" font-weight="700">Detecting</text>
+<text x="16" y="470" font-size="14" font-weight="700">Fault</text>
 <rect x="150" y="450" width="178" height="30" rx="6" fill="#0f1113"/>
-<text x="162" y="470" font-size="13" font-weight="700" fill="#ff6b61">Detecting  #ff6b61</text>
+<text x="162" y="470" font-size="13" font-weight="700" fill="#ff9f0a">Fault  #ff9f0a</text>
 <rect x="340" y="450" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="465" r="7" fill="#ff3b30"/>
-<text x="374" y="470" font-size="13" font-weight="700" fill="#ffffff">#ff3b30</text>
-<text x="16" y="506" font-size="14" font-weight="700">Fault</text>
-<rect x="150" y="486" width="178" height="30" rx="6" fill="#0f1113"/>
-<text x="162" y="506" font-size="13" font-weight="700" fill="#ff9f0a">Fault  #ff9f0a</text>
-<rect x="340" y="486" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="501" r="7" fill="#ff9500"/>
-<text x="374" y="506" font-size="13" font-weight="700" fill="#ffffff">#ff9500</text>
-<rect x="530" y="486" width="178" height="30" rx="6" fill="#b45309"/>
-<text x="542" y="506" font-size="13" font-weight="700" fill="#ffffff">Fault  #b45309</text>
-<text x="16" y="546" font-size="18" font-weight="700">Locks</text>
-<text x="150" y="570" font-size="12" fill="#454a50">Text on dark pages</text>
-<text x="340" y="570" font-size="12" fill="#454a50">Dot</text>
-<text x="16" y="600" font-size="14" font-weight="700">Locked</text>
+<circle cx="358" cy="465" r="7" fill="#ff9500"/>
+<text x="374" y="470" font-size="13" font-weight="700" fill="#ffffff">#ff9500</text>
+<rect x="530" y="450" width="178" height="30" rx="6" fill="#b45309"/>
+<text x="542" y="470" font-size="13" font-weight="700" fill="#ffffff">Fault  #b45309</text>
+<text x="16" y="510" font-size="18" font-weight="700">Locks</text>
+<text x="150" y="534" font-size="12" fill="#454a50">Text on dark pages</text>
+<text x="340" y="534" font-size="12" fill="#454a50">Dot</text>
+<text x="16" y="564" font-size="14" font-weight="700">Locked</text>
+<rect x="150" y="544" width="178" height="30" rx="6" fill="#0f1113"/>
+<text x="162" y="564" font-size="13" font-weight="700" fill="#ff6b61">Locked  #ff6b61</text>
+<rect x="340" y="544" width="178" height="30" rx="6" fill="#0f1113"/>
+<circle cx="358" cy="559" r="7" fill="#ff3b30"/>
+<text x="374" y="564" font-size="13" font-weight="700" fill="#ffffff">#ff3b30</text>
+<text x="16" y="600" font-size="14" font-weight="700">Unlocked</text>
 <rect x="150" y="580" width="178" height="30" rx="6" fill="#0f1113"/>
-<text x="162" y="600" font-size="13" font-weight="700" fill="#ff6b61">Locked  #ff6b61</text>
+<text x="162" y="600" font-size="13" font-weight="700" fill="#32d74b">Unlocked  #32d74b</text>
 <rect x="340" y="580" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="595" r="7" fill="#ff3b30"/>
-<text x="374" y="600" font-size="13" font-weight="700" fill="#ffffff">#ff3b30</text>
-<text x="16" y="636" font-size="14" font-weight="700">Unlocked</text>
+<circle cx="358" cy="595" r="7" fill="#34c759"/>
+<text x="374" y="600" font-size="13" font-weight="700" fill="#ffffff">#34c759</text>
+<text x="16" y="636" font-size="14" font-weight="700">Jammed</text>
 <rect x="150" y="616" width="178" height="30" rx="6" fill="#0f1113"/>
-<text x="162" y="636" font-size="13" font-weight="700" fill="#32d74b">Unlocked  #32d74b</text>
+<text x="162" y="636" font-size="13" font-weight="700" fill="#ff9f0a">Jammed  #ff9f0a</text>
 <rect x="340" y="616" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="631" r="7" fill="#34c759"/>
-<text x="374" y="636" font-size="13" font-weight="700" fill="#ffffff">#34c759</text>
-<text x="16" y="672" font-size="14" font-weight="700">Jammed</text>
-<rect x="150" y="652" width="178" height="30" rx="6" fill="#0f1113"/>
-<text x="162" y="672" font-size="13" font-weight="700" fill="#ff9f0a">Jammed  #ff9f0a</text>
-<rect x="340" y="652" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="667" r="7" fill="#ff9500"/>
-<text x="374" y="672" font-size="13" font-weight="700" fill="#ffffff">#ff9500</text>
-<text x="16" y="712" font-size="18" font-weight="700">Detections on the floor plan</text>
-<text x="150" y="736" font-size="12" fill="#454a50">Dot, zone on</text>
-<text x="340" y="736" font-size="12" fill="#454a50">Dot, zone off</text>
-<text x="16" y="766" font-size="14" font-weight="700">Person</text>
+<circle cx="358" cy="631" r="7" fill="#ff9500"/>
+<text x="374" y="636" font-size="13" font-weight="700" fill="#ffffff">#ff9500</text>
+<text x="16" y="676" font-size="18" font-weight="700">A zone that is Detecting</text>
+<text x="150" y="700" font-size="12" fill="#454a50">Text on dark pages</text>
+<text x="340" y="700" font-size="12" fill="#454a50">Dot</text>
+<text x="16" y="730" font-size="14" font-weight="700">Armed</text>
+<rect x="150" y="710" width="178" height="30" rx="6" fill="#0f1113"/>
+<text x="162" y="730" font-size="13" font-weight="700" fill="#ff6b61">Armed  #ff6b61</text>
+<rect x="340" y="710" width="178" height="30" rx="6" fill="#0f1113"/>
+<circle cx="358" cy="725" r="7" fill="#ff3b30"/>
+<text x="374" y="730" font-size="13" font-weight="700" fill="#ffffff">#ff3b30</text>
+<text x="16" y="766" font-size="14" font-weight="700">Zone on</text>
 <rect x="150" y="746" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="168" cy="761" r="7" fill="#ff3b30"/>
-<text x="184" y="766" font-size="13" font-weight="700" fill="#ffffff">#ff3b30</text>
+<text x="162" y="766" font-size="13" font-weight="700" fill="#7cc0ff">Zone on  #7cc0ff</text>
 <rect x="340" y="746" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="761" r="7" fill="#4cd964"/>
-<text x="374" y="766" font-size="13" font-weight="700" fill="#ffffff">#4cd964</text>
-<text x="16" y="802" font-size="14" font-weight="700">Motion</text>
+<circle cx="358" cy="761" r="7" fill="#0a84ff"/>
+<text x="374" y="766" font-size="13" font-weight="700" fill="#ffffff">#0a84ff</text>
+<text x="16" y="802" font-size="14" font-weight="700">Zone off</text>
 <rect x="150" y="782" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="168" cy="797" r="7" fill="#ff9500"/>
-<text x="184" y="802" font-size="13" font-weight="700" fill="#ffffff">#ff9500</text>
+<text x="162" y="802" font-size="13" font-weight="700" fill="#c3c7cc">Zone off  #c3c7cc</text>
 <rect x="340" y="782" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="797" r="7" fill="#5ac8fa"/>
-<text x="374" y="802" font-size="13" font-weight="700" fill="#ffffff">#5ac8fa</text>
-<text x="16" y="838" font-size="14" font-weight="700">Door</text>
-<rect x="150" y="818" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="168" cy="833" r="7" fill="#ff6b35"/>
-<text x="184" y="838" font-size="13" font-weight="700" fill="#ffffff">#ff6b35</text>
-<rect x="340" y="818" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="833" r="7" fill="#ffcc00"/>
-<text x="374" y="838" font-size="13" font-weight="700" fill="#ffffff">#ffcc00</text>
-<text x="16" y="874" font-size="14" font-weight="700">Window</text>
-<rect x="150" y="854" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="168" cy="869" r="7" fill="#ff9f0a"/>
-<text x="184" y="874" font-size="13" font-weight="700" fill="#ffffff">#ff9f0a</text>
-<rect x="340" y="854" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="869" r="7" fill="#ffcc00"/>
-<text x="374" y="874" font-size="13" font-weight="700" fill="#ffffff">#ffcc00</text>
-<text x="16" y="910" font-size="14" font-weight="700">Animal</text>
-<rect x="150" y="890" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="168" cy="905" r="7" fill="#ff6b00"/>
-<text x="184" y="910" font-size="13" font-weight="700" fill="#ffffff">#ff6b00</text>
-<rect x="340" y="890" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="905" r="7" fill="#aad400"/>
-<text x="374" y="910" font-size="13" font-weight="700" fill="#ffffff">#aad400</text>
-<text x="16" y="946" font-size="14" font-weight="700">Vehicle</text>
-<rect x="150" y="926" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="168" cy="941" r="7" fill="#ff3b80"/>
-<text x="184" y="946" font-size="13" font-weight="700" fill="#ffffff">#ff3b80</text>
-<rect x="340" y="926" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="941" r="7" fill="#00c7be"/>
-<text x="374" y="946" font-size="13" font-weight="700" fill="#ffffff">#00c7be</text>
-<text x="16" y="982" font-size="14" font-weight="700">Smoke</text>
-<rect x="150" y="962" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="168" cy="977" r="7" fill="#ff2d55"/>
-<text x="184" y="982" font-size="13" font-weight="700" fill="#ffffff">#ff2d55</text>
-<rect x="340" y="962" width="178" height="30" rx="6" fill="#0f1113"/>
-<circle cx="358" cy="977" r="7" fill="#ff6b6b"/>
-<text x="374" y="982" font-size="13" font-weight="700" fill="#ffffff">#ff6b6b</text>
-<text x="16" y="1022" font-size="18" font-weight="700">Severity in reports</text>
-<text x="150" y="1046" font-size="12" fill="#454a50">With white text</text>
-<text x="340" y="1046" font-size="12" fill="#454a50">Behind a block</text>
-<text x="16" y="1076" font-size="14" font-weight="700">Alarm</text>
-<rect x="150" y="1056" width="178" height="30" rx="6" fill="#b3141d"/>
-<text x="162" y="1076" font-size="13" font-weight="700" fill="#ffffff">Alarm  #b3141d</text>
-<rect x="340" y="1056" width="178" height="30" rx="6" fill="#fbe3e4"/>
-<text x="352" y="1076" font-size="13" font-weight="700" fill="#ffffff">Alarm  #fbe3e4</text>
-<text x="16" y="1112" font-size="14" font-weight="700">Check</text>
-<rect x="150" y="1092" width="178" height="30" rx="6" fill="#b45309"/>
-<text x="162" y="1112" font-size="13" font-weight="700" fill="#ffffff">Check  #b45309</text>
-<rect x="340" y="1092" width="178" height="30" rx="6" fill="#fff3d1"/>
-<text x="352" y="1112" font-size="13" font-weight="700" fill="#ffffff">Check  #fff3d1</text>
-<text x="16" y="1148" font-size="14" font-weight="700">Ordinary</text>
-<rect x="150" y="1128" width="178" height="30" rx="6" fill="#555a60"/>
-<text x="162" y="1148" font-size="13" font-weight="700" fill="#ffffff">Ordinary  #555a60</text>
-<rect x="340" y="1128" width="178" height="30" rx="6" fill="#f1f3f5"/>
-<text x="352" y="1148" font-size="13" font-weight="700" fill="#ffffff">Ordinary  #f1f3f5</text>
-<text x="16" y="1188" font-size="18" font-weight="700">Detections in reports</text>
-<text x="150" y="1212" font-size="12" fill="#454a50">With white text</text>
-<text x="16" y="1242" font-size="14" font-weight="700">Person</text>
-<rect x="150" y="1222" width="178" height="30" rx="6" fill="#6a2c91"/>
-<text x="162" y="1242" font-size="13" font-weight="700" fill="#ffffff">Person  #6a2c91</text>
-<text x="16" y="1278" font-size="14" font-weight="700">Animal</text>
-<rect x="150" y="1258" width="178" height="30" rx="6" fill="#8a4b08"/>
-<text x="162" y="1278" font-size="13" font-weight="700" fill="#ffffff">Animal  #8a4b08</text>
-<text x="16" y="1314" font-size="14" font-weight="700">Vehicle</text>
-<rect x="150" y="1294" width="178" height="30" rx="6" fill="#0b5c8a"/>
-<text x="162" y="1314" font-size="13" font-weight="700" fill="#ffffff">Vehicle  #0b5c8a</text>
-<text x="16" y="1350" font-size="14" font-weight="700">Motion</text>
-<rect x="150" y="1330" width="178" height="30" rx="6" fill="#4d5760"/>
-<text x="162" y="1350" font-size="13" font-weight="700" fill="#ffffff">Motion  #4d5760</text>
-<text x="16" y="1386" font-size="14" font-weight="700">Door</text>
-<rect x="150" y="1366" width="178" height="30" rx="6" fill="#33475b"/>
-<text x="162" y="1386" font-size="13" font-weight="700" fill="#ffffff">Door  #33475b</text>
-<text x="16" y="1422" font-size="14" font-weight="700">Window</text>
-<rect x="150" y="1402" width="178" height="30" rx="6" fill="#33475b"/>
-<text x="162" y="1422" font-size="13" font-weight="700" fill="#ffffff">Window  #33475b</text>
-<text x="16" y="1458" font-size="14" font-weight="700">Smoke</text>
-<rect x="150" y="1438" width="178" height="30" rx="6" fill="#17191c"/>
-<text x="162" y="1458" font-size="13" font-weight="700" fill="#ffffff">Smoke  #17191c</text>
-<text x="16" y="1494" font-size="14" font-weight="700">Gas</text>
-<rect x="150" y="1474" width="178" height="30" rx="6" fill="#17191c"/>
-<text x="162" y="1494" font-size="13" font-weight="700" fill="#ffffff">Gas  #17191c</text>
-<text x="16" y="1530" font-size="14" font-weight="700">Sound</text>
-<rect x="150" y="1510" width="178" height="30" rx="6" fill="#0f6b6b"/>
-<text x="162" y="1530" font-size="13" font-weight="700" fill="#ffffff">Sound  #0f6b6b</text>
-<text x="16" y="1570" font-size="18" font-weight="700">Who set a timer</text>
-<text x="150" y="1594" font-size="12" fill="#454a50">With white text</text>
-<text x="16" y="1624" font-size="14" font-weight="700">Home Assistant</text>
-<rect x="150" y="1604" width="178" height="30" rx="6" fill="#3949ab"/>
-<text x="162" y="1624" font-size="13" font-weight="700" fill="#ffffff">Home Assistant  #3949ab</text>
-<text x="16" y="1660" font-size="14" font-weight="700">Name 1</text>
-<rect x="150" y="1640" width="178" height="30" rx="6" fill="#7b1fa2"/>
-<text x="162" y="1660" font-size="13" font-weight="700" fill="#ffffff">Name 1  #7b1fa2</text>
-<text x="16" y="1696" font-size="14" font-weight="700">Name 2</text>
-<rect x="150" y="1676" width="178" height="30" rx="6" fill="#00695c"/>
-<text x="162" y="1696" font-size="13" font-weight="700" fill="#ffffff">Name 2  #00695c</text>
-<text x="16" y="1732" font-size="14" font-weight="700">Name 3</text>
-<rect x="150" y="1712" width="178" height="30" rx="6" fill="#ad1457"/>
-<text x="162" y="1732" font-size="13" font-weight="700" fill="#ffffff">Name 3  #ad1457</text>
-<text x="16" y="1768" font-size="14" font-weight="700">Name 4</text>
-<rect x="150" y="1748" width="178" height="30" rx="6" fill="#6d4c41"/>
-<text x="162" y="1768" font-size="13" font-weight="700" fill="#ffffff">Name 4  #6d4c41</text>
-<text x="16" y="1804" font-size="14" font-weight="700">Name 5</text>
-<rect x="150" y="1784" width="178" height="30" rx="6" fill="#827717"/>
-<text x="162" y="1804" font-size="13" font-weight="700" fill="#ffffff">Name 5  #827717</text>
+<circle cx="358" cy="797" r="7" fill="#868d94"/>
+<text x="374" y="802" font-size="13" font-weight="700" fill="#ffffff">#868d94</text>
+<text x="16" y="842" font-size="18" font-weight="700">Doors on the floor plan</text>
+<text x="150" y="866" font-size="12" fill="#454a50">Dot</text>
+<text x="16" y="896" font-size="14" font-weight="700">Open</text>
+<rect x="150" y="876" width="178" height="30" rx="6" fill="#0f1113"/>
+<circle cx="168" cy="891" r="7" fill="#ff6b35"/>
+<text x="184" y="896" font-size="13" font-weight="700" fill="#ffffff">#ff6b35</text>
+<text x="16" y="932" font-size="14" font-weight="700">Closed</text>
+<rect x="150" y="912" width="178" height="30" rx="6" fill="#0f1113"/>
+<circle cx="168" cy="927" r="7" fill="#34c759"/>
+<text x="184" y="932" font-size="13" font-weight="700" fill="#ffffff">#34c759</text>
+<text x="16" y="972" font-size="18" font-weight="700">Severity in reports</text>
+<text x="150" y="996" font-size="12" fill="#454a50">With white text</text>
+<text x="340" y="996" font-size="12" fill="#454a50">Behind a block</text>
+<text x="16" y="1026" font-size="14" font-weight="700">Alarm</text>
+<rect x="150" y="1006" width="178" height="30" rx="6" fill="#b3141d"/>
+<text x="162" y="1026" font-size="13" font-weight="700" fill="#ffffff">Alarm  #b3141d</text>
+<rect x="340" y="1006" width="178" height="30" rx="6" fill="#fbe3e4"/>
+<text x="352" y="1026" font-size="13" font-weight="700" fill="#ffffff">Alarm  #fbe3e4</text>
+<text x="16" y="1062" font-size="14" font-weight="700">Check</text>
+<rect x="150" y="1042" width="178" height="30" rx="6" fill="#b45309"/>
+<text x="162" y="1062" font-size="13" font-weight="700" fill="#ffffff">Check  #b45309</text>
+<rect x="340" y="1042" width="178" height="30" rx="6" fill="#fff3d1"/>
+<text x="352" y="1062" font-size="13" font-weight="700" fill="#ffffff">Check  #fff3d1</text>
+<text x="16" y="1098" font-size="14" font-weight="700">Ordinary</text>
+<rect x="150" y="1078" width="178" height="30" rx="6" fill="#555a60"/>
+<text x="162" y="1098" font-size="13" font-weight="700" fill="#ffffff">Ordinary  #555a60</text>
+<rect x="340" y="1078" width="178" height="30" rx="6" fill="#f1f3f5"/>
+<text x="352" y="1098" font-size="13" font-weight="700" fill="#ffffff">Ordinary  #f1f3f5</text>
+<text x="16" y="1138" font-size="18" font-weight="700">Detections in reports</text>
+<text x="150" y="1162" font-size="12" fill="#454a50">With white text</text>
+<text x="16" y="1192" font-size="14" font-weight="700">Person</text>
+<rect x="150" y="1172" width="178" height="30" rx="6" fill="#6a2c91"/>
+<text x="162" y="1192" font-size="13" font-weight="700" fill="#ffffff">Person  #6a2c91</text>
+<text x="16" y="1228" font-size="14" font-weight="700">Animal</text>
+<rect x="150" y="1208" width="178" height="30" rx="6" fill="#8a4b08"/>
+<text x="162" y="1228" font-size="13" font-weight="700" fill="#ffffff">Animal  #8a4b08</text>
+<text x="16" y="1264" font-size="14" font-weight="700">Vehicle</text>
+<rect x="150" y="1244" width="178" height="30" rx="6" fill="#0b5c8a"/>
+<text x="162" y="1264" font-size="13" font-weight="700" fill="#ffffff">Vehicle  #0b5c8a</text>
+<text x="16" y="1300" font-size="14" font-weight="700">Motion</text>
+<rect x="150" y="1280" width="178" height="30" rx="6" fill="#4d5760"/>
+<text x="162" y="1300" font-size="13" font-weight="700" fill="#ffffff">Motion  #4d5760</text>
+<text x="16" y="1336" font-size="14" font-weight="700">Door</text>
+<rect x="150" y="1316" width="178" height="30" rx="6" fill="#33475b"/>
+<text x="162" y="1336" font-size="13" font-weight="700" fill="#ffffff">Door  #33475b</text>
+<text x="16" y="1372" font-size="14" font-weight="700">Window</text>
+<rect x="150" y="1352" width="178" height="30" rx="6" fill="#33475b"/>
+<text x="162" y="1372" font-size="13" font-weight="700" fill="#ffffff">Window  #33475b</text>
+<text x="16" y="1408" font-size="14" font-weight="700">Smoke</text>
+<rect x="150" y="1388" width="178" height="30" rx="6" fill="#17191c"/>
+<text x="162" y="1408" font-size="13" font-weight="700" fill="#ffffff">Smoke  #17191c</text>
+<text x="16" y="1444" font-size="14" font-weight="700">Gas</text>
+<rect x="150" y="1424" width="178" height="30" rx="6" fill="#17191c"/>
+<text x="162" y="1444" font-size="13" font-weight="700" fill="#ffffff">Gas  #17191c</text>
+<text x="16" y="1480" font-size="14" font-weight="700">Sound</text>
+<rect x="150" y="1460" width="178" height="30" rx="6" fill="#0f6b6b"/>
+<text x="162" y="1480" font-size="13" font-weight="700" fill="#ffffff">Sound  #0f6b6b</text>
+<text x="16" y="1520" font-size="18" font-weight="700">Who set a timer</text>
+<text x="150" y="1544" font-size="12" fill="#454a50">With white text</text>
+<text x="16" y="1574" font-size="14" font-weight="700">Home Assistant</text>
+<rect x="150" y="1554" width="178" height="30" rx="6" fill="#3949ab"/>
+<text x="162" y="1574" font-size="13" font-weight="700" fill="#ffffff">Home Assistant  #3949ab</text>
+<text x="16" y="1610" font-size="14" font-weight="700">Name 1</text>
+<rect x="150" y="1590" width="178" height="30" rx="6" fill="#7b1fa2"/>
+<text x="162" y="1610" font-size="13" font-weight="700" fill="#ffffff">Name 1  #7b1fa2</text>
+<text x="16" y="1646" font-size="14" font-weight="700">Name 2</text>
+<rect x="150" y="1626" width="178" height="30" rx="6" fill="#00695c"/>
+<text x="162" y="1646" font-size="13" font-weight="700" fill="#ffffff">Name 2  #00695c</text>
+<text x="16" y="1682" font-size="14" font-weight="700">Name 3</text>
+<rect x="150" y="1662" width="178" height="30" rx="6" fill="#ad1457"/>
+<text x="162" y="1682" font-size="13" font-weight="700" fill="#ffffff">Name 3  #ad1457</text>
+<text x="16" y="1718" font-size="14" font-weight="700">Name 4</text>
+<rect x="150" y="1698" width="178" height="30" rx="6" fill="#6d4c41"/>
+<text x="162" y="1718" font-size="13" font-weight="700" fill="#ffffff">Name 4  #6d4c41</text>
+<text x="16" y="1754" font-size="14" font-weight="700">Name 5</text>
+<rect x="150" y="1734" width="178" height="30" rx="6" fill="#827717"/>
+<text x="162" y="1754" font-size="13" font-weight="700" fill="#ffffff">Name 5  #827717</text>
 </svg>

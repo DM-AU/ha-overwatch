@@ -224,6 +224,7 @@ function _zpPaintLitReason(popup, zone) {
     ? `Flashing with group ${r.group}: ${r.zone} is Detecting${r.entity ? ', ' + nameOf(r.entity) : ''}`
     : `Detecting: ${nameOf(r.entity)}`;
   el.title = r.entity || '';
+  el.style.color = ZONE_DETECTING[zoneDetectingLevel(r.from)].text;
 }
 
 // Turn this zone off for a while, then it is on again by itself (#83). The timer runs on the server.
@@ -254,7 +255,7 @@ function _zpPaintArmed(popup, zone) {
   const label = state === 'triggered' ? 'Detecting' : state === 'fault' ? 'Fault' : armed ? 'On' : 'Off';
   const status = popup.querySelector('#zpArmStatus');
   status.textContent = label;
-  status.style.color = { Detecting: '#ff6b61', Fault: '#ff9f0a', On: '#7cc0ff', Off: '#c3c7cc' }[label];
+  status.style.color = { Detecting: ZONE_DETECTING[zoneDetectingLevel(zone)].text, Fault: '#ff9f0a', On: '#7cc0ff', Off: '#c3c7cc' }[label];
   popup.querySelector('#zpArm')?.setAttribute('aria-pressed', String(armed));
   popup.querySelector('#zpDisarm')?.setAttribute('aria-pressed', String(!armed));
 }

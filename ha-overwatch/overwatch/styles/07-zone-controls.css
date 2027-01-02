@@ -71,6 +71,7 @@
   .status-dd-zones { display: block; padding: 76px 10px 24px; }
 }
 @media (max-width: 600px) {
+  #masterStateLabel { display: none; } /* the dot and the count beside it say the same */
   #statusContainer .status-bar { font-size: var(--text-small); flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 140px); box-sizing: border-box; }
 }
 
@@ -84,6 +85,7 @@
 .ow-cam-all { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid #3a3d41; background: none; color: #d5d8db; font-size: var(--text-small); font-weight: 600; font-family: inherit; cursor: pointer; }
 .ow-cam-all.some { color: #ff9f0a; }
 .ow-cam-all:disabled { opacity: 0.5; cursor: default; }
+.ow-zone-count { flex-shrink: 0; font-size: var(--text-small); font-weight: 600; color: #d5d8db; }
 .ow-cam-row { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 34px; color: #d5d8db; }
 .ow-cam-row svg { flex-shrink: 0; }
 /* Blue, because red and green mean Armed and Disarmed */
@@ -152,7 +154,6 @@
   flex-shrink: 0;
   text-transform: capitalize;
 }
-.status-dd-state.detecting { color: #ff6b61; }
 .status-dd-state.on { color: #7cc0ff; }
 .status-dd-state.off { color: #c3c7cc; }
 .status-dd-state.fault { color: #ff9f0a; }

@@ -33,6 +33,7 @@ function getEffectiveMonitoringState() {
   const anyFault = monitoredZones.some(z => getZoneState(z) === "fault");
 
   const armedCount = monitoredZones.filter(zoneIsArmed).length;
+  const detecting = zonesDetecting(monitoredZones);
   if (armedCount === 0) {
     return {
       state: "disarmed",
@@ -48,11 +49,11 @@ function getEffectiveMonitoringState() {
 
   const disarmedCount = monitoredZones.length - armedCount;
 
-  if (anyTriggered) {
+  if (detecting) {
     return {
       state: "triggered",
       label: "Detecting",
-      colour: "#ff3b30",
+      colour: detecting.dot,
       armedCount,
       disarmedCount,
       total: monitoredZones.length,
@@ -97,9 +98,9 @@ function refreshMonitoringStatusBar() {
   }
 
   if (dotEl) {
-    dotEl.className = "status-dot";
-    dotEl.classList.add(`ow-${eff.state}`);
-    if (eff.state === "triggered") dotEl.classList.add("triggered");
+    // This dot is about the zones, as the words beside it: blue, orange or grey, or flashing in the colour of what is detected.
+    dotEl.className = `status-dot${eff.state === "triggered" ? " triggered" : ""}`;
+    dotEl.style.background = eff.colour;
   }
 
   const masterDot = document.getElementById("masterStateDot");
@@ -116,18 +117,75 @@ function refreshMonitoringStatusBar() {
   }
 }
 
-// Colour of a triggered zone that is armed. Whether a zone is armed is its own switch and nothing else (D-060).
-function entityTypeColour(type) {
-  const key = "color_on_" + type;
-  // localStorage override → uiConfig value → hard-coded default
-  return localStorage.getItem("ow_" + key) || uiConfig[key] || "#ff3b30";
+// The colour of a zone that detects something (D-150): by what a detection means there now, not by its kind.
+// armed: an alarm that is Armed covers it. on: the zone is on, and every alarm with it is Disarmed. off: the zone is off.
+const ZONE_DETECTING = {
+  armed: { dot: "#ff3b30", text: "#ff6b61" },
+  on:    { dot: "#0a84ff", text: "#7cc0ff" },
+  off:   { dot: "#868d94", text: "#c3c7cc" },
+};
+
+// Smoke and gas are red whatever the alarms and zones are at.
+function isSmokeOrGas(entityId) {
+  const cls = haStates[entityId]?.attributes?.device_class;
+  return cls ? ["smoke", "gas", "carbon_monoxide"].includes(cls) : /(^|[._])(smoke|gas|co)(_|$)/.test(entityId);
 }
 
-// Colour of a disarmed zone with something active. Smoke and CO use the armed colour if set to count as always armed.
-function entityTypeColourOff(type) {
-  if ((type === "smoke" || type === "co") && localStorage.getItem("ow_smoke_co_always_armed") === "true") return entityTypeColour(type);
-  const key = "color_off_" + type;
-  return localStorage.getItem("ow_" + key) || uiConfig[key] || "#4cd964";
+// The zones of every alarm that is Armed (or Partial), worked out once per redraw. null: the alarms are not known yet.
+let _armedCover = null;
+function zonesOfArmedAlarms() {
+  if (!owAlarmListKnown || !window.OW_Alarms) return null;
+  if (!_armedCover) {
+    const effs = owAlarmList.map(a => window.OW_Alarms.getAlarmEffectiveState(a)).filter(e => e.state !== "disarmed");
+    _armedCover = new Set(effs.flatMap(e => e.selectedZoneIds));
+    queueMicrotask(() => { _armedCover = null; });
+  }
+  return _armedCover;
+}
+
+function zoneDetectingLevel(zone) {
+  if (zoneDetectingEntities(zone).some(e => isSmokeOrGas(e) && isEntityTriggered(e))) return "armed";
+  if (!zoneIsArmed(zone)) return "off";
+  const covered = zonesOfArmedAlarms();
+  return !covered || covered.has(zone.id) ? "armed" : "on"; // not known yet: never make light of it
+}
+const zoneDetectingColour = zone => ZONE_DETECTING[zoneDetectingLevel(zone)].dot;
+
+// For several zones together: red when any that is Detecting is red, else blue; null when none that is on detects anything.
+function zonesDetecting(list) {
+  const levels = list.filter(z => getZoneState(z) === "triggered").map(zoneDetectingLevel);
+  return levels.length ? ZONE_DETECTING[levels.includes("armed") ? "armed" : "on"] : null;
+}
+
+// The dot and the word of one zone in the status overlay.
+function zoneDotView(zone) {
+  const state = getZoneState(zone), off = state === "disabled";
+  const detecting = state === "triggered" || (off && haConnected && !!zoneActiveTriggerEntity(zone));
+  const look = detecting ? ZONE_DETECTING[zoneDetectingLevel(zone)] : null;
+  return {
+    colour: look ? look.dot : state === "fault" ? "#ff9500" : off ? (zone.colorHex || "#0096ff") : "#7cc0ff",
+    opacity: off && !detecting ? 0.3 : 1,
+    flashing: detecting,
+    label: state === "triggered" ? "detecting" : state === "fault" ? "fault" : off ? "off" : "on",
+    labelColour: state === "triggered" ? look.text : "",
+  };
+}
+
+// The same for a group, and how many of its zones are on.
+function groupDotView(members, hex) {
+  const on = members.filter(z => getZoneState(z) !== "disabled").length, detecting = zonesDetecting(members);
+  return {
+    on, total: members.length,
+    colour: !on ? hex : detecting ? detecting.dot : on < members.length ? "#ff9500" : "#7cc0ff",
+    opacity: on ? 1 : 0.35,
+    flashing: !!detecting,
+  };
+}
+function paintDot(dot, view) {
+  if (!dot) return;
+  dot.style.background = view.colour;
+  dot.style.opacity = String(view.opacity);
+  dot.classList.toggle("flashing", view.flashing);
 }
 
 /* ─── ZONE FADE STATE ─────────────────────────────────────── */
@@ -362,12 +420,12 @@ function isDoorTriggeredForZone(pin) {
 function zoneLitReason(zone) {
   if (!zone) return null;
   const own = zoneActiveTriggerEntity(zone);
-  if (own) return { entity: own };
+  if (own) return { from: zone, entity: own };
   if ((localStorage.getItem('ow_flash_mode') || 'zone') === 'group') {
     const group = groups.find(g => (g.zone_ids || []).includes(zone.id));
     const other = group && (group.zone_ids || []).map(id => zones.find(z => z.id === id))
       .find(z => z && z.id !== zone.id && getZoneState(z) === 'triggered');
-    if (other) return { group: group.name || group.id, zone: other.name || other.id, entity: zoneActiveTriggerEntity(other) };
+    if (other) return { from: other, group: group.name || group.id, zone: other.name || other.id, entity: zoneActiveTriggerEntity(other) };
   }
   return null;
 }

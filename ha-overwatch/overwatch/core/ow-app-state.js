@@ -20,28 +20,6 @@ let uiConfig = {
   ha_token: "",
   ha_websocket: true,
 
-  // Triggered zone colours — zone armed
-  color_on_person:  "#ff3b30",
-  color_on_motion:  "#ff9500",
-  color_on_door:    "#ff6b35",
-  color_on_window:  "#ff9f0a",
-  color_on_smoke:   "#ff2d55",
-  color_on_co:      "#bf5af2",
-  color_on_animal:  "#ff6b00",
-  color_on_vehicle: "#ff3b80",
-  color_on_default: "#ff3b30",
-
-  // Triggered zone colours — zone disarmed, sensor active
-  color_off_person:  "#4cd964",
-  color_off_motion:  "#5ac8fa",
-  color_off_door:    "#ffcc00",
-  color_off_window:  "#ffcc00",
-  color_off_smoke:   "#ff6b6b",
-  color_off_co:      "#cc73f8",
-  color_off_animal:  "#aad400",
-  color_off_vehicle: "#00c7be",
-  color_off_default: "#4cd964",
-
   // Legacy keys kept for backward compat
   color_triggered_person:  "#ff3b30",
   color_triggered_motion:  "#ff9500",
@@ -71,6 +49,9 @@ let uiConfig = {
   cam_low_res_map:        "{}",        // JSON: { "camera.high_res": "camera.low_res" }
   cam_pinned:             "[]",        // JSON: ["camera.entity_id", ...]
 };
+
+// Colours someone chose on this device before D-150. There is nothing to choose any more, so they are forgotten.
+Object.keys(localStorage).filter(k => k.startsWith("ow_color_")).forEach(k => localStorage.removeItem(k));
 
 let zoom = { scale: 1, x: 0, y: 0 };
 let lastConfig = "";

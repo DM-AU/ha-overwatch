@@ -34,7 +34,9 @@ Run on the live system after each update. Always run the first three groups; run
 
 - [ ] Log panel > Doors: opening and closing a zone's door, and locking a lock from a dashboard, from HA and at the lock, each show once with the right time and who; a door that goes offline shows as a Fault, not closed
 
-- [ ] A triggered zone shows in the armed colour when it is armed and in the disarmed colour when it is not, whatever the other zones and alarms are
+- [ ] A zone that detects something flashes red when an alarm that is Armed has it, blue when the zone is on and its alarms are Disarmed, and grey when the zone is off, the same for a person, an animal and a door; also in the status list and the zone pop-up
+- [ ] A device that had its own detection colours shows the new ones after the update
+- [ ] The status list shows how many zones are on beside each group and "All zones", and it follows at once when a zone is turned on or off
 - [ ] Zoomed out, lights, sirens and cameras that touch show as one icon with a count and split when zooming in; tapping merged lights switches them all, merged cameras give a list; every icon can still be picked in the Zone Editor
 - [ ] Zoom out step by step over a part of the map with many icons: a merged icon never jumps elsewhere or splits again, and always stands on one of its own icons
 - [ ] Zone Editor: select a zone with two or more lights, drag its dashed "Lights" circle elsewhere (also with a finger); zoomed out on a dashboard the merged light icon is there. Tapping the circle puts it back
@@ -42,7 +44,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] The zone pop-up shows device names, not ids, with a centred header band for each section; its Arm, Disarm, light, siren, door and View buttons work; the status overlay fits on the tablet and a phone
 - [ ] Zone pop-up of a zone with several lights, some on and some off: "All on" and "All off" both work; with all of them off only "All on" can be pressed, with all on only "All off", also when one of the lights is in Fault
 - [ ] A lock is red when locked and green when unlocked: the padlock beside its door on the floor plan, the zone pop-up and Log panel > Doors
-- [ ] An open door has the "Detection, zone on" colour on the floor plan, with its zone on and with it off
+- [ ] An open door is orange-red on the floor plan, with its zone on and with it off
 - [ ] Door opens: correct zone triggers, door colour shows, expected cameras appear
 - [ ] A zone-triggered light automation turns its lights on within about a second of the sensor, every time
 - [ ] A flashing zone's pop-up names what triggered it; a ghosted door sensor does not trigger its zone

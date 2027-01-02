@@ -109,23 +109,6 @@
   box-sizing: border-box;
 }
 
-.settings-color-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.settings-color-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.settings-color-item label {
-  font-size: var(--text-note);
-  color: #888;
-}
-
 .settings-btn {
   background: rgba(255,204,0,0.1);
   border: 1px solid rgba(255,204,0,0.3);

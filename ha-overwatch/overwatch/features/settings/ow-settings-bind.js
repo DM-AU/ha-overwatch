@@ -199,11 +199,6 @@ function settingsBindPanel(panel, isAdmin) {
     renderZones();
   });
 
-  document.getElementById("smokeCoAlwaysArmedChk")?.addEventListener("change", function() {
-    localStorage.setItem('ow_smoke_co_always_armed', this.checked ? 'true' : 'false');
-    renderZones();
-  });
-
   document.getElementById("hideDoorAlertDisarmedChk")?.addEventListener("change", function() {
     localStorage.setItem('ow_hide_door_alert_disarmed', this.checked ? 'true' : 'false');
     renderZones();
@@ -265,45 +260,6 @@ function settingsBindPanel(panel, isAdmin) {
     localStorage.setItem("ow_floor_return_secs", floorReturnInput.value);
   };
 
-  // ── Save zone behaviour to localStorage ──────────────────────
-  // ── Colours — auto-save to localStorage on change ────────────
-  const colourMap = {
-    cfgColOnPerson: 'ow_color_on_person',  cfgColOnMotion:  'ow_color_on_motion',
-    cfgColOnDoor:   'ow_color_on_door',    cfgColOnWindow:  'ow_color_on_window',
-    cfgColOnAnimal: 'ow_color_on_animal',  cfgColOnVehicle: 'ow_color_on_vehicle',
-    cfgColOnSmoke:  'ow_color_on_smoke',   cfgColOnCo:      'ow_color_on_co',
-    cfgColOffPerson:'ow_color_off_person', cfgColOffMotion: 'ow_color_off_motion',
-    cfgColOffDoor:  'ow_color_off_door',   cfgColOffWindow: 'ow_color_off_window',
-    cfgColOffAnimal:'ow_color_off_animal', cfgColOffVehicle:'ow_color_off_vehicle',
-    cfgColOffSmoke: 'ow_color_off_smoke',  cfgColOffCo:     'ow_color_off_co',
-  };
-  Object.entries(colourMap).forEach(([id, lsKey]) => {
-    document.getElementById(id)?.addEventListener("input", function() {
-      localStorage.setItem(lsKey, this.value);
-      applyConfig();   // update CSS variables immediately
-      renderZones();   // re-render floorplan with new colours
-    });
-  });
-
-  if (!isAdmin) {
-    // Non-admin: still wire the reset button
-    document.getElementById("resetColoursBtn")?.addEventListener("click", () => {
-      const colourLsKeys = [
-        'ow_color_on_person','ow_color_on_motion','ow_color_on_door','ow_color_on_window',
-        'ow_color_on_animal','ow_color_on_vehicle','ow_color_on_smoke','ow_color_on_co','ow_color_on_default',
-        'ow_color_off_person','ow_color_off_motion','ow_color_off_door','ow_color_off_window',
-        'ow_color_off_animal','ow_color_off_vehicle','ow_color_off_smoke','ow_color_off_co','ow_color_off_default',
-        'ow_color_zone_triggered','ow_color_zone_fault','ow_color_zone_bypassed','ow_color_zone_armed','ow_color_zone_normal'
-      ];
-      colourLsKeys.forEach(k => localStorage.removeItem(k));
-      applyConfig();
-      renderZones();
-      openSettings('zones');
-      const st = document.getElementById('resetColoursStatus');
-      if (st) { st.textContent = '✓ Reset'; setTimeout(() => st.textContent = '', 2000); }
-    });
-    return;  // ══ Admin-only bindings below ══════════
-  }
 }
 
 function settingsBindAdmin() {
@@ -330,22 +286,6 @@ function settingsBindAdmin() {
       `  sidebar_position: "${uiConfig.sidebar_position}"\n` +
       `  floorplan: "${activeFloor()?.floorplan || uiConfig.floorplan || "img/floorplan.png"}"\n` +
       `  zone_fade_duration: ${g("cfgFadeDuration") || uiConfig.zone_fade_duration || 3}\n` +
-      `  color_on_person: "${g("cfgColOnPerson") || uiConfig.color_on_person}"\n` +
-      `  color_on_motion: "${g("cfgColOnMotion") || uiConfig.color_on_motion}"\n` +
-      `  color_on_door: "${g("cfgColOnDoor") || uiConfig.color_on_door}"\n` +
-      `  color_on_window: "${g("cfgColOnWindow") || uiConfig.color_on_window}"\n` +
-      `  color_on_animal: "${g("cfgColOnAnimal") || uiConfig.color_on_animal}"\n` +
-      `  color_on_vehicle: "${g("cfgColOnVehicle") || uiConfig.color_on_vehicle}"\n` +
-      `  color_on_smoke: "${g("cfgColOnSmoke") || uiConfig.color_on_smoke}"\n` +
-      `  color_on_co: "${g("cfgColOnCo") || uiConfig.color_on_co}"\n` +
-      `  color_off_person: "${g("cfgColOffPerson") || uiConfig.color_off_person}"\n` +
-      `  color_off_motion: "${g("cfgColOffMotion") || uiConfig.color_off_motion}"\n` +
-      `  color_off_door: "${g("cfgColOffDoor") || uiConfig.color_off_door}"\n` +
-      `  color_off_window: "${g("cfgColOffWindow") || uiConfig.color_off_window}"\n` +
-      `  color_off_animal: "${g("cfgColOffAnimal") || uiConfig.color_off_animal}"\n` +
-      `  color_off_vehicle: "${g("cfgColOffVehicle") || uiConfig.color_off_vehicle}"\n` +
-      `  color_off_smoke: "${g("cfgColOffSmoke") || uiConfig.color_off_smoke}"\n` +
-      `  color_off_co: "${g("cfgColOffCo") || uiConfig.color_off_co}"\n` +
       `  cam_default_mode: "${uiConfig.cam_default_mode || "snapshot"}"\n` +
       `  cam_snapshot_interval: ${uiConfig.cam_snapshot_interval || 2}\n` +
       `  cam_cooldown: ${uiConfig.cam_cooldown || 30}\n` +
@@ -449,51 +389,6 @@ function settingsBindAdmin() {
   }
 
 
-  // ── Zone Colours collapsible ─────────────────────────────────
-  // Use document-level delegation so it works regardless of tab state
-  if (!window._zoneColourDelegationBound) {
-    window._zoneColourDelegationBound = true;
-    document.addEventListener('click', e => {
-      const toggle = e.target.closest('#zoneColourToggle');
-      if (!toggle) return;
-      const body    = document.getElementById('zoneColourBody');
-      const chevron = document.getElementById('zoneColourChevron');
-      if (!body) return;
-      const open = body.style.display === 'none' || body.style.display === '';
-      body.style.display    = open ? 'block' : 'none';
-      if (chevron) chevron.style.transform = open ? 'rotate(180deg)' : '';
-      localStorage.setItem('ow_zone_colour_open', String(open));
-    });
-  }
-  // Set initial open state
-  const _zcb = document.getElementById('zoneColourBody');
-  const _zcc = document.getElementById('zoneColourChevron');
-  const _zcOpen = localStorage.getItem('ow_zone_colour_open') !== 'false';
-  if (_zcb) _zcb.style.display = _zcOpen ? 'block' : 'none';
-  if (_zcc) _zcc.style.transform = _zcOpen ? 'rotate(180deg)' : '';
-
-  document.getElementById("settingsSaveColoursYamlLink")?.addEventListener("click", e => {
-    e.preventDefault();
-    saveYaml("coloursSaveStatus");
-  });
-
-  document.getElementById("resetColoursBtn")?.addEventListener("click", () => {
-    // Clear all localStorage colour overrides — revert to server uiConfig values
-    const colourLsKeys = [
-      'ow_color_on_person','ow_color_on_motion','ow_color_on_door','ow_color_on_window',
-      'ow_color_on_smoke','ow_color_on_co','ow_color_on_default',
-      'ow_color_off_person','ow_color_off_motion','ow_color_off_door','ow_color_off_window',
-      'ow_color_off_smoke','ow_color_off_co','ow_color_off_default',
-      'ow_color_triggered_door','ow_color_zone_triggered','ow_color_zone_fault',
-      'ow_color_zone_bypassed','ow_color_zone_armed','ow_color_zone_normal'
-    ];
-    colourLsKeys.forEach(k => localStorage.removeItem(k));
-    applyConfig();
-    renderZones();
-    openSettings('zones');
-    const st = document.getElementById('resetColoursStatus');
-    if (st) { st.textContent = '✓ Reset'; setTimeout(() => st.textContent = '', 2000); }
-  });
   document.getElementById("settingsSavePerfYamlLink")?.addEventListener("click", e => {
     e.preventDefault();
     // Update uiConfig with current localStorage overrides before saving to yaml

@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.20] - 2027-01-02
+### Added
+- The status list shows how many zones are on beside each group and "All zones", such as "3/5 zones", next to the count of cameras.
+### Changed
+- A zone that detects something now flashes in one of three colours, the same for a person, an animal, a vehicle, a door and everything else. Red: an alarm that is Armed has the zone. Blue: the zone is on and its alarms are Disarmed. Grey: the zone is off. The status list, the zone pop-up and the floor picker use the same colours.
+- Smoke and gas are always red, also when the zone is off.
+- The dot in the status bar is blue when the zones are on and grey when they are off. It was red and green, which say Armed and Disarmed.
+### Removed
+- "Detection colours" in Settings, and the tick for smoke and gas beside it. Colours chosen before are reset on every device. A screen that is always on needs its page reloaded once after the update.
+
 ## [0.10.19] - 2027-01-02
 ### Added
 - "Arm it again", in the alarm editor under "Automatic arming", has a new choice: "When nobody is there any more". Movement in the alarm's own zones then starts the minutes again. Animals do not count. "After a set time" works as before, and is what your alarms keep.
