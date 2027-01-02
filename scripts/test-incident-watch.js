@@ -42,4 +42,21 @@ const { buildIncidentEmail } = require(path.join(core, "incident-email"));
 const open = S.openIncident(seen.find(i => i.alarms.a).id);
 assert.deepStrictEqual(open.changes.map(c => c.name), ["Yard"]);
 assert.ok(buildIncidentEmail(open, { part: true }).text.includes("Disarmed: Yard alarm disarmed for 15 minutes, because Gate person opened"));
+
+// Without what is nearby (D-138): no way to it, and no other zones, unless the alarm was triggered there.
+{
+  const before = { events: 0 };
+  S.walkTo = () => { before.events += 1; return null; };
+  const look = (id, report, rows) => {
+    const a = { id, name: id, report: { enabled: true, targets: ["notify.x"], ...report } };
+    S.loadAlarms = () => [a];
+    for (const [hits, others] of rows) S.alarmWatchers[0]([{ alarm: a, on: true, phase: hits.length ? "triggered" : null, since: Date.now(), ends_at: null, hits, zones: hits, others }], () => true);
+    return S.openIncident(seen.findLast(i => i.alarms[id]).id).aside.filter(o => o.alarms.includes(id)).map(o => o.zoneId);   // they all share one report
+  };
+  const gate = hit("gate", "person"), porch = hit("porch", "door");
+  assert.deepStrictEqual([look("c", { nearby: false }, [[[gate], [porch]]]), before.events], [[], 0]);
+  assert.deepStrictEqual(look("d", { nearby: false }, [[[gate], []], [[], [{ ...hit("gate", "door") }, { ...hit("deck", "group") }]]]), ["gate"], "where it was triggered still counts");
+  const all = look("b", {}, [[[gate], []], [[gate], [porch]]]);
+  assert.deepStrictEqual([all.includes("porch"), before.events > 0], [true, true]);
+}
 console.log("incident watch ok");

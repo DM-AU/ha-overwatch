@@ -11,8 +11,8 @@
 | `ow-alarm-times-editor.js` | "How long a detection must last" in the alarm editor (D-127), and `OW_Stepper`, the number with a minus and a plus that the editor uses for every time |
 | `ow-alarm-glance.js` | "When this alarm is armed": the steps until the alarm is triggered and after (D-127). Pure, tested by `scripts/test-alarm-editor-parts.js`, as is the next one |
 | `ow-alarm-actions.js` | An alarm's actions as one list with the situations each runs in (`scopes`), and back to how they are stored (D-127) |
-| `ow-alarm-alert-editor.js` | "At once" under Alerts of the alarm editor (D-053), around the shared settings in `features/notifications/` |
-| `ow-alarm-report-editor.js` | "After the event" under Alerts of the alarm editor (D-054) |
+| `ow-alarm-alert-editor.js` | "When it is triggered" under Alerts of the alarm editor (D-053), around the shared settings in `features/notifications/` |
+| `ow-alarm-report-editor.js` | "After the triggered event" under Alerts of the alarm editor (D-054) |
 | `ow-alarm-react-editor.js` | "Reacts to" (what each kind of detection does in each of three cases, D-099, D-129) and "For what is set to Report" under Alerts in the alarm editor (D-076) |
 | `ow-alarm-set-steps.js` | An alarm's own actions as the steps of an action set (D-082). Pure, tested by `scripts/test-alarm-set-steps.js`. Using a set in an alarm is in `modules/ow-alarms.js` |
 | `ow-alarm-pin.js` | `owArmByPerson()` and `owDisarmByPerson()`, which every arm and disarm by hand goes through (D-065), and the PIN keypad (D-048) |

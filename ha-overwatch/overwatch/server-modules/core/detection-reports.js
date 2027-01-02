@@ -88,7 +88,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
     if (report.part && !targets.length) continue;   // the summary waits until it is over
     report.pictures = Object.fromEntries(report.events.map(e => [e.key, state.pictures[e.key] || []]));
     report.notes = Object.fromEntries(report.events.map(e => [e.key, state.notes[e.key] || ""]));
-    Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(report.events) });
+    Object.assign(report, alarmsAt(report), { beside: besideOf(report) });
     Object.assign(report, pathOf(report), { changes: changesIn(report), joined: joinedBy(report) });
     S.historyDetectionReport(report, targets, held);
     if (targets.length) queueReport(report, targets);
@@ -128,6 +128,8 @@ function alarmsAt(report) {
   };
 }
 
+// What the zones next to it detected (D-104), when one of its alarms shows that (D-138).
+const besideOf = r => (S.loadAlarms().some(a => r.alarms.some(x => x.id === a.id) && cleanDetectionReports(a).nearby) ? S.zonesBeside(r.events) : []);
 const pathOf = r => S.eventPath([...r.events, ...(r.beside || []).filter(e => !e.ended)].sort((a, b) => a.at - b.at));
 // Alarms that were armed or disarmed meanwhile: those that report this or cover its zones, and any other because of what was seen (D-104).
 function changesIn(report) {
@@ -173,7 +175,7 @@ function openReport(id) {
   const v = visits.open().find(v => v.id === id);
   if (!v) return null;
   const report = { events: v.events, home: v.home ?? null, started: v.started, ended: null, alarms: Object.entries(v.alarms).map(([id, a]) => ({ id, name: a.name })) };
-  Object.assign(report, alarmsAt(report), { beside: S.zonesBeside(v.events) });
+  Object.assign(report, alarmsAt(report), { beside: besideOf(report) });
   return { id, name: v.name, ...report, changes: changesIn(report), joined: joinedBy(v), part: true, pictures: Object.fromEntries(v.events.map(e => [e.key, state.pictures[e.key] || []])), notes: null, ...pathOf(report) };
 }
 

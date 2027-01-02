@@ -111,6 +111,8 @@ const OW_AlarmReactEditor = (() => {
       <label class="own-row"><input type="radio" name="drJoin" value="all"><span>Everything this alarm sees, in any zone</span></label>
       <p class="owa-muted">Until it has seen nothing for the minutes above. Fewer emails, but things that have nothing to do with each other can be in one. If it goes on for an hour, the next report begins. Phones are still alerted for each new place. Other alarms keep their own reports, so someone who gets the same detection from two alarms can get it twice, unless the other alarm already tells all the same people.</p>
     </fieldset>
+    <label class="own-row"><input type="checkbox" data-dr-nearby><span>Also show what zones next to it detected</span></label>
+    <p class="owa-muted">Where someone probably came from and went to, marked "Next to it", also when no alarm reports that. Untick it for a report with only what is set to Report. What another alarm reports nearby can still join it, as "Put in one report" says, and a report of several alarms has this when one of them has it ticked.</p>
     <fieldset class="owa-pick"><legend>Only send reports when</legend>
       <p class="owa-muted">Tick none to always send them. When you tick more than one, all of them must be true at the moment something is seen.</p>
       <label class="own-row"><input type="checkbox" data-dr-limit="night"><span>It is night (sunset to sunrise)</span></label>
@@ -160,6 +162,8 @@ const OW_AlarmReactEditor = (() => {
     $("[data-dr-gap]").value = r.gap_min || 5;
     $("[data-dr-sofar]").checked = r.so_far !== false;
     $("[data-dr-sofar]").onchange = e => { if (e.target.checked) delete r.so_far; else r.so_far = false; };
+    $("[data-dr-nearby]").checked = r.nearby !== false;
+    $("[data-dr-nearby]").onchange = e => { if (e.target.checked) delete r.nearby; else r.nearby = false; };
     $("[data-dr-gap]").onchange = e => { r.gap_min = Math.min(Math.max(Math.round(Number(e.target.value)) || 5, 1), 60); e.target.value = r.gap_min; };
 
     $(`[data-dr-join] [value=${r.join === "all" ? "all" : "place"}]`).checked = true;
