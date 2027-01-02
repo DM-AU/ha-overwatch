@@ -491,12 +491,10 @@ document.head.appendChild(s);
     timing: () => `${draft.entry_delay_s ? `Entry ${secondsText(draft.entry_delay_s)}` : 'No entry delay'}. ${draft.triggered_for_s ? `Stays Triggered ${secondsText(draft.triggered_for_s)}` : 'Triggered until it clears'}`,
     detections: () => OW_AlarmReactEditor.reportsSummary(draft),
     alerts: () => `When triggered: ${lower(SECTION_SUMMARY.alert())}. After the triggered event: ${lower(SECTION_SUMMARY.report())}. Set to Report: ${lower(SECTION_SUMMARY.detections())}`,
-    autoarm: () => `${draft.zones_arm === false ? '' : 'Arms when all its zones are on. '}By itself: ${lower(SECTION_SUMMARY.auto())}. When someone goes out: ${lower(SECTION_SUMMARY.pause())}. When someone is let in: ${lower(SECTION_SUMMARY.letin())}`,
+    autoarm: () => OW_AlarmArmingEditor.summary(draft, resolveAlarmZones(draft)) + (draft.zones_arm === false ? '' : '. Arms when all its zones are on'),
     byhand: () => `${draft.leaving_delay_s ? `${secondsText(draft.leaving_delay_s)} to get out` : 'No time to get out'}. ${draft.ask_pin ? 'PIN to disarm' : 'No PIN'}. Disarming: ${lower(SECTION_SUMMARY.disarmzones())}. Disarm for: ${SECTION_SUMMARY.timer()}`,
     leaving: () => draft.leaving_delay_s ? secondsText(draft.leaving_delay_s) : 'None',
-    auto: () => OW_AlarmAutoEditor.summary(draft),
-    pause: () => OW_AlarmPauseEditor.summary(draft, haStates()),
-    letin: () => OW_AlarmLetInEditor.summary(draft),
+    auto: () => OW_AlarmAutoEditor.summary(draft, resolveAlarmZones(draft)),
     report: () => OW_AlarmReportEditor.summary(draft),
     pin: () => draft.ask_pin ? 'Asked for when disarming on a dashboard' : 'Not asked for',
     timer: () => (draft.timer_steps?.length ? draft.timer_steps : [15, 30, 60]).map(n => `+${n}`).join(', ') + ' min',
@@ -545,6 +543,7 @@ document.head.appendChild(s);
     </details>${always}</section>`;
   function updateSummaries() {
     panel?.querySelectorAll('[data-part-summary]').forEach(el => { el.textContent = SECTION_SUMMARY[el.dataset.partSummary](); });
+    OW_AlarmArmingEditor.refresh();
     const glance = panel?.querySelector('#owaGlance'), html = glance && glanceHtml();
     if (glance && glance.dataset.html !== html) {
       const had = glance.contains(document.activeElement);
@@ -625,11 +624,10 @@ document.head.appendChild(s);
         ${sectionHtml('report', 'After the triggered event', OW_AlarmReportEditor.html(draft))}
         ${sectionHtml('detections', 'For what is set to Report', OW_AlarmReactEditor.reportsHtml())}`)}
         ${stepHtml('autoarm', 'Automatic arming', `
+        ${OW_AlarmArmingEditor.html()}
+        ${sectionHtml('auto', "Who's home, day and night", OW_AlarmAutoEditor.html())}
         ${sectionHtml('arm', 'Arm when all its zones are turned on', `<label class="owa-row"><input type="checkbox" id="owaZonesArm" ${draft.zones_arm === false ? '' : 'checked'}><span style="white-space:normal">Arm this alarm when all its zones are turned on</span></label>
-          <p class="owa-muted">Untick it to have the zones on while the alarm is Disarmed. Then the alarm is Armed only when you or an automation arm it, not by turning on zones or arming another alarm.</p>`)}
-        ${sectionHtml('auto', 'Arms and disarms by itself', OW_AlarmAutoEditor.html())}
-        ${sectionHtml('pause', 'Disarm when someone goes out', OW_AlarmPauseEditor.html(draft, alarms))}
-        ${sectionHtml('letin', 'Disarm when someone is let in', OW_AlarmLetInEditor.html(draft))}`)}
+          <p class="owa-muted">Untick it to have the zones on while the alarm is Disarmed. Then the alarm is Armed only when you or an automation arm it, not by turning on zones or arming another alarm.</p>`)}`)}
         ${stepHtml('byhand', 'Arming and disarming by hand', `
         ${sectionHtml('leaving', 'Time to get out', leavingHtml())}
         ${sectionHtml('pin', 'PIN to disarm', `<label class="owa-row"><input type="checkbox" id="owaAskPin" ${draft.ask_pin ? 'checked' : ''}><span>Ask for a PIN to disarm this alarm on a dashboard</span></label>
@@ -637,7 +635,7 @@ document.head.appendChild(s);
         ${sectionHtml('disarmzones', 'What disarming does to its zones', `${disarmChoiceHtml('owaDisarmTo', 'When you press Disarm', draft.disarm_to)}
           <p class="owa-muted">For the switch or Disarm button of this alarm on a dashboard, and Disarm on a phone alert. The buttons "Disarmed, zones on" and "Disarmed, zones off" always do what they say. Home Assistant's own alarm panel, and automations that disarm the alarm, turn its zones off.</p>
           ${disarmChoiceHtml('owaTimerDisarm', 'When it is disarmed for a while', draft.timer_disarm)}
-          <p class="owa-muted">For the plus buttons under "Disarm for", here and on the Home Assistant card, a phone alert, "Disarm when someone goes out" and "Disarm when someone is let in". A Home Assistant card can have its own choice, which then counts for that card only. When the time is up the alarm arms again as it was.</p>
+          <p class="owa-muted">For the plus buttons under "Disarm for", here and on the Home Assistant card, a phone alert, and when someone goes out or is let in ("Automatic arming"). A Home Assistant card can have its own choice, which then counts for that card only. When the time is up the alarm arms again as it was.</p>
           <p class="owa-muted">With zones on, every zone of the alarm is on, also one that was off before.</p>`)}
         ${sectionHtml('timer', 'Plus buttons for "Disarm for"', `<label class="owa-field"><span>Minutes on the plus buttons, up to six</span><input id="owaTimerSteps" class="owa-input" inputmode="numeric" placeholder="15, 30, 60" value="${esc((draft.timer_steps || []).join(', '))}"></label>`)}`)}
         ${wholeHomeHtml()}
@@ -670,9 +668,7 @@ document.head.appendChild(s);
     panel.querySelector('#owaZonesArm').onchange = e => { draft.zones_arm = e.target.checked; };
     wireTiming();
     OW_AlarmTimesEditor.wire(panel.querySelector('[data-part=lasts]'), draft, () => resolveAlarmZones(draft).map(z => z.id));
-    OW_AlarmAutoEditor.wire(panel.querySelector('[data-part=auto]'), draft, () => resolveAlarmZones(draft), haStates());
-    OW_AlarmPauseEditor.wire(panel.querySelector('[data-part=pause]'), draft, haStates());
-    OW_AlarmLetInEditor.wire(panel.querySelector('[data-part=letin]'), draft, () => draft && updateSummaries());
+    OW_AlarmArmingEditor.wire(panel.querySelector('[data-part=autoarm]'), draft, alarms, () => resolveAlarmZones(draft), haStates());
     OW_AlarmAlertEditor.wire(panel.querySelector('[data-part=alert]'), draft, () => resolveAlarmZones(draft).map(z => z.id));
     OW_AlarmReportEditor.wire(panel.querySelector('[data-part=report]'), draft);
     const tree = panel.querySelector('#owaTree');

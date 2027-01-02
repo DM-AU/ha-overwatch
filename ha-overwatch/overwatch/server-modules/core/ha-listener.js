@@ -290,6 +290,8 @@ function startHAListener() {
       return !state || ["unavailable", "unknown"].includes(state) ? null : S.isTriggeredStateValue(state);
     },
     nameOf: doorName,
+    moving: alarm => alarmAuto.moving(alarm.id),
+    timeUp: alarm => alarmAuto.onTimeUp(alarm.id),
     stillOpen: (alarm, doors) => tellStillOpen(alarm.id, doors),
     connected: () => S.haListenerConnected,
     load: () => { const saved = timersFile.load(); return Array.isArray(saved) ? saved : []; },
@@ -341,9 +343,10 @@ function startHAListener() {
     notPaused: (id, door) => console.log(`[HA-Overwatch] ${door} opened: alarm ${id} is not disarmed, no chosen movement sensor saw anyone in the last minute`),
     pauseFor: (id, minutes, door) => {
       if (alarmAuto.ownsDoor(id, door)) return;
-      const name = doorName(door);
+      const name = doorName(door), still = S.loadAlarms().find(a => a.id === id)?.rearm === "quiet";
+      alarmAuto.onPassed(id, `${name} opened after movement inside`, door);
       console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} is disarmed for ${minutes} min`);
-      who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`, { [door]: true }, true));
+      who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`, { [door]: true }, { opening: true, still }));
     },
   });
 

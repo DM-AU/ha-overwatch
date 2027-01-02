@@ -33,6 +33,8 @@ assert.strictEqual(granted({}, "access_denied"), 0); assert.strictEqual(granted(
 for (const no of [{ result: "BLOCKED" }, { result: "INCOMPLETE" }, { result: undefined }, { event_type: "unifi_access_exit" }, { actor: "", authentication: "REX" }, { actor: "N/A", authentication: "" }]) assert.strictEqual(home().entry(no).count(), 0, JSON.stringify(no));
 assert.strictEqual(readAccess({ state: "on", attributes: { device_class: "door" } }), null);
 assert.strictEqual(readAccess({ state: new Date().toISOString(), attributes: { event_types: ["ring"], event_type: "ring" } }), null);
+// Unticked in the editor: what was chosen is kept and does nothing (D-149).
+assert.strictEqual(home({ off: true }).entry().count(), 0); assert.strictEqual(home({ off: false }).entry().count(), 1);
 // A PIN without a name is still someone, but nobody who was chosen.
 assert.deepStrictEqual(home().entry({ actor: "", authentication: "PIN_CODE" }).got[0][2], "Someone was let in at Gate");
 assert.strictEqual(home({ who: "listed", people: ["Sam"] }).entry({ actor: "", authentication: "PIN_CODE" }).count(), 0);

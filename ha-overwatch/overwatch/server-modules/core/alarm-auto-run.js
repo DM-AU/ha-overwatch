@@ -18,12 +18,12 @@ function startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who, stillOpen })
     version = S.dataVersion;
     listAt = Date.now();
     const zones = S.loadZones(), groups = S.loadGroups(), floors = S.loadFloors();
-    list = alarmsWithSensors().filter(a => a.auto).map(a => {
+    list = alarmsWithSensors().filter(a => a.auto || a.rearm === "quiet").map(a => {
       const own = S.alarmSelectedZones(a, zones, groups, floors);
       const hidden = new Set(own.flatMap(z => z.ha_excluded_entities || []));
       const movement = [...new Set(own.flatMap(z => z.sensors || []).filter(id => !hidden.has(id)).flatMap(S.movementSensorsIn))];
       return {
-        id: a.id, entity: S.alarmSwitchEntityIds(a)[0], auto: a.auto, place: placeOf(own), zones: own.map(zoneSwitch),
+        id: a.id, entity: S.alarmSwitchEntityIds(a)[0], auto: a.auto, rearm: a.rearm, place: placeOf(own), zones: own.map(zoneSwitch),
         movement: movement.filter(id => MOVES.includes(S.classifyAlarmTriggerType(id, S.serverHaStates[id]))),
       };
     });

@@ -10,9 +10,9 @@ const MIN = 60000;
 function home(settings = {}, saved = null) {
   const h = { clock: 1e12, timers: new Set(), triggered: new Set(), disk: saved, log: [], connected: true };
   h.states = { "sun.sun": "above_horizon", "person.a": "home", "person.b": "home", door: "off", hall: "off", yard: "off", garden: "off", house: "off", all: "off", g1: "off", g2: "off", h1: "off" };
-  const on = more => ({ mode: "on", doors: ["door"], motion: ["hall"], ...more });
+  const on = ({ own = true, rearm, ...more }) => ({ mode: "on", ...(own && { doors: ["door"], motion: ["hall"] }), ...more });
   const list = [
-    { id: "garden", entity: "garden", zones: ["g1", "g2"], place: "outside", movement: ["yard"], auto: settings.garden && on(settings.garden) },
+    { id: "garden", entity: "garden", zones: ["g1", "g2"], place: "outside", movement: ["yard"], rearm: settings.garden?.rearm, auto: settings.garden && on(settings.garden) },
     { id: "house", entity: "house", zones: ["h1"], place: "inside", movement: ["hall"], auto: settings.house && on(settings.house) },
     { id: "all", entity: "all", zones: ["g1", "g2", "h1"], place: "inside", movement: ["yard", "hall"], auto: settings.all && on(settings.all) },
   ];
@@ -93,6 +93,25 @@ h.set("sun.sun", "below_horizon").set("sun.sun", "above_horizon").is({ garden: "
 // A timer and a triggered alarm come first.
 h = home({ garden: {} }).look(); h.timers.add("garden"); h.set("sun.sun", "below_horizon").is({ garden: "zones_on" }); h.timers.clear(); h.look().is({ garden: "armed" });
 h.triggered.add("garden"); h.set("sun.sun", "above_horizon").is({ garden: "armed" }); h.triggered.clear(); h.look().is({ garden: "zones_on" });
+
+// One set of doors and sensors (D-149): going out and being let in are left to the timer, also with the rules On.
+const one = more => home({ garden: { own: false, still_min: 15, ...more } });
+h = one(); h.set("sun.sun", "below_horizon").is({ garden: "armed" }); h.set("hall", "on").set("door", "on").set("door", "off").is({ garden: "armed" }, "not by the rules");
+assert.strictEqual(h.auto.ownsDoor("garden", "door"), false); assert.strictEqual(h.auto.onAccess("garden", "Sam was let in", "gate"), null);
+// Coming home disarms it for a set time, whoever is still there, or until nobody is there any more.
+for (const [rearm, text, want] of [["time", "a set time", "armed"], ["quiet", "still there", "zones_off"]]) {
+  h = one({ rearm }); h.set("sun.sun", "below_horizon"); leave(h); h.set("person.a", "home").is({ garden: "zones_off" }); h.pass(10).set("yard", "on").set("yard", "off").pass(5.5).is({ garden: want }, text); h.pass(10).is({ garden: "armed" }, text);
+}
+h = one({ levels: { area: "none" } }); h.set("sun.sun", "below_horizon"); leave(h); h.set("person.a", "home").is({ garden: "armed" }, "coming home not ticked");
+// Disarmed already when someone goes out, so there is no timer: dusk does not arm it on them.
+h = one().look().is({ garden: "zones_on" }); h.auto.onPassed("garden", "Door opened after movement inside", "door"); h.set("door", "on").set("sun.sun", "below_horizon").pass(20).is({ garden: "zones_on" }, "the door is open");
+h.set("door", "off").pass(14).is({ garden: "zones_on" }).pass(1.5).is({ garden: "armed" }, "and then it is night");
+// The end of a timer: the rules decide, and where they say Armed, or someone chose by hand, the timer arms it as before.
+h = one().look(); h.rules.setLevel("garden", "zones_off", false); assert.strictEqual(h.auto.onTimeUp("garden"), true); h.look().is({ garden: "zones_on" });
+h.states["sun.sun"] = "below_horizon"; assert.strictEqual(h.auto.onTimeUp("garden"), false);
+h = one().look(); h.rules.setLevel("garden", "zones_off", true); assert.strictEqual(h.auto.onTimeUp("garden"), false);
+h = one({ mode: "report" }).look(); assert.strictEqual(h.auto.onTimeUp("garden"), false); h = home({ garden: {} }).look(); assert.strictEqual(h.auto.onTimeUp("garden"), false);
+h.states.yard = "on"; assert.strictEqual(h.auto.moving("garden"), true); h.states.yard = "off"; assert.strictEqual(h.auto.moving("garden"), false);
 
 // Guests: no more than Disarmed with zones on, unless the alarm may still be armed. Its end brings the rules back.
 h = home({ garden: { guests: "arm" }, house: {} }); h.auto.setGuests(true, h.clock + 60 * MIN); h.set("sun.sun", "below_horizon").is({ garden: "armed", house: "zones_off" }, "guests at night");

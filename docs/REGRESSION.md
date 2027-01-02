@@ -14,8 +14,10 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] "Disarmed, zones on" on the alarm card and in the overlay: the alarm is Disarmed, its zones are on, and it stays so; a detection runs its "Disarmed, zone on" choices and does not trigger the alarm
 - [ ] From there, an automation that turns on every zone switch arms the alarm, and so does pressing Armed
 - [ ] Arming with only some zones off asks; "leave off" makes the alarm Partial. On the card, an alarm with more than six zones opens them in a pop-up
-- [ ] "Disarm when someone goes out": movement at a chosen sensor and then a chosen door within a minute disarms the alarm for the minutes set; a sensor group with only doors in it is not offered as movement
-- [ ] Under "Disarm when someone goes out", a ticked zone stays ticked after saving, and a door added to that zone later disarms the alarm too; a door taken out of it does not
+- [ ] "Someone goes out": movement at a chosen sensor and then a chosen door within a minute disarms the alarm for the minutes set; a sensor group with only doors in it is not offered as movement
+- [ ] Under "Someone goes out", a ticked zone stays ticked after saving, and a door added to that zone later disarms the alarm too; a door taken out of it does not
+- [ ] "Automatic arming": the sentence at the top says what the alarm does and follows every change; unticking a reason and ticking it again brings its doors or gates back; an alarm from before the update shows the doors, gates and minutes it had
+- [ ] With "When nobody is there any more", moving about in the alarm's zones keeps it Disarmed beyond the minutes, and it arms that long after the last movement; with "After a set time" it arms when the minutes are over
 - [ ] "Report settings", "People and PINs" and "How long reports are kept" in the alarm editor open on top of it, on a phone and a large screen, and closing them leaves unsaved changes in the editor
 - [ ] Its door list is the same as the doors in the Zone Editor, without the ignored ones and without sounds of a camera called "Gate"; the movement list has only movement sensors of the zones; what was chosen before is still ticked, on top; "Choose another sensor from Home Assistant" lists the rest
 - [ ] Any alarm can be deleted, Home and Away too; its entities leave Home Assistant, and it is still gone after restarting the add-on and after saving another alarm on a tablet that was open all along
@@ -119,10 +121,10 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
 - [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed
-- [ ] With "Disarm when someone goes out" set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
+- [ ] With "Someone goes out" set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
 - [ ] With a garage door ticked there, opening it from Home Assistant or a dashboard disarms the alarm; opening it with the wall button or remote does not
 - [ ] Leaving that door open for longer than the minutes keeps the alarm Disarmed: the dashboard, the zone pop-up and the Home Assistant card have an orange notice that names the door and says how long after closing it arms. After closing it the full minutes count down in the same place, then it arms. Arming by hand with the door open still works
-- [ ] With a gate ticked under "Disarm when someone is let in", being let in there disarms the alarm, also when it is Triggered; a wrong PIN does not, nor does restarting Home Assistant, nor pressing the button that closes the open gate
+- [ ] With a gate ticked under "Someone is let in", being let in there disarms the alarm, also when it is Triggered; a wrong PIN does not, nor does restarting Home Assistant, nor pressing the button that closes the open gate
 - [ ] With "Ask for a PIN" on and a person added, disarming that alarm, one of its zones, its group or all zones on a dashboard asks once; Cancel puts the switch back; a wrong PIN says so; Settings lists whose PIN was used
 - [ ] With someone chosen under "Instant alerts", "Send test" reaches the phone; when the alarm goes off the words arrive at once and a camera picture follows without a second sound; tapping it opens Overwatch
 - [ ] An alarm's alert on an iPhone comes from "Overwatch" with a shield, and the alarm's name is the first line of the text; a critical one still sounds with the phone on silent. An alert on an Android phone still has the alarm's name as its title

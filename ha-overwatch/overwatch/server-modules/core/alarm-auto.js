@@ -23,9 +23,13 @@ const levelsOf = (auto, place) => Object.fromEntries(Object.entries(DEFAULTS[pla
   const own = auto?.levels?.[line];
   return [line, own === "none" || own in RANK ? own : level];
 }));
+/* Before D-149 the rules had doors and movement sensors of their own, and did the disarming themselves for someone who goes out
+ * or is let in. An alarm saved like that keeps working that way until one set is chosen in the editor. */
+const ownSensors = auto => !!auto && ("doors" in auto || "motion" in auto);
 const modeOf = auto => (["report", "on"].includes(auto?.mode) ? auto.mode : "off");
 
 /* deps: listAlarms() -> [{ id, entity, auto, place: "inside" | "outside", zones: [zone switch], movement: [sensor in its zones] }]
+ *       rearm: "quiet" when movement in its zones starts the time again; an alarm with sensors of its own always does that
  *       auto: { mode: "off" | "report" | "on", levels, people: [person], doors, motion: [entity], still_min, guests: "cap" | "arm" }
  *       getState(entity) -> state or undefined, changedAt(entity) -> ms or null, nameOf(entity), people() -> [every person entity]
  *       isActive(state), movementIn(entity) -> [entity]
@@ -37,7 +41,7 @@ function createAlarmAuto(deps) {
   const now = deps.now || Date.now;
   const known = state => !!state && !["unavailable", "unknown"].includes(state);
   const saved = deps.load() || {};
-  const alarms = new Map(Object.entries(saved.alarms || {})); // id -> { mode, key, last, held, area: { last, why, doors, open } }
+  const alarms = new Map(Object.entries(saved.alarms || {})); // id -> { mode, key, last, held, area, busy: { last, why, doors, open } }
   const people = new Map(Object.entries(saved.people || {})); // person -> { home, since }
   let guests = saved.guests?.on ? saved.guests : { on: false };
   let log = deps.loadLog() || [];
@@ -83,20 +87,22 @@ function createAlarmAuto(deps) {
   });
   // A door they went through that is still open: the area is not secured (D-144).
   const openDoors = area => (area.doors || []).filter(id => known(deps.getState(id)) && deps.isActive(deps.getState(id)));
-  const stillMs = alarm => (Number(alarm.auto.still_min) > 0 ? Math.min(Number(alarm.auto.still_min), 240) : DEFAULT_STILL_MIN) * 60000;
-  function inArea(alarm) {
+  const stillMs = alarm => (Number(alarm.auto.still_min) > 0 ? Math.min(Number(alarm.auto.still_min), 24 * 60) : DEFAULT_STILL_MIN) * 60000;
+  const follows = alarm => ownSensors(alarm.auto) || alarm.rearm === "quiet";
+  // part: "area", or "busy" for someone who went out or was let in while the alarm was already Disarmed, so without a timer (D-149).
+  function inArea(alarm, part = "area") {
     const own = memo(alarm.id);
-    if (!own.area) return false;
-    const open = openDoors(own.area);
-    if (moving(alarm) || (own.area.open && !open.length)) own.area.last = now();   // the time starts again when the last one closes
-    if (!open.length) { delete own.area.open; delete own.area.told; }
+    if (!own[part]) return false;
+    const open = openDoors(own[part]);
+    if ((follows(alarm) && moving(alarm)) || (own[part].open && !open.length)) own[part].last = now();   // the time starts again when the last one closes
+    if (!open.length) { delete own[part].open; delete own[part].told; }
     else {
-      own.area.open = true;
-      if (!own.area.told && modeOf(alarm.auto) === "on" && now() - own.area.last >= TELL_MS) { own.area.told = true; deps.stillOpen?.(alarm.id, open); }
+      own[part].open = true;
+      if (part === "area" && !own[part].told && modeOf(alarm.auto) === "on" && now() - own[part].last >= TELL_MS) { own[part].told = true; deps.stillOpen?.(alarm.id, open); }
       return true;
     }
-    if (now() - own.area.last < stillMs(alarm)) return true;
-    delete own.area;
+    if (now() - own[part].last < stillMs(alarm)) return true;
+    delete own[part];
     return false;
   }
 
@@ -172,6 +178,7 @@ function createAlarmAuto(deps) {
       if (own.mode === "on") {
         // A timer has its own end, and a triggered alarm is for a person to disarm: look again after that.
         if (deps.hasTimer(alarm.id) || deps.isTriggered(alarm.id)) continue;
+        if (next.level === "armed" && before !== "armed" && someoneHome(alarm) !== false && inArea(alarm, "busy")) continue;
         if (before !== next.level && deps.setLevel(alarm, next.level, next.why, keepFor(alarm, next.level, said)) === false) continue;
       }
       own.last = next.level;
@@ -188,7 +195,7 @@ function createAlarmAuto(deps) {
     if (was === is) return;
     for (const alarm of ruled()) {
       const own = memo(alarm.id);
-      if (own.area && alarm.movement.includes(entity)) own.area.last = now();
+      if (alarm.movement.includes(entity) && follows(alarm)) for (const part of [own.area, own.busy]) if (part) part.last = now();
       if (is && usesArea(alarm) && (alarm.auto.doors || []).includes(entity)) {
         const doors = [...new Set([...(own.area?.doors || []), entity])];
         if (seenInside(alarm.auto.motion || [])) own.area = { ...own.area, last: now(), why: `${deps.nameOf(entity)} opened after movement inside`, doors };
@@ -205,12 +212,35 @@ function createAlarmAuto(deps) {
   // or null when they leave that to a timer.
   function onAccess(id, why, door) {
     const alarm = ruled().find(a => a.id === id);
+    if (alarm && !ownSensors(alarm.auto)) { onPassed(id, why, door); return null; }
     if (!alarm || !usesArea(alarm)) return null;
     const own = memo(id);
     own.area = { ...own.area, last: now(), why, doors: [...new Set([...(own.area?.doors || []), ...(door ? [door] : [])])] };
     delete own.held; delete own.last;   // as when someone comes home
     const level = levelsOf(alarm.auto, alarm.place).area;
     return modeOf(alarm.auto) === "on" && level !== "armed" && answer(alarm)?.why === why ? level : null;
+  }
+
+  // Someone went out or was let in, and the timer of the alarm does the disarming (D-149). The rules then don't arm it on them
+  // when it was Disarmed already, such as at sunset a moment later.
+  function onPassed(id, why, door) {
+    const alarm = ruled().find(a => a.id === id);
+    if (!alarm || ownSensors(alarm.auto)) return;
+    const own = memo(id), use = was => ({ ...was, last: now(), why: was?.why || why, doors: [...new Set([...(was?.doors || []), ...(door ? [door] : [])])] });
+    own.busy = use(own.busy);
+    if (own.area) own.area = use(own.area);
+  }
+
+  // The alarm's timer is over. Returns true when the rules say something else than Armed, and did that.
+  function onTimeUp(id) {
+    const alarm = ruled().find(a => a.id === id), own = alarm && memo(id);
+    if (!alarm || ownSensors(alarm.auto) || modeOf(alarm.auto) !== "on" || own.held) return false;
+    const next = answer(alarm), before = levelNow(alarm);
+    if (!next || next.level === "armed" || before === null) return false;
+    if (before !== next.level) { if (deps.setLevel(alarm, next.level, next.why, []) === false) return false; note(alarm, next, before); }
+    own.last = next.level;
+    save();
+    return true;
   }
 
   // A person changed these zones, or the alarm that has them.
@@ -230,10 +260,12 @@ function createAlarmAuto(deps) {
   const status = () => ruled().map(a => ({ alarm_id: a.id, mode: modeOf(a.auto), held: !!alarms.get(a.id)?.held, why: answer(a)?.why || null, level: answer(a)?.level || null }));
 
   return {
-    evaluate, onState, onAccess, onHand, setGuests, status,
+    evaluate, onState, onAccess, onPassed, onTimeUp, onHand, setGuests, status,
     // Does a change of this entity change what the rules say? Then there is no need to wait for the next look.
     ruledBy: id => (id === "sun.sun" || id.startsWith("person.") || ruled().some(a => a.auto.doors?.includes(id) && usesArea(a))),
     guests: () => (guestsOn() ? { on: true, until: guests.until ? new Date(guests.until).toISOString() : null } : { on: false, until: null }),
+    // Something moves in the zones of this alarm now.
+    moving: id => { const alarm = deps.listAlarms().find(a => a.id === id); return !!alarm && moving(alarm); },
     log: () => log,
     // The rules look at this door for this alarm themselves, so its pause must not disarm and arm it as well.
     ownsDoor: (id, door) => ruled().some(a => a.id === id && modeOf(a.auto) === "on" && usesArea(a) && (a.auto.doors || []).includes(door)),
@@ -262,4 +294,4 @@ function guestsUntil(choice, timeZone, at = Date.now()) {
   return toMs(choice);
 }
 
-module.exports = { createAlarmAuto, guestsUntil, placeOf, levelsOf, modeOf, TICK_MS, DEFAULTS };
+module.exports = { createAlarmAuto, guestsUntil, placeOf, levelsOf, modeOf, ownSensors, TICK_MS, DEFAULTS };

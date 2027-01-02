@@ -42,6 +42,6 @@ assert.deepStrictEqual(groups.activeIn("g"), ["g"]);
   assert.deepStrictEqual(Object.keys(s).filter(id => picker.isMovement(s, id)), ["hall", "both", "nested", "unknown", "loop"]);
   assert.deepStrictEqual(Object.keys(s).filter(id => picker.isDoor(s, id)), ["door", "doors"]);
   assert.deepStrictEqual(editor.problems({ pause: { minutes: 15, motion: ["hall", "doors", "both", "gone"] } }, s).map(x => x.entity_id), ["doors"]);
-  assert.strictEqual(editor.summary({ pause: { minutes: 15, doors: ["door"], motion: ["hall", "doors"] } }, s), "Disarms for 15 min, but Hall - Doors and Motion has no movement sensor in it");
+  assert.strictEqual(editor.wrong({ pause: { minutes: 15, doors: ["door"], motion: ["hall", "doors"] } }, s), ". Hall - Doors and Motion has no movement sensor in it");
 }
 console.log("sensor groups ok");

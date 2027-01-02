@@ -32,12 +32,14 @@ An alarm is at one of these, and one tap changes it (D-106).
 
 | Word | Meaning |
 |---|---|
-| **Disarm when someone goes out** | A chosen door opens just after movement inside: the alarm is disarmed for the minutes set, then arms again (D-047). Not "pause", which is only a name in the code. |
-| **Disarm when someone is let in** | Access is granted at a chosen gate or door: the alarm is disarmed until that has closed and the minutes set are over (D-145). |
+| **Someone goes out** | A chosen door opens just after movement inside: the alarm is disarmed for the minutes set, then arms again (D-047). Not "pause", which is only a name in the code. |
+| **Someone is let in** | Access is granted at a chosen gate or door: the alarm is disarmed until that has closed and the minutes set are over (D-145). |
 | **Disarmed until ... closes** | A door that the alarm was disarmed for is open. The minutes start when it closes (D-144). |
+| **Arm it again** | When an alarm that was disarmed for someone arms again: **after a set time**, or **when nobody is there any more**, which is after that long without movement in the alarm's own zones (D-149). |
+| **Who's home, day and night** | The part of the alarm editor with the automatic level. |
 | **Automatic level** | Rules by which an alarm changes its own level (D-111). Off, Only report or On, for each alarm. |
 | **Only report** | The rules change nothing. The Reports page lists what they would have done, and why. |
-| **In the area** | Someone went out through a chosen door just after movement inside, or just came home, and there was movement there since. |
+| **In the area** | Someone just came home and the alarm has not armed again since. |
 | **Night** | Sunset to sunrise. |
 | **By hand** | A person changed the alarm or one of its zones, on a dashboard or in Home Assistant. |
 | **Guests** | One switch for the whole home: people are staying who are not in Home Assistant. The rules then go no higher than Disarmed, zones on, unless the alarm may still be armed. |

@@ -5,10 +5,11 @@
 | `ow-alarm-zone-state.js` | Alarm state helpers, zone fade, master alarm state, which side owns zone toggles (server or device), syncing zone state to HA, computing each zone's state, Fault detection (`isEntityFaulted`, `zoneFaultEntities`: sensors plus linked door/window pins), and `noteZoneLit`, which the renderer calls so any lit zone fades out when it goes dark |
 | `ow-alarm-rows.js` | Alarm rows in the status overlay and the zone pop-up: state, zones, the three levels (D-106, `POST /ow/alarms/level`), switch, timer buttons, countdown, Stop. Also Pending and Triggered, the last-trigger notice, and the countdown in the status bar. Reads `/ow/alarms/timers` every 5 s (2.5 s when an alarm has an entry delay) and counts down locally |
 | `ow-alarm-members.js` | Which zones an alarm covers: everywhere, floors, groups or single zones, stored as ticked (D-018). Pure functions, tested by `scripts/test-alarm-members.js` |
-| `ow-alarm-pause-editor.js` | The "Disarm when someone goes out" section of the alarm editor (D-047), with the door and movement lists of the next one (D-139) |
-| `ow-alarm-letin-editor.js` | The "Disarm when someone is let in" section of the alarm editor (D-145) |
+| `ow-alarm-pause-editor.js` | The doors, sensors and alarms behind "Someone goes out" under "Automatic arming" (D-047, D-139) |
+| `ow-alarm-letin-editor.js` | The gates and people behind "Someone is let in" there (D-145) |
+| `ow-alarm-arming-editor.js` | "Automatic arming" in the alarm editor (D-149): the sentence, what disarms the alarm, when it arms again. Uses the two above and the automatic level. Tested by `scripts/test-alarm-arming-editor.js` |
 | `ow-alarm-sensor-picker.js` | Choosing doors and movement sensors by floor, group, zone or one by one, as under "Where" (D-142). `expand()` gives all that counts now, for the server too (`core/alarm-sensors.js`). Tested by `scripts/test-sensor-picker.js` |
-| `ow-alarm-auto-editor.js` | The automatic level section of the alarm editor, "Arms and disarms by itself" (D-111), with the same lists |
+| `ow-alarm-auto-editor.js` | "Who's home, day and night" in the alarm editor: the automatic level (D-111). Also shows the doors and sensors of its own that an alarm from before D-149 can have |
 | `ow-guests.js` | The Guests switch in the status overlay, and the line that says what an alarm's rules say now (D-111) |
 | `ow-alarm-times-editor.js` | "How long a detection must last" in the alarm editor (D-127), and `OW_Stepper`, the number with a minus and a plus that the editor uses for every time |
 | `ow-alarm-glance.js` | "When this alarm is armed": the steps until the alarm is triggered and after (D-127). Pure, tested by `scripts/test-alarm-editor-parts.js`, as is the next one |

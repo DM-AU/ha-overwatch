@@ -62,9 +62,10 @@ function startGateAccess({ alarmRules, alarmTimers, alarmAuto, who }) {
     letIn: (id, minutes, { gate, door, why, by }) => {
       console.log(`[HA-Overwatch] ${why}: alarm ${id} is disarmed if it is on`);
       const level = alarmAuto.onAccess(id, why, door), source = { by: `because ${why}`, sure: true, entity: gate };
-      if (!level) { who.during(source, () => alarmTimers.pause(id, minutes, by, door ? { [door]: S.isTriggeredStateValue(S.serverHaStates[door]?.state) } : undefined)); return; }
+      const alarm = S.loadAlarms().find(a => a.id === id), still = alarm?.rearm === "quiet";
+      if (!level) { who.during(source, () => alarmTimers.pause(id, minutes, by, door ? { [door]: S.isTriggeredStateValue(S.serverHaStates[door]?.state) } : undefined, { still })); return; }
       // Its automatic rules leave a triggered alarm to people, and someone who was let in is one.
-      const now = live(id), alarm = S.loadAlarms().find(a => a.id === id);
+      const now = live(id);
       if (now?.triggered_armed || now?.pending_ends_at) who.during(source, () => alarmRules.setLevel(S.alarmSwitchEntityIds(alarm)[0], level, false));
       alarmAuto.evaluate();
     },

@@ -94,6 +94,10 @@ assert.strictEqual(P.words(states, { ids: ["side", "gone"], scope: scope(["entry
   // Nor who is let in (D-145).
   const withGate = [{ id: "a", let_in: { gates: ["g"] } }];
   assert.deepStrictEqual(S.withNewerChoices([{ id: "a" }], withGate)[0].let_in, { gates: ["g"] });
+  // Nor how it arms again, or that being let in was unticked (D-149).
+  const later = [{ id: "a", rearm: "quiet", let_in: { gates: ["g"], off: true } }];
+  assert.deepStrictEqual(S.withNewerChoices([{ id: "a", let_in: { gates: ["g", "h"] } }], later)[0], { id: "a", rearm: "quiet", let_in: { gates: ["g", "h"], off: true } });
+  assert.deepStrictEqual(S.withNewerChoices([{ id: "a", rearm: "time", let_in: { gates: ["g"], off: false } }], later)[0], { id: "a", rearm: "time", let_in: { gates: ["g"], off: false } });
   assert.deepStrictEqual(S.withNewerChoices([{ id: "a", let_in: { gates: [] } }], withGate)[0].let_in, { gates: [] });
   fs.rmSync(dir, { recursive: true });
 }

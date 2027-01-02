@@ -1,5 +1,5 @@
 /* HA Overwatch: choosing doors and movement sensors for an alarm by floor, group, zone or one by one, as under "Where" (D-142).
- * Used by "Disarm when someone goes out" and "Arms and disarms by itself". What is ticked is what is stored, next to each other:
+ * Used by "Someone goes out" under "Automatic arming". What is ticked is what is stored, next to each other:
  *   doors: [entity], motion: [entity]                  ticked one by one
  *   doors_in, motion_in: { floor_ids, group_ids, zone_ids }   ticked as a whole, as in an alarm's members (ow-alarm-members.js),
  * so a door that is added to a ticked zone later counts by itself. expand() gives every sensor that counts now; the server uses
@@ -166,11 +166,13 @@ const OW_SensorPicker = (() => {
   const pinName = (home, id) => home.pins.find(p => p.sensor_entity === id)?.name;
 
   // In a few words, for a summary: "Entryway, Garage and 2 more".
-  function words(states, sel, home) {
+  const words = (states, sel, home) => join(names(states, sel, home), "and");
+  const join = (all, last) => (all.length > 2 ? `${all.slice(0, 2).join(", ")} ${last} ${all.length - 2} more` : all.join(` ${last} `));
+  function names(states, sel, home) {
     const named = (list, ids) => ids.map(id => list.find(x => x.id === id)?.name).filter(Boolean), scope = scopeOf(sel.scope);
     const all = members.isAll(scope) ? ["Everywhere"] : [...named(home.floors, scope.floor_ids), ...scope.group_ids.map(id => groupFloors.name(home, id)).filter(Boolean), ...named(home.zones, scope.zone_ids)];
     all.push(...sel.ids.map(id => pinName(home, id) || nameOf(states, id)));
-    return all.length > 2 ? `${all.slice(0, 2).join(", ")} and ${all.length - 2} more` : all.join(" and ");
+    return all;
   }
 
   /* ── On the page ── */
@@ -181,7 +183,7 @@ const OW_SensorPicker = (() => {
   });
   const rowHtml = r => `<label class="owa-row" style="padding-left:${r.pad || 0}px">${r.open === undefined ? '<span class="owa-exp"></span>' : `<button type="button" class="owa-exp" data-sp-open="${esc(r.key)}" aria-expanded="${r.open}" aria-label="Show what is in ${esc(r.name)}">${r.open ? "▾" : "▸"}</button>`}
     <input type="checkbox" data-sp="${r.type}" value="${esc(r.id)}" data-mixed="${r.state === "some"}" ${r.state === "on" ? "checked" : ""}><span title="${esc(r.type === "item" ? r.id : "")}">${esc(r.name)}${r.note ? `<small>${esc(r.note)}</small>` : ""}</span></label>`;
-  const html = (kind, title) => `<fieldset class="owa-pick owa-places" data-sensor-picker="${kind}"><legend>${title}</legend><div class="owa-tree"></div>
+  const html = (kind, title, help = "") => `<fieldset class="owa-pick owa-places" data-sensor-picker="${kind}"><legend>${title}</legend>${help && `<p class="owa-muted">${help}</p>`}<div class="owa-tree"></div>
       <details class="owa-others"><summary>Choose another sensor from Home Assistant</summary><div></div></details></fieldset>`;
 
   /* Fills the lists of html() in root. get(kind) -> { ids, scope }, set(kind, sel), memo: a Map that keeps what is folded open
@@ -230,6 +232,6 @@ const OW_SensorPicker = (() => {
     });
   }
 
-  return { expand, listed, others, choose, tree, strays, words, html, mount, here, anyScope, isMovement, isDoor, noMovement, nameOf };
+  return { expand, listed, others, choose, tree, strays, words, names, html, mount, here, anyScope, isMovement, isDoor, noMovement, nameOf };
 })();
 if (typeof module !== "undefined") module.exports = OW_SensorPicker;
