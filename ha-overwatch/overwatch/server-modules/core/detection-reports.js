@@ -54,7 +54,7 @@ S.alarmWatchers.push((rows, zoneOn) => {
   if (!mine.length && !visits.open().length) return;
   noteAlarmStates(rows);
   const { alerts, emails, over, merged, pictures } = visits.update(mine.map(({ alarm, on, set, emails }) => ({
-    id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails, gapMs: set.gap_min * 60000, all: set.join === "all", everything: set.email_all,
+    id: alarm.id, name: alarm.name || alarm.id, phones: set.phones, emails, gapMs: set.gap_min * 60000, all: set.join === "all", everything: set.email_all, soFar: set.so_far,
     allowed: limitsHold(set, S.serverHaStates),
     active: zonesOf(alarm).flatMap(zone => {
       const armed = zoneOn(zone.id);

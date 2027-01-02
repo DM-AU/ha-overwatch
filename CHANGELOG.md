@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.8] - 2027-01-02
+### Added
+- A tick in each alarm, under Alerts, "For what is set to Report": "Also email what there is so far when something is still being detected after 15 minutes". It is on, as before. Untick it to get one email only, when it is over.
+### Fixed
+- Two emails about one event. After 15 minutes a report said "still going on" although nothing had been detected for a while, and the full one followed minutes later. The first is now only sent while something is really being detected, so you get fewer of them. This is so for the reports of every alarm. Reports of a triggered alarm are not changed.
+
 ## [0.10.7] - 2027-01-02
 ### Added
 - "Put in one report" in each alarm, under Alerts, "For what is set to Report": "What happens in one place", as now, or "Everything this alarm sees, in any zone". The second gives one email for everything the alarm saw until it has seen nothing for the minutes you set, for example all animals around the house. Nothing changes until you choose it, and the reports of other alarms stay as they are. Phones are still alerted for each new place. If it goes on for an hour, the next report begins.

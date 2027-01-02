@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.8
+*2027-01-02*
+
+### Added
+- A tick in each alarm, under Alerts, "For what is set to Report": "Also email what there is so far when something is still being detected after 15 minutes". It is on, as before. Untick it to get one email only, when it is over.
+### Fixed
+- Two emails about one event. After 15 minutes a report said "still going on" although nothing had been detected for a while, and the full one followed minutes later. The first is now only sent while something is really being detected, so you get fewer of them. This is so for the reports of every alarm. Reports of a triggered alarm are not changed.
+
 ## 0.10.7
 *2027-01-02*
 
@@ -161,18 +169,6 @@
 - The Alarm Summary shows what matters first. Its heading counts the alarms that were triggered, what needs checking and the ordinary visits, and "Look at these first" lists the first two with their times.
 - The day is shown in blocks, the oldest first. Each alarm and everything to check has its own block with the reason and up to three pictures. The same again within three hours is one block with both times. The ordinary visits between them are folded into one block: a line for each zone with what was seen and when, and four small pictures.
 - The PDF and the History have one line for each visit instead of one for every detection and every time a sensor cleared, with the pictures of that visit.
-
-## 0.05.37.54
-*2026-12-31*
-
-### Changed
-- Alarm reports and detection reports now start with why you got them: how much it matters (Alarm, Check or Ordinary) and the reason, what triggered the alarm or was reported, why that counts or why no alarm was triggered, how the alarms were, who was home, and how it ended.
-- "What happened" replaces the long timeline in these emails: one block for each visit to a zone, with its start and end, how many detections it had and up to three pictures. A word on each block says what it had to do with the report, such as "Led up to it", "Triggered the alarm", "Another alarm" or "Triggered again". The lines that said "cleared" are gone.
-- Colours in these reports now say how much something matters: red for an alarm, orange for something to check, grey for the rest.
-- The PDF has the same blocks, and then every single detection with all its pictures. The History shows the same facts.
-- The Alarm Summary follows in the next version.
-### Fixed
-- The large picture of an alarm report is now of what triggered the alarm, when a camera saw it. It could be of someone who came by later.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

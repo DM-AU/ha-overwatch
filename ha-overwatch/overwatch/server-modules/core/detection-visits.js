@@ -10,7 +10,8 @@
 
 const { KINDS: TYPES, triggers, strings } = require("./alarm-choices");
 
-const PART_MS = 15 * 60000;      // still going after this long: email what there is so far
+const PART_MS = 15 * 60000;      // still going after this long: email what there is so far (D-136)
+const GOING_MS = 10000;          // something has been detected for this long, and still is: it is going on
 const NEW_MS = 120000;           // a sensor that changed longer ago was on before it counted, such as when a setting was saved
 const STILL_MS = 60000;          // a picture this often while something is seen
 const MAX_STILLS = 2;            // ... for each detection
@@ -26,7 +27,8 @@ const targets = x => [...new Set(strings(x).filter(t => /^notify\.[a-z0-9_]+$/.t
 /* An alarm's `detection_reports` setting made safe to use:
  * { armed: [types reported while the alarm is Armed and the zone on], disarmed: [types while the alarm is Disarmed and the zone on],
  *   off: [types in a zone that is off], triggers: [types that trigger the alarm], phones, emails: [notify targets],
- *   email_all: email everything, not only what needs checking (severity.js), gap_min, join: "all" for one report of everything it sees, else "place", night: only at night, entity and entity_state: only while it is on or off,
+ *   email_all: email everything, not only what needs checking (severity.js), gap_min, join: "all" for one report of everything it sees, else "place",
+ *   so_far: email what there is when it still goes on after PART_MS, night: only at night, entity and entity_state: only while it is on or off,
  *   people: [person entities], people_state: "home" or "away", people_match: "any" or "all" }
  * A type that triggers the alarm is not reported then as well (D-099). */
 function cleanDetectionReports(alarm) {
@@ -36,7 +38,7 @@ function cleanDetectionReports(alarm) {
     armed: chosen("armed").filter(t => !triggers(alarm, t)), disarmed: chosen("disarmed"), off: chosen("off"),
     triggers: TYPES.filter(t => triggers(alarm, t)),
     phones: targets(r.phones), emails: targets(r.emails), email_all: r.email_all === true,
-    gap_min: gap >= 1 && gap <= 60 ? gap : 5, join: r.join === "all" ? "all" : "place",
+    gap_min: gap >= 1 && gap <= 60 ? gap : 5, join: r.join === "all" ? "all" : "place", so_far: r.so_far !== false,
     night: r.night === true,
     entity: String(r.entity || ""), entity_state: r.entity_state === "off" ? "off" : "on",
     people: strings(r.people).filter(id => id.startsWith("person.")),
@@ -79,7 +81,7 @@ const JOIN_FOR_MS = 30 * 60000;   // a visit takes in other alarms for this long
 /* deps: load() -> saved, save(data), now(), isDetecting(entity id) -> true | false | null (not known), changedAt(entity id) -> ms or null,
  *   severity(event) -> { level, why }, kept with it (severity.js), home() -> the names of who is home, or null: kept with the visit
  * update(alarms, join): alarms: [{ id, name, phones, emails, gapMs, allowed: its limits hold, all: one report for everything it sees,
- *     everything: it emails all that it reports,
+ *     everything: it emails all that it reports, soFar: false for no email before it is over,
  *     active: [{ entity, type, name, zoneId, zone, armed, at: when it last changed, report: this is to be reported,
  *       counted: since when it has lasted long enough for this alarm (D-127); missing when it counts at once }] }]
  *   join: { near(zone id, zone id): someone can go from one to the other, gapMs: within this time }
@@ -127,7 +129,7 @@ function createDetectionVisits(deps) {
     const isOver = v => Object.keys(v.alarms).every(id => quietFor(v, id));
     const finish = (v, part) => {
       const own = Object.keys(v.alarms).map(id => ({ id, name: byId.get(id).name, emails: byId.get(id).emails }));
-      const targets = [...new Set(own.flatMap(a => a.emails))];
+      const targets = [...new Set(own.filter(a => !part || byId.get(a.id).soFar !== false).flatMap(a => a.emails))];
       if (!targets.length) return;
       const ended = v.events.every(e => e.until) ? Math.max(...v.events.map(e => e.until)) : v.lastSeen;
       emails.push({ targets, id: v.id, ...(v.all && { all: v.all }), name: v.name, alarms: own, home: v.home ?? null, events: v.events, started: Math.min(...v.events.map(e => e.at)), part, ended: part ? null : ended });
@@ -215,7 +217,9 @@ function createDetectionVisits(deps) {
         e.stills = due;
         want(e, false);
       }
-      if (!v.part && t - v.started >= PART_MS) { v.part = true; finish(v, true); }
+      // Not while it only waits to see whether anything more comes: the report follows soon then (D-136).
+      const going = v.events.some(e => !e.until && t - e.at >= GOING_MS && deps.isDetecting(e.entity));
+      if (!v.part && going && t - v.started >= PART_MS) { v.part = true; finish(v, true); }
     }
     if (JSON.stringify([visits, [...on]]) !== before) deps.save({ visits, on: [...on], lastId });
     return JSON.parse(JSON.stringify({ alerts: together(alerts), emails, over, merged, pictures: [...pictures.values()] }));

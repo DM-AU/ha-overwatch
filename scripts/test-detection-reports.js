@@ -114,6 +114,23 @@ for (let i = 0; i < 40; i++) { clock += 30000; r = run(); shots += r.raw.picture
 assert.deepStrictEqual([shots, parts], [2, [[true, PART_MS]]]);
 turn("dog", false); run(); clock += 5 * MIN; assert.deepStrictEqual(run().emails, [["notify.e", false, "dog"]]);
 
+// What is over already, and only waits out its quiet time, gives one email (D-136). Something that is detected then gives what there is so far.
+{
+  const at = (min, ...who) => { clock = began + min * MIN; return run(...who.map(f => f())).raw.emails.map(e => [e.targets.join(), e.part]); };
+  const ten = (extra = {}) => alarm("a", { gapMs: 10 * MIN, ...extra }), was = clock;
+  let began;
+  const walk = (...who) => { reset(); began = clock; turn("dog", true); at(0, ...who); turn("dog", false); at(1, ...who); clock = began + 7 * MIN; turn("dog", true); at(7, ...who); clock += 1000; turn("dog", false); run(...who.map(f => f())); };
+  walk(ten); assert.deepStrictEqual([at(15, ten), at(16, ten), at(17.1, ten)], [[], [], [["notify.e", false]]]);
+  walk(ten); clock = began + 15 * MIN; turn("dog", true);
+  assert.deepStrictEqual([at(15, ten), at(15.2, ten), at(15.4, ten)], [[], [["notify.e", true]], []]);
+  const quiet = () => ten({ soFar: false }), other = () => alarm("b", { phones: [], emails: ["notify.f"], gapMs: 10 * MIN });
+  reset(); began = clock; turn("dog", true); at(0, quiet, other);
+  assert.deepStrictEqual([at(15, quiet, other), at(40, quiet, other)], [[["notify.f", true]], []], "only for the alarm that wants it");
+  turn("dog", false); at(40.1, quiet, other); assert.deepStrictEqual(at(51, quiet, other), [["notify.e,notify.f", false]]);
+  assert.deepStrictEqual([{}, { so_far: false }].map(r => cleanDetectionReports({ detection_reports: r }).so_far), [true, false]);
+  clock = was;
+}
+
 // The report's times are those of the detections, not of when they were noticed. A door that stays open is not photographed again.
 reset(); turn("dog", true); const seenAt = clock; clock += 8000; r = run();
 assert.deepStrictEqual([r.raw.pictures[0].first, r.raw.pictures[0].at, r.raw.pictures[0].alarms], [true, seenAt, ["a"]]);
@@ -159,11 +176,11 @@ assert.deepStrictEqual([{}, { join: "all" }, { join: "x" }].map(r => cleanDetect
   reset(); seen("dog", () => all(), () => b({ allowed: false })); assert.deepStrictEqual(visits.open().map(v => v.all), ["a"]);
   reset(); seen("dog", () => all(), () => b({ all: true })); assert.deepStrictEqual(visits.open().map(v => v.all), ["a"], "two of them: the first has it");
 
-  // All night long: what there is after 15 minutes, and the next report after an hour.
+  // All night long, now and then: the next report after an hour. Nothing so far, because nothing is going on then.
   reset(); const sent = [], first = clock;
   for (let i = 0; i < 30; i++) { sent.push(...seen(i % 2 ? "cat" : "dog", () => all()).raw.emails.map(e => [e.part, Math.round((clock - first) / MIN)])); clock += 4 * MIN; if (i === 15) visits = make(); sent.push(...run(all()).raw.emails.map(e => [e.part, Math.round((clock - first) / MIN)])); }
   clock += 5 * MIN; sent.push(...run(all()).raw.emails.map(e => [e.part, e.events.length]));
-  assert.ok(sent.filter(s => s[0]).length >= 2 && sent.filter(s => !s[0]).length >= 2 && visits.open().length === 0, JSON.stringify(sent));
+  assert.ok(sent.filter(s => s[0]).length === 0 && sent.filter(s => !s[0]).length >= 2 && visits.open().length === 0, JSON.stringify(sent));
   assert.ok(sent.find(s => !s[0])[1] <= 70, JSON.stringify(sent));
   [next.near, clock] = was;
 }
