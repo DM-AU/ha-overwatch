@@ -20,11 +20,12 @@ function createAlarmPause(deps) {
   const known = state => !!state && !["unavailable", "unknown"].includes(state);
 
   // Only a change that was really seen counts: HA restarting or a device coming back online is not someone moving.
-  function onState(entityId, from, to) {
+  // flicker: this opening is not one (door-flicker.js).
+  function onState(entityId, from, to, flicker) {
     if (!known(from) || from === to) return;
     const was = deps.isActive(from), is = known(to) && deps.isActive(to);
     if (was && !is && known(to)) lastSeen.set(entityId, now());
-    if (was || !is) return;
+    if (was || !is || flicker) return;
     for (const alarm of deps.listAlarms()) {
       const p = alarm.pause;
       const minutes = Math.min(Number(p?.minutes) || 0, MAX_MINUTES);

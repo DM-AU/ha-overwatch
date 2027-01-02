@@ -7,6 +7,7 @@ const { createAlarmRules } = require("./alarm-rules");
 const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
+const { createDoorFlicker } = require("./door-flicker");
 const { startAlarmAuto } = require("./alarm-auto-run");
 const { startGateAccess, doorName, letInDoors } = require("./gate-access-run");
 const { alarmsWithSensors } = require("./alarm-sensors");
@@ -200,11 +201,14 @@ function startHAListener() {
       noteZoneSwitch(entity_id, new_state.state, source);
       logDoor(entity_id, old_state ? old_state.state : null, new_state);
       // Before the new state is stored, so a door that pauses an alarm does not set it off first.
-      gateAccess.onState(entity_id, new_state, S.serverHaStates[entity_id]?.state);
-      alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
-      alarmAuto.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
+      const previous = S.serverHaStates[entity_id]?.state, flicker = doorFlicker.onState(entity_id, previous, new_state.state);
+      if (!flicker) {
+        if (S.isTriggeredStateValue(new_state.state)) S.noteClosedDoors();
+        gateAccess.onState(entity_id, new_state, previous);
+      }
+      alarmPause.onState(entity_id, previous, new_state.state, flicker);
+      alarmAuto.onState(entity_id, previous, new_state.state, flicker);
       // Keep full state cache up to date
-      const previous = S.serverHaStates[entity_id]?.state;
       S.serverHaStates[entity_id] = new_state;
       S.noteHaStateChange(entity_id);
       zoneTriggerPush.onState(entity_id, previous, new_state.state);
@@ -273,6 +277,9 @@ function startHAListener() {
   });
   S.alarmRules = alarmRules;
 
+  const doorFlicker = createDoorFlicker({ isActive: S.isTriggeredStateValue, settled: () => S.scheduleAlarmTriggerCheck() });
+  S.doorJustClosed = doorFlicker.justClosed;
+
   // Alarm timers (alarm-timers.js, D-041).
   const timersFile = jsonFile("alarm_timers.json");
   const alarmTimers = createAlarmTimers({
@@ -287,7 +294,7 @@ function startHAListener() {
     disarmTo: (alarm, level) => level === "zones_on" ? alarmRules.setLevel(alarm.entity, "zones_on", false) : alarmRules.set(alarm, false, null),
     doorOpen: id => {
       const state = S.serverHaStates[id]?.state;
-      return !state || ["unavailable", "unknown"].includes(state) ? null : S.isTriggeredStateValue(state);
+      return !state || ["unavailable", "unknown"].includes(state) ? null : S.isTriggeredStateValue(state) || doorFlicker.justClosed(id);
     },
     nameOf: doorName,
     doorsOf: alarm => {
