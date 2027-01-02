@@ -4,6 +4,11 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.22] - 2027-01-02
+### Fixed
+- A door sensor that flickers, closed and open again within two seconds, no longer counts as someone opening the door. Before, closing a door could disarm an alarm that you had just armed.
+- A door that was open when you armed the alarm is watched once it has stayed closed for two seconds, so a flicker while you close it does not trigger the alarm. Opening a closed door counts at once, as before.
+
 ## [0.10.21] - 2027-01-02
 ### Fixed
 - The time to arm again could count down while a door was still open. This happened when the alarm was armed with that door open, such as with Stop on the alarm card, and another door then disarmed it: it waited only for the door opened last. It now waits for every door and gate chosen under "Automatic arming" that is open, and names them all.

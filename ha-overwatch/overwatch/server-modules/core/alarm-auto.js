@@ -188,7 +188,7 @@ function createAlarmAuto(deps) {
   }
 
   // Only a change that was really seen counts, as in alarm-pause.js. Call it before the new state is stored.
-  function onState(entity, from, to) {
+  function onState(entity, from, to, flicker) {
     if (!known(from) || from === to) return;
     const was = deps.isActive(from), is = known(to) && deps.isActive(to);
     if (was && !is && known(to)) lastSeen.set(entity, now());
@@ -196,7 +196,7 @@ function createAlarmAuto(deps) {
     for (const alarm of ruled()) {
       const own = memo(alarm.id);
       if (alarm.movement.includes(entity) && follows(alarm)) for (const part of [own.area, own.busy]) if (part) part.last = now();
-      if (is && usesArea(alarm) && (alarm.auto.doors || []).includes(entity)) {
+      if (is && !flicker && usesArea(alarm) && (alarm.auto.doors || []).includes(entity)) {
         const doors = [...new Set([...(own.area?.doors || []), entity])];
         if (seenInside(alarm.auto.motion || [])) own.area = { ...own.area, last: now(), why: `${deps.nameOf(entity)} opened after movement inside`, doors };
         else if (own.area?.doors) own.area.doors = doors;

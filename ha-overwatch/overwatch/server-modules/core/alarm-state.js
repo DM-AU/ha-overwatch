@@ -23,6 +23,7 @@ S.recentAlarmTriggeredState = recentAlarmTriggeredState;
 S.scheduleAlarmTriggerCheck = scheduleAlarmTriggerCheck;
 S.noteAlarmCommand = noteAlarmCommand;
 S.noteZoneFlip = noteZoneFlip;
+S.noteClosedDoors = noteClosedDoors;
 S.alarmArmCheck = alarmArmCheck;
 S.withMembers = withMembers;
 S.registryEntry = registryEntry;
@@ -217,6 +218,12 @@ function isOpenDoor(entityId) {
   return S.isTriggeredStateValue(st.state) && ["door", "window"].includes(classifyAlarmTriggerType(entityId, st));
 }
 
+// Doors that were open when their zone was armed are watched from when they have stayed closed (D-152). ha-listener.js also calls
+// it just before a door opens, so that opening it again counts.
+function noteClosedDoors() {
+  alarmArming.refresh(id => (isOpenDoor(id) === false && S.doorJustClosed?.(id) ? true : isOpenDoor(id)));
+}
+
 function noteAlarmCommand(alarmId, on, person) {
   const alarm = S.loadAlarms().find(a => a.id === alarmId);
   if (!alarm) return;
@@ -278,7 +285,7 @@ function buildAlarmTriggeredState() {
     const zone = zones.find(z => z.id === id);
     return zone ? knownOn(S.zoneSwitchEntityIds(zone)) : false;
   };
-  alarmArming.refresh(isOpenDoor);
+  noteClosedDoors();
   alarmTriggers.keepOnly(new Set(alarms.map(a => a.id)));
 
   const watched = [];

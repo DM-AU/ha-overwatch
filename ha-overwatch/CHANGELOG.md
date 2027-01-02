@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.22
+*2027-01-02*
+
+### Fixed
+- A door sensor that flickers, closed and open again within two seconds, no longer counts as someone opening the door. Before, closing a door could disarm an alarm that you had just armed.
+- A door that was open when you armed the alarm is watched once it has stayed closed for two seconds, so a flicker while you close it does not trigger the alarm. Opening a closed door counts at once, as before.
+
 ## 0.10.21
 *2027-01-02*
 
@@ -164,14 +171,6 @@
 ### Changed
 - Light and siren actions say outright when they end, for everything you chose: for example "Each zone's lights go off 2 minutes after nothing is detected in that zone any more", and what disarming does to them. The text changes as you change the action.
 - What an alarm does in Home Assistant starts at once instead of up to 5 seconds late: its lights, sirens and other actions, its alarm panel, and your automations that start from the alarm's triggered sensors. A detection shorter than 5 seconds is no longer missed there. This needs one restart of Home Assistant after the update; until then it works as before.
-
-## 0.10.2
-*2027-01-01*
-
-### Fixed
-- The search box of the Automation Editor lost the cursor after every letter. You can now type on, and a phone's keyboard stays open, also while the list is refreshing.
-- The search box in "Devices to sort out" is kept while you type too. Before, it was replaced at every letter.
-- A box you are typing in, in an open automation, no longer loses the cursor when Home Assistant's list of devices changes.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
