@@ -86,6 +86,12 @@ h.doors = { gate: true }; h.pass(50); assert.deepStrictEqual([h.on, waiting()], 
 h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.doors = {}; h.pass(0); h.pass(59); assert.ok(waiting()); h.pass(1); assert.strictEqual(waiting(), null); h.pass(14); assert.strictEqual(h.on, false); h.pass(1); assert.strictEqual(h.on, true);
 // People are told once when it has been open for an hour.
 h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(59); assert.deepStrictEqual(h.told, []); h.pass(1); h.pass(90); assert.deepStrictEqual(h.told, [["gate"]]);
+// The words of the notice: one door, more, a lock, and one that no longer reports.
+const notice = () => { const t = h.t.get("front"); return `${t.waiting_open}, after ${t.waiting_then}`; };
+h = home(); h.doors = { gate: true, side: true }; h.t.pause("front", 15, "Sam", { gate: true }); assert.strictEqual(notice(), "Gate is open, after it closes");
+h.t.join("front", "side"); assert.strictEqual(notice(), "Gate and Side are open, after they close");
+h = home(); h.doors = { "lock.a": true }; h.t.pause("front", 15, "Sam", { "lock.a": true }); assert.strictEqual(notice(), "Lock.a is unlocked, after it is locked");
+h = home(); h.doors = {}; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(1); assert.strictEqual(notice(), "Gate was open and no longer reports, after it closes");
 // An alarm that is Disarmed already gets no timer.
 h = home({ on: false, armed: [] }); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(20); assert.deepStrictEqual([h.on, h.kind()], [false, null]);
 console.log("alarm timers ok");

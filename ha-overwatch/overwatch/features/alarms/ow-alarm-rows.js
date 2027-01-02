@@ -95,8 +95,14 @@ function alarmTimeLeft(timer) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-// A timer that waits for a door (D-144): "Front Gate closes, then arms in 15 min".
-const alarmWaitText = timer => `${timer.waiting}, then arms in ${timer.waiting_min} min`;
+// What an alarm that is Disarmed for now waits for, in sight also when its timer buttons are not (D-147): an open door, or the time.
+const ALARM_DOOR_ICON = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 5 5v15H2v2h11V3zm-2 11a1 1 0 1 1 0-2 1 1 0 0 1 0 2zM14 5v2h3v15h5v-2h-3V5z"/></svg>';
+function alarmWaitHtml(alarm, timer) {
+  if (timer?.kind !== "disarm") return "";
+  return timer.waiting
+    ? `<div class="ow-alarm-wait door">${ALARM_DOOR_ICON}<div><b>${escapeHtml(timer.waiting_open)}</b><span>Arms <strong>${timer.waiting_min} min</strong> after ${escapeHtml(timer.waiting_then)}</span></div></div>`
+    : `<div class="ow-alarm-wait"><div><span>Disarmed, arms again in</span></div><b class="time" data-alarm-left="${escapeHtml(alarm.id)}">${alarmTimeLeft(timer)}</b></div>`;
+}
 
 const ALARM_REASONS = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas", sound: "Sound" };
 
@@ -191,18 +197,14 @@ function alarmRowHtml(alarm, inPopup) {
     : trigger?.state === "pending"
     ? `Triggered in <span data-alarm-goes-off="${id}">${alarmTimeLeft(trigger)}</span>: ${escapeHtml(trigger.zones.join(", "))}`
     : trigger ? escapeHtml(trigger.zones.join(", "))
-    : timer?.waiting
-    ? `Until ${escapeHtml(alarmWaitText(timer))}`
-    : timer
-    ? `${timer.kind === "disarm" ? "Arms again in" : "Arms in"} <span data-alarm-left="${id}">${alarmTimeLeft(timer)}</span>`
+    : timer && timer.kind !== "disarm"
+    ? `Arms in <span data-alarm-left="${id}">${alarmTimeLeft(timer)}</span>`
     : eff.state === "partial" ? escapeHtml(owZonesOffText(eff))
     : `${off && zonesOn && zonesOn < total ? `${zonesOn} of ` : ""}${total} zone${total === 1 ? "" : "s"}${off && total ? zonesOn ? " on" : " off" : ""}`;
   const panel = !open ? "" : `
     ${inPopup ? levels : ""}<div class="ow-alarm-timer">
-      ${timer?.waiting
-        ? `<div class="ow-alarm-running">Disarmed until ${escapeHtml(alarmWaitText(timer))}</div>`
-        : timer
-        ? `<div class="ow-alarm-running">${timer.kind === "disarm" ? "Disarmed, arms again in" : "Arms in"}<b data-alarm-left="${id}">${alarmTimeLeft(timer)}</b></div>`
+      ${timer?.kind === "disarm" ? "" : timer
+        ? `<div class="ow-alarm-running">Arms in<b data-alarm-left="${id}">${alarmTimeLeft(timer)}</b></div>`
         : `<div class="ow-alarm-prompt">${off ? "Arm in" : "Disarm for"}</div>`}
       <div class="ow-alarm-steps">
         ${alarmTimerSteps(alarm).map(min => `<button type="button" data-alarm-act="add" data-min="${min}" ${lock}>${alarmStepLabel(min)}</button>`).join("")}
@@ -230,7 +232,7 @@ function alarmRowHtml(alarm, inPopup) {
           <input type="checkbox" data-alarm-toggle aria-label="Arm ${name}" ${off ? "" : "checked"} ${lock}>
           <span class="zone-toggle-track"></span>
         </label>`}
-      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger && !inPopup ? alarmNoticeHtml(notice, lock) : ""}${panel}${zonesOpen ? levels + alarmAutoHtml(alarm.id) + alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
+      </div>${notWatched.length ? `<div class="ow-alarm-notice open"><span>Not watched until closed: ${escapeHtml(notWatched.map(d => `${d.name} (${d.zone})`).join(", "))}</span></div>` : ""}${notice && !trigger && !inPopup ? alarmNoticeHtml(notice, lock) : ""}${trigger ? "" : alarmWaitHtml(alarm, timer)}${panel}${zonesOpen ? levels + alarmAutoHtml(alarm.id) + alarmZonesHtml(alarm, eff.selectedZoneIds, lock) : ""}
     </div>`;
 }
 
