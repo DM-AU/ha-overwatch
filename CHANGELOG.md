@@ -4,6 +4,13 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.13] - 2027-01-02
+### Fixed
+- A phone alert could name one camera and show the picture of another. When the camera that detected something did not answer with a picture, the alert used the next camera in the zone without saying so. Now Overwatch first takes the picture from that camera's live video or its small stream, as the reports already did, so the alert shows the camera it names and waits less for a slow one.
+- Only when that camera gives nothing at all does an alert show another camera in the zone, and then it says which one and why.
+### Changed
+- A report and an alert that want a picture from the same camera at the same moment ask for it once, which is less work for the camera.
+
 ## [0.10.12] - 2027-01-02
 ### Changed
 - In the alarm editor, "Pause when someone goes out" is now "Disarm when someone goes out", because that is what happens: the alarm is disarmed for the minutes you choose, then arms again by itself. The Daily Report uses the same words. How it works has not changed.

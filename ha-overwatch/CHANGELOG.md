@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.13
+*2027-01-02*
+
+### Fixed
+- A phone alert could name one camera and show the picture of another. When the camera that detected something did not answer with a picture, the alert used the next camera in the zone without saying so. Now Overwatch first takes the picture from that camera's live video or its small stream, as the reports already did, so the alert shows the camera it names and waits less for a slow one.
+- Only when that camera gives nothing at all does an alert show another camera in the zone, and then it says which one and why.
+### Changed
+- A report and an alert that want a picture from the same camera at the same moment ask for it once, which is less work for the camera.
+
 ## 0.10.12
 *2027-01-02*
 
@@ -156,14 +165,6 @@
 
 ### Changed
 - The alarm editor says it under "Reacts to" when not everything that is set to Report is emailed, and where to change that. Since 0.05.37.50 an alarm emails only what needs checking, unless "Email about" under "Who gets reports" is "Everything that is set to Report". That also changed alarms that were set up before, which that version did not make clear. The line under "Who gets reports" and the History say it too.
-
-## 0.05.37.59
-*2026-12-31*
-
-### Added
-- Alarm card in Home Assistant: an option to hide the "Last triggered" notice ("Hide \"Last triggered\""). It shows, as before, until the option is ticked. An alarm that is Pending or Triggered now still shows that on the card.
-### Changed
-- Alarm card: the timer line starts at the left, in line with the buttons: "Arms again in", the time, then "set by" and who set it. The name stands in a colour of its own, always the same for the same name: Home Assistant indigo, people and others one of purple, teal, pink, brown or olive, never a colour that means something about alarms or zones (new table in the colour chart). On a narrow card "set by" goes to the next line.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

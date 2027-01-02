@@ -100,10 +100,12 @@ function noteCamera(entity, error, forReport = false) {
   if (S.haListenerConnected && state && state !== "unavailable") S.appHealth?.camera(entity, error, forReport);
 }
 
-// A still picture for a report or an alert, ahead of the dashboards. Two that want it from one camera at once share the request.
+// A still picture for a report or an alert, ahead of the dashboards. Two that want it from one camera at once share the request,
+// also when one of them would do with a smaller picture.
 const reportFetches = new Map();
 function fetchReportStill(entity, size) {
-  const key = JSON.stringify([entity, size]);
+  const larger = [...reportFetches.keys()].find(k => { const [e, s] = JSON.parse(k); return e === entity && s && size && s.width >= size.width && s.height >= size.height; });
+  const key = larger || JSON.stringify([entity, size]);
   if (!reportFetches.has(key)) {
     const askedAt = Date.now();
     S.snapshotReportFetches++;
