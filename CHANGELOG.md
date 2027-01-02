@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.14] - 2027-01-02
+### Fixed
+- "Doors people go out by" in the alarm editor still listed sensors that are not doors, such as the sounds that a camera called "Gate" hears. It now lists exactly the doors in the Zone Editor and nothing else. A door that is ignored there, or still waits to be added, is not listed.
+- The movement list leaves out doorbells, and what only has a word like "car" somewhere in its name.
+- A door or sensor that you chose before stays chosen, and says so when it is ignored in the Zone Editor.
+
 ## [0.10.13] - 2027-01-02
 ### Fixed
 - A phone alert could name one camera and show the picture of another. When the camera that detected something did not answer with a picture, the alert used the next camera in the zone without saying so. Now Overwatch first takes the picture from that camera's live video or its small stream, as the reports already did, so the alert shows the camera it names and waits less for a slow one.
