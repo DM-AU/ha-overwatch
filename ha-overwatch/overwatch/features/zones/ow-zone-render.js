@@ -2,7 +2,8 @@
  * Classic script sharing globals with the other parts; load order is set in index.html and cameras.html. */
 /* ─── ZONE STATE CHANGE TRACKING & LOGGING ────────────────── */
 // Called after every HA state update (not from the render loop).
-// Compares all zone states against previous, logs transitions, starts fades.
+// Compares all zone states against previous, logs transitions, starts fades. It only shows what
+// happened: it never turns a zone's switch on or off (only a person or the add-on does, D-038).
 function checkZoneStateChanges() {
   if (!haConnected) return;
   for (const zone of zones) {
@@ -33,7 +34,6 @@ function checkZoneStateChanges() {
         "zone",
         { zoneName: zone.name || zone.id, zoneColour, entityId: triggeredEntity }
       );
-      syncZoneToHA(zone, "triggered");
     }
 
     // Triggered → anything else (cleared): always start a fresh fade
@@ -49,7 +49,6 @@ function checkZoneStateChanges() {
         "zone",
         { zoneName: zone.name || zone.id, zoneColour }
       );
-      syncZoneToHA(zone, state);
     }
 
     // Normal → Fault (new offline entity)
@@ -61,7 +60,6 @@ function checkZoneStateChanges() {
         "zone",
         { zoneName: zone.name || zone.id, zoneColour: "#ff9500", entityId: offlineEntity }
       );
-      syncZoneToHA(zone, "fault");
     }
 
     // Fault → normal/cleared
@@ -72,7 +70,6 @@ function checkZoneStateChanges() {
         "zone",
         { zoneName: zone.name || zone.id, zoneColour: "#ff9500" }
       );
-      syncZoneToHA(zone, "normal");
     }
 
     zonePrevState[zone.id] = state;
