@@ -1,12 +1,18 @@
 # Changelog
 
-## 0.10.9
+## 0.10.10
 *2027-01-02*
 
 ### Changed
 - On a phone the sidebar is a menu from the bottom of the screen, with the name of each page below its icon. Choosing a page closes it, and so does a tap beside it. It no longer stays open over the floor plan the next time you open Overwatch. Larger screens keep the sidebar as it was.
 - On a phone Search, Log, Settings and a floor's settings cover the whole screen, with bigger buttons and text. Before, part of Search and Settings was off the left edge. An iPhone no longer zooms in when you tap one of their fields.
 - On a phone the list of floors opens from the bottom, with rows that are easy to tap.
+
+## 0.10.9
+*2027-01-02*
+
+### Fixed
+- An open dashboard turned a zone's switch on again by itself each time the zone detected something or became clear. So a zone that was turned off at that very moment could come back on, and a dashboard that keeps its own zone states could change that zone for the whole home. Dashboards no longer do this. Buttons, and the switches for a group, a floor or all zones, work as before. On a device that may not arm, it also filled the add-on's log with "call-service refused".
 
 ## 0.10.8
 *2027-01-02*
@@ -163,12 +169,6 @@
 - Everything under "Look at these first" has its own line with its own time, instead of "again at 1:11 pm, 1:20 pm and 1 more". A tap on a line goes to its place further down, in the PDF too. Some mail programs do not follow such links inside an email.
 ### Removed
 - The table with how each alarm was when the Alarm Summary was sent, which said nothing about the day. When alarms were armed and disarmed is still in the day itself.
-
-## 0.05.37.56
-*2026-12-31*
-
-### Added
-- Home Assistant's update page now lists what changed. It shows every version between the one you have and the newest one. When you are up to date, it shows the 20 newest versions.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
