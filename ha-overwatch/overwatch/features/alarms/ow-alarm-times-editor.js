@@ -5,17 +5,17 @@
 const OW_Stepper = (() => {
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   // attrs: more attributes for the number, such as its id. The input tells its own listeners, whoever changed it.
-  const html = ({ label, value, unit = "seconds", max = 3600, attrs = "", step = 1 }) => `<div class="ow-step" role="group" aria-label="${esc(label)}">
-    <button type="button" data-step="-1" aria-label="${esc(label)}: one less">−</button><input type="number" min="0" max="${max}" step="${step}" inputmode="numeric" aria-label="${esc(label)}, ${unit}" value="${value}" ${attrs}><button type="button" data-step="1" aria-label="${esc(label)}: one more">+</button><span>${unit}</span></div>`;
+  const html = ({ label, value, unit = "seconds", min = 0, max = 3600, attrs = "", step = 1 }) => `<div class="ow-step" role="group" aria-label="${esc(label)}">
+    <button type="button" data-step="-1" aria-label="${esc(label)}: one less">−</button><input type="number" min="${min}" max="${max}" step="${step}" inputmode="numeric" aria-label="${esc(label)}, ${unit}" value="${value}" ${attrs}><button type="button" data-step="1" aria-label="${esc(label)}: one more">+</button><span>${unit}</span></div>`;
   const line = (title, help, control) => `<div class="ow-step-line"><div><b>${title}</b><p class="owa-muted">${help}</p></div>${control}</div>`;
-  const read = (input, whole = true) => { const n = Math.min(Math.max(Number(input.value) || 0, 0), Number(input.max)); return whole ? Math.round(n) : n; };
+  const read = (input, whole = true) => { const n = Math.min(Math.max(Number(input.value) || 0, Number(input.min)), Number(input.max)); return whole ? Math.round(n) : n; };
   // One listener for every stepper in root.
   function wire(root) {
     root.addEventListener("click", e => {
       const by = Number(e.target.dataset?.step);
       if (!by) return;
       const input = e.target.parentElement.querySelector("input");
-      input.value = Math.min(Math.max((Number(input.value) || 0) + by, 0), Number(input.max));
+      input.value = Math.min(Math.max((Number(input.value) || 0) + by, Number(input.min)), Number(input.max));
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     // What is out of range or empty is put right on leaving the field.

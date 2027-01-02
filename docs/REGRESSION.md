@@ -14,7 +14,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] "Disarmed, zones on" on the alarm card and in the overlay: the alarm is Disarmed, its zones are on, and it stays so; a detection runs its "Disarmed, zone on" choices and does not trigger the alarm
 - [ ] From there, an automation that turns on every zone switch arms the alarm, and so does pressing Armed
 - [ ] Arming with only some zones off asks; "leave off" makes the alarm Partial. On the card, an alarm with more than six zones opens them in a pop-up
-- [ ] "Pause when someone goes out": movement at a chosen sensor and then a chosen door within a minute pauses the alarm; a sensor group with only doors in it is not offered as movement
+- [ ] "Disarm when someone goes out": movement at a chosen sensor and then a chosen door within a minute disarms the alarm for the minutes set; a sensor group with only doors in it is not offered as movement
+- [ ] Its lists have only the doors and movement sensors of the Zone Editor; what was chosen before is still ticked, on top; "Choose another sensor from Home Assistant" lists the rest
 - [ ] Any alarm can be deleted, Home and Away too; its entities leave Home Assistant, and it is still gone after restarting the add-on and after saving another alarm on a tablet that was open all along
 - [ ] A new device added to an HA area is included in alarms that select its parent, without a restart
 - [ ] Moving a device into or out of a zone's HA area shows in the event log (Devices) and in Settings > Zones > Device changes; with an email service set, Send test email arrives
@@ -116,7 +117,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] "Stay Triggered" keeps the alarm Triggered for that long after the last detection
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
 - [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed
-- [ ] With a pause set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
+- [ ] With "Disarm when someone goes out" set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
 - [ ] With "Ask for a PIN" on and a person added, disarming that alarm, one of its zones, its group or all zones on a dashboard asks once; Cancel puts the switch back; a wrong PIN says so; Settings lists whose PIN was used
 - [ ] With someone chosen under "Instant alerts", "Send test" reaches the phone; when the alarm goes off the words arrive at once and a camera picture follows without a second sound; tapping it opens Overwatch
 - [ ] An alarm's alert on an iPhone comes from "Overwatch" with a shield, and the alarm's name is the first line of the text; a critical one still sounds with the phone on silent. An alert on an Android phone still has the alarm's name as its title
@@ -152,7 +153,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] In the PDF of a real detection report the times run on from top to bottom, and the other cameras in the area have a picture when the detection starts if the alarm has that ticked; a door left open adds no pictures
 - [ ] A walk through zones of two alarms gives one email with the path and a picture of each stop; each phone is told at once, about its own alarms only
 - [ ] An alarm set off by someone who first crossed a Disarmed zone still goes off and alerts at once, and its report shows that zone as "Led up to it"
-- [ ] Go out through a door that is reported and pauses another alarm: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
+- [ ] Go out through a door that is reported and disarms another alarm because someone went out: the report shows that alarm "disarmed for ... minutes, because ... opened", and what the zone next to the door detected just before
 - [ ] Settings > Alarm > Reports: turn on the Alarm Summary, choose who gets it, "Send one now": the email has what the alarms reported since yesterday and when they were armed and disarmed
 - [ ] In a report and in the Alarm Summary, email and PDF, Armed is red, Disarmed green and Partial orange
 - [ ] With "Send a link that opens without signing in" ticked, a report that is too big has a link that opens on a phone that is not signed in, and not any more once it is unticked

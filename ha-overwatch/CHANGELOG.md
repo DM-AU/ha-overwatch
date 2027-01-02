@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.12
+*2027-01-02*
+
+### Changed
+- In the alarm editor, "Pause when someone goes out" is now "Disarm when someone goes out", because that is what happens: the alarm is disarmed for the minutes you choose, then arms again by itself. The Daily Report uses the same words. How it works has not changed.
+- Its minutes have a minus and a plus, like the other times in the editor. So do the minutes without movement under "Arms and disarms by itself".
+- "Doors people go out by" lists only the doors from the Zone Editor, with their zone, and the movement list only the movement sensors in your zones. Any other sensor is under "Choose another sensor from Home Assistant" below each list. What you chose before stays chosen and is at the top, also when it is not a door or movement sensor in the Zone Editor. The same lists are under "Arms and disarms by itself".
+
 ## 0.10.11
 *2027-01-02*
 
@@ -156,17 +164,6 @@
 - Alarm card in Home Assistant: an option to hide the "Last triggered" notice ("Hide \"Last triggered\""). It shows, as before, until the option is ticked. An alarm that is Pending or Triggered now still shows that on the card.
 ### Changed
 - Alarm card: the timer line starts at the left, in line with the buttons: "Arms again in", the time, then "set by" and who set it. The name stands in a colour of its own, always the same for the same name: Home Assistant indigo, people and others one of purple, teal, pink, brown or olive, never a colour that means something about alarms or zones (new table in the colour chart). On a narrow card "set by" goes to the next line.
-
-## 0.05.37.58
-*2026-12-31*
-
-### Added
-- History has a new part, "To check": alarms that were triggered, what needs checking, cameras that were offline and time that Overwatch did not run, the same as under "Look at these first" in the Alarm Summary. Tick what you have reviewed, one at a time or with "Tick all shown", and use "Undo" when that was a mistake. Everyone who can open the History shares the ticks and sees who reviewed what, and when.
-- Choose what is shown by day, by zone and by kind, and also show what was reviewed or what is ordinary. Each has its pictures and the reason that it is there, and opens its report.
-- In the Alarm Summary email, each line under "Look at these first" opens that one in the History after signing in to Home Assistant, and "Review these in HA Overwatch" opens the list.
-### Changed
-- The History opens on "To check" while something is left to review. It starts with the last two days, and lists at most 30 days.
-- The History shows the time at home, the same as the emails, also on a device in another time zone.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

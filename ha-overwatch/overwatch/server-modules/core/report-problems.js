@@ -32,12 +32,12 @@ function alarmSettingProblems(alarms, { known, broken, nameOf, nameOfTarget, pau
     if (!(Number(p?.minutes) > 0)) continue;
     const doors = strings(p.doors), motion = strings(p.motion);
     if (!doors.length || !motion.length) {
-      out.push({ title: `${name}: it never pauses when someone goes out`, text: `No ${list([!doors.length && "door", !motion.length && "movement sensor"].filter(Boolean))} is chosen for the pause.`, fix: `${edit} and choose one under "Pause when someone goes out".` });
+      out.push({ title: `${name}: it is never disarmed when someone goes out`, text: `No ${list([!doors.length && "door", !motion.length && "movement sensor"].filter(Boolean))} is chosen for that.`, fix: `${edit} and choose one under "Disarm when someone goes out".` });
       continue;
     }
-    out.push(...pauseProblems(a).map(x => ({ title: `${name}: a wrong movement sensor for its pause`, text: x.text, fix: `${edit}, under "Pause when someone goes out".` })));
+    out.push(...pauseProblems(a).map(x => ({ title: `${name}: a wrong movement sensor for going out`, text: x.text, fix: `${edit}, under "Disarm when someone goes out".` })));
     const down = [...doors, ...motion].filter(broken);
-    if (down.length) out.push({ title: `${name}: its pause may not work`, text: `${list(down.map(nameOf))} ${new Set(down).size === 1 ? "is" : "are"} in fault, and the pause when someone goes out needs ${new Set(down).size === 1 ? "it" : "them"}.`, fix: "Check the power, battery and connection, or choose another in the alarm's settings." });
+    if (down.length) out.push({ title: `${name}: it may not be disarmed when someone goes out`, text: `${list(down.map(nameOf))} ${new Set(down).size === 1 ? "is" : "are"} in fault, and "Disarm when someone goes out" needs ${new Set(down).size === 1 ? "it" : "them"}.`, fix: "Check the power, battery and connection, or choose another in the alarm's settings." });
   }
   for (const [t, names] of gone) out.push({ title: `${nameOfTarget(t)} can't get messages`, text: `Home Assistant no longer has it, but the ${list(names)} ${names.length === 1 ? "sends" : "send"} to it.`, fix: "Edit the alarm and choose who gets its alerts and reports again." });
   return out;
