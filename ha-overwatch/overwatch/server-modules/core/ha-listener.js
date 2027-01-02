@@ -8,11 +8,13 @@ const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
 const { startAlarmAuto } = require("./alarm-auto-run");
+const { startGateAccess, doorName } = require("./gate-access-run");
 const { alarmsWithSensors } = require("./alarm-sensors");
 const { createZoneTriggerPush, createAlarmTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
 const { createDoorLog, doorEntities } = require("./door-log");
 const { jsonFile } = require("./json-file");
+const { cleanOptions } = require("./notify-message");
 const { splitFrames, textFrame, messageType } = require("./ws-frames");
 const S = require("./shared");
 
@@ -112,6 +114,7 @@ function startHAListener() {
     // switch, also when the switch already was in that state.
     send({ type: "subscribe_events", event_type: COMMAND_EVENT });
     send({ type: "subscribe_events", event_type: TIMER_EVENT });
+    send({ type: "subscribe_events", event_type: "call_service" });   // who opens a gate from Home Assistant (D-145)
     // Buttons pressed on phone notifications, and automations asking for a picture and buttons (D-053).
     send({ type: "subscribe_events", event_type: S.NOTIFY_BUTTON_EVENT });
     send({ type: "subscribe_events", event_type: S.NOTIFY_REQUEST_EVENT });
@@ -164,6 +167,10 @@ function startHAListener() {
       who.onRun(RUN_EVENTS[msg.event.event_type], msg.event.data?.name || msg.event.data?.entity_id, msg.event.context);
       return;
     }
+    if (msg.type === "event" && msg.event?.event_type === "call_service") {
+      gateAccess.onCall(msg.event.data || {}, msg.event.context);
+      return;
+    }
     if (msg.type === "event" && msg.event?.event_type === COMMAND_EVENT) {
       who.during(who.sourceOf(msg.event.context), () => onSwitchCommand(String(msg.event.data?.entity_id || ""), msg.event.data?.on === true, byPerson(msg.event.context)));
       return;
@@ -193,6 +200,7 @@ function startHAListener() {
       noteZoneSwitch(entity_id, new_state.state, source);
       logDoor(entity_id, old_state ? old_state.state : null, new_state);
       // Before the new state is stored, so a door that pauses an alarm does not set it off first.
+      gateAccess.onState(entity_id, new_state, S.serverHaStates[entity_id]?.state);
       alarmPause.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       alarmAuto.onState(entity_id, S.serverHaStates[entity_id]?.state, new_state.state);
       // Keep full state cache up to date
@@ -277,12 +285,29 @@ function startHAListener() {
     setAlarm: (alarm, on, zones, exact) => alarmRules.set(alarm, on, zones, exact),
     // Disarmed with its zones on, like the level button: its zones then don't arm it or another alarm (D-106).
     disarmTo: (alarm, level) => level === "zones_on" ? alarmRules.setLevel(alarm.entity, "zones_on", false) : alarmRules.set(alarm, false, null),
+    doorOpen: id => {
+      const state = S.serverHaStates[id]?.state;
+      return !state || ["unavailable", "unknown"].includes(state) ? null : S.isTriggeredStateValue(state);
+    },
+    nameOf: doorName,
+    stillOpen: (alarm, doors) => tellStillOpen(alarm.id, doors),
     connected: () => S.haListenerConnected,
     load: () => { const saved = timersFile.load(); return Array.isArray(saved) ? saved : []; },
     save: timersFile.save,
     log: text => console.log(`[HA-Overwatch] ${text}`),
   });
   S.alarmTimers = alarmTimers;
+  // A door left open keeps the alarm Disarmed (D-144): whoever gets its alerts hears that after an hour.
+  function tellStillOpen(id, doors) {
+    const alarm = S.loadAlarms().find(a => a.id === id), { targets } = cleanOptions(alarm?.alert);
+    const names = doors.map(doorName).join(" and "), one = doors.length === 1;
+    console.log(`[HA-Overwatch] ${alarm?.name || id} is still Disarmed after an hour: ${names} still open`);
+    if (!targets.length) return;
+    S.sendPhoneMessage({
+      alarms: [], zones: [], options: { targets, critical: false, picture: false, buttons: [], minutes: 30 },
+      text: { title: `${alarm.name || id} is still Disarmed`, message: `${names} ${one ? "has" : "have"} been open for an hour. The alarm arms again after ${one ? "it closes" : "they close"}.` },
+    }).catch(e => console.error("[HA-Overwatch] Open door message failed:", e.message));
+  }
   setInterval(() => who.during({ by: "by the alarm's timer", sure: true }, alarmTimers.tick), TICK_MS);
 
   // Zone timers: disarm one zone for a while (zone-timers.js, #83, D-066).
@@ -300,7 +325,7 @@ function startHAListener() {
   setInterval(() => who.during({ by: "by the zone's timer", sure: true }, zoneTimers.tick), TICK_MS);
 
   // Alarms that change by themselves, and Guests (alarm-auto.js, D-111).
-  const alarmAuto = startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who: { during: (...args) => who.during(...args) } });
+  const alarmAuto = startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who: { during: (...args) => who.during(...args) }, stillOpen: tellStillOpen });
 
   // Pause when someone goes out (alarm-pause.js, D-047).
   const alarmPause = createAlarmPause({
@@ -312,14 +337,18 @@ function startHAListener() {
     },
     getState: id => S.serverHaStates[id]?.state,
     movementIn: S.movementSensorsIn,
+    doorOpened: (id, door) => alarmTimers.join(id, door),
     notPaused: (id, door) => console.log(`[HA-Overwatch] ${door} opened: alarm ${id} is not disarmed, no chosen movement sensor saw anyone in the last minute`),
     pauseFor: (id, minutes, door) => {
       if (alarmAuto.ownsDoor(id, door)) return;
       const name = S.serverHaStates[door]?.attributes?.friendly_name || door;
       console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} is disarmed for ${minutes} min`);
-      who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`));
+      who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`, { [door]: true }));
     },
   });
+
+  // Disarm when someone is let in at a gate or door (gate-access.js, D-145).
+  const gateAccess = startGateAccess({ alarmRules, alarmTimers, alarmAuto, who: { during: (...args) => who.during(...args), sourceOf: context => who.sourceOf(context) } });
 
   // A timer button pressed in Home Assistant (the integration's services).
   function onTimerCommand({ alarm_id, action, minutes, by, at, level, on, until }, person) {

@@ -4,6 +4,16 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.16] - 2027-01-02
+### Added
+- "Disarm when someone is let in", in the alarm editor under "Automatic arming". Choose gates or doors with access control, such as UniFi Access, and the alarm is disarmed when someone is let in there, also when it is Pending or Triggered (its report is still sent). Choose whether anyone counts or only some people, and whether opening it from Home Assistant counts too. An opening by one of your automations counts as authorised too. Someone who is refused, someone going out, and a press that closes an open gate do not disarm it. It is off until you choose a gate.
+- The same list has other doors that Home Assistant can open, such as a garage door: those with a control in the Zone Editor. Opening one from Home Assistant disarms the alarm. Opening it with a wall button, a remote or a key does not, because Home Assistant can't tell who that was.
+- When a door has kept an alarm Disarmed for an hour, the people who get that alarm's alerts get one message that says which door is still open.
+### Changed
+- An alarm that was disarmed because someone went out now stays Disarmed while that door is open, and the minutes start again when it closes. Before, it armed when the minutes were over, also with the door open. The same goes for "Arms and disarms by itself": an area stays in use while a door that someone went through is open, unless everyone is out.
+- The dashboards say what an alarm waits for, such as "Disarmed until Front Gate closes, then arms in 15 min". So does the alarm card in Home Assistant, after you restart Home Assistant once.
+- A door that stops reporting while it is open is waited for during an hour. After that the minutes run and the alarm arms, so that one broken sensor does not leave it Disarmed for good. Arming by hand works as before, also with a door open.
+
 ## [0.10.15] - 2027-01-02
 ### Changed
 - "Doors people go out by" and the movement sensors below it are now chosen like the zones under "Where": by floor, group or zone. Tick a zone to use all its doors, also those you add to it later, or open it to tick single doors. "Arms and disarms by itself" has the same lists. What you ticked before stays as it was, one by one.

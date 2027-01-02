@@ -91,6 +91,10 @@ assert.strictEqual(P.words(states, { ids: ["side", "gone"], scope: scope(["entry
   require(path.join(app, "server-modules/core/zones-pins-floors"));
   const [old] = S.withNewerChoices([{ id: "a", pause: { minutes: 9, doors: ["x"], motion: [] }, auto: { mode: "on", doors: [], motion: [], motion_in: scope() } }], alarms);
   assert.deepStrictEqual([old.pause.doors_in, old.auto.motion_in], [scope(["garage"]), scope()]);
+  // Nor who is let in (D-145).
+  const withGate = [{ id: "a", let_in: { gates: ["g"] } }];
+  assert.deepStrictEqual(S.withNewerChoices([{ id: "a" }], withGate)[0].let_in, { gates: ["g"] });
+  assert.deepStrictEqual(S.withNewerChoices([{ id: "a", let_in: { gates: [] } }], withGate)[0].let_in, { gates: [] });
   fs.rmSync(dir, { recursive: true });
 }
 console.log("sensor picker ok");

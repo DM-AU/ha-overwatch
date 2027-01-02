@@ -3,6 +3,8 @@
  * createAlarmTimers() has no I/O of its own, so scripts/test-alarm-timers.js can run it without HA. */
 
 const TICK_MS = 1000;
+const LOST_MS = 60 * 60000;              // how long to wait for a door that was open and no longer reports
+const TELL_MS = 60 * 60000;              // after this long waiting for a door, people are told
 const SETTLE_MS = 10000;                 // HA may still be reporting the switches from before a disarm
 const FORCE_AFTER_MS = 5 * 60000;        // a due change waits this long for switches HA does not report
 const MAX_STEP_MIN = 24 * 60;
@@ -15,8 +17,11 @@ const DEFAULT_STEPS = [15, 30, 60];
  *         exact: also turn off its other zones (a Partial alarm whose zones were left on while it was Disarmed)
  *       disarmTo(alarm, level)  optional: start a disarm timer at "zones_on" or "zones_off" (#222)
  * alarm.timerDisarm: the alarm's own choice for a timed disarm, "zones_on" or "zones_off" (default)
+ *       doorOpen(entity) -> bool, or null while it does not report; nameOf(entity)   for the doors a timer waits for
+ *       stillOpen(alarm, doors: [entity])  a door has kept it waiting for an hour
  *       connected(), load() -> [timer], save([timer]), log(text), now()
- * timer: { alarm_id, kind: "disarm" | "arm", ends_at, started_at, by, zones, level } (times in ms) */
+ * timer: { alarm_id, kind: "disarm" | "arm", ends_at, started_at, by, zones, level,
+ *   hold, waiting, told: see look() } (times in ms) */
 const DISARM_LEVELS = ["zones_on", "zones_off"];
 function createAlarmTimers(deps) {
   const now = deps.now || Date.now;
@@ -24,6 +29,45 @@ function createAlarmTimers(deps) {
   for (const t of deps.load()) if (t && t.alarm_id && Number.isFinite(t.ends_at)) timers.set(t.alarm_id, t);
 
   const save = () => deps.save([...timers.values()]);
+  // The doors a timer waits for (D-144): a door that opened while the alarm was disarmed for it is not secured until it closes.
+  // hold: { minutes, doors: { entity: { open, lost } } }, lost: since when a door that was open does not report. waiting: since
+  // when one of them is open, told: people were told that it still is.
+  function look(t) {
+    let open = false;
+    for (const [id, d] of Object.entries(t.hold.doors)) {
+      const is = deps.doorOpen ? deps.doorOpen(id) : null;
+      if (is !== null) { d.open = is; delete d.lost; }
+      else if (d.open) {
+        d.lost ||= now();
+        if (now() - d.lost >= LOST_MS) { d.open = false; delete d.lost; deps.log(`Timer for ${t.alarm_id}: ${id} has not reported for an hour, no longer waiting for it`); }
+      }
+      open ||= d.open;
+    }
+    return open;
+  }
+  // Returns whether the timer waits for a door now. After the last one closes, the whole time starts again.
+  function waits(t, alarm) {
+    if (!t.hold) return false;
+    const before = JSON.stringify(t);
+    if (look(t)) {
+      t.waiting ||= now();
+      if (!t.told && now() - t.waiting >= TELL_MS) { t.told = true; deps.stillOpen?.(alarm, openDoors(t)); }
+    } else if (t.waiting) {
+      delete t.waiting; delete t.told;
+      t.ends_at = Math.max(t.ends_at, now() + t.hold.minutes * 60000);
+      deps.log(`Timer for ${t.alarm_id}: everything is closed, arming in ${t.hold.minutes} min`);
+    }
+    if (JSON.stringify(t) !== before) save();
+    return !!t.waiting;
+  }
+  const openDoors = t => Object.keys(t.hold.doors).filter(id => t.hold.doors[id].open);
+  // "Front Gate closes", "Front Gate and Side Door close"
+  function waitingText(t) {
+    const doors = openDoors(t).map(id => (deps.nameOf?.(id) || id) + (t.hold.doors[id].lost ? " (not reporting)" : ""));
+    if (doors.length === 1 && openDoors(t)[0].startsWith("lock.")) return `${doors[0]} is locked`;
+    return `${doors.join(", ").replace(/, ([^,]*)$/, " and $1")} close${doors.length === 1 ? "s" : ""}`;
+  }
+
   function remove(id, why) {
     if (!timers.delete(id)) return;
     save();
@@ -67,7 +111,8 @@ function createAlarmTimers(deps) {
   }
 
   // Disarm for this long from now. A running pause is only ever made longer, so going out again starts it over.
-  function pause(id, minutes, by) {
+  // doors: { entity: whether it is open }, which it waits for as long as they are (D-144).
+  function pause(id, minutes, by, doors) {
     const running = timers.get(id);
     if (!running) {
       const alarm = deps.findAlarm(id);
@@ -77,6 +122,20 @@ function createAlarmTimers(deps) {
       running.ends_at = Math.max(running.ends_at, now() + minutes * 60000);
       save();
     }
+    const t = timers.get(id);
+    if (!doors || t?.kind !== "disarm") return;
+    t.hold = { minutes, doors: { ...t.hold?.doors, ...Object.fromEntries(Object.entries(doors).map(([door, open]) => [door, { open }])) } };
+    if (Object.values(doors).includes(true)) t.waiting ||= now();
+    save();
+  }
+
+  // Another door of the alarm opened while it is disarmed because of a door: wait for that one too.
+  function join(id, door) {
+    const t = timers.get(id);
+    if (!t?.hold || t.hold.doors[door]) return;
+    t.hold.doors[door] = { open: true };
+    t.waiting ||= now();
+    save();
   }
 
   // End the timer and put the alarm back as it was before.
@@ -100,12 +159,13 @@ function createAlarmTimers(deps) {
   function tick() {
     for (const t of [...timers.values()]) {
       const alarm = deps.findAlarm(t.alarm_id);
-      const due = now() - t.ends_at;
-      if (!alarm) { if (due >= 0) remove(t.alarm_id, "the alarm no longer exists"); continue; }
+      if (!alarm) { if (now() >= t.ends_at) remove(t.alarm_id, "the alarm no longer exists"); continue; }
       if (!deps.connected()) continue;
       const state = deps.stateOf(alarm);
       // Armed another way, such as every zone by an automation or through a larger alarm.
       if (state && state.on && now() - t.started_at > SETTLE_MS) { remove(t.alarm_id, "the alarm is on"); continue; }
+      if (waits(t, alarm)) continue;
+      const due = now() - t.ends_at;
       if (due < 0 || (!state && due < FORCE_AFTER_MS)) continue;
       deps.setAlarm(alarm, true, t.zones, t.level === "zones_on");
       remove(t.alarm_id, "time is up, arming");
@@ -114,11 +174,11 @@ function createAlarmTimers(deps) {
 
   function get(id) {
     const t = timers.get(id);
-    return t ? { kind: t.kind, ends_at: new Date(t.ends_at).toISOString(), by: t.by, level: t.level || null } : null;
+    return t ? { kind: t.kind, ends_at: new Date(t.ends_at).toISOString(), by: t.by, level: t.level || null, ...(t.waiting && { waiting: waitingText(t), waiting_min: t.hold.minutes }) } : null;
   }
   const list = () => [...timers.keys()].map(id => ({ alarm_id: id, ...get(id) }));
 
-  return { add, pause, stop, stay, onCommand, tick, get, list };
+  return { add, pause, join, stop, stay, onCommand, tick, get, list };
 }
 
 module.exports = { createAlarmTimers, TICK_MS, DEFAULT_STEPS, DISARM_LEVELS };

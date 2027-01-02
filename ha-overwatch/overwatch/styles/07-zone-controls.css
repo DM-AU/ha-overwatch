@@ -231,7 +231,7 @@
 .ow-pin .ow-pin-keys button { min-height: 56px; font-size: var(--text-title); }
 .ow-pin button:disabled { opacity: 0.45; cursor: default; }
 #statusTimer.pending { color: #ffb340; font-weight: 700; }
-#statusTimer { margin-left: 8px; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+#statusTimer { margin-left: 8px; min-width: 0; white-space: normal; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 
 /* Guests, and what the automatic rules say (features/alarms/ow-guests.js) */
 .ow-guests { margin-top: 12px; padding: 12px 14px; border: 1px solid #2a2c2f; border-radius: 12px; background: #141617; }

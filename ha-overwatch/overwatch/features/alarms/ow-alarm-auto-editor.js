@@ -12,7 +12,7 @@ const OW_AlarmAutoEditor = (() => {
   const LEVELS = { armed: "Armed", zones_on: "Disarmed, zones on", zones_off: "Disarmed, zones off" };
   const LINES = {
     out: ["Everyone is out", "Nobody chosen below is home, for 2 minutes"],
-    area: ["Someone is in this area", "They went out through a door below, or just came home"],
+    area: ["Someone is in this area", "They went out through a door below, were let in at a gate, or just came home"],
     night: ["Someone is home, at night", "Sunset to sunrise"],
     day: ["Someone is home, by day", ""],
   };
@@ -59,7 +59,7 @@ const OW_AlarmAutoEditor = (() => {
         ${TICK_HELP}${OW_SensorPicker.html("doors", "Doors that lead to this area")}
         ${OW_SensorPicker.html("motion", MOTION_TITLE)}
         <div data-auto-few ${has(r, "doors") && has(r, "motion") ? "hidden" : ""}><p class="owa-muted own-warn">Choose a door and a movement sensor. Until then it only knows that someone is there when they come home.</p></div>
-        ${OW_Stepper.line("Without movement for", "After this long without movement in the area, the level goes back up.", OW_Stepper.html({ label: "Without movement for", value: r.still_min, unit: "minutes", min: 1, max: 240, attrs: "data-auto-still" }))}
+        ${OW_Stepper.line("Without movement for", "After this long without movement in the area, the level goes back up. Not while a door below that someone went through is still open.", OW_Stepper.html({ label: "Without movement for", value: r.still_min, unit: "minutes", min: 1, max: 240, attrs: "data-auto-still" }))}
         <p class="owa-muted">Movement in the area alone never lowers the level, because it could be a stranger. With this line in use and the rules On, these doors do not also disarm the alarm for the minutes set under "Disarm when someone goes out".</p>`}
       ${pickList("people", "People who count. Tick none for everyone.", persons, r.people, "Home Assistant has no people, so the rules can't tell who is home. Add them there under Settings, People.")}
       ${persons.length && !persons.some(p => p.tracked) ? `<p class="owa-muted own-warn">Nobody in Home Assistant has a phone or other tracker, so the rules can't tell who is home.</p>` : lost.length ? `<p class="owa-muted own-warn">Home Assistant can't tell where ${esc(lost.map(p => states[p.id]?.attributes?.friendly_name || p.id).join(", "))} is, so the rules do nothing. Untick them, or give them a tracker there under Settings, People.</p>` : ""}

@@ -27,7 +27,7 @@ function home(settings = {}, saved = null) {
       listAlarms: () => list, getState: id => h.states[id], changedAt: id => h.changed?.[id] ?? h.clock, nameOf: id => id, people: () => ["person.a", "person.b"],
       isActive: s => ["on", "home"].includes(s), movementIn: id => [id], isTriggered: id => h.triggered.has(id), hasTimer: id => h.timers.has(id), connected: () => h.connected,
       setLevel: (alarm, level, why, keep) => { h.why = why; return h.rules.setLevel(alarm.entity, level, false, keep); },
-      load: () => (h.disk ? JSON.parse(JSON.stringify(h.disk)) : null), save: d => { h.disk = JSON.parse(JSON.stringify(d)); }, loadLog: () => h.log, saveLog: l => { h.log = l; }, now: () => h.clock,
+      load: () => (h.disk ? JSON.parse(JSON.stringify(h.disk)) : null), save: d => { h.disk = JSON.parse(JSON.stringify(d)); }, loadLog: () => h.log, saveLog: l => { h.log = l; }, stillOpen: (id, doors) => { (h.told ||= []).push([id, doors]); }, now: () => h.clock,
     });
     return h;
   };
@@ -54,10 +54,23 @@ h.pass(14).is({ garden: "zones_off" }).pass(1.5).is({ garden: "armed" }, "15 min
 h = home({ garden: { still_min: 10 } }); h.set("sun.sun", "below_horizon").is({ garden: "armed" });
 h.set("yard", "on").pass(3).is({ garden: "armed" }, "a stranger");
 h.set("yard", "off").set("door", "on").is({ garden: "armed" }, "nobody seen inside").set("door", "off");
-h.set("hall", "on").set("hall", "off").set("door", "on").is({ garden: "zones_off" }, "went out");
+h.set("hall", "on").set("hall", "off").set("door", "on").is({ garden: "zones_off" }, "went out").set("door", "off");
 h.pass(9).set("yard", "on").set("yard", "off").pass(9).is({ garden: "zones_off" }, "still there").pass(1.5).is({ garden: "armed" });
 // A sensor that is stuck on is not someone moving.
-h.set("hall", "on").set("door", "off").set("door", "on").is({ garden: "zones_off" }); h.changed = { yard: h.clock - 2 * 60 * MIN }; h.states.yard = "on"; h.pass(10.5).is({ garden: "armed" }, "stuck");
+h.set("hall", "on").set("door", "off").set("door", "on").is({ garden: "zones_off" }).set("door", "off"); h.changed = { yard: h.clock - 2 * 60 * MIN }; h.states.yard = "on"; h.pass(10.5).is({ garden: "armed" }, "stuck");
+// A door that stays open keeps the level down, and people are told after an hour; the time starts again when it closes (D-144).
+h = home({ garden: {} }); h.set("sun.sun", "below_horizon"); h.set("hall", "on").set("hall", "off").set("door", "on").is({ garden: "zones_off" });
+h.pass(59).is({ garden: "zones_off" }); assert.strictEqual(h.told, undefined); h.pass(62); assert.deepStrictEqual(h.told, [["garden", ["door"]]], "told once");
+h.set("door", "off").pass(14).is({ garden: "zones_off" }).pass(1.5).is({ garden: "armed" }, "closed");
+// A door that no longer reports keeps nothing down for good.
+h.set("hall", "on").set("hall", "off").set("door", "on").set("door", "unavailable").pass(15.5).is({ garden: "armed" }, "a dead door");
+// Someone is let in: the area is in use until the gate has closed.
+h = home({ garden: {}, house: {} }); h.set("sun.sun", "below_horizon").is({ garden: "armed" });
+assert.strictEqual(h.auto.onAccess("garden", "Sam was let in", "gate"), "zones_off"); h.look().is({ garden: "zones_off" }); assert.match(h.why, /Sam/);
+h.set("gate", "on").pass(30).is({ garden: "zones_off" }).set("gate", "off").pass(14).is({ garden: "zones_off" }).pass(1.5).is({ garden: "armed" });
+// With everyone out the rules say Armed, and an alarm inside does not use the area: a timer is for those.
+assert.strictEqual(h.auto.onAccess("house", "Sam was let in", "gate"), null);
+leave(h); assert.strictEqual(h.auto.onAccess("garden", "Sam was let in", "gate"), null);
 
 // A short loss of a phone's place changes nothing, also not when it comes back.
 h = home({ garden: {}, house: {} }); h.set("sun.sun", "below_horizon");

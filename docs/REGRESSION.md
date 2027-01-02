@@ -120,6 +120,9 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] With a leaving delay, arming by hand shows Arming with a countdown and ignores movement until it ends; an automation arms at once
 - [ ] Arming an alarm on a dashboard with a door open lists it: Cancel leaves the alarm Disarmed, Wait arms when the door closes, Arm anyway arms and watches the door once it has closed
 - [ ] With "Disarm when someone goes out" set, moving inside and then opening the door disarms the alarm with a countdown and it arms again; opening the door from outside does not
+- [ ] With a garage door ticked there, opening it from Home Assistant or a dashboard disarms the alarm; opening it with the wall button or remote does not
+- [ ] Leaving that door open for longer than the minutes keeps the alarm Disarmed: the dashboard, the zone pop-up and the Home Assistant card say "Disarmed until ... closes". After closing it the full minutes run, then it arms. Arming by hand with the door open still works
+- [ ] With a gate ticked under "Disarm when someone is let in", being let in there disarms the alarm, also when it is Triggered; a wrong PIN does not, nor does restarting Home Assistant, nor pressing the button that closes the open gate
 - [ ] With "Ask for a PIN" on and a person added, disarming that alarm, one of its zones, its group or all zones on a dashboard asks once; Cancel puts the switch back; a wrong PIN says so; Settings lists whose PIN was used
 - [ ] With someone chosen under "Instant alerts", "Send test" reaches the phone; when the alarm goes off the words arrive at once and a camera picture follows without a second sound; tapping it opens Overwatch
 - [ ] An alarm's alert on an iPhone comes from "Overwatch" with a shield, and the alarm's name is the first line of the text; a critical one still sounds with the phone on silent. An alert on an Android phone still has the alarm's name as its title
