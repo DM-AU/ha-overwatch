@@ -24,7 +24,7 @@ function makeDraggable(panel, titlebar, storageKey) {
   }
 
   function restorePos() {
-    if (!storageKey) return;
+    if (!storageKey || isPhone()) return;
     const sx = localStorage.getItem(storageKey + "_x");
     const sy = localStorage.getItem(storageKey + "_y");
     if (sx !== null && sy !== null) applyPos(Number(sx), Number(sy));
@@ -33,7 +33,7 @@ function makeDraggable(panel, titlebar, storageKey) {
   titlebar.style.cursor = "grab";
 
   titlebar.addEventListener("pointerdown", e => {
-    if (e.target.closest("button, input, select, textarea")) return;
+    if (isPhone() || e.target.closest("button, input, select, textarea")) return;   // a phone shows it over the whole screen
     drag.active = true;
     const rect = panel.getBoundingClientRect();
     drag.ox = e.clientX - rect.left;

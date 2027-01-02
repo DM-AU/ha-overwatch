@@ -70,6 +70,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Zone Editor, editing a zone's points: tapping another zone, empty map or a map icon never leaves the zone; Done Editing does
 - [ ] Zone Editor on a phone, upright and sideways: the list, a zone, a device and a door's settings each fit the screen; Back returns to the zone; Map opens a tapped zone or icon; closing leaves the floor plan where it was
 - [ ] Zone Editor on a phone: with a finger, draw a zone, move a point, add one by tapping outside the zone, and hold one to remove it; zooming with two fingers and moving the map add no points. With a mouse, a click adds a point and a right-click removes it
+- [ ] On a phone, upright and sideways: the menu button opens the menu over the whole width; each page in it opens, fits the screen, scrolls to its end and closes again; a tap beside the menu or the list of floors only closes it. On a tablet the sidebar is a column as before, and Settings, Search and Log are windows that can be dragged
 
 ## Home Assistant sync
 

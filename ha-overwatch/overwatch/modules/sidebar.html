@@ -9,7 +9,7 @@
   </button>
 
   <!-- Search -->
-  <button class="icon-plate" id="searchBtn" title="Search zones & entities" aria-label="Search">
+  <button class="icon-plate" id="searchBtn" data-label="Search" title="Search zones & entities" aria-label="Search">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <circle cx="11" cy="11" r="6.5" stroke="rgba(255,255,255,0.9)" stroke-width="2"/>
       <path d="M16.5 16.5L21 21" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round"/>
@@ -17,7 +17,7 @@
   </button>
 
   <!-- Floor switcher — only shown when multiple floors exist (toggled by JS) -->
-  <button class="icon-plate" id="floorsBtn" title="Switch floor" aria-label="Switch floor" style="display:none;">
+  <button class="icon-plate" id="floorsBtn" data-label="Floors" title="Switch floor" aria-label="Switch floor" style="display:none;">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <rect x="3" y="14" width="18" height="6" rx="1.5" stroke="rgba(255,255,255,0.9)" stroke-width="1.8"/>
       <rect x="3" y="4"  width="18" height="6" rx="1.5" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" fill="rgba(255,255,255,0.08)"/>
@@ -26,7 +26,7 @@
   </button>
 
   <!-- Devices to sort out: only shown while there are some (features/device-inbox/) -->
-  <button class="icon-plate" id="inboxBtn" title="Devices to sort out" aria-label="Devices to sort out" style="display:none;">
+  <button class="icon-plate" id="inboxBtn" data-label="New devices" title="Devices to sort out" aria-label="Devices to sort out" style="display:none;">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <path d="M4 13l3-8h10l3 8v6H4v-6z" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linejoin="round" fill="rgba(255,255,255,0.08)"/>
       <path d="M4 13h5l1 2.5h4L15 13h5" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linejoin="round"/>
@@ -34,7 +34,7 @@
   </button>
 
   <!-- Zones editor -->
-  <button class="icon-plate" id="zonesBtn" title="Edit zones" aria-label="Edit zones">
+  <button class="icon-plate" id="zonesBtn" data-label="Zones" title="Edit zones" aria-label="Edit zones">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <polygon points="3,14 9,4 15,10 21,5 21,20 3,20" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linejoin="round" fill="rgba(255,255,255,0.08)"/>
     </svg>
@@ -42,7 +42,7 @@
 
 
   <!-- Alarm Manager -->
-  <button class="icon-plate" id="alarmsBtn" title="Alarm Manager" aria-label="Alarm Manager">
+  <button class="icon-plate" id="alarmsBtn" data-label="Alarms" title="Alarm Manager" aria-label="Alarm Manager">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <path d="M12 2l7 4v6c0 5-3 9-7 10-4-1-7-5-7-10V6l7-4z" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linejoin="round" fill="rgba(255,255,255,0.08)"/>
       <path d="M12 7v6" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round"/>
@@ -50,14 +50,14 @@
     </svg>
   </button>
   <!-- Automations Editor -->
-  <button class="icon-plate" id="automationsBtn" title="Automation Editor" aria-label="Automation Editor">
+  <button class="icon-plate" id="automationsBtn" data-label="Automations" title="Automation Editor" aria-label="Automation Editor">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="rgba(255,255,255,0.08)"/>
     </svg>
   </button>
 
   <!-- History of alarms and reports: administrators only (features/history/) -->
-  <button class="icon-plate" id="historyBtn" title="History of alarms and reports" aria-label="History of alarms and reports" style="display:none;">
+  <button class="icon-plate" id="historyBtn" data-label="History" title="History of alarms and reports" aria-label="History of alarms and reports" style="display:none;">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M12 8v4.5l3 2" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -67,7 +67,7 @@
   <!-- Camera view toggle handled by view mode buttons in status bar -->
 
   <!-- Connection Log -->
-  <button class="icon-plate" id="logBtn" title="Connection log" aria-label="Connection log">
+  <button class="icon-plate" id="logBtn" data-label="Log" title="Connection log" aria-label="Connection log">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <rect x="4" y="3" width="16" height="18" rx="2" stroke="rgba(255,255,255,0.9)" stroke-width="2"/>
       <path d="M8 8h8M8 12h8M8 16h5" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round"/>
@@ -75,7 +75,7 @@
   </button>
 
   <!-- Settings -->
-  <button class="icon-plate" id="settingsBtn" title="Settings & HA connection" aria-label="Settings">
+  <button class="icon-plate" id="settingsBtn" data-label="Settings" title="Settings & HA connection" aria-label="Settings">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <circle cx="12" cy="12" r="3" stroke="rgba(255,255,255,0.9)" stroke-width="2"/>
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="rgba(255,255,255,0.9)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -83,10 +83,10 @@
   </button>
 
   <!-- Spacer pushes zoom + HA badge to bottom -->
-  <div style="flex:1;"></div>
+  <div class="sidebar-spacer" style="flex:1;"></div>
 
   <!-- Map Lock — prevents pan/zoom, only allows icon/sidebar interactions -->
-  <button class="icon-plate" id="mapLockBtn" title="Lock map (prevent pan/zoom)" aria-label="Lock map">
+  <button class="icon-plate map-btn" id="mapLockBtn" data-label="Lock map" title="Lock map (prevent pan/zoom)" aria-label="Lock map">
     <svg class="icon" id="mapLockIcon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <!-- Unlocked padlock (default) -->
       <rect x="5" y="11" width="14" height="10" rx="2" stroke="rgba(255,255,255,0.9)" stroke-width="2"/>
@@ -96,7 +96,7 @@
   </button>
 
   <!-- Zoom In -->
-  <button class="icon-plate" id="zoomIn" title="Zoom in" aria-label="Zoom in">
+  <button class="icon-plate map-btn" id="zoomIn" data-label="Zoom in" title="Zoom in" aria-label="Zoom in">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <circle cx="11" cy="11" r="6.5" stroke="rgba(255,255,255,0.9)" stroke-width="2"/>
       <path d="M16.5 16.5L21 21" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round"/>
@@ -105,7 +105,7 @@
   </button>
 
   <!-- Zoom Out -->
-  <button class="icon-plate" id="zoomOut" title="Zoom out" aria-label="Zoom out">
+  <button class="icon-plate map-btn" id="zoomOut" data-label="Zoom out" title="Zoom out" aria-label="Zoom out">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <circle cx="11" cy="11" r="6.5" stroke="rgba(255,255,255,0.9)" stroke-width="2"/>
       <path d="M16.5 16.5L21 21" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round"/>
@@ -114,7 +114,7 @@
   </button>
 
   <!-- Zoom Reset -->
-  <button class="icon-plate" id="zoomReset" title="Reset zoom" aria-label="Reset zoom">
+  <button class="icon-plate map-btn" id="zoomReset" data-label="Fit map" title="Reset zoom" aria-label="Reset zoom">
     <svg class="icon" width="26" height="26" viewBox="0 0 24 24" fill="none">
       <path d="M3.51 9a9 9 0 1 1-.5 4" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round"/>
       <path d="M3 3v6h6" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -126,6 +126,6 @@
     <div class="ha-dot"></div>
     <span id="haStatusText">HA</span>
   </div>
-  <div style="height:12px;"></div>
+  <div class="sidebar-end" style="height:12px;"></div>
 
 </div>

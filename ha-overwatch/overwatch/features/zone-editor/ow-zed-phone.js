@@ -4,9 +4,8 @@
  * styles/19-zone-editor-phone.css says what shows on which page. Larger screens never come here.
  * Classic script: functions are global. See README.md in this folder. */
 
-// The same as in the style sheet. By width too, or a tablet would become a phone while its keyboard is open.
-const ZED_PHONE = window.matchMedia('(max-width: 700px), (max-width: 950px) and (max-height: 500px)');
-const zedIsPhone = () => ZED_PHONE.matches;
+const ZED_PHONE = PHONE;   // core/ow-phone.js
+const zedIsPhone = isPhone;
 const _zedSideways = () => window.innerWidth > 500;
 
 let _zedPhoneKey = null;      // the page that is showing, and of what. Null when this is not a phone
