@@ -4,9 +4,12 @@
  * and passes on button presses. */
 const ALARM_TIMER_POLL_MS = 5000;
 const ALARM_QUICK_POLL_MS = 2500;
+const ALARM_LIST_RELOAD_MS = 5 * 60000;
 const ALARM_TIMER_STEPS = [15, 30, 60]; // minutes, when the alarm has none of its own
 
 let owAlarmList = [];
+let owAlarmListKnown = false;    // loaded once: without it a zone that detects something is red (D-150)
+let owAlarmListAt = 0;
 let owAlarmTimers = new Map();   // alarm id -> { kind: "disarm" | "arm", ends_at }
 let owZoneTimers = new Map();    // zone id -> { ends_at, by }: zone disarmed for a while (#83)
 let owAlarmTriggers = new Map(); // alarm id -> { state: "arming" | "pending" | "triggered", ends_at, zones }
@@ -25,6 +28,8 @@ async function loadAlarmRows() {
     if (!r.ok) return;
     const data = await r.json();
     owAlarmList = (Array.isArray(data) ? data : data.alarms || []).filter(a => a && a.id);
+    owAlarmListKnown = true;
+    owAlarmListAt = Date.now();
   } catch {}
   renderAlarmRows();
 }
@@ -141,7 +146,7 @@ function alarmZonesHtml(alarm, zoneIds, lock) {
   const row = z => {
     const armed = zoneIsArmed(z), st = getZoneState(z);
     const label = st === "triggered" ? "Detecting" : st === "fault" ? "Fault" : armed ? "On" : "Off";
-    const colour = { Detecting: "#ff6b61", Fault: "#ff9f0a", On: "#7cc0ff", Off: "#c3c7cc" }[label];
+    const colour = { Detecting: ZONE_DETECTING[zoneDetectingLevel(z)].text, Fault: "#ff9f0a", On: "#7cc0ff", Off: "#c3c7cc" }[label];
     const name = escapeHtml(z.name || z.id);
     return `
       <div class="ow-alarm-zone">
@@ -381,4 +386,6 @@ setInterval(() => {
   // A leaving or entry delay is short, so alarms that have one are followed more closely.
   const quick = owAlarmList.some(a => a.entry_delay_s > 0 || a.leaving_delay_s > 0);
   if (quick || Date.now() - owAlarmLastPoll >= ALARM_TIMER_POLL_MS - 100) pollAlarmTimers();
+  // An alarm changed on another screen: a wall panel is never reloaded, and its zone colours follow the alarms.
+  if (!document.hidden && Date.now() - owAlarmListAt >= (owAlarmListKnown ? ALARM_LIST_RELOAD_MS : ALARM_TIMER_POLL_MS)) { owAlarmListAt = Date.now(); loadAlarmRows(); }
 }, ALARM_QUICK_POLL_MS);

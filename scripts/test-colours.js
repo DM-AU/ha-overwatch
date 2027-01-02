@@ -50,8 +50,8 @@ for (const s of states) {
   assert.strictEqual(words.stateOf(s.toLowerCase()).colour, at("Alarms", s, WHITE), `${s} in reports`);
   has(rowsJs, `${s.toLowerCase()}: "${at("Alarms", s, DARK)}"`, `${s} in the alarm list`);
 }
-const card = read(root, "ha-overwatch", "integration", "ha_overwatch", "www", "overwatch-alarm-card.js"), css = read(app, "styles", "09-layout.css");
-for (const s of ["Armed", "Partial", "Disarmed", "Triggered"]) { has(card, at("Alarms", s, WHITE), "the Home Assistant card"); has(css, `.status-dot.ow-${s.toLowerCase()} { background: ${at("Alarms", s, DOT)}`, "the status bar"); }
+const card = read(root, "ha-overwatch", "integration", "ha_overwatch", "www", "overwatch-alarm-card.js");
+for (const s of ["Armed", "Partial", "Disarmed", "Triggered"]) { has(card, at("Alarms", s, WHITE), "the Home Assistant card"); }
 // Who set a timer, on the card: the same colours, in the same order.
 has(card, `WHO_HA = "${at("Who set a timer", "Home Assistant", WHITE)}"`, "the card's Home Assistant name");
 has(card, `WHO_COLOURS = [${[1, 2, 3, 4, 5].map(n => `"${at("Who set a timer", `Name ${n}`, WHITE)}"`).join(", ")}]`, "the card's names");
@@ -68,10 +68,11 @@ const lockView = new Function("haStates", "isEntityFaulted", `${/const LOCK_COLO
   "binary_sensor.l": { state: "off", attributes: { device_class: "lock" } }, "binary_sensor.d": { state: "off", attributes: { device_class: "door" } }, "lock.u": { state: "unknown" } }, id => id === "lock.c" || id === "lock.gone");
 for (const [id, text] of [["lock.a", "Locked"], ["lock.b", "Unlocked"], ["lock.c", "Fault"], ["lock.gone", "Fault"], ["lock.u", "Unknown"], ["lock.d", "Jammed"], ["lock.e", "Unlocked"], ["binary_sensor.l", "Locked"], ["binary_sensor.d", undefined], [undefined, undefined]]) assert.strictEqual(lockView(id)?.text, text, `lock ${id}`);
 const popup = read(app, "features", "zones", "ow-zone-popup.js"), buttons = read(app, "styles", "07-zone-controls.css");
-for (const z of ["On", "Off", "Detecting", "Fault"]) has(popup, `${z}: '${at("Zones", z, DARK)}'`, "the zone pop-up");
+for (const z of ["On", "Off", "Fault"]) has(popup, `${z}: '${at("Zones", z, DARK)}'`, "the zone pop-up");
 for (const z of ["On", "Off"]) has(buttons, at("Zones", z, WHITE), "the zone pop-up's buttons");
-for (const f of [["zones", "ow-zone-render.js"], ["status-bar", "ow-status-dropdown.js"]]) for (const z of ["On", "Detecting", "Fault"]) has(read(app, "features", ...f), `"${at("Zones", z, DOT)}"`, f[1]);
-for (const [name, on, off] of Object.entries(tables["Detections on the floor plan"].rows).map(([k, r]) => [k.toLowerCase(), hex(r[0]), hex(r[1])]))
-  for (const [key, colour] of [[`color_on_${name}`, on], [`color_off_${name}`, off]]) assert(new RegExp(`${key}:\\s+"${colour}"`).test(read(app, "config", "ui.yaml")), `${key} in ui.yaml`);
+const zoneState = read(app, "features", "alarms", "ow-alarm-zone-state.js");
+for (const z of ["On", "Fault"]) has(zoneState, `"${at("Zones", z, DOT)}"`, "a zone's dot in the status list");
+for (const [key, word] of [["armed", "Armed"], ["on", "Zone on"], ["off", "Zone off"]]) assert(new RegExp(`${key}:\\s+\\{ dot: "${at("A zone that is Detecting", word, DOT)}", text: "${at("A zone that is Detecting", word, DARK)}" \\}`).test(zoneState), `a zone that is Detecting: ${word}`);
+has(read(app, "modules", "ow-pins.js"), `: '${at("Doors on the floor plan", "Open", DOT)}'`, "an open door"); has(read(app, "modules", "ow-pins.js"), `: '${at("Doors on the floor plan", "Closed", DOT)}'`, "a closed door");
 for (const { word, colour } of Object.values(words.KINDS)) assert.strictEqual(at("Detections in reports", word, WHITE), colour, `${word} in reports`);
 console.log("Colour tests passed");

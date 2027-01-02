@@ -10,7 +10,7 @@ A floor plan based alarm and monitoring dashboard for Home Assistant, designed a
 - **Alarms** you arm and disarm, and zones you turn on and off
 - **HA entity mirroring** — exposes zone state as `input_boolean` entities for automations
 - **Event log** with category filters (system / zones / entities / HA)
-- **Configurable alarm labels**, colours per entity type, fade duration
+- **Configurable alarm labels**, fade duration
 - **Works on older devices** — no heavy frameworks, plain HTML/JS
 
 ## Installation

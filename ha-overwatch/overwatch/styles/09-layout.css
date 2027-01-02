@@ -419,16 +419,6 @@ body.sidebar-collapsed.sidebar-left .view-toggle-widget {
 
 /* split-panel-map #main already has overflow:hidden from .split-panel */
 
-/* ─── v0.05.02 Alarm State Colours ───────────────────────────
-   Red = armed / active monitoring.
-   Green = disarmed / inactive monitoring.
-   Amber = partial / degraded monitoring.
-*/
-.status-dot.ow-disarmed { background: #32d74b; }
-.status-dot.ow-armed { background: #ff3b30; }
-.status-dot.ow-partial { background: #ff9500; }
-.status-dot.ow-triggered { background: #ff3b30; animation: pulse-dot 0.8s infinite; }
-
 .zone-toggle-track::after {
   content: "";
   position: absolute;

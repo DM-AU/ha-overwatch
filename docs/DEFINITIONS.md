@@ -144,13 +144,12 @@ An alarm that waits for an open door is Disarmed and stays green. The notice und
 
 ### Zones
 
-Zones are blue or grey, so that they cannot be taken for alarms.
+Zones are blue or grey, so that they cannot be taken for alarms. A zone that is Detecting flashes in one of the colours below this table.
 
 | State | Text on dark pages | Dot | With white text | Colour |
 |-------|--------------------|-----|-----------------|--------|
 | **On** | `#7cc0ff` | `#7cc0ff` | `#1f6fb5` | Blue |
 | **Off** | `#c3c7cc` |  | `#555a60` | Grey. Its dot is the zone's own colour, faint |
-| **Detecting** | `#ff6b61` | `#ff3b30` |  | Red, flashing |
 | **Fault** | `#ff9f0a` | `#ff9500` | `#b45309` | Orange, for devices too |
 
 ### Locks
@@ -163,19 +162,27 @@ Green means go: you can walk in. A door's own symbol on the floor plan is about 
 | **Unlocked** | `#32d74b` | `#34c759` | Green |
 | **Jammed** | `#ff9f0a` | `#ff9500` | Orange, as a Fault |
 
-### Detections on the floor plan
+### A zone that is Detecting
 
-A zone that detects something flashes in these colours. They are what the app starts with; Settings, Zones, Detection colours can change them. An open door's symbol has the Door colour for a zone that is on, also when its zone is off, so that it never looks closed.
+One colour for what a detection means there now, the same for every kind of detection (D-150). It is the same on the floor plan, in the status list, in the zone pop-up and in the floor picker, and it cannot be changed.
 
-| Detection | Dot, zone on | Dot, zone off |
-|-----------|---------|----------|
-| **Person** | `#ff3b30` | `#4cd964` |
-| **Motion** | `#ff9500` | `#5ac8fa` |
-| **Door** | `#ff6b35` | `#ffcc00` |
-| **Window** | `#ff9f0a` | `#ffcc00` |
-| **Animal** | `#ff6b00` | `#aad400` |
-| **Vehicle** | `#ff3b80` | `#00c7be` |
-| **Smoke** | `#ff2d55` | `#ff6b6b` |
+| Detecting | Text on dark pages | Dot | Colour |
+|-----------|--------------------|-----|--------|
+| **Armed** | `#ff6b61` | `#ff3b30` | Red, flashing. An alarm that is Armed or Partial has this zone, and the zone is on |
+| **Zone on** | `#7cc0ff` | `#0a84ff` | Blue, flashing. The zone is on, and every alarm with it is Disarmed |
+| **Zone off** | `#c3c7cc` | `#868d94` | Grey, flashing. The zone is off |
+
+- A zone in several alarms is red as soon as one of them is Armed.
+- Smoke and gas are always red.
+- For several zones together, such as a group or a floor, red comes before blue.
+- While Overwatch doesn't know the alarms yet, a zone that is on is red.
+
+### Doors on the floor plan
+
+| Door | Dot | Colour |
+|------|-----|--------|
+| **Open** | `#ff6b35` | Orange-red, also when its zone is off, so that it never looks closed |
+| **Closed** | `#34c759` | Green |
 
 ### Severity in reports
 

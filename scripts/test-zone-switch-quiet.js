@@ -9,7 +9,7 @@ let now = 'normal';
 const ctx = {
   haConnected: true, zones: [{ id: 'z', name: 'Front' }], doorPins: [], floors: [], zonePrevState: {}, zoneFadeState: {}, zoneLitState: {},
   zoneDetectingEntities: () => ['binary_sensor.a'], isEntityTriggered: () => now === 'triggered', zoneFaultEntity: () => now === 'fault' ? 'binary_sensor.a' : '',
-  getZoneState: () => now, detectEntityType: () => 'motion', entityTypeColour: () => '', resolveColour: () => '', doorZoneFlashMode: () => 'always',
+  getZoneState: () => now, zoneDetectingColour: () => '', doorZoneFlashMode: () => 'always',
   isDoorTriggeredForZone: () => false, startZoneFade() {}, logEvent: (level, text) => log.push(text.split(' —')[0]),
   // Every way a dashboard can reach a switch.
   fetch: call('fetch'), sendHA: call('sendHA'), owCallSwitch: call('owCallSwitch'), owArmByPerson: call('arm'), owDisarmByPerson: call('disarm'),

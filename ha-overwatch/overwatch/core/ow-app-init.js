@@ -63,10 +63,10 @@ function renderFloorFlyout() {
   // Build floor items
   floors.forEach((f, fi) => {
     const floorZones  = zones.filter(z => z.floor_id === f.id || (!z.floor_id && fi === 0));
-    const hasTriggered = floorZones.some(z => getZoneState(z) === "triggered");
+    const detecting    = zonesDetecting(floorZones);
     const allDisabled  = floorZones.length > 0 && floorZones.every(z => getZoneState(z) === "disabled");
     const hasFault     = floorZones.some(z => getZoneState(z) === "fault");
-    const dotColour    = hasTriggered ? "#ff3b30" : hasFault ? "#ff9500" : allDisabled ? "#555" : "#7cc0ff";
+    const dotColour    = detecting ? detecting.dot : hasFault ? "#ff9500" : allDisabled ? "#555" : "#7cc0ff";
 
     const row = document.createElement("button");
     const isActive = f.id === activeFloorId;

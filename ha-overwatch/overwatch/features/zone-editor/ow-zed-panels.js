@@ -43,7 +43,7 @@ function zedZoneListHtml() {
     const gSel = g.id === selectedGroupId;
     const gState = getGroupState(g);
     const gHex    = g.colorHex || "#ff3b30";
-    const gColour = gState.anyTriggered ? "#ff3b30" : gState.anyArmed ? gHex : gHex;
+    const gColour = zonesDetecting(zones.filter(z => (g.zone_ids || []).includes(z.id)))?.dot || gHex;
     const gOpacity = gState.anyArmed ? 1 : 0.35;
     const gFlash  = gState.anyTriggered;
     const storageKey = `zedGroup_${g.id}`;
@@ -77,16 +77,15 @@ function zedZoneListHtml() {
 function zedZoneItemHtml(z, indented) {
   const state = getZoneState(z);
   const isOff = getZoneState(z) === "disabled";
-  const activeEntity = zoneActiveTriggerEntity(z);
   const dotColour = isOff ? "#444" :
-    state === "triggered" ? resolveColour(entityTypeColour(detectEntityType(activeEntity || (z.sensors||[])[0] || "door"))) :
+    state === "triggered" ? zoneDetectingColour(z) :
     state === "fault" ? "#ff9500" : (z.colorHex || "#0096ff");
   const sel = z.id === selectedZoneId;
   return `<div class="zones-list-item ${sel ? 'selected' : ''}" data-zone-id="${z.id}" style="${indented ? 'padding-left:20px;' : ''}">
       <div class="zone-list-dot" style="background:${dotColour};opacity:${isOff ? 0.4 : 1};"></div>
       <span style="flex:1;opacity:${isOff ? 0.5 : 1};font-size:var(--text-small);">${escapeHtml(z.name || z.id)}</span>
       ${zedInboxCountHtml([z])}
-      ${z.hidden ? `<span style="font-size:var(--text-note);color:#a9adb2;">hidden</span>` : state === "triggered" ? `<span style="font-size:var(--text-note);color:#ff3b30;">⚠</span>` : `<span style="font-size:var(--text-note);color:#a9adb2;">${(z.points||[]).length}pt</span>`}
+      ${z.hidden ? `<span style="font-size:var(--text-note);color:#a9adb2;">hidden</span>` : state === "triggered" ? `<span style="font-size:var(--text-note);color:${zoneDetectingColour(z)};">⚠</span>` : `<span style="font-size:var(--text-note);color:#a9adb2;">${(z.points||[]).length}pt</span>`}
     </div>`;
 }
 

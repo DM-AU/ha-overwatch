@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.20
+*2027-01-02*
+
+### Added
+- The status list shows how many zones are on beside each group and "All zones", such as "3/5 zones", next to the count of cameras.
+### Changed
+- A zone that detects something now flashes in one of three colours, the same for a person, an animal, a vehicle, a door and everything else. Red: an alarm that is Armed has the zone. Blue: the zone is on and its alarms are Disarmed. Grey: the zone is off. The status list, the zone pop-up and the floor picker use the same colours.
+- Smoke and gas are always red, also when the zone is off.
+- The dot in the status bar is blue when the zones are on and grey when they are off. It was red and green, which say Armed and Disarmed.
+### Removed
+- "Detection colours" in Settings, and the tick for smoke and gas beside it. Colours chosen before are reset on every device. A screen that is always on needs its page reloaded once after the update.
+
 ## 0.10.19
 *2027-01-02*
 
@@ -165,14 +177,6 @@
 - Version numbers go up more slowly: the middle number is now only for a substantial new feature.
 ### Fixed
 - After closing the PIN keypad without a PIN, a dashboard could show an alarm as Disarmed, or a zone as off, for a moment while nothing had changed.
-
-## 0.10.0
-*2027-01-01*
-
-### Added
-- Lights and sirens of an alarm can be only for the zone where something is detected. "Which lights" and "Which sirens" on the action have three choices: only the ones you tick, only the zone where something is detected, or all of the alarm's zones. More zones join as something is detected in them. Once the alarm is triggered, the zones that joined stay on until it is over. When the alarm is not triggered, each zone ends by itself.
-### Changed
-- "Which lights" replaces the tick "Use affected alarm zones automatically", which always meant every zone in the alarm. Actions you already have keep doing what they did: ticked is now "All of the alarm's zones".
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

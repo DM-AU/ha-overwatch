@@ -26,8 +26,7 @@ function checkZoneStateChanges() {
     if (prev !== "triggered" && state === "triggered") {
       delete zoneFadeState[zone.id]; // cancel any in-progress fade
       const triggeredEntity = sensors.find(isEntityTriggered) || sensors[0];
-      const type            = detectEntityType(triggeredEntity || "");
-      const zoneColour      = resolveColour(entityTypeColour(type));
+      const zoneColour      = zoneDetectingColour(zone);
       logEvent(
         "warn",
         `Detecting — ${triggeredEntity || "unknown"}`,
@@ -38,11 +37,10 @@ function checkZoneStateChanges() {
 
     // Triggered → anything else (cleared): always start a fresh fade
     if (prev === "triggered" && state !== "triggered") {
-      const type       = detectEntityType(sensors[0] || "");
-      const zoneColour = resolveColour(entityTypeColour(type));
-      // Fade in the colour the zone was drawn in (a door-only zone has no sensors[0]).
+      // Fade in the colour the zone was drawn in.
+      const zoneColour = zoneLitState[zone.id]?.hex || zoneDetectingColour(zone);
       // A zone left clear for a door (Settings "Zone flash for doors and windows") has nothing to fade.
-      if (!(doorZoneFlashMode() === 'never' && !zoneLitState[zone.id])) startZoneFade(zone.id, zoneLitState[zone.id]?.hex || zoneColour); // always fresh — prev trigger cleared
+      if (!(doorZoneFlashMode() === 'never' && !zoneLitState[zone.id])) startZoneFade(zone.id, zoneColour); // always fresh — prev trigger cleared
       logEvent(
         "ok",
         `Clear`,
@@ -180,21 +178,7 @@ setInterval(() => {
       dd.querySelectorAll(".zone-list-dot[data-zone-id]").forEach(dot => {
         const zone = zones.find(z => z.id === dot.dataset.zoneId);
         if (!zone) return;
-        const st = getZoneState(zone);
-        const isOff = getZoneState(zone) === "disabled";
-        const activeEntity = zoneActiveTriggerEntity(zone);
-        const anyActive = !!activeEntity;
-        const isDisarmedActive = isOff && anyActive;
-        const isTriggered = st === "triggered";
-        dot.classList.toggle("flashing", isTriggered || isDisarmedActive);
-        dot.style.background = isTriggered
-          ? "#ff3b30"
-          : isDisarmedActive
-          ? resolveColour(entityTypeColourOff(detectEntityType(activeEntity || "door")))
-          : st === "fault" ? "#ff9500"
-          : isOff ? (zone.colorHex || "#0096ff")  // disarmed + clear → zone colour dimmed
-          :          "#7cc0ff";                     // on + clear → blue
-        dot.style.opacity = (isOff && !isDisarmedActive) ? "0.3" : "1";
+        paintDot(dot, zoneDotView(zone));
       });
 
       // ── Group dots ─────────────────────────────────────────
@@ -219,35 +203,10 @@ setInterval(() => {
           return;
         }
 
-        const anyTriggered  = members.some(z => getZoneState(z) === "triggered");
-        const allArmed      = members.every(z => getZoneState(z) !== 'disabled');
-        const allDisarmed   = members.every(z => getZoneState(z) === "disabled");
-        const someArmed     = !allArmed && !allDisarmed; // mixed
-
-        // Colour logic:
-        // Detecting → red, flashing. All on → blue. Some on → orange. All off → group colour (dimmed)
-        const colour  = allDisarmed  ? groupHex
-                      : anyTriggered ? "#ff3b30"
-                      : someArmed    ? "#ff9500"
-                      :                "#7cc0ff";
-        const opacity = allDisarmed ? 0.35 : 1;
-        const flash   = anyTriggered && !allDisarmed;
-
-        dot.classList.toggle("flashing", flash);
-        dot.style.background = colour;
-        dot.style.opacity    = String(opacity);
+        paintDot(dot, groupDotView(members, groupHex));
       });
     }
 
-    // Update status bar dot
-    const dotEl = document.getElementById("statusDot");
-    if (dotEl) {
-      const anyTriggered = zones.some(z => getZoneState(z) === "triggered");
-      if (anyTriggered) dotEl.classList.add("triggered");
-      else if (!dotEl.classList.contains("armed-away") && !dotEl.classList.contains("armed-home")) {
-        dotEl.classList.remove("triggered");
-      }
-    }
     refreshMonitoringStatusBar();
   }
 }, 700);
@@ -319,17 +278,15 @@ function _renderZonesInternal(targetSvg) {
 
   // Flash mode: 'zone' = only the triggered zone flashes, 'group' = all zones in the group flash
   const flashMode = localStorage.getItem('ow_flash_mode') || 'zone';
-  const groupFlashZoneIds = new Set();
+  const groupFlashZoneIds = new Map(); // zone id -> colour, the strongest of what flashes its group
   if (flashMode === 'group') {
     zones.forEach(zone => {
       if (haConnected && getZoneState(zone) === 'triggered') {
         // Find which group this zone belongs to and add all member zones
         const parentGroup = groups.find(g => (g.zone_ids || []).includes(zone.id));
-        if (parentGroup) {
-          (parentGroup.zone_ids || []).forEach(id => groupFlashZoneIds.add(id));
-        } else {
-          groupFlashZoneIds.add(zone.id); // ungrouped — flash itself
-        }
+        const ids = parentGroup ? parentGroup.zone_ids || [] : [zone.id]; // ungrouped — flash itself
+        const hex = zonesDetecting(zones.filter(z => ids.includes(z.id))).dot;
+        ids.forEach(id => groupFlashZoneIds.set(id, hex));
       }
     });
   }
@@ -427,10 +384,7 @@ function _renderZonesInternal(targetSvg) {
 
     } else if (!editorMode && (isTriggered || (flashMode === 'group' && groupFlashZoneIds.has(zone.id) && haConnected))
                && !(doorZoneFlashMode() === 'never' && isTriggered && zoneOnlyDoorsActive(zone))) {
-      const triggeredEntity = zoneActiveTriggerEntity(zone)
-        || zoneActiveTriggerEntity(zones.find(z => groupFlashZoneIds.has(z.id) && getZoneState(z) === 'triggered'));
-      const type = detectEntityType(triggeredEntity || "door");
-      const hex  = resolveColour(entityTypeColour(type));
+      const hex = isTriggered ? zoneDetectingColour(zone) : groupFlashZoneIds.get(zone.id);
       const fillAlpha   = flashPhase ? 0.18 : 0.65;
       litHex = hex;
       poly.style.transition  = 'none'; // bypass CSS transition so flash is instant
@@ -471,10 +425,9 @@ function _renderZonesInternal(targetSvg) {
       const hideDisarmedFlash = localStorage.getItem('ow_hide_disarmed_flash') === 'true';
       const doorsOnly = anyActive && doorZoneFlashMode() !== 'always' && zoneOnlyDoorsActive(zone);
       if (anyActive && isDisabled && !hideDisarmedFlash && !doorsOnly) {
-        // Disarmed zone with active sensor/door/window — flash in off-colour
-        const type = detectEntityType(activeEntity || "door");
-        const hex  = resolveColour(entityTypeColourOff(type));
-        const fillAlpha = flashPhase ? 0.15 : 0.45;
+        // A zone that is off and detects something
+        const hex = zoneDetectingColour(zone);
+        const fillAlpha = flashPhase ? 0.2 : 0.6;   // grey needs more to show on a light plan
         litHex = hex;
         poly.style.fill        = hexToRgba(hex, fillAlpha);
         poly.style.stroke      = hexToRgba(hex, fillAlpha * 0.8);
@@ -511,14 +464,6 @@ function _renderZonesInternal(targetSvg) {
     }
   });
   handles.forEach(c => svg.appendChild(c));
-}
-
-// Resolve a colour value — if it's a CSS var, look it up from uiConfig directly
-function resolveColour(col) {
-  if (!col) return "#ff3b30";
-  if (col.startsWith("#")) return col;
-  // Fallback: return a safe default
-  return "#ff3b30";
 }
 
 /* ─── YAML EXPORT ─────────────────────────────────────────── */
