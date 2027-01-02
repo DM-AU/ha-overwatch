@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.18] - 2027-01-02
+### Fixed
+- "set by" beside an alarm's time now names whatever last changed it. When a second door opened, or someone added time, the time was right but it still named the first door or person.
+- A door is called by its own name there and in the notice about an open door, such as "Front Gate" or "Front Door", and not by the name of its sensor. A name you gave it in the Zone Editor still comes first.
+- The notice about an open door now also counts time that someone added: "Arms 45 min after it closes".
+
 ## [0.10.17] - 2027-01-02
 ### Changed
 - It is now obvious when an alarm stays Disarmed because a door is open. The Home Assistant card has a large orange notice with the door, such as "Front Gate is open", and "Arms 15 min after it closes". Once it closes, the time counts down in large figures in the same place. Restart Home Assistant once to get the new card.

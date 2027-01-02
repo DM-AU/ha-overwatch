@@ -21,9 +21,15 @@ const doorOf = gate => {
   return fits.find(id => id.startsWith("binary_sensor.")) || fits[0] || null;
 };
 const gateName = gate => deviceName(gate) || friendly(gate);
-// As the Zone Editor calls a door, or as its gate is called.
-const doorName = id => S.loadPins("door_pins").find(p => (p.sensor_entity || p.control_entity) === id && p.name)?.name
-  || (beside(id).some(e => isGate(S.serverHaStates[e])) && deviceName(id)) || friendly(id);
+/* As the Zone Editor calls a door, or as its gate is called. A pin that only has the sensor's own name says nothing better: then
+ * the device's name, when that is about this one door: "Front Door", not "Front Door Contact Sensor". */
+const isDoor = id => DOOR_CLASSES.includes(S.serverHaStates[id]?.attributes?.device_class);
+function doorName(id) {
+  const own = S.loadPins("door_pins").find(p => (p.sensor_entity || p.control_entity) === id && p.name)?.name, near = beside(id), device = deviceName(id);
+  if (own && own !== friendly(id)) return own;
+  const only = /\b(door|gate)\b/i.test(device || "") && near.filter(isDoor).length < 2;
+  return ((only || near.some(e => isGate(S.serverHaStates[e]))) && device) || friendly(id);
+}
 
 /* Doors in the Zone Editor with a control, such as a garage door, that are not at a gate with access control. Some doors have
  * several buttons: those on the same device that say open or unlock count as well. */

@@ -86,6 +86,19 @@ h.doors = { gate: true }; h.pass(50); assert.deepStrictEqual([h.on, waiting()], 
 h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.doors = {}; h.pass(0); h.pass(59); assert.ok(waiting()); h.pass(1); assert.strictEqual(waiting(), null); h.pass(14); assert.strictEqual(h.on, false); h.pass(1); assert.strictEqual(h.on, true);
 // People are told once when it has been open for an hour.
 h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(59); assert.deepStrictEqual(h.told, []); h.pass(1); h.pass(90); assert.deepStrictEqual(h.told, [["gate"]]);
+// "set by" names whatever last changed the time (D-148).
+const by = () => h.t.get("front").by, out = (door, min = 15) => { h.doors[door] = true; h.t.join("front", door); h.t.pause("front", min, `${door} opening`, { [door]: true }, true); };
+h = home(); out("gate"); h.pass(1); h.doors.gate = false; h.pass(1); assert.strictEqual(by(), "gate opening");
+h.pass(14); out("side"); assert.strictEqual(by(), "side opening", "another door"); h.pass(1); h.doors.side = false; h.pass(1); assert.strictEqual(by(), "side opening");
+h.t.add("front", 15, "Sam"); assert.strictEqual(by(), "Sam", "a button");
+h.doors.gate = true; h.pass(1); assert.strictEqual(by(), "Sam", "more time was left"); h.pass(20); assert.strictEqual(by(), "Sam"); h.doors.gate = false; h.pass(1); assert.strictEqual(by(), "Gate opening", "the door made it longer");
+h.pass(5); h.doors.gate = true; h.pass(1); h.doors.gate = false; h.pass(1); assert.strictEqual(by(), "Gate opening");
+h = home(); h.doors.gate = false; h.t.pause("front", 15, "Sam", { gate: false }); out("gate"); h.pass(1); assert.strictEqual(by(), "Sam", "let in, then the gate opens");
+h.doors.gate = false; h.pass(1); assert.strictEqual(by(), "Sam"); h.pass(1); out("gate"); assert.strictEqual(by(), "gate opening", "opened again later");
+h.clock += 1000; h.t.pause("front", 15, "Kim", { gate: true }); assert.strictEqual(by(), "Kim", "let in while it is open");
+h = home({ on: false, armed: [] }); h.t.add("front", 5, "Sam"); h.t.add("front", 5, "Kim"); assert.strictEqual(by(), "Kim");
+// Time that someone adds while a door is open counts in the notice.
+h = home(); out("gate"); assert.strictEqual(h.t.get("front").waiting_min, 15); h.t.add("front", 30, "Sam"); assert.strictEqual(h.t.get("front").waiting_min, 45);
 // The words of the notice: one door, more, a lock, and one that no longer reports.
 const notice = () => { const t = h.t.get("front"); return `${t.waiting_open}, after ${t.waiting_then}`; };
 h = home(); h.doors = { gate: true, side: true }; h.t.pause("front", 15, "Sam", { gate: true }); assert.strictEqual(notice(), "Gate is open, after it closes");

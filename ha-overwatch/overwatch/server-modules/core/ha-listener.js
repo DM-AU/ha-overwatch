@@ -341,9 +341,9 @@ function startHAListener() {
     notPaused: (id, door) => console.log(`[HA-Overwatch] ${door} opened: alarm ${id} is not disarmed, no chosen movement sensor saw anyone in the last minute`),
     pauseFor: (id, minutes, door) => {
       if (alarmAuto.ownsDoor(id, door)) return;
-      const name = S.serverHaStates[door]?.attributes?.friendly_name || door;
+      const name = doorName(door);
       console.log(`[HA-Overwatch] ${name} opened from inside: alarm ${id} is disarmed for ${minutes} min`);
-      who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`, { [door]: true }));
+      who.during({ by: `for ${minutes} minute${minutes === 1 ? "" : "s"}, because ${name} opened`, sure: true, entity: door }, () => alarmTimers.pause(id, minutes, `${name} opening`, { [door]: true }, true));
     },
   });
 
