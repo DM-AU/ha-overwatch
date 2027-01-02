@@ -43,6 +43,9 @@ function openable() {
   });
 }
 
+// The doors of the gates where someone is let in for this alarm.
+const letInDoors = alarm => (alarm.let_in?.off ? [] : alarm.let_in?.gates || []).map(id => (isGate(S.serverHaStates[id]) ? doorOf(id) : id)).filter(Boolean);
+
 /* alarmRules, alarmTimers, alarmAuto, who: as in ha-listener.js */
 function startGateAccess({ alarmRules, alarmTimers, alarmAuto, who }) {
   const file = jsonFile("gate_people.json", 0o600), saved = file.load();
@@ -63,7 +66,7 @@ function startGateAccess({ alarmRules, alarmTimers, alarmAuto, who }) {
       console.log(`[HA-Overwatch] ${why}: alarm ${id} is disarmed if it is on`);
       const level = alarmAuto.onAccess(id, why, door), source = { by: `because ${why}`, sure: true, entity: gate };
       const alarm = S.loadAlarms().find(a => a.id === id), still = alarm?.rearm === "quiet";
-      if (!level) { who.during(source, () => alarmTimers.pause(id, minutes, by, door ? { [door]: S.isTriggeredStateValue(S.serverHaStates[door]?.state) } : undefined, { still })); return; }
+      if (!level) { who.during(source, () => alarmTimers.pause(id, minutes, by, door ? { [door]: S.isTriggeredStateValue(S.serverHaStates[door]?.state) } : {}, { still })); return; }
       // Its automatic rules leave a triggered alarm to people, and someone who was let in is one.
       const now = live(id);
       if (now?.triggered_armed || now?.pending_ends_at) who.during(source, () => alarmRules.setLevel(S.alarmSwitchEntityIds(alarm)[0], level, false));
@@ -81,4 +84,4 @@ function startGateAccess({ alarmRules, alarmTimers, alarmAuto, who }) {
   return { onState: access.onState, onCall: (data, context) => access.onCall(data, who.sourceOf(context).by) };
 }
 
-module.exports = { startGateAccess, doorName };
+module.exports = { startGateAccess, doorName, letInDoors };

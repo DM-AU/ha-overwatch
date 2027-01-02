@@ -8,7 +8,7 @@ const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
 const { startAlarmAuto } = require("./alarm-auto-run");
-const { startGateAccess, doorName } = require("./gate-access-run");
+const { startGateAccess, doorName, letInDoors } = require("./gate-access-run");
 const { alarmsWithSensors } = require("./alarm-sensors");
 const { createZoneTriggerPush, createAlarmTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
@@ -290,6 +290,10 @@ function startHAListener() {
       return !state || ["unavailable", "unknown"].includes(state) ? null : S.isTriggeredStateValue(state);
     },
     nameOf: doorName,
+    doorsOf: alarm => {
+      const a = alarmsWithSensors().find(x => x.id === alarm?.id);
+      return a ? [...new Set([...(Number(a.pause?.minutes) > 0 ? a.pause.doors || [] : []), ...letInDoors(a)])] : [];
+    },
     moving: alarm => alarmAuto.moving(alarm.id),
     timeUp: alarm => alarmAuto.onTimeUp(alarm.id),
     stillOpen: (alarm, doors) => tellStillOpen(alarm.id, doors),

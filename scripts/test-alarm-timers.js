@@ -11,7 +11,7 @@ function home({ on = true, armed = ["a", "b"], saved = [], levels = false, timer
     stateOf: a => h.known ? { on: h.on, armedZones: a.zones.filter(z => h.armed.has(z)), zoneCount: a.zones.length } : null,
     setAlarm: (a, val, zones, exact) => { h.sets.push(exact ? [val, zones, true] : [val, zones]); h.on = val; h.armed = new Set(val ? zones || a.zones : []); },
     ...(h.withLevels ? { disarmTo: (a, level) => { h.levels.push(level); h.on = false; h.armed = new Set(level === "zones_on" ? a.zones : []); } } : {}),
-    moving: () => !!h.moves, timeUp: () => !!h.decides, doorOpen: id => h.doors[id] ?? null, nameOf: id => id[0].toUpperCase() + id.slice(1), stillOpen: (a, doors) => h.told.push(doors),
+    moving: () => !!h.moves, timeUp: () => !!h.decides, doorOpen: id => h.doors[id] ?? null, doorsOf: () => h.chosen || [], nameOf: id => id[0].toUpperCase() + id.slice(1), stillOpen: (a, doors) => h.told.push(doors),
     connected: () => h.connected,
     load: () => JSON.parse(JSON.stringify(h.saved)),
     save: t => { h.saved = JSON.parse(JSON.stringify(t)); },
@@ -99,6 +99,13 @@ h.clock += 1000; h.t.pause("front", 15, "Kim", { gate: true }); assert.strictEqu
 h = home({ on: false, armed: [] }); h.t.add("front", 5, "Sam"); h.t.add("front", 5, "Kim"); assert.strictEqual(by(), "Kim");
 // Time that someone adds while a door is open counts in the notice.
 h = home(); out("gate"); assert.strictEqual(h.t.get("front").waiting_min, 15); h.t.add("front", 30, "Sam"); assert.strictEqual(h.t.get("front").waiting_min, 45);
+// Armed by hand with a door open, then another door disarms it: it waits for both (D-151). One that does not report is not waited for.
+h = home(); h.chosen = ["dining", "bedroom", "dead"]; h.doors = { dining: true }; h.t.pause("front", 15, "x", { dining: true }); h.pass(1); h.t.stop("front"); assert.strictEqual(h.on, true);
+h.doors.bedroom = true; h.t.pause("front", 15, "bedroom opening", { bedroom: true }, { opening: true }); assert.strictEqual(waiting(), "Dining and Bedroom close");
+h.doors.bedroom = false; h.pass(20); assert.deepStrictEqual([h.on, waiting()], [false, "Dining closes"]);
+h.doors.dining = false; h.pass(0); assert.strictEqual(waiting(), null); h.pass(14); assert.strictEqual(h.on, false); h.pass(1); assert.strictEqual(h.on, true);
+h = home(); h.chosen = ["dining"]; h.doors = { dining: true }; h.t.pause("front", 15, "Sam", {}); assert.strictEqual(waiting(), "Dining closes", "let in at a gate without a sensor");
+h = home(); h.chosen = ["dining"]; h.doors = { dining: true }; h.t.add("front", 15, "Sam"); h.pass(15); assert.strictEqual(h.on, true, "a person's own time");
 // The words of the notice: one door, more, a lock, and one that no longer reports.
 const notice = () => { const t = h.t.get("front"); return `${t.waiting_open}, after ${t.waiting_then}`; };
 h = home(); h.doors = { gate: true, side: true }; h.t.pause("front", 15, "Sam", { gate: true }); assert.strictEqual(notice(), "Gate is open, after it closes");

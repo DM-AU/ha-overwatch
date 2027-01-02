@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.21] - 2027-01-02
+### Fixed
+- The time to arm again could count down while a door was still open. This happened when the alarm was armed with that door open, such as with Stop on the alarm card, and another door then disarmed it: it waited only for the door opened last. It now waits for every door and gate chosen under "Automatic arming" that is open, and names them all.
+
 ## [0.10.20] - 2027-01-02
 ### Added
 - The status list shows how many zones are on beside each group and "All zones", such as "3/5 zones", next to the count of cameras.
