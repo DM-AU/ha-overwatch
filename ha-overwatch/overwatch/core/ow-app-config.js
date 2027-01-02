@@ -45,6 +45,7 @@ async function loadConfig() {
 
 
 function getSidebarCollapsedPreference() {
+  if (isPhone()) return !phoneMenuOpen();
   const saved = localStorage.getItem("ow_sidebar_collapsed");
   if (saved === "true") return true;
   if (saved === "false") return false;
@@ -53,7 +54,8 @@ function getSidebarCollapsedPreference() {
 }
 
 function setSidebarCollapsedPreference(collapsed) {
-  localStorage.setItem("ow_sidebar_collapsed", collapsed ? "true" : "false");
+  if (isPhone()) setPhoneMenu(!collapsed);
+  else localStorage.setItem("ow_sidebar_collapsed", collapsed ? "true" : "false");
   uiConfig.sidebar_collapsed = !!collapsed;
 }
 

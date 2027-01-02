@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.9
+*2027-01-02*
+
+### Changed
+- On a phone the sidebar is a menu from the bottom of the screen, with the name of each page below its icon. Choosing a page closes it, and so does a tap beside it. It no longer stays open over the floor plan the next time you open Overwatch. Larger screens keep the sidebar as it was.
+- On a phone Search, Log, Settings and a floor's settings cover the whole screen, with bigger buttons and text. Before, part of Search and Settings was off the left edge. An iPhone no longer zooms in when you tap one of their fields.
+- On a phone the list of floors opens from the bottom, with rows that are easy to tap.
+
 ## 0.10.8
 *2027-01-02*
 
@@ -161,14 +169,6 @@
 
 ### Added
 - Home Assistant's update page now lists what changed. It shows every version between the one you have and the newest one. When you are up to date, it shows the 20 newest versions.
-
-## 0.05.37.55
-*2026-12-31*
-
-### Changed
-- The Alarm Summary shows what matters first. Its heading counts the alarms that were triggered, what needs checking and the ordinary visits, and "Look at these first" lists the first two with their times.
-- The day is shown in blocks, the oldest first. Each alarm and everything to check has its own block with the reason and up to three pictures. The same again within three hours is one block with both times. The ordinary visits between them are folded into one block: a line for each zone with what was seen and when, and four small pictures.
-- The PDF and the History have one line for each visit instead of one for every detection and every time a sensor cleared, with the pictures of that visit.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

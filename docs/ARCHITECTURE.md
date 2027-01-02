@@ -205,6 +205,7 @@ Classic scripts sharing globals, loaded in this order by `index.html` (and `came
 | `features/reports/ow-reports.js` | The Reports page (D-105), administrators only: Alarm Summary, the size of report emails, Daily Report, and the way to "Joining detections" (see its README) |
 | `features/history/ow-history.js`, `ow-review.js` | The History page (D-092) and its part "To check" (D-123), administrators only (see its README) |
 | `core/ow-draggable.js` | `makeDraggable`: drag a floating panel by its title bar |
+| `core/ow-phone.js` | Whether this is a phone, and the menu that the sidebar is there (D-137); looks in `styles/20-phone.css` |
 | `modules/ow-sidebar.js` | Sidebar collapse and expand |
 | `modules/ow-toast.js` | Save toasts |
 | `modules/ow-log.js` | Connection and event log, server health checks |

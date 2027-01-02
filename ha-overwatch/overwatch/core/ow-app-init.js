@@ -20,7 +20,7 @@ function bindFloorSwitcher() {
   btn.onclick = (e) => {
     e.stopPropagation();
     const existing = document.getElementById("floorFlyout");
-    if (existing) { existing.remove(); btn.classList.remove("active"); return; }
+    if (existing) { existing.remove(); btn.classList.remove("active"); phoneShade(); return; }
     btn.classList.add("active");
     renderFloorFlyout();
   };
@@ -93,17 +93,19 @@ function renderFloorFlyout() {
       if (editorMode) renderZonesEditorStable();
       flyout.remove();
       document.getElementById("floorsBtn")?.classList.remove("active");
+      phoneShade();
     };
 
     flyout.appendChild(row);
   });
 
   document.body.appendChild(flyout);
+  phoneShade();
 
   // Dismiss on outside click
   setTimeout(() => {
     document.addEventListener("pointerdown", function dismiss(e) {
-      if (!flyout.contains(e.target) && e.target.id !== "floorsBtn") {
+      if (!flyout.contains(e.target) && e.target.id !== "floorsBtn" && e.target.id !== "phoneShade") {
         flyout.remove();
         document.getElementById("floorsBtn")?.classList.remove("active");
         document.removeEventListener("pointerdown", dismiss);

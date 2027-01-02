@@ -1,0 +1,82 @@
+/* Phones (D-137): the sidebar is a menu from the bottom; Search, Log, Settings and a floor's settings cover the screen.
+ * The widths are those of core/ow-phone.js. The panels have inline positions from being dragged, hence !important.
+ * The Zone Editor has its own file, 19-zone-editor-phone.css. */
+@media (max-width: 700px), (max-width: 950px) and (max-height: 500px) {
+  /* ── The menu ── */
+  #phoneShade.on { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 560; background: rgba(0,0,0,0.5); }
+  .sidebar, .sidebar.left, .sidebar.right { top: auto; left: 0; right: 0; width: auto; max-height: 100%; box-sizing: border-box; overflow-y: auto; z-index: 570;
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; padding: 14px 12px 12px;
+    border-top: 1px solid #4a4e53; border-radius: 16px 16px 0 0; background: #0f1113; }
+  .sidebar.collapsed, .sidebar.left.collapsed { transform: translateY(100%); visibility: hidden; transition: transform 0.25s ease, visibility 0s 0.25s; }
+  .sidebar .icon-plate { grid-column: span 4; flex-direction: column; gap: 6px; width: auto; height: 72px; margin: 0; padding: 0 2px; box-shadow: none; background: #1d1f22; border-color: #3a3d41; color: #fff; }
+  .sidebar .icon-plate::after { content: attr(data-label); font-size: var(--text-small); line-height: 1.1; }
+  .sidebar .icon-plate.map-btn { grid-column: span 3; height: 60px; }
+  .sidebar .icon-plate.map-btn::after { font-size: var(--text-note); }
+  .sidebar .inbox-badge { top: 6px; left: auto; right: 6px; margin: 0; }
+  .sidebar .log-error-dot { top: 8px; right: 8px; }
+  .sidebar-spacer { grid-column: 1 / -1; height: 1px; background: #2a2c2f; }
+  .sidebar-end { display: none; }
+  .sidebar .ha-status-badge { grid-column: span 3; margin: 0; }
+  .sidebar .collapse-btn { grid-column: span 9; order: 1; width: auto; height: 48px; margin: 0; box-shadow: none; color: #fff; font-size: var(--text-main); font-weight: 600; }
+  .sidebar .collapse-btn svg { display: none; }
+  .sidebar .collapse-btn::after { content: "Close"; }
+  .expand-btn { top: 10px; width: 46px; height: 46px; }
+  .expand-btn svg { display: none; }
+  .expand-btn::before { content: ""; width: 22px; height: 2px; border-radius: 1px; background: #fff; box-shadow: 0 -7px #fff, 0 7px #fff; }
+
+  /* ── Whole-screen pages ── */
+  .search-panel, .log-panel, .settings-panel, #owFloorConfigPanel { top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; height: auto !important;
+    max-width: none !important; max-height: none !important; transform: none !important; border: 0 !important; border-radius: 0 !important; background: #0f1113 !important; }
+  .search-panel, .log-panel, .settings-panel { z-index: 580; }
+  .search-panel.open { display: flex; flex-direction: column; }
+  .search-header, .log-titlebar, .settings-titlebar { min-height: 52px; box-sizing: border-box; padding: 4px 6px 4px 14px; margin: 0; cursor: default !important; }
+  .search-title, .log-title, .settings-title { font-size: var(--text-title); font-weight: 700; letter-spacing: 0; color: #fff; }
+  .search-close, .log-panel .zones-editor-close, .log-clear-btn, .settings-panel .zones-editor-close, #owFloorConfigClose { min-width: 44px; height: 44px; padding: 0 12px !important; border-radius: 10px; border: 1px solid #3a3d41 !important; background: #1d1f22 !important; color: #fff !important; font-size: var(--text-main) !important; flex: none; }
+
+  /* Under 16 px an iPhone zooms the page in when a field is tapped, and leaves it so. */
+  .search-input, .log-search-input, .settings-panel input:not([type=checkbox]):not([type=color]), .settings-panel select, .settings-panel textarea,
+  #owFloorConfigPanel input:not([type=checkbox]), #owFloorConfigPanel select { min-height: 44px; box-sizing: border-box; font-size: var(--text-main) !important; }
+
+  /* Search */
+  .search-panel { padding: 0; }
+  .search-input { width: auto; margin: 4px 12px 0; }
+  .search-results { flex: 1; min-height: 0; max-height: none; margin: 8px 0 0; border: 0; border-radius: 0; }
+  .search-result { min-height: 52px; box-sizing: border-box; padding: 9px 16px; justify-content: center; }
+  .search-result-title { overflow-wrap: anywhere; }
+  .search-hint { display: none; }
+
+  /* Log */
+  .log-filter-tabs { flex-wrap: wrap; gap: 8px; }
+  .log-filter-tab { min-height: 40px; padding: 0 12px; font-size: var(--text-small); }
+  .log-body { min-height: 0; font-size: var(--text-small); }
+  .log-entry { padding: 7px 12px; }
+  .log-msg { min-width: 0; overflow-wrap: anywhere; }
+  .log-entity-tag { margin-left: 0; }
+  .log-resize-handle { display: none; }
+
+  /* Settings */
+  .settings-tab { min-width: 0; min-height: 46px; padding: 0 2px; }
+  .settings-body { flex: 1; min-height: 0; overflow: hidden; }
+  .settings-tab-panel.active { flex: 1; min-height: 0; max-height: none; box-sizing: border-box; }
+  .settings-tab-panel > * { flex-shrink: 0; }
+  .settings-panel .settings-toggle, .settings-panel .settings-btn, .settings-panel .settings-upload-btn { min-height: 44px; }
+  .settings-toggle { min-width: 0; padding: 6px 4px; }
+  .settings-panel label:has(> input[type=checkbox]) { min-height: 40px; }
+  .settings-panel input[type=checkbox], #owFloorConfigPanel input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+  .settings-panel input[type=number] { width: 84px !important; }
+
+  /* ── Floors ── */
+  #floorFlyout { top: auto !important; left: 0 !important; right: 0 !important; bottom: 0; max-height: 80%; overflow-y: auto; box-sizing: border-box; z-index: 570 !important; padding: 12px !important;
+    border-width: 1px 0 0 !important; border-radius: 16px 16px 0 0 !important; background: #0f1113 !important; }
+  #floorFlyout button { min-height: 54px; }
+  #owFloorConfigPanel button, #owFloorConfigPanel label:has(> input) { min-height: 44px; }
+  #owFloorFpInput { min-width: 0; }
+  #owFloorConfigPanel label:has(> input[type=file]) { display: flex; align-items: center; box-sizing: border-box; }
+}
+/* Sideways: all pages in one row of the menu, the map in another */
+@media (min-width: 501px) and (max-width: 950px) and (max-height: 500px) {
+  .sidebar, .sidebar.left, .sidebar.right { grid-template-columns: repeat(36, minmax(0, 1fr)); gap: 8px 0; column-gap: 4px; }
+  .sidebar .icon-plate::after { font-size: var(--text-note); }
+  .sidebar .icon-plate.map-btn, .sidebar .ha-status-badge { grid-column: span 9; }
+  .sidebar .collapse-btn { grid-column: span 27; }
+}

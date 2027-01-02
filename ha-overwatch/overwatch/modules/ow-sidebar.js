@@ -50,6 +50,7 @@ function bindSidebarToggle() {
     sidebar.classList.add("collapsed");
     setSidebarCollapsedPreference(true);
     updateExpandBtn(true);
+    if (isPhone()) return;   // the menu closes by itself when a page is chosen
     // Close any open overlays
     setSearchOpen(false);
     const logPanel = document.getElementById("logPanel");
@@ -68,6 +69,12 @@ function bindSidebarToggle() {
 
   if (collapseBtn) collapseBtn.onclick = collapse;
   if (expandBtn) expandBtn.onclick = expand;
+
+  // On a phone the sidebar is a menu (D-137): choosing a page closes it. The map's own buttons leave it open.
+  sidebar?.addEventListener("click", e => {
+    if (isPhone() && e.target.closest(".icon-plate:not(.map-btn)")) collapse();
+  }, true);   // first, then the button opens its page
+  PHONE.addEventListener("change", () => { setPhoneMenu(false); applyConfig(); });
 
   // Status bar: NO sidebar interaction (item 2)
 }
