@@ -4,6 +4,10 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.9] - 2027-01-02
+### Fixed
+- An open dashboard turned a zone's switch on again by itself each time the zone detected something or became clear. So a zone that was turned off at that very moment could come back on, and a dashboard that keeps its own zone states could change that zone for the whole home. Dashboards no longer do this. Buttons, and the switches for a group, a floor or all zones, work as before. On a device that may not arm, it also filled the add-on's log with "call-service refused".
+
 ## [0.10.8] - 2027-01-02
 ### Added
 - A tick in each alarm, under Alerts, "For what is set to Report": "Also email what there is so far when something is still being detected after 15 minutes". It is on, as before. Untick it to get one email only, when it is over.

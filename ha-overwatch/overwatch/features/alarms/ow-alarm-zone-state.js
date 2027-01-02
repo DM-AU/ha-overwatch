@@ -342,19 +342,6 @@ function zoneEntityId(zone) {
   return `switch.overwatch_zone_${zoneSlug(zone)}`;
 }
 
-function masterEntityId() {
-  return "switch.overwatch_zone_master";
-}
-
-function syncZoneToHA(zone, zoneState) {
-  const on = zoneState !== "disabled";
-  owCallSwitch(zoneEntityId(zone), on);
-}
-
-function syncMasterToHA(armed) {
-  owCallSwitch(masterEntityId(), armed);
-}
-
 /* ─── ZONE STATE COMPUTATION ──────────────────────────────── */
 function isEntityTriggered(entityId) {
   const st = haStates[entityId];

@@ -40,6 +40,7 @@ node scripts/test-alarm-rules.js
 node scripts/test-alarm-delete.js
 node scripts/test-alarm-auto.js
 node scripts/test-zone-outlook.js
+node scripts/test-zone-switch-quiet.js
 node scripts/test-alarm-timers.js
 node scripts/test-ws-frames.js
 node scripts/test-alarm-responses.js
