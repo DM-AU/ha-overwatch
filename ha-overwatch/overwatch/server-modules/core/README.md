@@ -41,7 +41,7 @@
 | `report-reason.js` | "Why you got this" in every report: what sent it and where to change that (D-110) |
 | `who-changed.js` | Who or what turned an alarm or zone switch (D-065). No I/O; `ha-listener.js` feeds it, `incident-reports.js` uses it |
 | `ha-email.js` | Sends a message to an HA notify entity or action, with HTML and pictures for SMTP (D-055) |
-| `alarm-pause.js` | Pause when someone goes out (D-047). No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |
+| `alarm-pause.js` | "Disarm when someone goes out" (D-047), called a pause in the code. No I/O; `ha-listener.js` feeds it state changes and `alarm-timers.js` runs the pause |
 | `alarm-auto.js` | Alarms that change their own level, and Guests (D-111). No I/O |
 | `alarm-auto-run.js` | Runs `alarm-auto.js` on the live home; started by `ha-listener.js`, as `S.alarmAuto` |
 | `zone-trigger-push.js` | Tells HA at once which zones started or stopped detecting (D-049), and which alarms changed (D-132). No I/O; `ha-listener.js` feeds it and sends |

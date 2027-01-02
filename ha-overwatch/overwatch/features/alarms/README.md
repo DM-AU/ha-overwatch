@@ -5,7 +5,7 @@
 | `ow-alarm-zone-state.js` | Alarm state helpers, zone fade, master alarm state, which side owns zone toggles (server or device), syncing zone state to HA, computing each zone's state, Fault detection (`isEntityFaulted`, `zoneFaultEntities`: sensors plus linked door/window pins), and `noteZoneLit`, which the renderer calls so any lit zone fades out when it goes dark |
 | `ow-alarm-rows.js` | Alarm rows in the status overlay and the zone pop-up: state, zones, the three levels (D-106, `POST /ow/alarms/level`), switch, timer buttons, countdown, Stop. Also Pending and Triggered, the last-trigger notice, and the countdown in the status bar. Reads `/ow/alarms/timers` every 5 s (2.5 s when an alarm has an entry delay) and counts down locally |
 | `ow-alarm-members.js` | Which zones an alarm covers: everywhere, floors, groups or single zones, stored as ticked (D-018). Pure functions, tested by `scripts/test-alarm-members.js` |
-| `ow-alarm-pause-editor.js` | The "Pause when someone goes out" section of the alarm editor (D-047) |
+| `ow-alarm-pause-editor.js` | The "Disarm when someone goes out" section of the alarm editor (D-047), with the door and movement lists from the Zone Editor (D-139) |
 | `ow-alarm-auto-editor.js` | The automatic level section of the alarm editor, "Arms and disarms by itself" (D-111), with the sensor lists of `ow-alarm-pause-editor.js` |
 | `ow-guests.js` | The Guests switch in the status overlay, and the line that says what an alarm's rules say now (D-111) |
 | `ow-alarm-times-editor.js` | "How long a detection must last" in the alarm editor (D-127), and `OW_Stepper`, the number with a minus and a plus that the editor uses for every time |

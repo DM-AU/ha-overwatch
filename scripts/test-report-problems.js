@@ -65,10 +65,10 @@ one = collect({ alarms: two, known: x => x !== "notify.gone" });
 assert.ok(one.length === 1 && one[0].text.includes("Yard alarm and Home alarm send to it"), JSON.stringify(one));
 assert.deepStrictEqual(collect({ alarms: two, known: () => null }), [], "not known is not gone");
 const pause = { minutes: 5, doors: ["d"], motion: ["m"] };
-assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause: { ...pause, motion: [] } })] }), ["Yard alarm: it never pauses when someone goes out"]);
+assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause: { ...pause, motion: [] } })] }), ["Yard alarm: it is never disarmed when someone goes out"]);
 assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause })] }), []);
-assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause })], broken: id => id === "m" }), ["Yard alarm: its pause may not work"]);
-assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause })], pauseProblems: () => [{ text: "x" }] }), ["Yard alarm: a wrong movement sensor for its pause"]);
+assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause })], broken: id => id === "m" }), ["Yard alarm: it may not be disarmed when someone goes out"]);
+assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause })], pauseProblems: () => [{ text: "x" }] }), ["Yard alarm: a wrong movement sensor for going out"]);
 
 /* Automations: an alarm's own actions belong to the alarm */
 const p = (ow_id, name, more) => ({ ow_id, name, title: "Lamp did not turn on", why: "It did not answer Home Assistant.", fix: "Check the power.", note: "", often: "", count: 3, first_at: new Date(T0).toISOString(), last_at: new Date(T0 + MIN).toISOString(), ...more });

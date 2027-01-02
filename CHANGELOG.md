@@ -4,6 +4,12 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.12] - 2027-01-02
+### Changed
+- In the alarm editor, "Pause when someone goes out" is now "Disarm when someone goes out", because that is what happens: the alarm is disarmed for the minutes you choose, then arms again by itself. The Daily Report uses the same words. How it works has not changed.
+- Its minutes have a minus and a plus, like the other times in the editor. So do the minutes without movement under "Arms and disarms by itself".
+- "Doors people go out by" lists only the doors from the Zone Editor, with their zone, and the movement list only the movement sensors in your zones. Any other sensor is under "Choose another sensor from Home Assistant" below each list. What you chose before stays chosen and is at the top, also when it is not a door or movement sensor in the Zone Editor. The same lists are under "Arms and disarms by itself".
+
 ## [0.10.11] - 2027-01-02
 ### Added
 - Reports can leave out what was detected nearby. Each alarm has two ticks for it under Alerts: "Also show what other zones detected" for when it is triggered, and "Also show what zones next to it detected" for what is set to Report. Both are on, so your reports stay as they are until you untick them.
