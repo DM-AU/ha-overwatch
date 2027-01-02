@@ -28,20 +28,20 @@ function alarmSettingProblems(alarms, { known, broken, nameOf, nameOfTarget, pau
     const targets = [...strings(a.alert?.targets), ...(a.report?.enabled === true ? strings(a.report.targets) : []), ...(reports ? [...found.phones, ...found.emails] : [])];
     for (const t of new Set(targets)) if (known(t) === false) gone.set(t, [...(gone.get(t) || []), name]);
 
-    const gates = strings(a.let_in?.gates), downGates = gates.filter(broken);
-    if (gates.length && a.let_in.who === "listed" && !strings(a.let_in.people).length && a.let_in.ha === false) out.push({ title: `${name}: it is never disarmed when someone is let in`, text: "It is set to only the people chosen there, and nobody is chosen.", fix: `${edit} and choose people under "Disarm when someone is let in".` });
-    else if (downGates.length) out.push({ title: `${name}: it may not be disarmed when someone is let in`, text: `${list(downGates.map(nameOf))} ${downGates.length === 1 ? "is" : "are"} in fault, and "Disarm when someone is let in" needs ${downGates.length === 1 ? "it" : "them"}.`, fix: "Check the access system and its integration in Home Assistant, or choose another gate or door in the alarm's settings." });
+    const gates = a.let_in?.off ? [] : strings(a.let_in?.gates), downGates = gates.filter(broken);
+    if (gates.length && a.let_in.who === "listed" && !strings(a.let_in.people).length && a.let_in.ha === false) out.push({ title: `${name}: it is never disarmed when someone is let in`, text: "It is set to only the people chosen there, and nobody is chosen.", fix: `${edit} and choose who counts under "Someone is let in".` });
+    else if (downGates.length) out.push({ title: `${name}: it may not be disarmed when someone is let in`, text: `${list(downGates.map(nameOf))} ${downGates.length === 1 ? "is" : "are"} in fault, and "Someone is let in" needs ${downGates.length === 1 ? "it" : "them"}.`, fix: "Check the access system and its integration in Home Assistant, or choose another gate or door in the alarm's settings." });
 
     const p = a.pause;
     if (!(Number(p?.minutes) > 0)) continue;
     const doors = strings(p.doors), motion = strings(p.motion);
     if (!doors.length || !motion.length) {
-      out.push({ title: `${name}: it is never disarmed when someone goes out`, text: `No ${list([!doors.length && "door", !motion.length && "movement sensor"].filter(Boolean))} is chosen for that.`, fix: `${edit} and choose one under "Disarm when someone goes out".` });
+      out.push({ title: `${name}: it is never disarmed when someone goes out`, text: `No ${list([!doors.length && "door", !motion.length && "movement sensor"].filter(Boolean))} is chosen for that.`, fix: `${edit} and choose one under "Someone goes out".` });
       continue;
     }
-    out.push(...pauseProblems(a).map(x => ({ title: `${name}: a wrong movement sensor for going out`, text: x.text, fix: `${edit}, under "Disarm when someone goes out".` })));
+    out.push(...pauseProblems(a).map(x => ({ title: `${name}: a wrong movement sensor for going out`, text: x.text, fix: `${edit}, under "Someone goes out".` })));
     const down = [...doors, ...motion].filter(broken);
-    if (down.length) out.push({ title: `${name}: it may not be disarmed when someone goes out`, text: `${list(down.map(nameOf))} ${new Set(down).size === 1 ? "is" : "are"} in fault, and "Disarm when someone goes out" needs ${new Set(down).size === 1 ? "it" : "them"}.`, fix: "Check the power, battery and connection, or choose another in the alarm's settings." });
+    if (down.length) out.push({ title: `${name}: it may not be disarmed when someone goes out`, text: `${list(down.map(nameOf))} ${new Set(down).size === 1 ? "is" : "are"} in fault, and "Someone goes out" needs ${new Set(down).size === 1 ? "it" : "them"}.`, fix: "Check the power, battery and connection, or choose another in the alarm's settings." });
   }
   for (const [t, names] of gone) out.push({ title: `${nameOfTarget(t)} can't get messages`, text: `Home Assistant no longer has it, but the ${list(names)} ${names.length === 1 ? "sends" : "send"} to it.`, fix: "Edit the alarm and choose who gets its alerts and reports again." });
   return out;

@@ -5,6 +5,7 @@
 const TICK_MS = 1000;
 const LOST_MS = 60 * 60000;              // how long to wait for a door that was open and no longer reports
 const TELL_MS = 60 * 60000;              // after this long waiting for a door, people are told
+const STEP_MS = 30000;                   // how often movement moves the end of a timer
 const SETTLE_MS = 10000;                 // HA may still be reporting the switches from before a disarm
 const FORCE_AFTER_MS = 5 * 60000;        // a due change waits this long for switches HA does not report
 const MAX_STEP_MIN = 24 * 60;
@@ -17,11 +18,13 @@ const DEFAULT_STEPS = [15, 30, 60];
  *         exact: also turn off its other zones (a Partial alarm whose zones were left on while it was Disarmed)
  *       disarmTo(alarm, level)  optional: start a disarm timer at "zones_on" or "zones_off" (#222)
  * alarm.timerDisarm: the alarm's own choice for a timed disarm, "zones_on" or "zones_off" (default)
+ *       moving(alarm) -> bool: something moves in its own zones, for a timer with `still`
+ *       timeUp(alarm) -> true when something else decided what the alarm does now that its time is over
  *       doorOpen(entity) -> bool, or null while it does not report; nameOf(entity)   for the doors a timer waits for
  *       stillOpen(alarm, doors: [entity])  a door has kept it waiting for an hour
  *       connected(), load() -> [timer], save([timer]), log(text), now()
  * timer: { alarm_id, kind: "disarm" | "arm", ends_at, started_at, by: who or what last changed ends_at, zones, level,
- *   hold, waiting, told: see look() } (times in ms) */
+ *   hold, waiting, told: see look(), still: the minutes without movement that it waits for, see follows() } (times in ms) */
 const DISARM_LEVELS = ["zones_on", "zones_off"];
 function createAlarmTimers(deps) {
   const now = deps.now || Date.now;
@@ -70,6 +73,18 @@ function createAlarmTimers(deps) {
     if (JSON.stringify(t) !== before) save();
     return !!t.waiting;
   }
+  /* "When nobody is there any more" (D-149): with movement in the alarm's own zones the whole time starts again. Written down
+   * every half minute while it lasts and once when it ends, so that the file and the dashboards are not told every second. */
+  const inMotion = new Set();
+  function follows(t, alarm) {
+    if (!t.still) return;
+    const is = !!deps.moving?.(alarm), was = inMotion.has(t.alarm_id), end = now() + t.still * 60000;
+    if (is) inMotion.add(t.alarm_id); else inMotion.delete(t.alarm_id);
+    if ((!is && !was) || end <= t.ends_at || (is && was && end - t.ends_at < STEP_MS)) return;
+    t.ends_at = end;
+    t.by = "movement";
+    save();
+  }
   const openDoors = t => Object.keys(t.hold.doors).filter(id => t.hold.doors[id].open);
   // "Front Gate closes", "Front Gate and Side Door close"
   function waitingText(t) {
@@ -87,6 +102,7 @@ function createAlarmTimers(deps) {
 
   function remove(id, why) {
     if (!timers.delete(id)) return;
+    inMotion.delete(id);
     save();
     deps.log(`Timer for ${id} ended: ${why}`);
   }
@@ -130,8 +146,8 @@ function createAlarmTimers(deps) {
 
   // Disarm for this long from now. A running pause is only ever made longer, so going out again starts it over.
   // doors: { entity: whether it is open }, which it waits for as long as they are (D-144). opening: by is that door opening;
-  // when someone was let in at it just before, it is still their doing.
-  function pause(id, minutes, by, doors, opening = false) {
+  // when someone was let in at it just before, it is still their doing. still: movement in the alarm's own zones starts the minutes again.
+  function pause(id, minutes, by, doors, { opening = false, still = false } = {}) {
     const running = timers.get(id), before = running?.hold;
     if (opening && before?.by && Object.keys(doors).every(d => before.doors[d] && !before.doors[d].open && !before.doors[d].shut)) by = before.by;
     if (!running) {
@@ -144,7 +160,9 @@ function createAlarmTimers(deps) {
       save();
     }
     const t = timers.get(id);
-    if (!doors || t?.kind !== "disarm") return;
+    if (t?.kind !== "disarm") return;
+    if (still && t.still !== minutes) { t.still = minutes; save(); }
+    if (!doors) return;
     t.hold = { minutes, by, doors: { ...t.hold?.doors, ...Object.fromEntries(Object.entries(doors).map(([door, open]) => [door, { open }])) } };
     if (Object.values(doors).includes(true)) t.waiting ||= now();
     save();
@@ -186,11 +204,13 @@ function createAlarmTimers(deps) {
       const state = deps.stateOf(alarm);
       // Armed another way, such as every zone by an automation or through a larger alarm.
       if (state && state.on && now() - t.started_at > SETTLE_MS) { remove(t.alarm_id, "the alarm is on"); continue; }
+      follows(t, alarm);
       if (waits(t, alarm)) continue;
       const due = now() - t.ends_at;
       if (due < 0 || (!state && due < FORCE_AFTER_MS)) continue;
-      deps.setAlarm(alarm, true, t.zones, t.level === "zones_on");
-      remove(t.alarm_id, "time is up, arming");
+      const decided = deps.timeUp?.(alarm) === true;
+      if (!decided) deps.setAlarm(alarm, true, t.zones, t.level === "zones_on");
+      remove(t.alarm_id, decided ? "time is up, its automatic rules decide" : "time is up, arming");
     }
   }
 

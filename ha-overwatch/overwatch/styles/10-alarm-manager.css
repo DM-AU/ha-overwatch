@@ -77,11 +77,34 @@
 /* "Automatic level" (features/alarms/ow-alarm-auto-editor.js) */
 [data-auto] .owa-field { margin-top: 14px; }
 [data-auto] .owa-field + p { margin-top: 6px; }
-.owa-auto-lines { margin-top: 14px; font-size: var(--text-main); }
-.owa-auto-lines label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-top: 1px solid #2a2c2f; }
-.owa-auto-lines label > span { flex: 1 1 240px; }
-.owa-auto-lines small { display: block; color: #a9adb2; font-size: var(--text-small); }
-.owa-auto-lines select { flex: 0 1 220px; min-height: 44px; }
+/* "Automatic arming" (D-149): the sentence, what disarms it and when it arms again, side by side where there is room */
+.owa-arming { padding: 0 16px 20px; }
+.owa-arming p.ow-hint { margin: 0; font-size: 15px; color: #e6edf3; }
+[data-part="autoarm"][open] > summary [data-part-summary="autoarm"] { display: none; }
+.owa-arm-halves { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 20px; }
+.owa-arm-halves > div { flex: 1 1 330px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.owa-arm-halves > div[hidden] { display: none; }
+.owa-arm-halves h3 { margin: 0; font-size: var(--text-main); color: #fff; }
+#owAlarmsPanel .owa-arm-halves p { margin: 0; }
+.owa-arm-box { border: 1px solid #3b4046; border-radius: 10px; background: #1b1d20; }
+.owa-arm-box.on { border-color: #2f7fc4; background: #12304a; }
+.owa-arm-box > .owa-row, .owa-arm-top > .owa-row { min-height: 56px; box-sizing: border-box; padding: 6px 12px; gap: 12px; }
+.owa-arm-top { display: flex; align-items: center; gap: 10px; padding-right: 12px; }
+.owa-arm-top > .owa-row { flex: 1; min-width: 0; }
+.owa-arm-top > .owa-btn { flex: none; min-height: 44px; }
+.owa-arm-box b { display: block; font-size: var(--text-main); color: #fff; }
+.owa-arm-box .owa-row span, [data-part="auto"] .owa-row span { white-space: normal; overflow-wrap: anywhere; }
+.owa-arm-box small, [data-part="auto"] .owa-row small { display: block; font-size: var(--text-small); line-height: 1.4; color: #b0b4b9; }
+.owa-arm-minutes { padding: 0 12px 12px 46px; }
+.owa-arm-detail { padding: 0 12px 12px; border-top: 1px solid #2f3236; }
+.owa-arm-detail .owa-pick legend, [data-part="auto"] .owa-pick legend { margin-bottom: 2px; font-size: var(--text-main); font-weight: 600; color: #fff; }
+#owAlarmsPanel .owa-arm-detail .owa-pick > p { margin: 0 0 6px; }
+.owa-arm-modes { display: flex; }
+.owa-arm-modes button { flex: 1 1 0; padding: 0 4px; }
+.owa-arm-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 0; font-size: var(--text-main); }
+.owa-arm-line > span { flex: 1 1 150px; }
+.owa-arm-line > select { flex: 1 1 170px; min-height: 44px; }
+.owa-arm-two { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 /* The editor as a flow of sections (D-127), the three situations of "Reacts to", the whole-home box */
 .owa-flow { border: 2px solid #3b4046; border-radius: 14px; background: #141617; }

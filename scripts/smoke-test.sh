@@ -39,6 +39,7 @@ echo "== Alarm rules tests"
 node scripts/test-alarm-rules.js
 node scripts/test-alarm-delete.js
 node scripts/test-alarm-auto.js
+node scripts/test-alarm-arming-editor.js
 node scripts/test-zone-outlook.js
 node scripts/test-zone-switch-quiet.js
 node scripts/test-alarm-timers.js

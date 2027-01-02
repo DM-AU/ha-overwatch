@@ -37,8 +37,8 @@ const minutesOf = alarm => {
   return Math.min(own === undefined || own === null ? first || DEFAULT_MINUTES : Number(own) || 0, 24 * 60);
 };
 
-/* deps: listAlarms() -> [{ id, timer_steps, let_in: { gates: [event entity, or id of an openable door], minutes, who: "any" | "listed", people: [name], ha } }]
- *         ha: false: opening it from Home Assistant does not count
+/* deps: listAlarms() -> [{ id, timer_steps, let_in: { gates: [event entity, or id of an openable door], minutes, who: "any" | "listed", people: [name], ha, off } }]
+ *         off: true: unticked in the editor, which keeps the rest; ha: false: opening it from Home Assistant does not count
  *       doorOf(gate) -> the sensor that says whether it is open, or null; deviceOf(entity) -> device id or null
  *       openable() -> [{ id, door: its sensor or lock, watch: [entity], openers: [entity] }]  doors without access control that
  *         Home Assistant can open: one is open when an entity in watch is; isOpen(state) -> bool
@@ -91,7 +91,7 @@ function createGateAccess(deps) {
   function letInAt(gate, door, why, call, person) {
     for (const alarm of deps.listAlarms()) {
       const own = alarm.let_in, minutes = minutesOf(alarm);
-      if (!own?.gates?.includes(gate) || !(minutes > 0) || deps.isArming(alarm.id)) continue;
+      if (!own?.gates?.includes(gate) || own.off || !(minutes > 0) || deps.isArming(alarm.id)) continue;
       const counts = call ? own.ha !== false : own.who !== "listed" || (own.people || []).some(p => same(p) === same(person));
       if (counts) deps.letIn(alarm.id, minutes, { gate, door, why, by: call ? `${deps.nameOf(gate)} opening` : person || "someone" });
     }

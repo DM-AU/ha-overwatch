@@ -4,6 +4,18 @@ All notable changes to HA Overwatch. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.19] - 2027-01-02
+### Added
+- "Arm it again", in the alarm editor under "Automatic arming", has a new choice: "When nobody is there any more". Movement in the alarm's own zones then starts the minutes again. Animals do not count. "After a set time" works as before, and is what your alarms keep.
+### Changed
+- "Automatic arming" is simpler. One sentence at the top says what the alarm does and changes as you choose. Below it you tick what disarms the alarm, "Someone goes out" and "Someone is let in", and you choose once when it arms again. Doors and movement sensors are chosen once, behind "Change".
+- "Arms and disarms by itself" is now "Who's home, day and night", closed until you need it. Coming home is a tick there.
+- Nothing changes in how your alarms work. An alarm that had other doors, sensors or minutes in two places keeps both and works as before. The editor shows both until you choose one.
+- Unticking a reason keeps what you chose there, so you can tick it again later.
+- With "Who's home" On, the rules decide what the alarm goes to when its time is up, so it does not arm for a moment by day when they say Disarmed.
+### Removed
+- The button "Use the usual levels" in the alarm editor.
+
 ## [0.10.18] - 2027-01-02
 ### Fixed
 - "set by" beside an alarm's time now names whatever last changed it. When a second door opened, or someone added time, the time was right but it still named the first door or person.

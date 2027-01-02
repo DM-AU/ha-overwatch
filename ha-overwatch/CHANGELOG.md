@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.19
+*2027-01-02*
+
+### Added
+- "Arm it again", in the alarm editor under "Automatic arming", has a new choice: "When nobody is there any more". Movement in the alarm's own zones then starts the minutes again. Animals do not count. "After a set time" works as before, and is what your alarms keep.
+### Changed
+- "Automatic arming" is simpler. One sentence at the top says what the alarm does and changes as you choose. Below it you tick what disarms the alarm, "Someone goes out" and "Someone is let in", and you choose once when it arms again. Doors and movement sensors are chosen once, behind "Change".
+- "Arms and disarms by itself" is now "Who's home, day and night", closed until you need it. Coming home is a tick there.
+- Nothing changes in how your alarms work. An alarm that had other doors, sensors or minutes in two places keeps both and works as before. The editor shows both until you choose one.
+- Unticking a reason keeps what you chose there, so you can tick it again later.
+- With "Who's home" On, the rules decide what the alarm goes to when its time is up, so it does not arm for a moment by day when they say Disarmed.
+### Removed
+- The button "Use the usual levels" in the alarm editor.
+
 ## 0.10.18
 *2027-01-02*
 
@@ -159,17 +173,6 @@
 - Lights and sirens of an alarm can be only for the zone where something is detected. "Which lights" and "Which sirens" on the action have three choices: only the ones you tick, only the zone where something is detected, or all of the alarm's zones. More zones join as something is detected in them. Once the alarm is triggered, the zones that joined stay on until it is over. When the alarm is not triggered, each zone ends by itself.
 ### Changed
 - "Which lights" replaces the tick "Use affected alarm zones automatically", which always meant every zone in the alarm. Actions you already have keep doing what they did: ticked is now "All of the alarm's zones".
-
-## 0.9.0
-*2027-01-01*
-
-### Added
-- Actions for each kind of detection while an alarm is Armed. Under "Reacts to", "Armed, zone on" now has Trigger, Report and Actions. Use Trigger or Report, with or without Actions, or Actions by itself. With nothing pressed the alarm does nothing. For example, a door can trigger the alarm without turning on lights or sirens, and an animal can turn on a light without triggering the alarm.
-- An action of an alarm is ticked for "Alarm triggered" or "Armed, not triggered", or both, where it had "Armed, zone on". So a siren that is ticked only for "Alarm triggered" never sounds for something that does not trigger the alarm.
-### Changed
-- Alarms you already have do the same as before: what is set to Trigger also has Actions, and "Armed, not triggered" is not ticked anywhere until you choose it.
-- If something without Actions triggers the alarm, and then something with Actions is seen while it is still Triggered, the actions start then. They go on until the alarm is over.
-- The zone pop-up also says when a person would run actions without triggering the alarm, or trigger it without actions.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

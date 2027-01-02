@@ -245,6 +245,9 @@ function withNewerChoices(alarms, before) {
     // Before 0.10.15 a page did not know the zones chosen as a whole for doors and movement (D-142).
     for (const part of ["pause", "auto"]) for (const k of ["doors_in", "motion_in"]) if (a?.[part] && !(k in a[part]) && old?.[part]?.[k]) a[part][k] = old[part][k];
     if (a && !("let_in" in a) && old?.let_in) a.let_in = old.let_in;   // the same for who is let in, before 0.10.16 (D-145)
+    // Before 0.10.19 a page did not know how it arms again, nor that either reason can be unticked and kept (D-149).
+    if (a && !("rearm" in a) && old?.rearm) a.rearm = old.rearm;
+    if (a?.let_in && !("off" in a.let_in) && old?.let_in?.off) a.let_in.off = true;
     const had = new Map(actionsOf(old).map(x => [x.id, x]));
     // What runs actions while Armed (D-129): as it was, and what that page newly set to Trigger runs them, as it did there.
     if (old && a.detection_actions && !Array.isArray(a.detection_actions.armed)) {

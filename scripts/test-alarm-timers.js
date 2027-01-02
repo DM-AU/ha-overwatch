@@ -11,7 +11,7 @@ function home({ on = true, armed = ["a", "b"], saved = [], levels = false, timer
     stateOf: a => h.known ? { on: h.on, armedZones: a.zones.filter(z => h.armed.has(z)), zoneCount: a.zones.length } : null,
     setAlarm: (a, val, zones, exact) => { h.sets.push(exact ? [val, zones, true] : [val, zones]); h.on = val; h.armed = new Set(val ? zones || a.zones : []); },
     ...(h.withLevels ? { disarmTo: (a, level) => { h.levels.push(level); h.on = false; h.armed = new Set(level === "zones_on" ? a.zones : []); } } : {}),
-    doorOpen: id => h.doors[id] ?? null, nameOf: id => id[0].toUpperCase() + id.slice(1), stillOpen: (a, doors) => h.told.push(doors),
+    moving: () => !!h.moves, timeUp: () => !!h.decides, doorOpen: id => h.doors[id] ?? null, nameOf: id => id[0].toUpperCase() + id.slice(1), stillOpen: (a, doors) => h.told.push(doors),
     connected: () => h.connected,
     load: () => JSON.parse(JSON.stringify(h.saved)),
     save: t => { h.saved = JSON.parse(JSON.stringify(t)); },
@@ -87,7 +87,7 @@ h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true
 // People are told once when it has been open for an hour.
 h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(59); assert.deepStrictEqual(h.told, []); h.pass(1); h.pass(90); assert.deepStrictEqual(h.told, [["gate"]]);
 // "set by" names whatever last changed the time (D-148).
-const by = () => h.t.get("front").by, out = (door, min = 15) => { h.doors[door] = true; h.t.join("front", door); h.t.pause("front", min, `${door} opening`, { [door]: true }, true); };
+const by = () => h.t.get("front").by, out = (door, min = 15) => { h.doors[door] = true; h.t.join("front", door); h.t.pause("front", min, `${door} opening`, { [door]: true }, { opening: true }); };
 h = home(); out("gate"); h.pass(1); h.doors.gate = false; h.pass(1); assert.strictEqual(by(), "gate opening");
 h.pass(14); out("side"); assert.strictEqual(by(), "side opening", "another door"); h.pass(1); h.doors.side = false; h.pass(1); assert.strictEqual(by(), "side opening");
 h.t.add("front", 15, "Sam"); assert.strictEqual(by(), "Sam", "a button");
@@ -107,4 +107,15 @@ h = home(); h.doors = { "lock.a": true }; h.t.pause("front", 15, "Sam", { "lock.
 h = home(); h.doors = {}; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(1); assert.strictEqual(notice(), "Gate was open and no longer reports, after it closes");
 // An alarm that is Disarmed already gets no timer.
 h = home({ on: false, armed: [] }); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(20); assert.deepStrictEqual([h.on, h.kind()], [false, null]);
+// "When nobody is there any more" (D-149): movement in its zones starts the minutes again, a set time takes no notice of it.
+h = home(); h.moves = true; h.t.pause("front", 15, "Door opening", { door: false }); h.pass(15); assert.strictEqual(h.on, true, "a set time");
+h = home(); h.t.pause("front", 15, "Door opening", { door: false }, { still: true }); h.pass(10); h.moves = true; for (let i = 0; i < 40; i++) h.pass(1);
+assert.deepStrictEqual([h.on, h.t.get("front").by], [false, "movement"]); h.moves = false; h.pass(0); h.pass(14.9); assert.strictEqual(h.on, false); h.pass(0.1); assert.strictEqual(h.on, true, "15 min after the last movement");
+// It is not written down every second, and a let-in without a door does the same.
+h = home(); h.moves = true; h.t.pause("front", 15, "Sam", undefined, { still: true }); { let n = 0; const before = h.saved; for (let i = 0; i < 120; i++) { const was = JSON.stringify(h.saved); h.pass(1 / 60); if (JSON.stringify(h.saved) !== was) n++; } assert.ok(n >= 3 && n <= 5, String(n)); assert.notStrictEqual(before, h.saved); }
+// An open door still holds it, after a restart too, and time that someone added is not taken away.
+h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }, { still: true }); h.t = h.make(); h.pass(60); assert.strictEqual(h.on, false); h.doors.gate = false; h.pass(0); h.moves = true; h.pass(10); h.moves = false; h.pass(0); h.pass(14); assert.strictEqual(h.on, false); h.pass(1); assert.strictEqual(h.on, true);
+h = home(); h.t.add("front", 60); h.t.pause("front", 15, "Sam", undefined, { still: true }); h.moves = true; h.pass(1); h.moves = false; h.pass(0); h.pass(58); assert.strictEqual(h.on, false); h.pass(1); assert.strictEqual(h.on, true);
+// The automatic rules can decide at the end instead.
+h = home(); h.decides = true; h.t.add("front", 15); h.pass(15); assert.deepStrictEqual([h.on, h.kind()], [false, null]);
 console.log("alarm timers ok");
