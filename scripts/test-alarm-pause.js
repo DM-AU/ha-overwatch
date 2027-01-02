@@ -59,4 +59,12 @@ h = home(); h.states.door = undefined; h.set("hall", "on").set("door", "on"); as
 h = home().set("hall", "on").set("hall", "unavailable").set("door", "on"); assert.strictEqual(h.on, true);
 // Off until minutes are set.
 assert.strictEqual(home({ minutes: 0 }).set("hall", "on").set("door", "on").on, true);
+// A chosen door that opens is passed on, also with nobody inside: an alarm disarmed for a door waits for that one too (D-144).
+{
+  const opened = [];
+  const p = createAlarmPause({ listAlarms: () => [{ id: "front", on: false, pause: { minutes: 10, doors: ["door"], motion: ["hall"] } }],
+    isActive: s => s === "on", isBusy: () => false, getState: () => "off", pauseFor: () => assert.fail("nobody inside"), doorOpened: (id, door) => opened.push(door) });
+  p.onState("door", "off", "on"); p.onState("door", "on", "off"); p.onState("other", "off", "on");
+  assert.deepStrictEqual(opened, ["door"]);
+}
 console.log("alarm pause ok");

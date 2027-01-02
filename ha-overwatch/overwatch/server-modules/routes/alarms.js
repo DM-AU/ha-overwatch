@@ -202,6 +202,9 @@ async function handle(req, res, pathname, requestSearch, who) {
     return true;
   }
 
+  // The gates and doors that say who was let in, and the people they named, for the alarm editor, administrators only (D-145).
+  if (pathname === "/ow/gate-access" && req.method === "GET") { json(res, S.gateAccess ? S.gateAccess() : { gates: [], people: [] }); return true; }
+
   // Who can be notified, for the notification settings, administrators only.
   if (pathname === "/ow/notify-targets" && req.method === "GET") {
     try { json(res, await S.notifyTargets()); }

@@ -6,6 +6,7 @@
 | `ow-alarm-rows.js` | Alarm rows in the status overlay and the zone pop-up: state, zones, the three levels (D-106, `POST /ow/alarms/level`), switch, timer buttons, countdown, Stop. Also Pending and Triggered, the last-trigger notice, and the countdown in the status bar. Reads `/ow/alarms/timers` every 5 s (2.5 s when an alarm has an entry delay) and counts down locally |
 | `ow-alarm-members.js` | Which zones an alarm covers: everywhere, floors, groups or single zones, stored as ticked (D-018). Pure functions, tested by `scripts/test-alarm-members.js` |
 | `ow-alarm-pause-editor.js` | The "Disarm when someone goes out" section of the alarm editor (D-047), with the door and movement lists of the next one (D-139) |
+| `ow-alarm-letin-editor.js` | The "Disarm when someone is let in" section of the alarm editor (D-145) |
 | `ow-alarm-sensor-picker.js` | Choosing doors and movement sensors by floor, group, zone or one by one, as under "Where" (D-142). `expand()` gives all that counts now, for the server too (`core/alarm-sensors.js`). Tested by `scripts/test-sensor-picker.js` |
 | `ow-alarm-auto-editor.js` | The automatic level section of the alarm editor, "Arms and disarms by itself" (D-111), with the same lists |
 | `ow-guests.js` | The Guests switch in the status overlay, and the line that says what an alarm's rules say now (D-111) |

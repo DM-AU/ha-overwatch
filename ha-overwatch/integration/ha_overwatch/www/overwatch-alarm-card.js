@@ -363,7 +363,9 @@
       const canStop = timer && !(timedOnly && a.timer === "arm");
       const countdown = (label, endsAt, by = "") =>
         `<div class="running"><span>${label}</span><b data-ends="${esc(endsAt)}">${timeLeft(endsAt)}</b>${by ? `<span class="by">${by}</span>` : ""}</div>`;
-      const running = timer
+      const running = timer && a.timer_waiting_for
+        ? `<div class="running"><span>Disarmed until ${esc(a.timer_waiting_for)}, then arms in ${esc(a.timer_minutes_after)} min</span>${a.timer_started_by ? `<span class="by">set by ${whoChip(a.timer_started_by)}</span>` : ""}</div>`
+        : timer
         ? countdown(a.timer === "disarm" ? "Arms again in" : "Arms in", a.timer_ends_at,
           adding ? `Adding ${adding.min} min…` : a.timer_started_by ? `set by ${whoChip(a.timer_started_by)}` : "")
         : adding ? `<div class="running">Setting ${adding.min} min…</div>` : "";

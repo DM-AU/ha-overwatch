@@ -95,6 +95,9 @@ function alarmTimeLeft(timer) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+// A timer that waits for a door (D-144): "Front Gate closes, then arms in 15 min".
+const alarmWaitText = timer => `${timer.waiting}, then arms in ${timer.waiting_min} min`;
+
 const ALARM_REASONS = { person: "Person", animal: "Animal", motion: "Motion", door: "Door open", window: "Window open", vehicle: "Vehicle", smoke: "Smoke", gas: "Gas", sound: "Sound" };
 
 // "Last triggered 4:44 PM: Person in Front Yard", until someone dismisses it.
@@ -188,13 +191,17 @@ function alarmRowHtml(alarm, inPopup) {
     : trigger?.state === "pending"
     ? `Triggered in <span data-alarm-goes-off="${id}">${alarmTimeLeft(trigger)}</span>: ${escapeHtml(trigger.zones.join(", "))}`
     : trigger ? escapeHtml(trigger.zones.join(", "))
+    : timer?.waiting
+    ? `Until ${escapeHtml(alarmWaitText(timer))}`
     : timer
     ? `${timer.kind === "disarm" ? "Arms again in" : "Arms in"} <span data-alarm-left="${id}">${alarmTimeLeft(timer)}</span>`
     : eff.state === "partial" ? escapeHtml(owZonesOffText(eff))
     : `${off && zonesOn && zonesOn < total ? `${zonesOn} of ` : ""}${total} zone${total === 1 ? "" : "s"}${off && total ? zonesOn ? " on" : " off" : ""}`;
   const panel = !open ? "" : `
     ${inPopup ? levels : ""}<div class="ow-alarm-timer">
-      ${timer
+      ${timer?.waiting
+        ? `<div class="ow-alarm-running">Disarmed until ${escapeHtml(alarmWaitText(timer))}</div>`
+        : timer
         ? `<div class="ow-alarm-running">${timer.kind === "disarm" ? "Disarmed, arms again in" : "Arms in"}<b data-alarm-left="${id}">${alarmTimeLeft(timer)}</b></div>`
         : `<div class="ow-alarm-prompt">${off ? "Arm in" : "Disarm for"}</div>`}
       <div class="ow-alarm-steps">
@@ -272,7 +279,8 @@ function updateAlarmCountdowns() {
   const soonest = list => list.sort((a, b) => Date.parse(a.ends_at) - Date.parse(b.ends_at))[0];
   const counting = alarmsCounting();
   const pending = soonest(counting.filter(t => t.state === "pending")) || soonest(counting);
-  const next = pending || soonest([...owAlarmTimers.values()]);
+  const timers = [...owAlarmTimers.values()];
+  const next = pending || soonest(timers.filter(t => !t.waiting)) || timers[0];
   if (!next) { el?.remove(); return; }
   if (!el) {
     el = document.createElement("span");
@@ -282,7 +290,7 @@ function updateAlarmCountdowns() {
   const alarm = owAlarmList.find(a => a.id === next.alarm_id);
   const more = !pending && owAlarmTimers.size > 1 ? ` +${owAlarmTimers.size - 1}` : "";
   el.classList.toggle("pending", pending?.state === "pending");
-  el.textContent = `${alarm?.name || "Alarm"} ${pending?.state === "pending" ? "is triggered" : pending ? "is Armed" : "arms"} in ${alarmTimeLeft(next)}${more}`;
+  el.textContent = !pending && next.waiting ? `${alarm?.name || "Alarm"} is Disarmed until ${next.waiting}${more}` : `${alarm?.name || "Alarm"} ${pending?.state === "pending" ? "is triggered" : pending ? "is Armed" : "arms"} in ${alarmTimeLeft(next)}${more}`;
 }
 
 async function toggleAlarmRow(alarm, box) {

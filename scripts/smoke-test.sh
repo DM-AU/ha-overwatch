@@ -51,6 +51,7 @@ node scripts/test-alarm-arming.js
 node scripts/test-alarm-members.js
 node scripts/test-group-floors.js
 node scripts/test-alarm-pause.js
+node scripts/test-gate-access.js
 node scripts/test-alarm-pins.js
 node scripts/test-notifications.js
 node scripts/test-alert-picture.js

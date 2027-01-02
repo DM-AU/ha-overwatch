@@ -64,6 +64,10 @@ const two = [alarm("Yard", { alert: { targets: ["notify.gone"] } }), alarm("Home
 one = collect({ alarms: two, known: x => x !== "notify.gone" });
 assert.ok(one.length === 1 && one[0].text.includes("Yard alarm and Home alarm send to it"), JSON.stringify(one));
 assert.deepStrictEqual(collect({ alarms: two, known: () => null }), [], "not known is not gone");
+const let_in = { gates: ["g"], minutes: 15 };
+assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { let_in }), alarm("Off", { let_in: { gates: [], who: "listed", people: [], ha: false } })] }), []);
+assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { let_in })], broken: id => id === "g" }), ["Yard alarm: it may not be disarmed when someone is let in"]);
+assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { let_in: { ...let_in, who: "listed", people: [], ha: false } })] }), ["Yard alarm: it is never disarmed when someone is let in"]);
 const pause = { minutes: 5, doors: ["d"], motion: ["m"] };
 assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause: { ...pause, motion: [] } })] }), ["Yard alarm: it is never disarmed when someone goes out"]);
 assert.deepStrictEqual(titles({ alarms: [alarm("Yard", { pause })] }), []);

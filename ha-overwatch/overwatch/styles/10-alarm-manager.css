@@ -41,9 +41,12 @@
 .owa-pick .owa-input { margin-bottom: 6px; }
 .owa-pick .owa-tree { max-height: 230px; }
 .owa-pick .owa-row { min-height: 40px; }
+.owa-letin-add { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.owa-letin-add .owa-input { flex: 1; min-width: 0; margin: 0; }
+.owa-letin-add .own-test { margin: 0; }
 .owa-pick .owa-row small { display: block; font-size: var(--text-note); color: #a9adb2; overflow: hidden; text-overflow: ellipsis; }
 .owa-pick.owa-places .owa-tree { max-height: min(460px, 60vh); }
-.owa-places .owa-row small { white-space: normal; }
+.owa-places .owa-row small, [data-letin-gates] .owa-row small { white-space: normal; }
 .owa-others > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-small); color: #c8cbcf; cursor: pointer; }
 .owa-others > summary::before { content: "\25B6"; font-size: 11px; color: #9aa0a6; }
 .owa-others[open] > summary::before { content: "\25BC"; }

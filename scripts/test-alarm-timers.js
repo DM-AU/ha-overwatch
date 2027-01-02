@@ -5,12 +5,13 @@ const { createAlarmTimers } = require(path.join(__dirname, "..", "ha-overwatch",
 const MIN = 60000;
 
 function home({ on = true, armed = ["a", "b"], saved = [], levels = false, timerDisarm } = {}) {
-  const h = { clock: 1e12, connected: true, known: true, on, armed: new Set(armed), saved, sets: [], levels: [], withLevels: levels, alarm: { id: "front", zones: ["a", "b"], timerDisarm } };
+  const h = { clock: 1e12, connected: true, known: true, on, armed: new Set(armed), saved, sets: [], levels: [], doors: {}, told: [], withLevels: levels, alarm: { id: "front", zones: ["a", "b"], timerDisarm } };
   h.make = () => createAlarmTimers({
     findAlarm: id => h.alarm && h.alarm.id === id ? h.alarm : null,
     stateOf: a => h.known ? { on: h.on, armedZones: a.zones.filter(z => h.armed.has(z)), zoneCount: a.zones.length } : null,
     setAlarm: (a, val, zones, exact) => { h.sets.push(exact ? [val, zones, true] : [val, zones]); h.on = val; h.armed = new Set(val ? zones || a.zones : []); },
     ...(h.withLevels ? { disarmTo: (a, level) => { h.levels.push(level); h.on = false; h.armed = new Set(level === "zones_on" ? a.zones : []); } } : {}),
+    doorOpen: id => h.doors[id] ?? null, nameOf: id => id[0].toUpperCase() + id.slice(1), stillOpen: (a, doors) => h.told.push(doors),
     connected: () => h.connected,
     load: () => JSON.parse(JSON.stringify(h.saved)),
     save: t => { h.saved = JSON.parse(JSON.stringify(t)); },
@@ -60,4 +61,31 @@ h = home({ levels: true }); h.t.add("front", 15, null, "zones_on"); h.t.add("fro
 h = home({ levels: true, on: false, armed: [] }); h.t.add("front", 5, null, "zones_on"); assert.deepStrictEqual([h.levels, h.t.get("front").level], [[], null]);
 // A Partial alarm disarmed with its zones on goes back to the same zones, the others off again.
 h = home({ levels: true, armed: ["b"] }); h.t.add("front", 15, null, "zones_on"); h.pass(15); assert.deepStrictEqual(h.sets, [[true, ["b"], true]]);
+// Disarmed for a door (D-144): it waits while the door is open, and the whole time starts again when it closes.
+const waiting = () => h.t.get("front")?.waiting || null;
+h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); assert.deepStrictEqual([h.on, waiting(), h.t.get("front").waiting_min], [false, "Gate closes", 15]);
+h.pass(40); assert.strictEqual(h.on, false); const ends = h.t.get("front").ends_at; h.pass(5); assert.strictEqual(h.t.get("front").ends_at, ends, "the time does not move while it waits");
+h.doors.gate = false; h.pass(0); assert.strictEqual(waiting(), null); h.pass(14); assert.strictEqual(h.on, false);
+h.doors.gate = true; h.pass(3); assert.deepStrictEqual([h.on, waiting()], [false, "Gate closes"], "opened again"); h.doors.gate = false; h.pass(0); h.pass(14); assert.strictEqual(h.on, false); h.pass(1); assert.deepStrictEqual([h.on, h.kind()], [true, null]);
+// A gate opens a moment after someone is let in. One that never opens: the time just runs.
+h = home(); h.doors = { gate: false }; h.t.pause("front", 15, "Sam", { gate: false }); assert.strictEqual(waiting(), null); h.doors.gate = true; h.pass(0.05); assert.strictEqual(waiting(), "Gate closes"); h.pass(60); assert.strictEqual(h.on, false);
+h = home(); h.doors = { gate: false }; h.t.pause("front", 15, "Sam", { gate: false }); h.pass(15); assert.strictEqual(h.on, true);
+// Every door that was used counts, and one that opens later joins; a timer that someone started waits for none.
+h = home(); h.doors = { gate: true, side: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.t.join("front", "side"); assert.strictEqual(waiting(), "Gate and Side close");
+h.doors.gate = false; h.pass(20); assert.deepStrictEqual([h.on, waiting()], [false, "Side closes"]); h.doors.side = false; h.pass(0); h.pass(15); assert.strictEqual(h.on, true);
+h = home(); h.doors = { gate: true }; h.t.add("front", 15); h.t.join("front", "gate"); assert.strictEqual(waiting(), null); h.pass(15); assert.strictEqual(h.on, true);
+// Time that someone added, or a longer timer, is not cut short.
+h = home(); h.doors = { gate: true }; h.t.add("front", 60); h.t.pause("front", 15, "Sam", { gate: true }); h.pass(5); h.doors.gate = false; h.pass(0); h.pass(54); assert.strictEqual(h.on, false); h.pass(1); assert.strictEqual(h.on, true);
+// Arming by hand ends it, Stop arms at once, both with the door open.
+h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.t.onCommand("front"); assert.strictEqual(h.kind(), null);
+h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.t.stop("front"); assert.strictEqual(h.on, true);
+// Home Assistant and the add-on restart meanwhile: a door that does not report stays as it was last seen.
+h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(20); h.doors = {}; h.pass(0); h.t = h.make(); h.pass(20); assert.deepStrictEqual([h.on, waiting()], [false, "Gate (not reporting) closes"]);
+h.doors = { gate: true }; h.pass(50); assert.deepStrictEqual([h.on, waiting()], [false, "Gate closes"]); h.doors.gate = false; h.pass(0); h.pass(15); assert.strictEqual(h.on, true);
+// One that stays away does not leave the alarm Disarmed for good: after an hour the time runs.
+h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.doors = {}; h.pass(0); h.pass(59); assert.ok(waiting()); h.pass(1); assert.strictEqual(waiting(), null); h.pass(14); assert.strictEqual(h.on, false); h.pass(1); assert.strictEqual(h.on, true);
+// People are told once when it has been open for an hour.
+h = home(); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(59); assert.deepStrictEqual(h.told, []); h.pass(1); h.pass(90); assert.deepStrictEqual(h.told, [["gate"]]);
+// An alarm that is Disarmed already gets no timer.
+h = home({ on: false, armed: [] }); h.doors = { gate: true }; h.t.pause("front", 15, "Sam", { gate: true }); h.pass(20); assert.deepStrictEqual([h.on, h.kind()], [false, null]);
 console.log("alarm timers ok");

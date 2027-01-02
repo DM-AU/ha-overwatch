@@ -8,8 +8,8 @@ const S = require("./shared");
 const MOVES = ["person", "motion", "vehicle"];   // an animal must not keep an area Disarmed
 const LIST_FOR_MS = 60000;
 
-/* zoneSwitch(zone) -> its switch, alarmRules, alarmTimers, who: as in ha-listener.js */
-function startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who }) {
+/* zoneSwitch(zone) -> its switch, alarmRules, alarmTimers, who, stillOpen(alarm id, doors): as in ha-listener.js */
+function startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who, stillOpen }) {
   // Reading every zone and alarm file at each look would be slow: only after something was saved, and once a minute because
   // what a sensor is can become known later.
   let list = [], version = null, listAt = 0;
@@ -38,7 +38,7 @@ function startAlarmAuto({ zoneSwitch, alarmRules, alarmTimers, who }) {
     nameOf: id => S.serverHaStates[id]?.attributes?.friendly_name || id,
     // Someone without a phone or other tracker is "unknown" in Home Assistant for good, so they can't count.
     people: () => Object.keys(S.serverHaStates).filter(id => id.startsWith("person.") && S.serverHaStates[id].attributes?.device_trackers?.length !== 0),
-    isActive: S.isTriggeredStateValue,
+    isActive: S.isTriggeredStateValue, stillOpen,
     movementIn: S.movementSensorsIn,
     isTriggered: id => !!S.recentAlarmTriggeredState().alarms.find(a => a.raw_id === id)?.triggered_armed,
     hasTimer: id => !!alarmTimers.get(id),

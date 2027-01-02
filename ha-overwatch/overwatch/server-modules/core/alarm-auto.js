@@ -9,6 +9,7 @@ const TICK_MS = 5000;
 const OUT_FOR_MS = 2 * 60000;        // away this long before it counts: a phone can lose its place for a moment
 const SEEN_WITHIN_MS = 60000;        // as in alarm-pause.js: how long after the inside sensor clears a door still counts
 const STUCK_MS = 60 * 60000;         // a sensor that is on longer than this without a change is not someone moving
+const TELL_MS = 60 * 60000;          // a door that keeps an area in use for this long without movement: people are told
 const KEEP_LOG = 400;
 const DEFAULT_STILL_MIN = 15;
 const RANK = { zones_off: 0, zones_on: 1, armed: 2 };
@@ -30,12 +31,13 @@ const modeOf = auto => (["report", "on"].includes(auto?.mode) ? auto.mode : "off
  *       isActive(state), movementIn(entity) -> [entity]
  *       isTriggered(id), hasTimer(id), connected()
  *       setLevel(alarm, level, why, keep: [alarm id]) -> false when HA has not reported the alarm yet
+ *       stillOpen(id, doors: [entity])  optional: a door has kept the area in use for an hour
  *       load() -> saved or null, save(saved), loadLog() -> [entry], saveLog([entry]), now() */
 function createAlarmAuto(deps) {
   const now = deps.now || Date.now;
   const known = state => !!state && !["unavailable", "unknown"].includes(state);
   const saved = deps.load() || {};
-  const alarms = new Map(Object.entries(saved.alarms || {})); // id -> { mode, key, last, held, area: { last, why } }
+  const alarms = new Map(Object.entries(saved.alarms || {})); // id -> { mode, key, last, held, area: { last, why, doors, open } }
   const people = new Map(Object.entries(saved.people || {})); // person -> { home, since }
   let guests = saved.guests?.on ? saved.guests : { on: false };
   let log = deps.loadLog() || [];
@@ -79,11 +81,20 @@ function createAlarmAuto(deps) {
     const state = deps.getState(id);
     return known(state) && deps.isActive(state) && now() - (deps.changedAt(id) ?? now()) < STUCK_MS;
   });
+  // A door they went through that is still open: the area is not secured (D-144).
+  const openDoors = area => (area.doors || []).filter(id => known(deps.getState(id)) && deps.isActive(deps.getState(id)));
   const stillMs = alarm => (Number(alarm.auto.still_min) > 0 ? Math.min(Number(alarm.auto.still_min), 240) : DEFAULT_STILL_MIN) * 60000;
   function inArea(alarm) {
     const own = memo(alarm.id);
     if (!own.area) return false;
-    if (moving(alarm)) own.area.last = now();
+    const open = openDoors(own.area);
+    if (moving(alarm) || (own.area.open && !open.length)) own.area.last = now();   // the time starts again when the last one closes
+    if (!open.length) { delete own.area.open; delete own.area.told; }
+    else {
+      own.area.open = true;
+      if (!own.area.told && modeOf(alarm.auto) === "on" && now() - own.area.last >= TELL_MS) { own.area.told = true; deps.stillOpen?.(alarm.id, open); }
+      return true;
+    }
     if (now() - own.area.last < stillMs(alarm)) return true;
     delete own.area;
     return false;
@@ -145,7 +156,7 @@ function createAlarmAuto(deps) {
       const own = memo(alarm.id), home = someoneHome(alarm);
       if (own.mode !== modeOf(alarm.auto)) { own.mode = modeOf(alarm.auto); delete own.last; delete own.held; }
       const arrived = came.filter(id => personsOf(alarm).includes(id));
-      if (arrived.length && usesArea(alarm)) own.area = { last: now(), why: `${deps.nameOf(arrived[0])} just came home` };
+      if (arrived.length && usesArea(alarm)) own.area = { ...own.area, last: now(), why: `${deps.nameOf(arrived[0])} just came home` };
       // Everyone left, or night started or ended: a change made by hand no longer holds.
       const key = home === null || !known(night) ? own.key : `${home ? "home" : "out"} ${night}`;
       if (arrived.length || key !== own.key) { if (own.key || arrived.length) { delete own.held; delete own.last; } own.key = key; }
@@ -178,13 +189,29 @@ function createAlarmAuto(deps) {
     for (const alarm of ruled()) {
       const own = memo(alarm.id);
       if (own.area && alarm.movement.includes(entity)) own.area.last = now();
-      if (is && usesArea(alarm) && (alarm.auto.doors || []).includes(entity) && seenInside(alarm.auto.motion || [])) own.area = { last: now(), why: `${deps.nameOf(entity)} opened after movement inside` };
+      if (is && usesArea(alarm) && (alarm.auto.doors || []).includes(entity)) {
+        const doors = [...new Set([...(own.area?.doors || []), entity])];
+        if (seenInside(alarm.auto.motion || [])) own.area = { ...own.area, last: now(), why: `${deps.nameOf(entity)} opened after movement inside`, doors };
+        else if (own.area?.doors) own.area.doors = doors;
+      }
     }
   }
   const seenInside = sensors => sensors.flatMap(deps.movementIn).some(id => {
     const state = deps.getState(id);
     return (known(state) && deps.isActive(state)) || now() - (lastSeen.get(id) ?? -Infinity) <= SEEN_WITHIN_MS;
   });
+
+  // Someone was let in at a gate or door (gate-access.js). Returns the level that these rules now give the alarm because of it,
+  // or null when they leave that to a timer.
+  function onAccess(id, why, door) {
+    const alarm = ruled().find(a => a.id === id);
+    if (!alarm || !usesArea(alarm)) return null;
+    const own = memo(id);
+    own.area = { ...own.area, last: now(), why, doors: [...new Set([...(own.area?.doors || []), ...(door ? [door] : [])])] };
+    delete own.held; delete own.last;   // as when someone comes home
+    const level = levelsOf(alarm.auto, alarm.place).area;
+    return modeOf(alarm.auto) === "on" && level !== "armed" && answer(alarm)?.why === why ? level : null;
+  }
 
   // A person changed these zones, or the alarm that has them.
   function onHand(zones) {
@@ -203,7 +230,7 @@ function createAlarmAuto(deps) {
   const status = () => ruled().map(a => ({ alarm_id: a.id, mode: modeOf(a.auto), held: !!alarms.get(a.id)?.held, why: answer(a)?.why || null, level: answer(a)?.level || null }));
 
   return {
-    evaluate, onState, onHand, setGuests, status,
+    evaluate, onState, onAccess, onHand, setGuests, status,
     // Does a change of this entity change what the rules say? Then there is no need to wait for the next look.
     ruledBy: id => (id === "sun.sun" || id.startsWith("person.") || ruled().some(a => a.auto.doors?.includes(id) && usesArea(a))),
     guests: () => (guestsOn() ? { on: true, until: guests.until ? new Date(guests.until).toISOString() : null } : { on: false, until: null }),

@@ -11,6 +11,7 @@ const MAX_MINUTES = 24 * 60;
  *       isBusy(id) -> bool: the alarm is Arming, Pending or Triggered
  *       pauseFor(id, minutes, doorEntityId), getState(entityId) -> state or undefined, now()
  *       movementIn(entityId) -> [entityId]: the movement sensors in a sensor group, or the sensor itself
+ *       doorOpened(id, doorEntityId): a chosen door opened, whoever did it: an alarm disarmed for a door waits for this one too
  *       notPaused(id, doorEntityId): a chosen door opened on an alarm that is on, but nobody was seen inside */
 function createAlarmPause(deps) {
   const now = deps.now || Date.now;
@@ -28,6 +29,7 @@ function createAlarmPause(deps) {
       const p = alarm.pause;
       const minutes = Math.min(Number(p?.minutes) || 0, MAX_MINUTES);
       if (!(minutes > 0) || !(p.doors || []).includes(entityId)) continue;
+      deps.doorOpened?.(alarm.id, entityId);
       if (!seenInside(p.motion || [])) { if (alarm.on) deps.notPaused?.(alarm.id, entityId); continue; }
       if (deps.isBusy(alarm.id)) continue;
       const others = p.not_while || [];

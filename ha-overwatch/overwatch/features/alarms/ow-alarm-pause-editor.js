@@ -35,7 +35,7 @@ const OW_AlarmPauseEditor = (() => {
   function html(draft, alarms) {
     const p = draft.pause || {};
     return `
-      <p class="owa-muted">When one of these doors opens within a minute of movement inside, the alarm is disarmed for this long, then arms again by itself. Someone coming from outside does not disarm it, and neither does a door that opens while the alarm is triggered.</p>
+      <p class="owa-muted">When one of these doors opens within a minute of movement inside, the alarm is disarmed for this long, then arms again by itself. While one of these doors is open it stays Disarmed, and the time starts again when the last one closes. Someone coming from outside does not disarm it, and neither does a door that opens while the alarm is triggered.</p>
       ${OW_Stepper.line("Disarm for", "0 switches this off.", OW_Stepper.html({ label: "Disarm for", value: Number(p.minutes) || 0, unit: "minutes", max: 1440, attrs: 'id="owaPauseMinutes"' }))}
       ${TICK_HELP}
       ${picker.html("doors", "Doors people go out by")}
@@ -60,7 +60,7 @@ const OW_AlarmPauseEditor = (() => {
     if (!has("doors") || !has("motion")) return `Does nothing yet: choose ${has("doors") ? "a movement sensor" : "a door"}`;
     const wrong = problems(draft, states)[0];
     if (wrong) return `Disarms for ${p.minutes} min, but ${wrong.name} has no movement sensor in it`;
-    return `Disarms for ${p.minutes} min, then arms again: ${picker.words(states, selOf(p, "doors"), picker.here())}`;
+    return `Disarms for ${p.minutes} min, then arms again once closed: ${picker.words(states, selOf(p, "doors"), picker.here())}`;
   }
 
   return { html, wire, summary, problems, pickList, selOf, partOf, MOTION_TITLE, TICK_HELP };
