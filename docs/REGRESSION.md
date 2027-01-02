@@ -150,6 +150,7 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] Ticking "Last triggered" on that card fades it out, clears it on every other card and Overwatch dashboard, and it comes back at the next trigger; before Home Assistant is restarted after the update that added it, it asks for the restart
 - [ ] With "Hide Last triggered" ticked, that card shows no "Last triggered" notice, but still shows an alarm that is Pending or Triggered now
 - [ ] On the card the timer line starts at the left, "set by" follows the time, and the same name always has the same colour; on a phone it fits
+- [ ] An alarm is Disarmed for a time because a door opened. Open another of its doors, then press a plus button: each time "set by" changes to that door or person
 - [ ] On that card the plus buttons, the infinity button (stay Disarmed with no timer) and Stop are on one line, also on a phone
 - [ ] An alarm with Animal set to Report: an animal notifies the chosen phones once, with a picture, in an Armed and in a Disarmed zone; the alarm does not show as Triggered and no siren sounds; the email comes once nothing has been seen for the chosen minutes
 - [ ] With an alarm Disarmed and one of its zones Armed by hand, a person there is reported when Person is Trigger under "Armed, zone on" and Report under "Disarmed, zone on"; the alarm is not triggered. With that zone off and Report not chosen under "Zone off", nothing is sent

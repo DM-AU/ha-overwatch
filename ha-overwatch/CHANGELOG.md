@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.18
+*2027-01-02*
+
+### Fixed
+- "set by" beside an alarm's time now names whatever last changed it. When a second door opened, or someone added time, the time was right but it still named the first door or person.
+- A door is called by its own name there and in the notice about an open door, such as "Front Gate" or "Front Door", and not by the name of its sensor. A name you gave it in the Zone Editor still comes first.
+- The notice about an open door now also counts time that someone added: "Arms 45 min after it closes".
+
 ## 0.10.17
 *2027-01-02*
 
@@ -162,19 +170,6 @@
 - Alarms you already have do the same as before: what is set to Trigger also has Actions, and "Armed, not triggered" is not ticked anywhere until you choose it.
 - If something without Actions triggers the alarm, and then something with Actions is seen while it is still Triggered, the actions start then. They go on until the alarm is over.
 - The zone pop-up also says when a person would run actions without triggering the alarm, or trigger it without actions.
-
-## 0.8.0
-*2027-01-01*
-
-### Added
-- How long a detection must last before an alarm counts it, for each alarm, in any whole second from 0. A kind of detection can have its own time. A detection that is too short does not trigger the alarm, sends no report and runs none of its actions; the History lists it under "Too short". "Seen again within" says how long a detection may be lost and still be the same one: 10 seconds unless you change it, and 0 switches it off. Nothing changes until you set a time. Doors, windows and sounds count at once unless you give them a time, and smoke and gas always do. The editor shows how many of the last detections in the alarm's zones would have counted.
-- An action of an alarm can run in several situations: tick "Armed, zone on", "Disarmed, zone on" and "Zone off" on the action. So one light action can work whether the alarm is Armed or not, with a siren only when it is Armed.
-- Lights of an alarm: "Keep forcing ON until then", as in the Automation Editor. If something else turns them off before the alarm does, they come back on within 20 seconds. Not ticked unless you choose it.
-- Sirens of an alarm: "Sound again every" a number of seconds, for sirens that stop by themselves. They sound again until the alarm is disarmed, also when nothing is detected any more. Off unless you choose it. "Silence sirens" on a phone alert ends it too, until the alarm is triggered again. While the alarm is Disarmed a siren sounds once.
-- "When this alarm is armed" in the alarm editor: what happens, step by step, and how long it takes until the alarm is triggered.
-### Changed
-- The alarm editor is a flow of seven sections with arrows: Details, Where, What, Actions, Alerts, Automatic arming, and Arming and disarming by hand. Each opens and closes and says in a line what is set; "Open all" opens every one. The same settings are still there. "Who gets reports" is now "For what is set to Report", under Alerts.
-- Times in the alarm editor are set in whole seconds, with a minus and a plus, or typed.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)

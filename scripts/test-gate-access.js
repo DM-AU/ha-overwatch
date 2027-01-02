@@ -80,4 +80,12 @@ assert.deepStrictEqual([{}, { timer_steps: [20, 40] }, { timer_steps: [20], let_
   assert.strictEqual(run({}, { ...turn, service_data: { device_id: ["d9"] } }, 1, opens), 1);
   assert.strictEqual(run({}, turn, 3, ["binary_sensor.garage", "on", "off"]), 0, "closing"); assert.strictEqual(run({}, turn, 1, ["binary_sensor.garage", "unavailable", "on"]), 0, "back online");
 }
+// What a door is called: its name in the Zone Editor, its device when that is about this one door, or the sensor's own name.
+const S = require(path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core", "shared"));
+const { doorName } = require(path.join(__dirname, "..", "ha-overwatch", "overwatch", "server-modules", "core", "gate-access-run"));
+const sensors = { a: ["Front Gate", "Front Gate Position Sensor"], b: ["Garage Doors", "Garage Door Left"], c: ["Garage Doors", "Garage Door Right"], d: ["Shed", "Shed Status"], e: ["Side Door", "Side Door Contact"] };
+S.haRegistry = { devices: Object.values(sensors).map(([name]) => ({ id: name, name })), entities: Object.entries(sensors).map(([id, [device]]) => ({ entity_id: `binary_sensor.${id}`, device_id: device })) };
+S.serverHaStates = Object.fromEntries(Object.entries(sensors).map(([id, [, name]]) => [`binary_sensor.${id}`, { state: "off", attributes: { friendly_name: name, device_class: "door" } }]));
+S.loadPins = () => [{ sensor_entity: "binary_sensor.a", name: "Front Gate Position Sensor" }, { sensor_entity: "binary_sensor.e", name: "Kitchen door" }];
+assert.deepStrictEqual(Object.keys(sensors).map(id => doorName(`binary_sensor.${id}`)), ["Front Gate", "Garage Door Left", "Garage Door Right", "Shed Status", "Kitchen door"]);
 console.log("gate access ok");
