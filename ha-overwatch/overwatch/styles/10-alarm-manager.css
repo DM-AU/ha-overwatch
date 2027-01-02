@@ -33,7 +33,7 @@
 .owa-part-body { padding: 4px 14px 14px; }
 .owa-part .owa-section:first-child { margin-top: 0; }
 #owaTree .owa-row { min-height: 40px; }
-#owaTree .owa-exp { width: 32px; height: 40px; flex: 0 0 auto; padding: 0; font-size: var(--text-main); }
+#owaTree .owa-exp, .owa-places .owa-tree .owa-exp { width: 32px; height: 40px; flex: 0 0 auto; padding: 0; font-size: var(--text-main); }
 .owa-checks { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .owa-checks label { display: flex; align-items: center; gap: 8px; min-width: 130px; min-height: 40px; }
 .owa-pick { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
@@ -42,6 +42,8 @@
 .owa-pick .owa-tree { max-height: 230px; }
 .owa-pick .owa-row { min-height: 40px; }
 .owa-pick .owa-row small { display: block; font-size: var(--text-note); color: #a9adb2; overflow: hidden; text-overflow: ellipsis; }
+.owa-pick.owa-places .owa-tree { max-height: min(460px, 60vh); }
+.owa-places .owa-row small { white-space: normal; }
 .owa-others > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-small); color: #c8cbcf; cursor: pointer; }
 .owa-others > summary::before { content: "\25B6"; font-size: 11px; color: #9aa0a6; }
 .owa-others[open] > summary::before { content: "\25BC"; }
@@ -160,3 +162,5 @@ details.owa-pick .owa-when p { margin: 8px 0 6px; }
 }
 .owa-whole { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
 .owa-whole > span { flex: 1 0 100%; }
+/* "People and PINs" in the editor opens Settings, which otherwise lies below this page (the other pages it opens lie above it). */
+.alarms-open .settings-panel { z-index: 9650; }

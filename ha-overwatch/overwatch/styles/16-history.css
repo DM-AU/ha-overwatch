@@ -1,5 +1,5 @@
 /* The History page (features/history/). Its buttons are .inbox-btn, in 13-device-inbox.css. */
-#historyPage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; display: flex; flex-direction: column; box-sizing: border-box; padding: 20px 24px; background: #0f1113; color: #fff; }
+#historyPage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10050; display: flex; flex-direction: column; box-sizing: border-box; padding: 20px 24px; background: #0f1113; color: #fff; }
 #historyPage h2 { margin: 0; font-size: var(--text-title); }
 #historyPage h3 { margin: 18px 0 8px; font-size: var(--text-small); font-weight: 600; color: #c4c8cc; }
 #historyPage p { margin: 0 0 10px; font-size: var(--text-small); line-height: 1.4; color: #c4c8cc; overflow-wrap: break-word; }

@@ -32,7 +32,8 @@ function bindHistoryButton() {
 }
 
 // link: from an email, with the id of one that needs checking, or '' for all of them.
-function openHistory(id = '', link = false) {
+// keep: straight to how long everything is kept.
+function openHistory(id = '', link = false, keep = false) {
   if (document.getElementById('historyPage')) return;
   const page = document.createElement('div');
   page.id = 'historyPage';
@@ -52,7 +53,7 @@ function openHistory(id = '', link = false) {
   _histSaid = '';
   page.querySelector('[data-hist=close]').focus();
   _revReset(id);
-  _histStart(id, link);
+  if (keep) { _histTab = 'all'; _histShowKeep(); } else _histStart(id, link);
   _histTimer = setInterval(_histRefresh, 15000);
 }
 // First what needs checking. When nothing is left of that, the reports and alarms.
@@ -234,6 +235,12 @@ function _histKeepHtml() {
     <div class="hist-buttons"><button class="inbox-btn go" data-hist="save">Save</button><button class="inbox-btn" data-hist="back">Cancel</button></div><p class="hist-said" role="status">${escapeHtml(_histSaid)}</p>`;
 }
 
+async function _histShowKeep() {
+  if (_histTab !== 'all') _histShow('all');
+  if (!_hist) await _histLoad('');
+  if (_hist && document.getElementById('historyPage')) { _histView = 'keep'; _histSaid = ''; _histDrawEntry(); }
+}
+
 /* ── Buttons ── */
 async function _histClick(event) {
   const button = event.target.closest('[data-hist]');
@@ -248,11 +255,7 @@ async function _histClick(event) {
     else if (does === 'all') { _histAll = true; _histDrawEntry(); }
     else if (does === 'large') button.closest('figure').classList.toggle('large');
     else if (does === 'back') { _histView = 'list'; _histSaid = ''; _histDrawEntry(); }
-    else if (does === 'keep') {
-      if (_histTab !== 'all') _histShow('all');
-      if (!_hist) await _histLoad('');
-      if (_hist) { _histView = 'keep'; _histSaid = ''; _histDrawEntry(); }
-    }
+    else if (does === 'keep') await _histShowKeep();
     else if (does === 'save') {
       button.disabled = true;
       await _histAsk('/settings', { history_months: Number(document.getElementById('histMonths').value), keep_days: Number(document.getElementById('histDays').value) });

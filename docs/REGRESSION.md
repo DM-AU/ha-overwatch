@@ -15,6 +15,8 @@ Run on the live system after each update. Always run the first three groups; run
 - [ ] From there, an automation that turns on every zone switch arms the alarm, and so does pressing Armed
 - [ ] Arming with only some zones off asks; "leave off" makes the alarm Partial. On the card, an alarm with more than six zones opens them in a pop-up
 - [ ] "Disarm when someone goes out": movement at a chosen sensor and then a chosen door within a minute disarms the alarm for the minutes set; a sensor group with only doors in it is not offered as movement
+- [ ] Under "Disarm when someone goes out", a ticked zone stays ticked after saving, and a door added to that zone later disarms the alarm too; a door taken out of it does not
+- [ ] "Report settings", "People and PINs" and "How long reports are kept" in the alarm editor open on top of it, on a phone and a large screen, and closing them leaves unsaved changes in the editor
 - [ ] Its door list is the same as the doors in the Zone Editor, without the ignored ones and without sounds of a camera called "Gate"; the movement list has only movement sensors of the zones; what was chosen before is still ticked, on top; "Choose another sensor from Home Assistant" lists the rest
 - [ ] Any alarm can be deleted, Home and Away too; its entities leave Home Assistant, and it is still gone after restarting the add-on and after saving another alarm on a tablet that was open all along
 - [ ] A new device added to an HA area is included in alarms that select its parent, without a restart

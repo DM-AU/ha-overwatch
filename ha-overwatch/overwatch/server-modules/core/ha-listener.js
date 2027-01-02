@@ -8,6 +8,7 @@ const { createAlarmTimers, TICK_MS } = require("./alarm-timers");
 const { createZoneTimers } = require("./zone-timers");
 const { createAlarmPause } = require("./alarm-pause");
 const { startAlarmAuto } = require("./alarm-auto-run");
+const { alarmsWithSensors } = require("./alarm-sensors");
 const { createZoneTriggerPush, createAlarmTriggerPush } = require("./zone-trigger-push");
 const { createWhoChanged } = require("./who-changed");
 const { createDoorLog, doorEntities } = require("./door-log");
@@ -303,7 +304,7 @@ function startHAListener() {
 
   // Pause when someone goes out (alarm-pause.js, D-047).
   const alarmPause = createAlarmPause({
-    listAlarms: () => S.loadAlarms().map(a => ({ id: a.id, pause: a.pause, on: switchState(S.alarmSwitchEntityIds(a)[0]) === 'on' })),
+    listAlarms: () => alarmsWithSensors().map(a => ({ id: a.id, pause: a.pause, on: switchState(S.alarmSwitchEntityIds(a)[0]) === 'on' })),
     isActive: S.isTriggeredStateValue,
     isBusy: id => {
       const a = S.recentAlarmTriggeredState().alarms.find(x => x.raw_id === id);

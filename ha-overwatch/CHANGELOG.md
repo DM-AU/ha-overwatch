@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.15
+*2027-01-02*
+
+### Changed
+- "Doors people go out by" and the movement sensors below it are now chosen like the zones under "Where": by floor, group or zone. Tick a zone to use all its doors, also those you add to it later, or open it to tick single doors. "Arms and disarms by itself" has the same lists. What you ticked before stays as it was, one by one.
+- The movement list no longer has animal detections, nor sensors in zones marked as outside, because neither shows that someone is going out. What you ticked before keeps working, and any sensor is still under "Choose another sensor from Home Assistant".
+### Fixed
+- "People and PINs" and "How long reports are kept" in the alarm editor seemed to do nothing: they opened behind the editor. They now open on top of it, and your unsaved changes are still there when you close them. "How long reports are kept" goes straight to that setting.
+
 ## 0.10.14
 *2027-01-02*
 
@@ -159,14 +168,6 @@
 
 ### Changed
 - Version numbers now have three parts that each say something. The first is for a major milestone, or a change that needs some setup done again. The middle one is for something new. The last one is for fixes and small tweaks. This version follows 0.05.37.61 and is the same app: only the number is new.
-
-## 0.05.37.61
-*2027-01-01*
-
-### Changed
-- The Home and Away alarms can be deleted, like any other alarm. A deleted one does not come back after a restart or an update, or when a dashboard that was still open saves an alarm. You can also delete every alarm. A new installation still starts with both. Before you delete one, check what uses it: its reports and alerts stop, its entities leave Home Assistant, and automations, dashboard cards and "Don't pause while one of these alarms is Armed" in other alarms no longer see it. Zones stay as they are.
-### Fixed
-- If the file with the alarms cannot be read, Overwatch keeps the alarms it last read, instead of going back to only Home and Away.
 
 ---
 [All changes](https://github.com/DM-AU/ha-overwatch/blob/main/CHANGELOG.md)
