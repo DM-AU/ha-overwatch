@@ -56,6 +56,7 @@
 | `detection-kind.js` | What a sensor detects: person, animal, vehicle, motion, door, window, smoke, gas or nothing an alarm acts on (D-085). No I/O |
 | `notify-message.js` | What a phone notification says, its options for the phone apps, and its buttons. No I/O |
 | `notify-send.js` | Sends notifications: alarm alerts, the picture that follows, "Send test", replies to buttons |
+| `alert-picture.js` | Which camera's picture goes with a phone alert: the one that detected something, in every way there is, before another (D-140). No I/O |
 | `live-camera.js` | The camera a phone plays live: the low-res one when there is one, started as the notification goes out, and the camera that shows an alert's picture first (D-064) |
 | `notify-buttons.js` | What a pressed notification button does, and when it is refused |
 | `alarm-pictures.js` | Which cameras a zone has, and saving a small picture of one in HA's media folder, for alarm messages |

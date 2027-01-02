@@ -9,6 +9,7 @@ const S = require("./shared");
 const { createAlarmAlerts } = require("./alarm-alerts");
 const { cleanOptions, alarmText, fromOverwatch, makeButtons, phoneData, BUTTON_MS } = require("./notify-message");
 const { jsonFile } = require("./json-file");
+const { alertPicture } = require("./alert-picture");
 
 const RETRY_MS = [3000, 15000];
 const TIMEOUT_MS = 20000;
@@ -118,7 +119,8 @@ async function sendAlert(alert, { test = false, camera } = {}) {
 }
 
 // The same notification again, silently, unless a button on it has been used or a newer alert has replaced it meanwhile.
-async function update(phones, text, look) {
+async function update(phones, text, { note, ...look }) {
+  if (note) text = { ...text, message: [text.message, note].filter(Boolean).join("\n") };
   const current = phones.filter(p => { const s = shownOn(look.tag, p); return !s || (s.at === look.at && !s.answered); });
   await Promise.all(current.map(target => post(target, dressed(target, { ...text, data: phoneData({ ...look, quiet: true }) }, look.own)).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
 }
@@ -159,37 +161,42 @@ async function replyToNotification(at, message, { failed = false, keep = () => f
   await Promise.all(sent.phones.map(target => post(target, dressed(target, { title: sent.title, message, data }, sent.own)).catch(e => console.warn(`[HA-Overwatch] ${target}: ${e.message}`))));
 }
 
-const chosenCamera = id => (/^camera\.[a-z0-9_]+$/.test(id || "") ? [id] : null);
+const chosenCamera = id => (/^camera\.[a-z0-9_]+$/.test(id || "") ? { own: [id], others: [], wanted: id } : null);
 
-// Cameras of these zones, the newest zones' first: one that is part of the device that detected something, then the others.
+/* Cameras of these zones, the newest zones' first. own: part of the device that detected something, others: what else there is,
+ * wanted: the one that the picture should be of, also when it is offline. */
 function zoneCameras(...sets) {
-  return [...new Set(sets.flatMap(camerasOf))].slice(0, 3);
+  const found = sets.map(camerasOf), lead = found.find(f => f.wanted || f.others.length) || { own: [], others: [] };
+  const others = [...new Set([...lead.others, ...found.flatMap(f => [...f.own, ...f.others])])].filter(id => !lead.own.includes(id));
+  return { own: lead.own.slice(0, 3), others: others.slice(0, 2), wanted: lead.wanted };
 }
 function camerasOf(zones) {
   const entities = S.haRegistry.entities || [];
   const deviceOf = id => S.cameraMerges.ofCamera(id)?.view.camera || entities.find(e => e.entity_id === id)?.device_id;
   const merged = id => S.cameraMerges.ofDevice(entities.find(e => e.entity_id === id)?.device_id)?.views.map(v => v.camera);
   const seenBy = new Set(zones.flatMap(z => z.matches.flatMap(m => merged(m.entity_id) || deviceOf(m.entity_id))).filter(Boolean));
-  const usable = S.zoneCameraIds(zones.map(z => z.zone_raw_id)).filter(id => S.serverHaStates[S.cameraMerges.working(id)]?.state !== "unavailable");
-  return [...usable.filter(id => seenBy.has(deviceOf(id))), ...usable.filter(id => !seenBy.has(deviceOf(id)))];
+  const all = S.zoneCameraIds(zones.map(z => z.zone_raw_id)), saw = all.filter(id => seenBy.has(deviceOf(id)));
+  const usable = id => S.serverHaStates[S.cameraMerges.working(id)]?.state !== "unavailable";
+  return { own: saw.filter(usable), others: all.filter(id => !saw.includes(id) && usable(id)), wanted: saw[0] };
 }
 
-// The first of these cameras that gives a picture, or null when there is none. Rejects when all of them fail.
-async function takePicture(cameras) {
-  if (!cameras.length) return null;
+// The picture for an alert, or null when there is no camera. Rejects when all of them fail. note: says that it is of another camera.
+async function takePicture({ own, others, wanted }) {
+  if (!own.length && !others.length) return null;
   S.deleteAlarmPictures("alerts", (name, modified) => Date.now() - modified > KEEP_PICTURES_MS);
-  let failed;
-  for (const camera of cameras) {
-    try {
-      const { media_id, file } = await S.saveCameraPicture(camera, `alerts/${Date.now()}`);
-      // Needs a sign-in to Home Assistant, which its phone app has.
-      const live = S.liveCamera(camera);
-      S.startLiveCamera(live.entity);
-      const shown = await S.alertCamera(camera, live.entity, file);
-      return { camera: shown || live.entity, slow: shown ? null : live.slow || "restart", from: camera, image: media_id.replace("media-source://media_source/", "/media/") };
-    } catch (e) { failed = e; }
-  }
-  throw failed;
+  const folder = `alerts/${Date.now()}`;
+  const { camera, picture, other } = await alertPicture({
+    own, others, log, drop: S.deleteCameraPicture,
+    still: c => S.saveCameraPicture(c, folder), video: c => S.saveStreamPicture(c, folder), low: c => S.saveLowPicture(c, folder),
+  });
+  // Needs a sign-in to Home Assistant, which its phone app has.
+  const live = S.liveCamera(camera);
+  S.startLiveCamera(live.entity);
+  const shown = await S.alertCamera(camera, live.entity, picture.file);
+  return {
+    camera: shown || live.entity, slow: shown ? null : live.slow || "restart", from: camera, image: picture.media_id.replace("media-source://media_source/", "/media/"),
+    ...(other && wanted && { note: `The picture is from ${S.cameraName(camera)}, because ${S.cameraName(wanted)} gave none.` }),
+  };
 }
 
 async function clockTime() {

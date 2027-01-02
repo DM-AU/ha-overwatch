@@ -22,6 +22,11 @@ ha.listen(0, "127.0.0.1", async () => {
   require(path.join(core, "camera-snapshots"));
   const size = { width: 960, height: 960 };
 
+  const big = [S.fetchReportStill("camera.z", { width: 1920, height: 1080 }), S.fetchReportStill("camera.z", size), S.fetchReportStill("camera.z", { width: 900, height: 1200 })];
+  await wait(50);
+  assert.strictEqual(asked.length, 2, "one that is at least as large does as well, another does not");
+  release(); await Promise.all(big); asked.length = 0; most = 0;
+
   const both = [S.fetchReportStill("camera.a", size), S.fetchReportStill("camera.a", size)];
   await wait(50);
   assert.strictEqual(asked.length, 1, "two reports share one request");
